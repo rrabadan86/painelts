@@ -233,7 +233,22 @@ function pacoteDemo(id) {
     const idx = k === 'todas' ? LOJAS.map((_, i) => i) : [LOJAS.findIndex((L) => L.id === k)];
     dados.fidelidade = idx.map((i) => fidelidadeDemo(LOJAS[i], cache.partes[i]));
     // a escala fictícia usa o nome das vendedoras fixas da loja (para a venda por hora trabalhada); a loja com apelidos na escala fica como está
-    const operacaoDemo = (i) => { const o = OPERACAO[LOJAS[i].id]; return o.equipe.pessoas ? o : { ...o, equipe: { ...o.equipe, nomes: cache.partes[i].fixos } }; };
+    // escala com pessoas (loja Parque): cada pessoa ligada a um vendedor ativo da apresentação ("Vendedor no AppNext", ESC-19)
+    // — os fixos primeiro e depois quem mais vendeu nos últimos 90 dias; os nomes vêm das vendas fictícias, então valem todo dia
+    const ativosDemo = (i) => {
+      const vs = cache.partes[i].vendas, fim = vs.length ? vs[vs.length - 1].data : '';
+      const corte = fim ? new Date(Date.parse(fim + 'T12:00:00Z') - 90 * DAY).toISOString().slice(0, 10) : '';
+      const n = new Map();
+      for (const v of vs) if (v.vendedor && v.data >= corte) n.set(v.vendedor, (n.get(v.vendedor) || 0) + 1);
+      const fixos = (cache.partes[i].fixos || []).filter((x) => n.has(x));
+      return [...fixos, ...[...n].sort((a, b) => b[1] - a[1]).map(([x]) => x).filter((x) => !fixos.includes(x))];
+    };
+    const operacaoDemo = (i) => {
+      const o = OPERACAO[LOJAS[i].id];
+      if (!o.equipe.pessoas) return { ...o, equipe: { ...o.equipe, nomes: cache.partes[i].fixos } };
+      const at = ativosDemo(i);
+      return { ...o, equipe: { ...o.equipe, pessoas: o.equipe.pessoas.map((p, k) => (at[k] ? { ...p, vendedor: String(at[k]).toUpperCase() } : p)) } };
+    };
     // férias de exemplo: uma vendedora de cada loja tirou 10 dias no mês passado
     const feriasDemo = (i) => {
       const hoje = agora(); const ant = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);

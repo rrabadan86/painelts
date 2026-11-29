@@ -201,10 +201,13 @@
       ['Seu pedido desta semana', 'O valor do pedido com a barra do limite.', C],
       ['Tudo que precisa', 'O que a loja precisa para os próximos dias, pelo ritmo de venda.'],
       ['Quanto pedir', 'Venda por dia × (dias de entrega + dias do Pedido) − estoque − o que vem no obrigatório − o que já chegou em nota lançada depois da planilha do estoque (📦).'],
+      ['Vem junto no site', 'Mug que o site só vende com o infusor: o infusor entra no valor do pedido e na proporção (acessórios), na quantidade da mug arredondada para cima. Só depois que o favorito ou o robô viu a venda conjunta no carrinho.'],
       ['Compras × teto', 'Quanto ainda cabe de compras no mês.', C],
       ['Abas', 'Carrinho completo, Pedido obrigatório, Complemento, Verificar e Site de pedidos completo.'],
       ['Montar carrinho no site', 'O robô só coloca no carrinho; quem finaliza o pedido é você, no site.'],
-    ], []],
+    ], [
+      ['Por que o valor do pedido é maior que a soma das linhas?', 'Inclui os infusores que vêm junto das mugs (linha "inclui R$ … de itens que vêm junto").'],
+    ]],
     ['notas', 'Estoque', 'Notas de entrada', 'Notas de entrada do AppNext: produtos, quantidades, valores e o que mudou no custo.', 'Admin, franqueado e gerente com a tela', [
       ['Lote e validade', 'Digitados na chegada; validade curta mostra "Incluir na devolução".'],
       ['Sincronizar agora', 'Busca no AppNext o estoque e as notas de entrada da loja (leva alguns minutos). Admin, franqueado e a gerente com esta tela.'],

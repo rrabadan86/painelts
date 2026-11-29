@@ -64,14 +64,26 @@
     for (const ev of eventos || []) { const a = proximo(ev, hoje).atual[0]; if (a < d0) { d0 = a; melhor = ev; } }
     return melhor;
   }
-  TS.pedidoCalc = { proximo, eventoPadrao };
+  // ---------- venda conjunta do site (mug → infusor, EST-PED-CONJ-03) ----------
+  // O site só vende algumas mugs junto com o infusor delas: o favorito e o robô aceitam em "Colocar Todos no Carrinho" e o
+  // par fica guardado (pedido/conjuntos.json, PED.conjuntos). O que vem junto entra no VALOR e na PROPORÇÃO do pedido, mas
+  // não vira linha do carrinho (o site já põe). Sem par guardado, nada muda: o painel nunca chuta infusor.
+  /** o que vem junto de q unidades da linha r: [{ cod, nome, porUnidade, preco, grupo, qtd, valor }] (quantidade para cima) */
+  function juntoDe(r, q = r && r.pedir) {
+    if (!r || !r.conj || !(q > 0)) return [];
+    return r.conj.itens.map((j) => { const qtd = Math.ceil(q * j.porUnidade - 1e-9); return { ...j, qtd, valor: qtd * (j.preco || 0) }; });
+  }
+  const valorJunto = (r, q = r && r.pedir) => juntoDe(r, q).reduce((s, j) => s + j.valor, 0);
+  /** valor da linha no pedido: o produto + o que vem junto */
+  const valorLinha = (r, q = r && r.pedir) => (q > 0 ? q * (r.preco || 0) + valorJunto(r, q) : 0);
+  TS.pedidoCalc = { proximo, eventoPadrao, juntoDe, valorJunto, valorLinha };
 
   /** o cálculo: tudo que a tela mostra */
   let VAL = new Map(); // cod → { dias, faixa, kg } do lote mais urgente (< 90 dias)
   // nd = TS.notasDepois(notas de entrada, estoque.em): notas lançadas depois da planilha do AppNext (a mesma conta do Estoque,
   // EST-07). O prazo continua o do Pedido (pcfg.dias); o que já chegou e ainda não está na planilha é descontado (EST-51,
   // decisão do dono 29/11/2026).
-  function calcular(M, estoque, ecfg, catalogo, pcfg, modo, ev, editados, ccfg, obrig, espera = {}, nd = null) {
+  function calcular(M, estoque, ecfg, catalogo, pcfg, modo, ev, editados, ccfg, obrig, espera = {}, nd = null, conj = null) {
     const db = TS.db, I = TS.rules.ids;
     const fim = db.maxDay, hoje = fim + 1;
     const N = pcfg.dias, ent = ecfg.entregaDias;
@@ -262,6 +274,25 @@
         conta: `Vem no ${[...x.de].join(', ')}: a franquia manda de qualquer forma. Não vai para o carrinho.`, preco, lucroDia: (contrib.get(x.cod) || 0) / 30, site: 'obrig', obrig: true, unidadeEstranha: false,
         classe: classe.get(x.cod) || null, classeFixa: classe.fixa(x.cod), margem: null, pedir: x.qtd, motivo: 'obrigatório' });
     }
+    // venda conjunta (EST-PED-CONJ-03): cada linha com par guardado leva o que vem junto; a parte do item que vem junto é a
+    // da linha dele no Pedido (a mesma classificação do código); sem parte de proporção, conta na parte do produto principal
+    if (conj) {
+      const linhaPorCod = new Map();
+      for (const r of linhas) if (!linhaPorCod.has(String(r.cod))) linhaPorCod.set(String(r.cod), r);
+      for (const r of linhas) {
+        const cj = conj[String(r.cod)];
+        const its = cj && Array.isArray(cj.junto) ? cj.junto.filter((j) => j && j.cod != null && j.porUnidade > 0) : [];
+        if (!its.length) continue;
+        r.conj = { em: cj.em || null, itens: its.map((j) => {
+          const k = String(j.cod), c = catPorCod.get(k), lj = linhaPorCod.get(k);
+          const gj = lj ? lj.grupo : grupoDe(k);
+          return { cod: k, nome: j.nome || (c && c.nome) || (lj && lj.produto) || k, porUnidade: j.porUnidade,
+            preco: j.preco > 0 ? j.preco : c && c.disp && c.preco > 0 ? c.preco : (lj && lj.preco) || null,
+            grupo: ['cha', 'env', 'acess'].includes(gj) ? gj : ['cha', 'env', 'acess'].includes(r.grupo) ? r.grupo : 'acess' };
+        }) };
+        if (r.obrig) for (const j of juntoDe(r)) obG[j.grupo] += j.valor; // o obrigatório também chega com o que vem junto
+      }
+    }
     const obTotal = Object.values(obG).reduce((a, v) => a + v, 0);
 
     // ---------- distribuição do valor ----------
@@ -273,7 +304,7 @@
     const pm = pcfg.proporcao;
     const manual = !!(pm && pm.cha + pm.env + pm.acess > 0);
     const share = manual ? { cha: pm.cha / 100, env: pm.env / 100, acess: pm.acess / 100 } : shareVendas;
-    const custoDe = (r, q) => q * (r.preco || 0);
+    const custoDe = (r, q) => valorLinha(r, q); // com o que vem junto (mug → infusor)
     if (orcamento == null) {
       for (const r of compraveis) { r.pedir = r.sugerido; r.motivo = 'completo'; }
     } else {
@@ -289,12 +320,15 @@
       const encaixar = (r, cabe) => {
         const falta = r.sugerido - r.pedir;
         if (falta <= 0 || !(r.preco > 0)) return 0;
-        if (custoDe(r, falta) <= cabe + 0.005) { r.pedir = r.sugerido; return custoDe(r, falta); }
-        const m = mult(r), q = Math.floor(cabe / (m * r.preco) + 1e-9) * m;
+        const ja = custoDe(r, r.pedir);
+        if (custoDe(r, r.sugerido) - ja <= cabe + 0.005) { const v = custoDe(r, r.sugerido) - ja; r.pedir = r.sugerido; return v; }
+        const m = mult(r), un = r.preco + (r.conj ? r.conj.itens.reduce((a, j) => a + j.porUnidade * (j.preco || 0), 0) : 0);
+        let q = Math.floor(cabe / (m * un) + 1e-9) * m;
+        while (q > 0 && custoDe(r, r.pedir + q) - ja > cabe + 0.005) q -= m; // o que vem junto arredonda para cima
         if (q <= 0) return 0;
         if (r.c && r.c.min && r.pedir + q < r.c.min) return 0;
         r.pedir = Math.round((r.pedir + q) * 1000) / 1000;
-        return custoDe(r, q);
+        return custoDe(r, r.pedir) - ja;
       };
       // 1ª passada: cada grupo até a sua parte (com a folga)
       for (const g of ['cha', 'env', 'acess']) {
@@ -354,7 +388,7 @@
     const chave = `${loja}|${modo}|${ev ? ev.id : ''}`;
     const editados = qtdPorLoja.get(chave) || qtdPorLoja.set(chave, new Map()).get(chave);
     // Rpronto: redesenho depois de pôr/tirar um produto (não refaz a conta; as quantidades já estão nas linhas)
-    const R = Rpronto || calcular(M, e.estoque, e.cfg, p.catalogo, par, modo, ev, editados, e.classe, p.obrigatorio, p.espera || {}, TS.notasDepois ? TS.notasDepois(p.notasEntrada, e.estoque.em) : null);
+    const R = Rpronto || calcular(M, e.estoque, e.cfg, p.catalogo, par, modo, ev, editados, e.classe, p.obrigatorio, p.espera || {}, TS.notasDepois ? TS.notasDepois(p.notasEntrada, e.estoque.em) : null, p.conjuntos || null);
     // ⭐ sugestões da equipe: só marcam a linha (não mudam a conta); quem faz o pedido decide no quadro
     const SUG = new Map((p.sugestoes || []).map((g) => [String(g.cod), g]));
     for (const r of R.linhas) r.sug = SUG.get(String(r.cod)) || null;
@@ -453,19 +487,22 @@
 
     // ---------- KPIs ----------
     const noPedido = R.linhas.filter((r) => r.pedir > 0);
-    const total = () => R.linhas.reduce((s, r) => s + r.pedir * (r.preco || 0), 0);
-    const necessidade = R.linhas.filter((r) => r.site === 'ok' || r.site === 'sem').reduce((s, r) => s + r.sugerido * (r.preco || 0), 0);
+    // valor do pedido com o que vem junto no site (mug → infusor, EST-PED-CONJ-03)
+    const total = () => R.linhas.reduce((s, r) => s + valorLinha(r), 0);
+    const totalJunto = () => R.linhas.reduce((s, r) => s + valorJunto(r), 0);
+    const necessidade = R.linhas.filter((r) => r.site === 'ok' || r.site === 'sem').reduce((s, r) => s + valorLinha(r, r.sugerido), 0);
     // herói (redesenho de 22/11): "seu pedido desta semana" — o número que decide, com o limite e a barra; muda a cada ＋/−
     const kTotal = h('span', { class: 'ped-h-total' }, fmt.brl0(total()));
     const kTotalFoot = h('span', { class: 'ped-h-foot' });
+    const kJunto = h('span', { class: 'ped-h-junto muted', hidden: true });
     // composição do valor (com pedido obrigatório): obrigatório + carrinho (+ fora do catálogo) e o que sobra do limite
     const compos = [];
     const desenharCompo = (el) => {
       if (!R.obTotal) { el.replaceChildren(); el.hidden = true; return; }
       el.hidden = false;
       const ob = R.obTotal;
-      const car = R.linhas.filter((r) => !r.obrig && r.pedir > 0 && r.site === 'ok').reduce((s2, r) => s2 + r.pedir * (r.preco || 0), 0);
-      const fora = R.linhas.filter((r) => !r.obrig && r.pedir > 0 && r.site !== 'ok').reduce((s2, r) => s2 + r.pedir * (r.preco || 0), 0);
+      const car = R.linhas.filter((r) => !r.obrig && r.pedir > 0 && r.site === 'ok').reduce((s2, r) => s2 + valorLinha(r), 0);
+      const fora = R.linhas.filter((r) => !r.obrig && r.pedir > 0 && r.site !== 'ok').reduce((s2, r) => s2 + valorLinha(r), 0);
       const tot = ob + car + fora, lim = R.orcamento;
       const base = Math.max(tot, lim || 0) || 1;
       const seg = (v, cls, tit) => (v > 0 ? h('span', { class: 'ped-compo-s ' + cls, style: { width: `${(v / base) * 100}%` }, title: `${tit}: ${fmt.brl(v)}` }) : null);
@@ -484,7 +521,7 @@
     const pintarBarra = () => {
       if (!barra) return;
       const car = R.linhas.filter((r) => !r.obrig && r.pedir > 0 && r.site === 'ok');
-      const v = car.reduce((s2, r) => s2 + r.pedir * (r.preco || 0), 0), t = total();
+      const v = car.reduce((s2, r) => s2 + valorLinha(r), 0), t = total();
       barra.replaceChildren(
         h('div', null, h('small', null, `🛒 Carrinho · ${fmt.int(car.length)} itens`), h('b', null, fmt.brl0(v)),
           R.orcamento != null ? h('small', { class: t > R.orcamento * 1.02 ? 'down' : '' }, t <= R.orcamento ? `sobram ${fmt.brl0(R.orcamento - t)}` : `passa ${fmt.brl0(t - R.orcamento)}`) : null),
@@ -500,11 +537,14 @@
       const nOb = R.linhas.filter((r) => r.obrig).length;
       kTotalFoot.replaceChildren(R.obTotal ? h('span', null, h('b', null, `🛒 ${fmt.int(n - nOb)} no carrinho ${fmt.brl0(t - R.obTotal)}`), ` + 🔒 ${fmt.int(nOb)} obrigatório ${fmt.brl0(R.obTotal)}`) : `${fmt.int(n)} ${n === 1 ? 'produto' : 'produtos'}`,
         R.orcamento ? h('span', { class: t > R.orcamento * 1.02 ? 'down' : '' }, ` · ${fmt.pct(t / R.orcamento, 0)} do valor · ${t <= R.orcamento ? `sobram ${fmt.brl0(R.orcamento - t)}` : `passa ${fmt.brl0(t - R.orcamento)}`}`) : '');
+      const tj = totalJunto();
+      kJunto.hidden = !(tj > 0);
+      kJunto.replaceChildren(...(tj > 0 ? [`inclui ${fmt.brl0(tj)} de itens que vêm junto (infusores) `, TS.dica('O site vende algumas mugs só com o infusor: ele vai junto para o carrinho e o painel já soma no valor e na proporção do pedido. O par foi visto pelo favorito ou pelo robô ao montar o carrinho.')] : []));
       if (hBarra) { hBarra.style.width = `${R.orcamento ? Math.max(0, Math.min(100, (t / R.orcamento) * 100)) : 0}%`; hBarra.parentElement.setAttribute('aria-label', R.orcamento ? `${fmt.pct(t / R.orcamento, 0)} do limite do pedido` : 'sem limite de valor'); }
       mix && pintarMix();
     };
     // herói: 1ª coluna = o pedido (total, itens, % do limite e barra); 2ª = o limite (ou a data comemorativa); 3ª = a referência
-    const colPedido = { rot: editados.size ? 'Seu pedido (com alterações)' : 'Pedido sugerido', num: kTotal, linhas: [kTotalFoot],
+    const colPedido = { rot: editados.size ? 'Seu pedido (com alterações)' : 'Pedido sugerido', num: kTotal, linhas: [kTotalFoot, kJunto],
       dica: 'Soma do que está no pedido (custo do site × quantidade), com o pedido obrigatório. Muda na hora a cada ＋/− nos produtos.',
       barra: R.orcamento ? { pct: 0, rotulo: 'parte do limite do pedido' } : null };
     let colMeio, colRef;
@@ -572,7 +612,11 @@
     let mix = null;
     const pintarMix = () => {
       const gasto = { cha: 0, env: 0, acess: 0 };
-      for (const r of R.linhas) if (r.pedir > 0 && gasto[r.grupo] != null) gasto[r.grupo] += r.pedir * (r.preco || 0);
+      for (const r of R.linhas) {
+        if (!(r.pedir > 0)) continue;
+        if (gasto[r.grupo] != null) gasto[r.grupo] += r.pedir * (r.preco || 0);
+        for (const j of juntoDe(r)) if (gasto[j.grupo] != null) gasto[j.grupo] += j.valor; // o infusor na parte dele (acessórios)
+      }
       const soma = gasto.cha + gasto.env + gasto.acess;
       mix.replaceChildren(...['cha', 'env', 'acess'].map((g) => h('div', { class: 'ped-mix-i' },
         h('div', { class: 'ped-mix-t' }, GRUPOS[g]),
@@ -699,7 +743,7 @@
       h('span', { class: 'muted ped-fx-n' }, `${fmt.int(linhas.length)} ${linhas.length === 1 ? 'produto' : 'produtos'}`),
       // janela da classe oficial (a mesma do Estoque e margem): muda a classe e a prioridade "Estrela abaixo de 700 g"
       ctlClasseMeses());
-    const totalAgora = R.linhas.reduce((s, r) => s + r.pedir * (r.preco || 0), 0);
+    const totalAgora = total();
     const sobra = R.orcamento != null ? R.orcamento - totalAgora : null;
     const MOBILE = matchMedia('(max-width: 760px)').matches;
     // ⭐ ao lado do nome: quem da equipe pediu e o recado (a decisão é no quadro "⭐ Sugestões da equipe")
@@ -710,13 +754,21 @@
     const nomeProd = (r, comGrp) => fotoCel(r, h('span', null, r.classe ? h('span', { class: 'ped-cl-ico', title: `${CLASSE_DICA[r.classe]}${r.classeFixa ? ' (🔒 travada à mão na Rentabilidade)' : ''}`, 'aria-label': 'Classe ' + CLASSES[r.classe] }, CLASSE_ICO[r.classe]) : null, r.produto, r.ficou ? h('span', { class: 'badge cinza ped-ficou', title: 'Esta linha mudou de aba com a sua alteração. Ela continua aqui até você trocar de aba ou de filtro, para não sumir da frente.' }, r.pedir > 0 ? '→ foi para "Complemento"' : '→ saiu do pedido') : null, r.sug ? h('span', { class: 'ped-prio ped-sug', title: tituloSug(r.sug) }, `⭐ ${r.sug.pessoas.length > 1 ? r.sug.pessoas.length + ' pediram' : 'equipe'}`) : null, r.obrig ? h('span', { class: 'ped-tag-obr', title: 'Vem no pedido obrigatório: não vai para o carrinho' }, '🔒 obrigatório') : r.chega ? h('span', { class: 'ped-tag-obr', title: `O pedido obrigatório já traz ${qtdTxt(r.chega, r.it)} deste produto (já descontado do "Precisa"). O que estiver em "Pedir" é a mais e vai para o carrinho.` }, `+ ${qtdTxt(r.chega, r.it)} no obrigatório`) : null, r.chegou ? h('span', { class: 'ped-tag-obr ped-tag-nota', title: `${r.notasChegou.map((e) => `Já chegou ${qtdTxt(e.qtd, r.it)} na NF ${e.nf} de ${TS.notasDepois.ddmm(e.dia)}${e.motivo ? ` (${e.motivo})` : ''}`).join('; ')}, ainda fora da planilha de estoque do AppNext: já descontado do "Precisa" (o Estoque marca o mesmo produto).` }, `📦 + ${qtdTxt(r.chegou, r.it)} na NF ${r.notasChegou.map((e) => e.nf).join(', ')}`) : null, r.esp ? h('a', { class: 'ped-prio ped-esp', href: '#espera', title: `Na lista de espera: ${r.esp.clientes.join(', ')}${r.esp.pedidos > r.esp.clientes.length ? '…' : ''}. Quando a nota chegar, eles aparecem para avisar.`, onclick: (e) => e.stopPropagation() }, `⏳ ${r.esp.pedidos} esperando`) : null, VAL.has(String(r.cod)) ? (() => { const v = VAL.get(String(r.cod)); return h('a', { class: 'pd-vl', href: '#validade', title: `${qtdTxt(v.kg, r.it)} em lote${v.dias < 0 ? ' já vencido' : ` que vence em ${v.dias} dias`}: venda o que tem antes de comprar mais (Estoque → Validade)`, onclick: (e) => e.stopPropagation() }, TS.validade.badge(v.faixa)); })() : null, r.prior && r.prior < 3 ? h('span', { class: 'ped-prio', title: r.prior === 2 ? 'Prioridade: estoque abaixo de 500 g' : 'Prioridade: Estrela com estoque abaixo de 700 g' }, r.prior === 2 ? '< 500 g' : 'Estrela < 700 g') : null, h('small', { class: 'est-tam' }, `cód. ${r.cod}`), comGrp ? grpEl(r) : null));
     const precisaEl = (r) => h('span', { class: 'est-dica', title: r.conta }, qtdTxt(r.sugerido, r.it), (() => { const pv = r.it.un === 'Kg' ? r.precisa : Math.ceil(r.precisa - 1e-9); return (multDe(r) || r.it.un === 'Kg') && pv > 1e-3 && pv < r.sugerido - 1e-9 ? h('small', { class: 'est-tam' }, `pela venda: ${qtdTxt(pv, r.it)}`) : null; })());
     const precoEl = (r) => (r.preco ? h('span', { class: r.unidadeEstranha ? 'neg' : null, title: r.unidadeEstranha ? `Preço do site muito diferente do custo do AppNext (${fmt.brl(r.it.custo)}): confira a unidade.` : null }, fmt.brl(r.preco)) : '—');
+    // venda conjunta: "+ 1 Infusor X (R$ Y) vem junto no site" embaixo da quantidade (não vira linha do carrinho)
+    const juntoEl = (r) => {
+      const js = juntoDe(r);
+      if (!js.length) return null;
+      const quando = r.conj.em ? new Date(r.conj.em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }) : null;
+      return h('small', { class: 'est-tam ped-junto' }, js.map((j) => `+ ${fmt.int(j.qtd)} ${j.nome} (${fmt.brl(j.valor)})`).join(' · '), ' vem junto no site ',
+        TS.dica(`O site vende a mug só com o infusor; o painel já soma no valor e na proporção.${quando ? ` Visto pelo carrinho em ${quando}.` : ''}`));
+    };
     const margemEl = (r) => (r.margemPac == null ? h('span', { class: 'muted' }, '—') : h('span', { class: 'est-dica' + (r.margemPac < 0 ? ' neg' : ''), title: r.margemTxt }, fmt.pct(r.margemPac)));
     const cols = [
         { key: 'produto', label: 'Produto', align: 'l', sticky: true, wrap: true, title: 'O ícone antes do nome é a classe do produto: ⭐ Estrela (sai muito, boa margem) · 👍 Joia (sai pouco, boa margem) · 📦 Volume (sai muito, margem menor) · 💤 Peso morto (sai pouco, pouca margem). É a classe oficial, a mesma da Rentabilidade; 🔒 = travada à mão. Passe o mouse no ícone para ver. A etiqueta "⭐ equipe" (com texto) é outra coisa: pedido da equipe.',
           render: (r) => nomeProd(r, true) },
         // 2ª passada (23/11/2026): 8 colunas, sem rolar para o lado a 1100 px — o detalhe vai embaixo do valor na mesma célula
         { key: 'sit', label: 'Situação', align: 'l', title: 'Situação do produto e, embaixo, o estoque de agora e quantos dias ele dura no ritmo de venda.', render: (r) => { const [t, c] = SITU(r); return h('span', null, h('span', { class: 'badge ' + c }, t), h('small', { class: 'est-tam ped-est' }, `${qtdTxt(r.qtd, r.it)} em estoque · dura ${r.dias == null ? '—' : r.dias > 365 ? '+1 ano' : `${fmt.int(r.dias)} dias`}`)); }, sortVal: (r) => (r.qtd <= 0 ? 3 : r.urgente ? 2 : 1) },
-        { key: 'pedir', label: 'Pedir', title: 'Quantidade do pedido: altere à vontade (0 tira do pedido). O total e a proporção se atualizam. Embaixo, quanto precisa, arredondado ao múltiplo do site (chá a granel em quilo inteiro); passe o mouse para ver a conta.', render: (r) => h('span', null, campoQtd(r), h('small', { class: 'est-tam ped-precisa' }, 'precisa ', precisaEl(r))), sortVal: (r) => r.pedir },
+        { key: 'pedir', label: 'Pedir', title: 'Quantidade do pedido: altere à vontade (0 tira do pedido). O total e a proporção se atualizam. Embaixo, quanto precisa, arredondado ao múltiplo do site (chá a granel em quilo inteiro); passe o mouse para ver a conta.', render: (r) => h('span', null, campoQtd(r), juntoEl(r), h('small', { class: 'est-tam ped-precisa' }, 'precisa ', precisaEl(r))), sortVal: (r) => r.pedir },
         { key: 'preco', label: 'Preço · Margem bruta', title: 'Preço no Sistema de Pedidos (FRANQUIAS); sem catálogo, o custo do AppNext. Embaixo, a margem bruta pelo preço de tabela (sem desconto) com o custo de hoje: (preço − custo) ÷ preço. Chá a granel: a média entre o pacote de 50 g e o de 100 g (custo = chá + saco e etiqueta); passe o mouse para ver cada pacote. — = sem preço de tabela ou sem custo.', render: (r) => h('span', null, precoEl(r), h('small', { class: 'est-tam' }, 'margem ', margemEl(r))), sortVal: (r) => r.preco },
 { key: 'total', label: 'Total', render: (r) => { const s = h('span', { class: 'ped-tot' }, r.pedir > 0 ? fmt.brl(r.pedir * (r.preco || 0)) : '—'); r._tot = s; return s; }, sortVal: (r) => r.pedir * (r.preco || 0) },
         { key: 'motivo', label: 'Obs.', align: 'l', wrap: true, render: (r) => obs(r) },
@@ -761,6 +813,7 @@
             h('div', null, h('small', null, 'Estoque'), h('b', null, qtdTxt(r.qtd, r.it))),
             h('div', null, h('small', null, 'Dura'), h('b', null, r.dias == null ? '—' : r.dias > 365 ? '+1 ano' : `${fmt.int(r.dias)} d`)),
             h('div', null, h('small', null, 'Precisa'), precisaEl(r))),
+          juntoEl(r),
           h('div', { class: 'ped-card-ped' }, campoQtd(r), h('div', { class: 'ped-card-val' }, h('small', null, r.preco ? `${fmt.brl(r.preco)} /${unid(r.it)}` : 'sem preço'), tot)),
           h('div', { class: 'ped-card-obs' }, obs(r)));
       };
@@ -1311,7 +1364,8 @@
       if (!itens.length) { msg.className = 'neg'; msg.textContent = 'Nada no pedido.'; return; }
       const semCat = R.linhas.filter((r) => r.pedir > 0 && r.site === 'sem').length;
       const nOb = R.linhas.filter((r) => r.obrig).length;
-      if (!confirm(`Vão para o carrinho ${itens.length} produtos, ${fmt.brl(itens.reduce((s, r) => s + r.pedir * (r.preco || 0), 0))} (o pedido como está agora na tela).${semCat ? `\n${semCat} sem catálogo ficam de fora.` : ''}${nOb ? `\nO pedido obrigatório (${nOb} produtos) não vai: a franquia já manda.` : ''}\n\nContinuar?`)) return;
+      const vj = itens.reduce((s, r) => s + valorJunto(r), 0);
+      if (!confirm(`Vão para o carrinho ${itens.length} produtos, ${fmt.brl(itens.reduce((s, r) => s + valorLinha(r), 0))} (o pedido como está agora na tela${vj > 0 ? `, com ${fmt.brl(vj)} de itens que o site põe junto` : ''}).${semCat ? `\n${semCat} sem catálogo ficam de fora.` : ''}${nOb ? `\nO pedido obrigatório (${nOb} produtos) não vai: a franquia já manda.` : ''}\n\nContinuar?`)) return;
       const aba = window.open('about:blank', '_blank');
       btnCarrinho.disabled = true; msg.className = 'muted'; msg.textContent = 'Preparando…';
       try {
@@ -1357,7 +1411,7 @@
       (() => {
         const ob = R.linhas.filter((r) => r.obrig);
         if (!ob.length) return null;
-        const v = ob.reduce((s2, r) => s2 + r.pedir * (r.preco || 0), 0);
+        const v = ob.reduce((s2, r) => s2 + valorLinha(r), 0);
         return h('div', { class: 'ped-obr-aviso' }, h('b', null, `🛒 Vão para o carrinho só os ${fmt.int(n0)} produtos que você compra.`), ` O pedido obrigatório (${fmt.int(ob.length)} produtos, ${fmt.brl0(v)}) não vai: a franquia já manda e pedir de novo duplicaria. Produto que está no obrigatório e também aparece no seu pedido vai só com a quantidade a mais.`, R.novoCompo ? R.novoCompo() : null);
       })(),
       h('div', { class: 'cfg-acoes' }, btnCarrinho), msg, statusBox,
@@ -1496,7 +1550,7 @@
     return {
       loja: nomeLoja, hoje: TS.dayToIso(hoje), modo: R.ev ? 'data comemorativa' : 'reposição',
       evento: R.ev ? { nome: R.ev.nome, de: TS.dayToIso(R.evInfo.atual[0]), ate: TS.dayToIso(R.evInfo.atual[1]), vendas_ano_passado: Math.round(R.evLyVt || 0) } : null,
-      limite_valor: R.orcamento != null ? Math.round(R.orcamento) : null, total_atual: Math.round(R.linhas.reduce((s, r) => s + r.pedir * (r.preco || 0), 0)),
+      limite_valor: R.orcamento != null ? Math.round(R.orcamento) : null, total_atual: Math.round(R.linhas.reduce((s, r) => s + valorLinha(r), 0)),
       dias_entrega: R.ent, dias_ate_proximo_pedido: R.N, crescimento_loja_8_semanas: rd((R.crescLoja || 1) - 1, 3),
       legenda: 'vd30/vd90 = venda média por dia (unidade do item) nos últimos 30/90 dias; sazonal = quanto saiu nos 30 dias seguintes a esta data no ano passado (ly_prox30) e nos 30 dias antes (ly_ult30); vence = lote que vence em X dias; espera = clientes na lista de espera; pedir = quantidade no pedido agora; sugerido = conta do painel.',
       itens: linhas.map((r) => {

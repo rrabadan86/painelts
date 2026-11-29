@@ -810,7 +810,12 @@ app.get('/api/demo/pedido', (req, res) => {
     const montado = e.catalogo.itens.filter((c) => c.disp).slice(30, 35), iniC = Date.now() - 50 * 3600e3;
     const carrinho = { modo: 'navegador', inicio: new Date(iniC).toISOString(), fim: new Date(iniC + 4 * 60e3).toISOString(), por: 'gerente', total: montado.length, ok: true, site: 'https://exemplo.invalid/Pedidos/', carrinhoDepois: { texto: `(${montado.length - 1}) Itens` },
       itens: montado.map((c, k) => ({ cod: String(c.cod), nome: c.nome, pedido: 1, qtd: 1, preco: c.preco, status: k === 4 ? 'sem_confirmacao' : 'ok' })) };
-    res.json({ rascunho, catalogo: e.catalogo, carrinho, cfg: PEDd.cfg({}), obrigatorio, robo: { disponivel: false }, podeRobo: false }); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+    // venda conjunta fictícia (EST-PED-CONJ-03): as mugs do catálogo vêm com um infusor, como o favorito guardaria ao ver a janela do site
+    const infusor = e.catalogo.itens.find((c) => c.disp && /^infusor/i.test(c.nome));
+    const emConj = new Date(Date.now() - 3 * 864e5).toISOString();
+    const conjuntos = infusor ? Object.fromEntries(e.catalogo.itens.filter((c) => c.disp && /\bmug\b/i.test(c.nome) && !/filtro|uki|pintura/i.test(c.nome))
+      .map((c) => [String(c.cod), { nome: c.nome, junto: [{ cod: String(infusor.cod), nome: infusor.nome, porUnidade: 1, preco: infusor.preco }], em: emConj }])) : {};
+    res.json({ rascunho, catalogo: e.catalogo, carrinho, conjuntos, cfg: PEDd.cfg({}), obrigatorio, robo: { disponivel: false }, podeRobo: false }); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 // ⭐ sugestões fictícias da equipe (a tela guarda as mudanças só no navegador)
 function sugestoesDemo(lojaId) {
@@ -2609,7 +2614,7 @@ app.get('/api/pedido', async (req, res) => {
       }
     } catch (e) { robo = { disponivel: false, erro: e.message }; }
   }
-  res.json({ rascunho: PED.rascunho(loja.id), catalogo: PED.catalogo(loja.id), carrinho: PED.carrinho(loja.id), cfg: PED.cfg(C.get().lojas.find((l) => l.id === loja.id)), obrigatorio: PED.obrigatorios(loja.id), espera: ESP.resumoPorCod(loja.id), sugestoes: (() => { const S = require('./src/sugestoes'); try { S.avaliarNotas(loja.id, ES.notas(loja.id)); } catch { /* segue */ } return S.paraPedido(loja.id); })(), robo, podeRobo: req.perfil === 'admin' || req.perfil === 'franqueado' });
+  res.json({ rascunho: PED.rascunho(loja.id), catalogo: PED.catalogo(loja.id), carrinho: PED.carrinho(loja.id), conjuntos: PED.conjuntos(loja.id), cfg: PED.cfg(C.get().lojas.find((l) => l.id === loja.id)), obrigatorio: PED.obrigatorios(loja.id), espera: ESP.resumoPorCod(loja.id), sugestoes: (() => { const S = require('./src/sugestoes'); try { S.avaliarNotas(loja.id, ES.notas(loja.id)); } catch { /* segue */ } return S.paraPedido(loja.id); })(), robo, podeRobo: req.perfil === 'admin' || req.perfil === 'franqueado' });
 });
 // carrinho montado no site: "Confirmar" (o pedido foi feito) ou "Excluir" (montou e não pediu: o registro some e as ⭐ sugestões voltam)
 const lojaCarrinho = (req, res) => {

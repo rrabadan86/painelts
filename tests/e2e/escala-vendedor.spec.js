@@ -1,8 +1,8 @@
 const { test, expect } = require('./_base');
 // ESC-19 (decisão do dono, 29/11/2026): em Movimento e escala → Equipe e regras, cada pessoa tem o "Vendedor no AppNext"
-// (escolha entre os vendedores ativos da loja, "— mesmo nome —" de padrão). Na apresentação os nomes da escala da loja
-// Shopping Parque (Lívia, Gabi…) não são os dos vendedores fictícios: aparece o aviso embaixo do nome; escolhendo o
-// vendedor, aparece "AppNext: …" e as férias cadastradas para esse vendedor passam a valer na Escala do mês (nada é gravado).
+// (escolha entre os vendedores ativos da loja, "— mesmo nome —" de padrão). Na apresentação as pessoas da escala da loja
+// Shopping Parque (Lívia, Gabi…) já vêm ligadas aos vendedores fictícios ativos (decisão do dono, 29/11/2026: "AppNext: …"
+// embaixo do nome, sem aviso); escolhendo o vendedor das férias de exemplo, elas passam a valer na Escala do mês (nada é gravado).
 // Não depende do dia: as férias de exemplo da apresentação ficam sempre no mês anterior ao de hoje (dias 5 a 14).
 
 test('ESC-19: escolher o vendedor no AppNext liga a pessoa da escala às férias do vendedor', async ({ page }, info) => {
@@ -16,7 +16,8 @@ test('ESC-19: escolher o vendedor no AppNext liga a pessoa da escala às férias
   const linha = page.locator('table.op-pessoas tbody tr').nth(1); // Lívia, Gabi, Renata, Bia (src/demo.js)
   await expect(linha.locator('input[aria-label="Nome na escala"]')).toHaveValue('Gabi');
   const nota = linha.locator('[data-vend-nota]');
-  await expect(nota).toContainText('Nenhum vendedor com esse nome nas vendas');
+  await expect(nota).toContainText('AppNext: '); // a apresentação já liga a pessoa a um vendedor ativo
+  await expect(nota).not.toContainText('Nenhum vendedor');
   const sel = linha.locator('select[data-vend]');
   await expect(sel.locator('option').first()).toHaveText('— mesmo nome —');
   const vend = String(ferias.vendedor).trim().toUpperCase();
