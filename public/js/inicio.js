@@ -514,6 +514,15 @@
     const temPedido = telas.includes('pedido');
     if (abaixo500.length) lista.push({ nivel: 'erro', titulo: `${fmt.int(abaixo500.length)} ${abaixo500.length === 1 ? 'chá' : 'chás'} a granel com menos de 500 g`, texto: nomes(abaixo500), link: temPedido ? '#pedido' : '#estoque', ir: temPedido ? 'ver no pedido ›' : 'ver estoque ›', antes: () => { state.pedFiltro = 'pedido'; } });
     if (estrela700.length) lista.push({ nivel: 'warn', id: 'estrela700', titulo: `${fmt.int(estrela700.length)} ${estrela700.length === 1 ? 'chá' : 'chás'} Estrela com menos de 700 g`, texto: nomes(estrela700), link: temPedido ? '#pedido' : '#estoque', ir: temPedido ? 'ver no pedido ›' : 'ver estoque ›' });
+    // encomenda (orçamento aprovado com reserva no estoque) que passou do "Entregar até" sem ser marcada como entregue (RES-ENC-02);
+    // as reservas vêm prontas do servidor (src/reservas.js), só com nº e data — sem cliente
+    const hoje = TS.hojeSP();
+    const podeOrc = TS.eu && (TS.eu.perfil === 'admin' || TS.eu.perfil === 'franqueado');
+    for (const o of ((e.reservas && e.reservas.orcs) || []).filter((x) => x.ate && x.ate < hoje)) {
+      lista.push({ nivel: 'warn', id: 'reserva-' + o.id, titulo: `Encomenda do orçamento nº ${o.numero} era para entregar até ${fmt.date(o.ate).slice(0, 5)}`,
+        texto: podeOrc ? 'Os produtos continuam reservados no estoque. No orçamento, marque "Entregue" ou libere a reserva se o cliente desistiu.' : 'Os produtos continuam reservados no estoque. Fale com o franqueado: ele marca a entrega no orçamento.',
+        link: podeOrc ? '#orcamento' : '#estoque', ir: podeOrc ? 'abrir o orçamento ›' : 'ver estoque ›', antes: () => { if (podeOrc) state.orcAberto = o.id; } });
+    }
     if (acabou.length) lista.push({ nivel: 'warn', id: 'acabou', topo: 'zerados', titulo: `${fmt.int(acabou.length)} ${acabou.length === 1 ? 'produto acabou e vendeu' : 'produtos acabaram e venderam'} no último mês`, texto: nomes(acabou), link: '#estoque', ir: 'o que repor ›', antes: () => { state.estSit = 'repor'; } });
   }
 

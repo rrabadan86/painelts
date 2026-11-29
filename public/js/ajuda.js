@@ -73,7 +73,10 @@
       ['Aprovados', 'Orçamentos que viraram venda.'],
       ['Taxa de conversão', 'Aprovados ÷ (aprovados + perdidos).'],
       ['Margem bruta e líquida', 'Na montagem do orçamento, pelo custo de hoje.', C],
-    ], []],
+      ['Reserva no estoque', 'Itens do orçamento aprovado com o mesmo código do estoque ficam separados até "Entregue" ou "Liberar a reserva". Faltam = reservado − saldo, e isso entra no Pedido.'],
+    ], [
+      ['O que acontece quando o cliente aprova?', 'Os produtos ficam reservados no estoque (🔒): o Estoque e o Pedido contam só o que sobra livre, e as mensagens não oferecem o que está separado. Ao entregar, marque "Entregue".'],
+    ]],
     ['hoje', 'Clientes', 'Hoje', 'Quem contatar hoje e por quê: uma mensagem por cliente, pelo WhatsApp da loja.', 'Admin, franqueado e gerente com a tela Clientes', [
       ['Lista do dia', 'Clientes com um motivo para contatar hoje (sumindo, aniversário, hora de repor…). Cada um aparece uma vez, com o motivo mais importante.'],
       ['WhatsApp', 'Abre a conversa com a mensagem pronta. Antes, o painel confere se o cliente pode receber.'],
@@ -186,6 +189,7 @@
       ['Estoque a custo', 'Valor do estoque, com o parado e o que sobra.', C],
       ['Abas', 'O que repor, Perdendo venda, Parados, Sobrando, Com saldo e Todos.'],
       ['Fora de linha', 'Indisponível no site de pedidos há 90 dias ou mais: liquidar.'],
+      ['Livre', 'Saldo − 🔒 reservado para encomenda. Para repor, Dura e Pedir usam o livre, e o Pedir soma o que falta da encomenda.'],
       ['Cobertura', 'A meta de estoque desta tela (decide Para repor e Sobrando). O tamanho do pedido segue os dias do Pedido.'],
       ['Nota depois da planilha', 'Produto com nota de entrada lançada depois da última planilha do AppNext: o ⓘ mostra qual nota (número, data e tipo).'],
     ], []],
