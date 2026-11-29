@@ -36,14 +36,17 @@
    *   hoje       último dia com dados; inicio = primeiro dia com dados
    * → { zerados: { n, comConta, perdaDia }, parado: { n, valor }, valorEstoque }
    */
-  function estoqueLoja({ itens, vendas, ultima, hoje, inicio, paradoDias, foraLinha, temCod }) {
+  function estoqueLoja({ itens, vendas, ultima, hoje, inicio, paradoDias, foraLinha, temCod, reservas }) {
     const R = RUP();
     const zerados = { n: 0, comConta: 0, perdaDia: 0 }, parado = { n: 0, valor: 0 };
+    const RSV = (reservas && reservas.porCod) || {};
     let valorEstoque = 0;
     for (const it of itens || []) {
-      const cod = String(it.cod), qtd = Math.max(0, it.qtd || 0);
+      const cod = String(it.cod), saldo = Math.max(0, it.qtd || 0);
+      // reserva para encomenda (src/reservas.js): zerado e parado pelo livre, como na tela Estoque; o valor do estoque pelo saldo
+      const qtd = RSV[cod] ? Math.max(0, RSV[cod].livre || 0) : saldo;
       const fl = foraLinha ? !!foraLinha(cod) : false;
-      if (it.custo && qtd > 0) valorEstoque += qtd * it.custo;
+      if (it.custo && saldo > 0) valorEstoque += saldo * it.custo;
       if (!fl && R.zerado(qtd, it.un)) {
         const p = R.perda({ vendas: (vendas && vendas.get(cod)) || [], qtd, un: it.un, hoje, inicio });
         if (p) { zerados.n++; if (p.perdaDia != null) { zerados.comConta++; zerados.perdaDia += p.perdaDia; } }
@@ -141,7 +144,9 @@
     const alvo = new Map(), ultima = new Map(), hojeD = TS.todayDay();
     let fimLoja = -Infinity; // o último dia com venda DESTA loja: o mesmo "hoje" da tela Estoque dela (com "Todas as lojas", db.maxDay é o de qualquer loja)
     const fl = (cod) => foraLinhaDe(x.foraDeLinha, cod, hojeD);
-    for (const it of x.estoque.itens) if (!fl(it.cod) && TS.ruptura.zerado(Math.max(0, it.qtd || 0), it.un)) alvo.set(String(it.cod), []);
+    const RSV = (x.reservas && x.reservas.porCod) || {};
+    const livreDe = (it) => (RSV[String(it.cod)] ? Math.max(0, RSV[String(it.cod)].livre || 0) : Math.max(0, it.qtd || 0));
+    for (const it of x.estoque.itens) if (!fl(it.cod) && TS.ruptura.zerado(livreDe(it), it.un)) alvo.set(String(it.cod), []);
     for (let i = 0; i < db.n; i++) {
       if (soLoja && !soLoja.has(db.loja[i])) continue;
       const d = db.day[i];
@@ -151,7 +156,7 @@
       const c = M.casar(i), l = c && alvo.get(String(c.it.cod));
       if (l) { const q = db.qtd[i] || 0; l.push({ d, q: c.kg ? (q * c.g) / 1000 : q, v: db.vt[i] || 0 }); }
     }
-    return estoqueLoja({ itens: x.estoque.itens, vendas: alvo, ultima, hoje: Number.isFinite(fimLoja) ? fimLoja : db.maxDay, inicio: db.minDay, paradoDias: (x.cfg && x.cfg.paradoDias) || 60, foraLinha: fl, temCod: !!(db.D.cod && db.D.cod.some((c) => c)) });
+    return estoqueLoja({ itens: x.estoque.itens, vendas: alvo, ultima, hoje: Number.isFinite(fimLoja) ? fimLoja : db.maxDay, inicio: db.minDay, paradoDias: (x.cfg && x.cfg.paradoDias) || 60, foraLinha: fl, reservas: x.reservas, temCod: !!(db.D.cod && db.D.cod.some((c) => c)) });
   }
   /** validade de uma loja: valor em risco (< 60 dias, com os vencidos), vencidos e o que vence em 30 dias */
   async function validadeDe(lojaId) {
