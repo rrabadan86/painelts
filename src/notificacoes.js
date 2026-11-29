@@ -67,7 +67,7 @@ async function tg(token, metodo, corpo) {
     if (!j.ok) throw new Error(j.description || `Telegram HTTP ${r.status}`);
     return j.result;
   } catch (e) {
-    const msg = e.name === 'AbortError' ? 'o Telegram não respondeu' : e.message === 'fetch failed' ? 'sem conexão com o Telegram (a VPS consegue acessar api.telegram.org?)' : String(e.message).replace(token, '***');
+    const msg = e.name === 'AbortError' ? 'o Telegram não respondeu' : e.message === 'fetch failed' ? 'sem conexão com o Telegram (a VPS consegue acessar api.telegram.org?)' : (token ? String(e.message).split(token).join('***') : String(e.message));
     throw new Error(msg);
   } finally { clearTimeout(t); }
 }
@@ -85,10 +85,27 @@ async function conversasTelegram() {
   const ja = new Set(c.telegram.destinos.map((d) => String(d.chatId)));
   return [...m.values()].filter((x) => !ja.has(x.chatId));
 }
+/** mensagem longa em partes de até `max` (o Telegram aceita 4096): corta na última quebra de linha da parte quando dá,
+ *  e nunca no meio de um emoji (par de "surrogates" do UTF-16) — OPE-08 */
+function partesTelegram(texto, max = 3900) {
+  const out = [];
+  let i = 0;
+  while (i < texto.length) {
+    let fim = Math.min(texto.length, i + max);
+    if (fim < texto.length) {
+      const nl = texto.lastIndexOf('\n', fim - 1);
+      if (nl > i + max / 2) fim = nl + 1;
+      else { const c = texto.charCodeAt(fim - 1); if (c >= 0xd800 && c <= 0xdbff) fim--; }
+    }
+    out.push(texto.slice(i, fim));
+    i = fim;
+  }
+  return out;
+}
 async function enviarTelegram(chatId, texto) {
   const c = ler();
   // Telegram limita 4096 caracteres por mensagem
-  for (let i = 0; i < texto.length; i += 3900) await tg(c.telegram.token, 'sendMessage', { chat_id: chatId, text: texto.slice(i, i + 3900), disable_web_page_preview: true });
+  for (const parte of partesTelegram(texto)) await tg(c.telegram.token, 'sendMessage', { chat_id: chatId, text: parte, disable_web_page_preview: true });
 }
 
 // ---------- e-mail ----------

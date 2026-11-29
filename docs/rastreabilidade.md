@@ -89,7 +89,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 |---|---|---|---|---|
 | IA-01 | Só admin e franqueado usam (ver PERF-12) | `IA.podeUsar` + 3 telas | `ia.test` | 🟡 |
 | IA-02 | Servidor só oferece a ferramenta se o perfil pode | `iaprompts.js` `ferramentas` | `ia.test` "ferramentas por perfil" | ✅ (função) |
-| IA-03 | O navegador confere `pode` de novo antes de executar | `ia.js` `executar` | — | ❌ |
+| IA-03 | O navegador confere `pode` de novo antes de executar | `ia.js` `executar` | `ia-regras.test.js` (5 testes) | ✅ |
 | IA-04 | A IA só consulta: nenhuma ferramenta grava | `iaprompts.js`; `conferirMensagens` | `ia.test` (recusa `tool_use` do usuário) | 🟡 (falta fixar a lista de ferramentas) |
 | IA-05 | Análise do dia: uma por loja por dia, compartilhada | `server.js` diagnóstico; `ia.js` `umaVez` | `ia.test` "gerado uma vez por arquivo"; `ia.spec` "análise do dia" | 🟡 |
 | IA-06 | Chave por loja, AES-256-GCM, fora do Git | `ia.js` | `ia.test` | ✅ |
@@ -101,7 +101,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | IA-12 | `consultar_compras` lê as notas de entrada, não as vendas | `ia.js` `consultarCompras` | `ia.spec` "margem… notas de entrada" | ✅ |
 | IA-13 | Erro de rede: espera, tenta uma vez, mensagem em português | `ia.js` `iaApi` | `ia.spec` "conexão que cai" | 🟡 |
 | IA-14 | Histórico por pessoa e loja, sem a lista de clientes | `iaconversas.js` | `ia.test` "histórico de conversas" | ✅ |
-| IA-15 | Clientes só com primeiro nome + inicial | `ia.js` `consultarClientes` | — | ❌ |
+| IA-15 | Clientes só com primeiro nome + inicial | `ia.js` `consultarClientes` | `ia-regras.test.js` (3 testes) | ✅ |
 | IA-16 | Auditoria e limite de pedidos da IA | `server.js` | `seguranca-perfis.test` IA-16 | ✅ |
 
 ## 4. NF-e, devolução e notas de entrada (NFE)
@@ -457,18 +457,18 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 
 | Código | Regra | Onde está garantida | Teste | Cobertura |
 |---|---|---|---|---|
-| VEN-01 | Carrega 24 meses + mês atual | `main.js` `desdeParcial`; servidor | — | ❌ |
-| VEN-02 | Histórico completo carrega sozinho quando a tela precisa | `main.js` `precisaCompleto` | — | ❌ |
-| VEN-03 | Botão "Carregar desde…" | `pages.js` | — | ❌ |
+| VEN-01 | Carrega 24 meses + mês atual (o pacote só sai marcado parcial quando alguma venda ficou de fora) | `main.js` `desdeParcial`; servidor | `vendas-regras.test.js` (4 testes) | ✅ |
+| VEN-02 | Histórico completo carrega sozinho quando a tela precisa | `main.js` `precisaCompleto` | `vendas-regras.test.js` | ✅ |
+| VEN-03 | Botão "Carregar desde…" | `pages.js` | `vendas-regras.test.js` | ✅ |
 | VEN-04 | Atalhos de período pelo último dia com venda | `pages.js` | `filtros-topo.spec` PER-ONTEM | 🟡 — só o atalho "Ontem" |
-| VEN-05 | Só o mês (sem ano) = o mês em todos os anos | `pages.js`; `core.js` | — | ❌ |
+| VEN-05 | Só o mês (sem ano) = o mês em todos os anos | `pages.js`; `core.js` | `vendas-regras.test.js` (3 testes) | ✅ |
 | VEN-06 | Cupom único = cupom + loja + dia | `core.js` | `blind` "chaveCupom…" | ✅ |
 | VEN-07 | TKM, PMA e IPA na mesma base (faturamento oficial, itens sem consumível, atendimentos = cupons únicos) | `contas.js` `resumo`; `core.js` `metricas` | `contas.test` ATD-01, FAT-01; `contas.spec` CUP-01 | ✅ |
 | VEN-08 | Consumíveis entram no faturamento, não contam como item | `core.js`; `fechamento.js` | `contas.spec` CUP-01 (itens da tela Cupons = conta oficial) | 🟡 — consumível sem controle sem teste próprio |
-| VEN-09 | Desconto por unidade ou por linha detectado nos dados | `core.js` | — | ❌ |
+| VEN-09 | Desconto por unidade ou por linha detectado nos dados | `core.js` | `vendas-regras.test.js` (3 testes) | ✅ |
 | VEN-10 | Prêmio de fidelidade a R$ 0,01 reconhecido | `core.js` `ehResgate` | `voltar.spec` (indireto) | 🟡 |
-| VEN-11 | Resumo e Comparativos sem "SEM VENDEDOR" | `pages.js` | — | ❌ |
-| VEN-12 | Comparação com o período anterior / ano anterior | `pages.js` | — | ❌ |
+| VEN-11 | Gráficos por vendedor dos Comparativos (indicadores, mix, pacotes) sem "SEM VENDEDOR", em branco e quem não é da equipe (`excluiComparativos`); a tabela do Resumo mostra a linha "SEM VENDEDOR" de propósito (o total é a loja inteira) | `pages.js` | `vendas-regras.test.js` (4 testes) | ✅ — mix corrigido, ver K-02 |
+| VEN-12 | Comparação com o período anterior / ano anterior | `pages.js` | `vendas-regras.test.js` (5 testes) | ✅ |
 | VEN-13 | Meta do mês (ver EQP-01) | `core.js`; `indicadores.js` | `voltar.spec` (só aparece) | 🟡 |
 | VEN-14 | Projeção do mês: pelo dia da semana, sem o dia em andamento, feriado/fechado conta zero, período personalizado parte do fim do período; mesma conta na tela e no servidor | `contas.js` `projecaoMes`; `extras.js` | `contas.test` PROJ-01…05; `contas.spec` | ✅ |
 | VEN-15 | Promoção: antes × durante, pela média por dia | `pages.js` | `telas.spec`; `regras.spec` | 🟡 |
@@ -594,10 +594,10 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | OPE-02 | Itens: vendedora não edita; 1 a 40 por parte | `checklist.js`; servidor | `checklist.test` | 🟡 |
 | OPE-03 | Checklist no e-mail de fechamento | `checklist.js`; `notificacoes.js` | `checklist.test` | ✅ |
 | OPE-04 | Contas do fechamento do dia (como a planilha antiga) | `fechamento.js` | `blind` "fechamento e classificação…" | 🟡 |
-| OPE-05 | Envio automático do fechamento | `notificacoes.js` | — | ❌ |
-| OPE-06 | Quem recebe o fechamento | `notificacoes.js` | — | ❌ |
-| OPE-07 | Avisos ao administrador (coleta falhou, loja sem vendas) | `avisos.js` | — | ❌ |
-| OPE-08 | Telegram: token nunca aparece; mensagem longa em partes | `notificacoes.js` | — | ❌ |
+| OPE-05 | Envio automático do fechamento (uma vez por dia; loja desligada não envia; falha não marca o dia) | `notificacoes.js` | `fechamento-avisos.test.js` (4 testes) | ✅ |
+| OPE-06 | Quem recebe o fechamento | `notificacoes.js` | `fechamento-avisos.test.js` (6 testes) | ✅ |
+| OPE-07 | Avisos ao administrador (coleta falhou, loja sem vendas) | `avisos.js` | `fechamento-avisos.test.js` (5 testes) | ✅ |
+| OPE-08 | Telegram: token nunca aparece; mensagem longa em partes (na quebra de linha, nunca no meio de um emoji) | `notificacoes.js` (`partesTelegram`) | `fechamento-avisos.test.js` (5 testes) | ✅ — corrigido, ver K-03/K-04 |
 | OPE-INI-01 | Início (revisão de 22/11/2026): grupos de avisos com "Dados e configuração" primeiro e os outros pela gravidade do pior aviso (empate na ordem fixa); aviso já em "O que fazer primeiro" marcado, não repetido como novidade | `inicio.js` (`ordemGrupos`, `TS.inicioCalc`, campo `topo`); `visaodono.js` (`carregarLoja`, `acoes`) | `leiaute.spec` "Dados e configuração primeiro", "a conta da ordem dos grupos" | ✅ |
 | OPE-INI-02 | Fonte de aviso que falha aparece ("Não consegui conferir X agora · Tentar de novo"); nunca "Nada pedindo atenção" sem ter conferido | `inicio.js` (`falhas`, `.ini-falhou`) | `leiaute.spec` "uma fonte que falha aparece" | ✅ |
 | OPE-INI-03 | Meta de hoje no Início (saiu de Clientes → Hoje); um número por fato: o herói mostra o % da meta e a projeção das vendas da meta, o faturamento do mês fica no Resumo e no Resultado; "Liquidar lotes" no mesmo valor de Validade em risco; saudação pelo relógio de São Paulo | `clientes.js` (`TS.cartaoMetaDia`); `inicio.js` (`heroi`, `horaSP`); `visaodono.js` (`acoes` criticos a custo) | `visaodono.spec` "a meta de hoje é dividida…"; `voltar.spec` "Início: meta do dia"; `leiaute.spec` (horaSP); `visaodono.test` | ✅ |
@@ -609,12 +609,12 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | Código | Regra | Onde está garantida | Teste | Cobertura |
 |---|---|---|---|---|
 | APP-01 | Dados guardados no aparelho (ver SEG-16) | `main.js` | `guardados.spec` | 🟡 |
-| APP-02 | Servidor responde 304 quando nada mudou | `server.js`; `main.js` | — | ❌ (a apresentação não passa por aqui) |
-| APP-03 | Compressão brotli/gzip | `server.js` | — | ❌ |
+| APP-02 | Servidor responde 304 quando nada mudou (também na apresentação) | `server.js`; `main.js` | `servidor-app.test.js` (3 testes); `atualizacao.spec.js` | ✅ |
+| APP-03 | Compressão brotli/gzip | `server.js` | `servidor-app.test.js` (3 testes) | ✅ |
 | APP-04 | Erro de rede: espera, tenta de novo, mensagem em português | `core.js` `erroDeRede`/`esperarVisivel` | `ia.spec`; `guardados.spec` | 🟡 — várias telas ainda mostram o texto em inglês, ver C-04 |
 | APP-05 | `TS.aoConfirmar`: aplica ao sair do campo | `main.js` | `esc` "digitar a hora inteira" | 🟡 |
-| APP-06 | Aviso "O painel foi atualizado" | `main.js` | — | ❌ |
-| APP-07 | Atualizações: só instalam versões que passaram nos testes do GitHub | `atualizador.sh`; `admin-api.js` `sistema` | — | ❌ |
+| APP-06 | Aviso "O painel foi atualizado" (fora da apresentação) | `main.js` | `atualizacao.spec.js` (2 testes) | ✅ |
+| APP-07 | Atualizações: só instalam até a versão mais nova que passou nos testes do GitHub; "Atualizar sem esperar os testes" (admin, auditado) instala o main inteiro; instalação sem o ramo "testes" instala o main | `atualizador.sh`; `admin-api.js` `sistema` | `servidor-app.test.js` (6 testes) | ✅ |
 | HOMOLOG-01 | Painel de homologação (decisão do dono, 24/11/2026): com `PAINEL_AMBIENTE=homologacao` nada sai do painel — coletor e robô do WhatsApp desligados mesmo configurados; e-mail, Telegram, notificação no aparelho, IA, GitHub e leitura do e-mail da FIXE recusados no servidor com a explicação; sem avisos, resumo diário nem consulta do site agendados; a tela recebe o ambiente e mostra a faixa amarela; o admin pede a cópia da loja (o atualizador da VPS copia, sem conversas, fila de envio, senhas nem chaves) | `src/config.js` (`homolog`, `travaHomolog`); `coletor.js`/`zap.js` (`ativo`); `notificacoes.js`, `webpush.js`, `push.js`, `ia.js`, `github.js`, `fixemail.js`; `server.js` (`/api/eu` ambiente, agendas); `admin-api.js` (`/homolog/copiar`); `main.js`/`styles.css` (faixa); `docker-compose.homolog.yml`; `scripts/homolog-copiar.sh` | `homolog.test` HOMOLOG-01 | 🟡 (a cópia da loja e o Caddy só se conferem na VPS) |
 | HOMOLOG-02 | Versões agrupadas (decisão do dono, 24/11/2026): a produção, a partir da primeira tag `versao-AAAA-MM-DD`, instala só a versão liberada mais nova que passou nos testes (nunca o `main` à frente dela) e diz qual é na tela; sem versão liberada, segue o `main` testado como antes; a homologação instala sozinha o `main` testado, com o compose dela e sem backup | `scripts/atualizador.sh` (`porversoes`, `alvo`, `liberadas`, `nomeversao`, `HOMOLOG`, `COMPOSE`); `admin-api.js` (`sistema`: ambiente, trilho, versões); `sistema.js` | `atualizador.test` HOMOLOG-02 (repositórios e docker de mentira) | ✅ |
 | HOMOLOG-03 | Liberar pela homologação (decisão do dono, 24/11/2026): botão "Liberar esta versão para a produção" (só admin, só na homologação, X-Painel, auditado) libera só a versão instalada lá; o cartão mostra o estado — "⏳ Liberação pedida" (`liberando` na situação) e depois "✅ Versão … liberada para a produção" com quando, quem e o que fazer na produção, mais o aviso logo depois de confirmar; o atualizador da homologação recusa outra versão e a que não passou nos testes, anota na pasta de controle da produção (sem repetir) e pede a ela que verifique já; a produção instala a liberada mais nova e só ela; os avisos "Falta configurar" e "atualização falhou" não aparecem na homologação | `scripts/atualizador.sh` (`liberadas`, `LIBF`, passo 0c); `admin-api.js` (`/homolog/liberar`, `sistema`: versões); `sistema.js` (botão); `guia.js`/`inicio.js` (sem avisos na homologação) | `atualizador.test` HOMOLOG-03; `homolog.test` (rota) | ✅ |
@@ -623,7 +623,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | AJUDA-02 | "?" ao lado do título de cada tela abre a ficha dela por cima, sem sair do lugar; "‹ Voltar para a tela" fecha (camada: o "voltar" do celular também fecha); tela que se redesenha sozinha ganha o "?" de novo (observa o conteúdo) | `public/js/ajuda.js` (`marcarTitulo`, `observar`); `public/js/main.js` (`TS.render`) | `ajuda.spec` AJUDA-02 (todas as telas no computador) | ✅ |
 | AJUDA-03 | Cada pessoa vê só as fichas das telas do menu dela (`TS.paginas()`); linha marcada `C` (custo, margem, lucro, CMV) só para quem vê custo; as fichas e perguntas que a vendedora pode ver não falam de custo | `public/js/ajuda.js` (`fichas`, `faq`, `veCusto`) | `ajuda.test` AJUDA-03; `tests/perfis/perfis.spec.js` AJUDA-03 (vendedora) | ✅ |
 | AJUDA-04 | O "?" da Ajuda usa uma classe só dele (`aj-q`): com a mesma classe do título do editor do dia da escala (`aj-tit`), o título ficava espremido num círculo com "?" (visto pelo dono em 26/11/2026) | `ajuda.js` (`marcarTitulo`); `styles.css` | `banco-horas.spec` "BANCO-03 (tela)" | ✅ |
-| APP-08 | Tabela pagina sozinha (100 por página; 40 cartões no celular) | `components.js` | — | ❌ — celular só pagina acima de 60 |
+| APP-08 | Tabela pagina sozinha (100 por página acima de 150 linhas; 40 cartões no celular acima de 40) | `components.js` | `vendas-regras.test.js` (4 testes) | ✅ — corrigido, ver K-01 |
 | APP-09 | ⓘ tocável nas colunas (computador e celular) | `components.js` | `dicas.spec` | 🟡 (só Preços) |
 | APP-10 | Celular: tabela vira cartão, nada passa da borda | `components.js` | `telas.spec` (26 telas); `voltar.spec` | 🟡 (cartões próprios não conferidos) |
 | APP-11 | Nunca escrever "null" na tela | `.filter(Boolean)` | `telas.spec`; `config-sem-null.spec` | 🟡 — **Pedido no celular, ver A-08** |
@@ -772,6 +772,15 @@ Todos os da lista A foram conferidos no código, um por um.
 | J-03 | ~~Loja sem equipe salva contava as horas do feriado sem intervalo~~ — **corrigido** (usa a equipe padrão: 60 min) | ESC-30 | `public/js/feriados.js` (`equipeDe`) |
 | J-04 | Comentário do "Replicar" falava em seguir o rodízio; o código leva os ajustes que repetem para os mesmos dias da semana — comentário corrigido e variáveis sem uso tiradas | ESC-23 | `public/js/mapa.js` |
 
+### K. Etapa 4 dos testes que faltavam (vendas, fechamento, avisos, atualização e IA, 29/11/2026)
+| # | Achado | Regra | Onde |
+|---|---|---|---|
+| K-01 | ~~No celular, a tabela em cartões só dividia em páginas acima de 60 itens (50 cartões numa página só)~~ — **corrigido** (40 por página a partir de 41) | APP-08 | `public/js/components.js` |
+| K-02 | ~~Comparativos: o "Mix de vendas por vendedor" mostrava "SEM VENDEDOR" e o vendedor em branco como barras~~ — **corrigido** (`excluiComparativos`, como os outros gráficos por vendedor) | VEN-11 | `public/js/pages.js` |
+| K-03 | ~~Erro do Telegram com o endereço duas vezes mostrava o token na segunda~~ — **corrigido** (troca todas as ocorrências) | OPE-08 | `src/notificacoes.js` (`tg`) |
+| K-04 | ~~Mensagem longa do Telegram cortada no meio de um emoji (as duas partes viravam texto inválido)~~ — **corrigido** (`partesTelegram`: corta na quebra de linha ou antes do emoji) | OPE-08 | `src/notificacoes.js` |
+| K-05 | Divergências registradas: a tabela do Resumo mostra "SEM VENDEDOR" de propósito; o atualizador instala uma versão que falhou junto com uma mais nova que passou ("vale pela mais nova") | VEN-11, APP-07 | — |
+
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |
 |---|---|---|---|
@@ -831,7 +840,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 |---|---|---|---|---|
 | Perfis e permissões (PERF) | 34 | 13 | 17 | 4 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 6 | 10 | 3 |
-| IA (IA) | 16 | 8 | 6 | 2 |
+| IA (IA) | 16 | 10 | 6 | 0 |
 | NF-e, devolução e notas de entrada (NFE) | 49 | 34 | 12 | 3 |
 | Dinheiro com a franquia (FRQ) | 19 | 13 | 6 | 0 |
 | Coletor e robôs (COL) | 7 | 1 | 2 | 4 |
@@ -840,12 +849,12 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Estoque, inventário, lotes e pedido (EST) | 83 | 69 | 13 | 1 |
 | Preços, custos e notas de entrada (PRC) | 42 | 24 | 8 | 10 |
 | Resultado e rentabilidade (RES) | 51 | 45 | 6 | 0 |
-| Vendas e métricas (VEN) | 28 | 13 | 8 | 7 |
+| Vendas e métricas (VEN) | 28 | 20 | 8 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 83 | 69 | 10 | 4 |
 | Orçamento (ORC) | 7 | 6 | 1 | 0 |
-| Checklist, fechamento e avisos (OPE) | 13 | 6 | 3 | 4 |
-| Estrutura do painel e atualização (APP) | 50 | 32 | 13 | 5 |
-| **Total** | **559** | **383 (69%)** | **126 (23%)** | **50 (9%)** |
+| Checklist, fechamento e avisos (OPE) | 13 | 10 | 3 | 0 |
+| Estrutura do painel e atualização (APP) | 50 | 37 | 13 | 0 |
+| **Total** | **559** | **401 (72%)** | **126 (23%)** | **32 (6%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
