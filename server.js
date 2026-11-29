@@ -2028,13 +2028,18 @@ const contaDaLoja = (loja) => {
   try { fidelidade = premiosDaLoja(loja, compras); } catch (e) { console.error('[conta-franquia] prêmios:', e.message); fidelidade = { erro: 'Não deu para calcular os prêmios de fidelidade.', meses: [], resumo: {} }; }
   return { ...CF.conta(loja.id, { saidas: NFS.lista(loja.id).notas, compras, devsPainel: DEV.lista(loja.id) }), fidelidade };
 };
+// quem não vê clientes (gerente com Notas e sem Clientes) recebe os resgates sem CPF nem nome (PERF-07, A-02)
+const contaPara = (req, conta) => {
+  if (podeClientes(req) || !conta || !conta.fidelidade || !Array.isArray(conta.fidelidade.meses)) return conta;
+  return { ...conta, fidelidade: { ...conta.fidelidade, meses: conta.fidelidade.meses.map((m) => ({ ...m, resgates: (m.resgates || []).map((r) => ({ ...r, cpf: '', cliente: '' })) })) } };
+};
 app.post('/api/conta-franquia/royalties', express.json({ limit: '5kb' }), (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
   const loja = lojaCF(req, res, true); if (!loja) return;
   const r = CF.royalties(loja.id, req.body || {}, req.user);
   if (r.erro) return res.status(400).json({ erro: r.erro });
   C.auditar(req.user, req.body.tipo === 'apagar' ? 'apagou desconto nos royalties (fidelidade)' : 'lançou desconto nos royalties (fidelidade)', loja.id, { loja: loja.id, ref: req.body.ref || null, premios: req.body.premios || null, valor: req.body.valor || null });
-  res.json(contaDaLoja(loja));
+  res.json(contaPara(req, contaDaLoja(loja)));
 });
 // cobrança à franquia por e-mail: rascunho (para revisar) e envio (só com clique e confirmação; fica registrado)
 const COB = require('./src/cobranca');
@@ -2162,7 +2167,7 @@ setInterval(async () => {
 }, 5 * 60 * 1000).unref();
 app.get('/api/conta-franquia', (req, res) => {
   const loja = lojaCF(req, res); if (!loja) return;
-  try { res.json(contaDaLoja(loja)); } catch (e) { console.error('[conta-franquia]', e); res.status(500).json({ erro: 'Erro ao montar a conta com a franquia: ' + C.msgErro(e) }); }
+  try { res.json(contaPara(req, contaDaLoja(loja))); } catch (e) { console.error('[conta-franquia]', e); res.status(500).json({ erro: 'Erro ao montar a conta com a franquia: ' + C.msgErro(e) }); }
 });
 app.post('/api/conta-franquia/acao', express.json({ limit: '5kb' }), (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
@@ -2180,7 +2185,7 @@ app.post('/api/conta-franquia/acao', express.json({ limit: '5kb' }), (req, res) 
   } catch (e) { console.error('[conta-franquia] ação:', e); return res.status(500).json({ erro: 'Não deu para salvar: ' + C.msgErro(e) }); }
   if (r.erro) return res.status(400).json({ erro: r.erro });
   C.auditar(req.user, 'conta com a franquia: ' + String(req.body.tipo), loja.id, { loja: loja.id, nota: req.body.nota || null, creditos: req.body.creditos || (req.body.credito ? [req.body.credito] : []), ...(req.body.tipo === 'compensar' ? { como: String(req.body.como || ''), nf: req.body.nf ? String(req.body.nf).slice(0, 20) : undefined, mes: req.body.mes ? String(req.body.mes).slice(0, 7) : undefined } : {}) });
-  res.json(contaDaLoja(loja));
+  res.json(contaPara(req, contaDaLoja(loja)));
 });
 // checklist de abertura e fechamento: qualquer pessoa da loja marca (com nome e hora); a lista muda em Configurações
 const CK = require('./src/checklist');
@@ -2254,6 +2259,7 @@ app.delete('/api/orcamentos/:id', (req, res) => {
   const loja = lojaOrc(req, res); if (!loja) return;
   const r = ORC.excluir(loja.id, String(req.params.id));
   if (r.erro) return res.status(400).json({ erro: r.erro });
+  C.auditar(req.user, 'excluiu orçamento', loja.id, { loja: loja.id, id: String(req.params.id) });
   res.json({ ok: true });
 });
 // ======================= Inteligência artificial (chave da Anthropic de cada franqueado) =======================
@@ -2676,7 +2682,7 @@ app.get('/api/inventario', async (req, res) => {
   const fams = new Map();
   for (const i of cat) { const f = INV.familia(i.tipo); if (f) fams.set(f, (fams.get(f) || 0) + 1); }
   const todas = INV.lista(loja.id);
-  const contagens = req.perfil === 'vendedor' ? todas.map((x) => ({ ...x, ajuste: null })) : todas;
+  const contagens = !podeCustos(req) ? todas.map((x) => ({ ...x, ajuste: null })) : todas; // o ajuste é em R$ de custo (D-07)
   res.json({
     contagens, estoqueEm: est && est.em, perfil: req.perfil,
     grupos: conta('grupo'), subs: [...subs].map(([k, n]) => [...k.split('|'), n]), tipos: conta('tipo'), familias: [...fams].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR')),
@@ -2737,7 +2743,11 @@ app.get('/api/inventario/contagem', async (req, res) => {
       }
     } catch { /* ok */ }
   }
-  res.json({ ...c, estoqueEm: est && est.em, agora, podeRevisar: true, resto: r, restoFora: [...INV.gruposFora(c, r)], podeEnviar: COL.ativo(), robo });
+  // custo só para quem tem tela de custo (D-07, PRC-02): a gerente com só o Inventário conta e revisa sem ver o custo
+  const fora = [...INV.gruposFora(c, r)];
+  const semC = (l) => (Array.isArray(l) ? l.map((i) => ({ ...i, custo: null })) : l);
+  const cv = podeCustos(req) ? c : { ...c, itens: semC(c.itens), planilha: c.planilha ? { ...c.planilha, itens: semC(c.planilha.itens) } : c.planilha };
+  res.json({ ...cv, estoqueEm: est && est.em, agora, podeRevisar: true, resto: podeCustos(req) ? r : semC(r), restoFora: fora, podeEnviar: COL.ativo(), robo });
 });
 // enviar direto para o AppNext: o robô importa a planilha (confere item a item o que o AppNext leu antes de salvar)
 app.post('/api/inventario/contagem/:id/enviar', express.json({ limit: '2kb' }), async (req, res) => {
@@ -3036,6 +3046,15 @@ app.get('/api/espera', async (req, res) => {
   if (raw && Array.isArray(raw.vendas)) for (const v of raw.vendas) if (!v.data || v.data >= corte) addV(v.vendedor);
   for (const p of d.pedidos) addV(p.vendedora);
   const vendedoras = [...vMap.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  // a vendedora não recebe o nome nem o login das colegas (PERF-08, A-01): só o dela; o resto vira "COLEGA" / "equipe"
+  if (req.perfil === 'vendedor') {
+    const eu = ESP.ESQ(req.vendedor || '');
+    const minha = (n) => !!eu && ESP.ESQ(n || '') === eu;
+    const vend = (n) => (n && !minha(n) ? 'COLEGA' : n), quem = (u) => (u && u !== req.user ? 'equipe' : u);
+    const marca = (x) => (x && typeof x === 'object' ? { ...x, ...('vendedora' in x ? { vendedora: vend(x.vendedora) } : {}), ...('por' in x ? { por: quem(x.por) } : {}) } : x);
+    const pedidos = d.pedidos.map((p) => ({ ...p, vendedora: vend(p.vendedora), por: quem(p.por), avisado: marca(p.avisado), cancelado: marca(p.cancelado), voltou: marca(p.voltou) }));
+    return res.json({ pedidos, modelo: d.modelo, dias: ESP.DIAS_COMPRA, podeModelo: false, lojaNome: loja.nome, vendedoras: vendedoras.filter(minha) });
+  }
   res.json({ pedidos: d.pedidos, modelo: d.modelo, dias: ESP.DIAS_COMPRA, podeModelo: req.perfil !== 'vendedor', lojaNome: loja.nome, vendedoras });
 });
 // produtos para escolher: o cadastro do AppNext (com o tamanho) e o que já foi vendido; marca o que está em falta
@@ -3128,6 +3147,7 @@ app.post('/api/espera/:id/:acao', express.json({ limit: '2kb' }), (req, res) => 
   if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
   const r = ESP.acao(loja.id, String(req.params.id), String(req.params.acao), req.user, req.body || {});
   if (r.erro) return res.status(400).json({ erro: r.erro });
+  C.auditar(req.user, `lista de espera: ${String(req.params.acao).slice(0, 20)}`, loja.id, { loja: loja.id, id: String(req.params.id) }); // sem dado do cliente
   res.json({ ok: true, pedido: r.ok });
 });
 app.put('/api/espera/modelo', express.json({ limit: '4kb' }), (req, res) => {
@@ -3655,7 +3675,7 @@ app.post('/api/script', express.json({ limit: '2kb' }), async (req, res) => {
         const itens = Array.isArray(req.body && req.body.itens) ? req.body.itens.filter((i) => ITENS.includes(i)) : null;
         if (itens && !itens.length) return res.status(400).json({ erro: 'Marque pelo menos um item para buscar.' });
         const r = await COL.rodar(loja.id, req.user, itens);
-        if (r.status === 200) console.log(`[script] ${req.user} acionou o script de ${loja.id} (VPS)`);
+        if (r.status === 200) { console.log(`[script] ${req.user} acionou o script de ${loja.id} (VPS)`); C.auditar(req.user, 'pediu a coleta agora (Sincronizar agora)', loja.id, { loja: loja.id, itens: itens || 'tudo' }); }
         return res.status(r.status === 200 ? 200 : r.status).json(r.status === 200 ? { ok: true } : { erro: r.json.erro || 'Falha no coletor.' });
       }
     } catch (e) {

@@ -24,34 +24,34 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 
 | Código | Regra | Onde está garantida | Teste | Cobertura |
 |---|---|---|---|---|
-| PERF-01 | Só entra quem está ativo, no prazo e com loja; o perfil vem do cadastro, nunca da tela | `server.js` middleware de login (~721-745), `config.js` `expirado`/`lojasDoUsuario` | `seguranca.test` (login, "Sair" que vale depois de reiniciar, sessões); todos os testes que sobem o servidor entram pelo login de verdade com o perfil do cadastro | 🟡 — falta o caso "inativo ou fora do prazo não entra" |
+| PERF-01 | Só entra quem está ativo, no prazo e com loja; o perfil vem do cadastro, nunca da tela | `server.js` middleware de login (~721-745), `config.js` `expirado`/`lojasDoUsuario` | `seguranca.test` (login, "Sair" que vale depois de reiniciar, sessões); todos os testes que sobem o servidor entram pelo login de verdade com o perfil do cadastro; `perfis-seguranca2.test.js` | ✅ |
 | PERF-02 | Só existem 4 perfis (admin, franqueado, gerente, vendedor) | `config.js` (~24, 86), `admin-api.js` (~753) | `seguranca-perfis.test` PERF-02 | ✅ |
-| PERF-03 | Cada pessoa só lê e grava nas lojas dela | `req.lojas.find(...)` em todas as rotas; `admin-api.js` `lojaPermitida` | `franqueado-loja.test` (coletor, notas, robô do pedido, resumo, guia, carrinho, CFOP, conversas); `conferencia-rotas.test`; `perdas-rota.test`; `metahoje.test`; `celulares.test`; `conversas-midia.test`; `zap-rotas.test`; `permissoes-telas.test` (A pagar) | 🟡 — muitas rotas com "nunca a loja dos outros", não todas |
-| PERF-04 | Vendedora nunca recebe custo nem margem do servidor | `/api/dados` sem custo (`sources.js`); `podeTela`/`podeCustos`; validade `semCusto`; inventário `paraUsuario` | `inventario.test`, `lotes.test`, `ia.test` (funções) | 🟡 |
+| PERF-03 | Cada pessoa só lê e grava nas lojas dela | `req.lojas.find(...)` em todas as rotas; `admin-api.js` `lojaPermitida` | `franqueado-loja.test` (coletor, notas, robô do pedido, resumo, guia, carrinho, CFOP, conversas); `conferencia-rotas.test`; `perdas-rota.test`; `metahoje.test`; `celulares.test`; `conversas-midia.test`; `zap-rotas.test`; `permissoes-telas.test` (A pagar); `perfis-seguranca2.test.js` | ✅ |
+| PERF-04 | Vendedora nunca recebe custo nem margem do servidor | `/api/dados` sem custo (`sources.js`); `podeTela`/`podeCustos`; validade `semCusto`; inventário `paraUsuario` | `inventario.test`, `lotes.test`, `ia.test` (funções); `perfis-seguranca2.test.js` | ✅ |
 | PERF-05 | Gerente só vê custo com uma tela de custo liberada (Rentabilidade, Estoque, Preços, Notas, Pedido ou Resultado) | `server.js` `podeTela`/`podeCustos` | `permissoes-telas.test` "telas de custo: gerente sem a tela e vendedora não recebem"; `perdas-rota.test` | ✅ |
-| PERF-06 | Vendedora não recebe dados de clientes | `filtrarPorPerfil`, `podeClientes`, contatos, campanhas | `ia.test`; `zap-rotas.test` (vendedora não vê situação, QR nem lista); `celulares.test`; `franqueado-loja.test` CONV-07; `conversas-midia.test` | 🟡 — `/api/dados` (CPF e celular no pacote) sem teste de rota |
-| PERF-07 | Gerente só recebe dados de clientes com a tela Clientes | `podeClientes`, `perfilDados` | `zap-rotas.test` (gerente sem Clientes: nada do robô); `conferencia-rotas.test` | 🟡 — conta com a franquia (A-02) sem teste |
-| PERF-08 | Vendedora não vê nome nem dados das colegas ("COLEGA N") | `filtrarPorPerfil` (~156-209) | — | ❌ — **furo: Lista de espera, ver A-01** |
-| PERF-09 | Orçamento: só admin e franqueado | `lojaOrc` (`podeContabilidade`) | `orcamentos.test`, `voltar.spec` (como admin) | ❌ (permissão) |
-| PERF-10 | Enviar reajuste à franquia: só admin e franqueado | `podeReajuste` | `reajuste.spec` (como admin) | ❌ (permissão) |
+| PERF-06 | Vendedora não recebe dados de clientes | `filtrarPorPerfil`, `podeClientes`, contatos, campanhas | `ia.test`; `zap-rotas.test` (vendedora não vê situação, QR nem lista); `celulares.test`; `franqueado-loja.test` CONV-07; `conversas-midia.test`; `perfis-seguranca2.test.js` | ✅ |
+| PERF-07 | Gerente só recebe dados de clientes com a tela Clientes | `podeClientes`, `perfilDados` | `zap-rotas.test` (gerente sem Clientes: nada do robô); `conferencia-rotas.test`; `perfis-seguranca2.test.js` | ✅ — corrigido, ver L-03 |
+| PERF-08 | Vendedora não vê nome nem dados das colegas ("COLEGA N") | `filtrarPorPerfil` (~156-209) | `perfis-seguranca2.test.js` | ✅ — corrigido, ver L-04 |
+| PERF-09 | Orçamento: só admin e franqueado | `lojaOrc` (`podeContabilidade`) | `orcamentos.test`, `voltar.spec` (como admin); `perfis-seguranca2.test.js` | ✅ |
+| PERF-10 | Enviar reajuste à franquia: só admin e franqueado | `podeReajuste` | `reajuste.spec` (como admin); `perfis-seguranca2.test.js` | ✅ |
 | PERF-11 | Disparar o coletor (Sincronizar agora, rodar, robôs): admin e o franqueado na loja dele (decisão do dono); vendedora nunca | `/api/script`, `soAdmin`, notas/sincronizar, robô do pedido | `franqueado-loja.test` (coletor, notas, Buscar dados, robô do pedido, X-Painel); `seguranca.test` "vendedora: não consulta o coletor" | ✅ |
-| PERF-12 | IA (✨, análise, revisão do pedido): só admin e franqueado | `IA.podeUsar` + rotas `/api/ia/*` | `ia.test` "só admin e franqueado usam" | 🟡 (função sim, rota não) |
-| PERF-13 | A IA só recebe as ferramentas que o perfil pode; sem custo em "todas as lojas" | `server.js` (~1621), `iaprompts.js` `ferramentas` | `ia.test` "ferramentas por perfil" | 🟡 |
-| PERF-14 | NF-e (rascunho/emitir/parceiro): admin, franqueado e gerente com Notas fiscais | `lojaNfe` | `seguranca.test` "destinatários do e-mail das devoluções" | 🟡 — rascunho/emitir sem teste de rota |
-| PERF-15 | Conta com a franquia: admin, franqueado, gerente com Notas; envio automático só admin/franqueado | `lojaCF` | `contafranquia.test` (lógica); `permissoes-telas.test` "falar com a franquia por e-mail (cobrança): só admin e franqueado" | 🟡 — leitura da conta pelo gerente com Notas sem teste |
+| PERF-12 | IA (✨, análise, revisão do pedido): só admin e franqueado | `IA.podeUsar` + rotas `/api/ia/*` | `ia.test` "só admin e franqueado usam"; `perfis-seguranca2.test.js` | ✅ |
+| PERF-13 | A IA só recebe as ferramentas que o perfil pode; sem custo em "todas as lojas" | `server.js` (~1621), `iaprompts.js` `ferramentas` | `ia.test` "ferramentas por perfil"; `perfis-seguranca2.test.js` | ✅ |
+| PERF-14 | NF-e (rascunho/emitir/parceiro): admin, franqueado e gerente com Notas fiscais | `lojaNfe` | `seguranca.test` "destinatários do e-mail das devoluções"; `perfis-seguranca2.test.js` | ✅ |
+| PERF-15 | Conta com a franquia: admin, franqueado, gerente com Notas; envio automático só admin/franqueado | `lojaCF` | `contafranquia.test` (lógica); `permissoes-telas.test` "falar com a franquia por e-mail (cobrança): só admin e franqueado"; `perfis-seguranca2.test.js` | ✅ |
 | PERF-16 | Configurações: admin e franqueado; o franqueado configura tudo das lojas dele (AppNext, Sistema de Pedidos, regras de comissão, dados da loja); criar/remover loja, coletor, horários, resumo diário, sistema e backup: só admin | `admin-api.js` roteador + `soAdmin`/`soGestor` + `lojaPermitida`; `/api/pedido/acesso` | `permissoes-telas.test` "franqueado configura tudo da loja dele"; `franqueado-loja.test` "da rede continua só do admin", resumo diário, guia, CFOP | ✅ |
 | PERF-17 | Franqueado só administra gerentes e vendedores das próprias lojas; ninguém muda o próprio perfil/prazo | `admin-api.js` `usuariosVisiveis`, rotas de usuário | `seguranca-perfis.test` PERF-17 | ✅ |
 | PERF-18 | Vendedor: uma loja e um nome de vendedor; gerente: pelo menos uma tela; admin: loja `*` | `admin-api.js` (~760-771) | `seguranca-perfis.test` PERF-18 | ✅ |
-| PERF-19 | Gerente só usa as telas marcadas em Configurações → Usuários; a lista única de telas (grupos do menu, regra de cada perfil, regras fixas travadas) fica em `src/telas.js` | `telas.js`; `config.js` `TELAS`/`TELAS_GERENTE_PADRAO`; `podeTela` nas rotas; menu em `main.js`; `config.js` (tela) | `telas.test` (tela nova fora da lista avisa; regras fixas); `permissoes-telas.test` (servidor de verdade por perfil); `config-telas.spec` | 🟡 — telas de vendas só escondidas, ver D-05 |
-| PERF-20 | Exportar para o contador e A pagar: quem tem a tela Resultado (decisão do dono); envios por e-mail à contabilidade: só admin e franqueado | `server.js` (~2311-2372) | `permissoes-telas.test` "caixa a pagar e planilha do contador" | 🟡 — envio por e-mail sem teste |
-| PERF-21 | Feriados trabalhados: gerente com Comissionamento; ajuste de escala: gerente com Mapa | `/api/feriados`, `/api/escala-ajustes` | `permissoes-telas.test` (escala: gerente sem Movimento e escala 403, com 200) | 🟡 |
-| PERF-22 | Config. de estoque, classe e "consultar site": admin/franqueado; classificação da rede: só admin | `server.js` (~1742-1785, 2376) | `franqueado-loja.test` "da rede continua só do admin" (classificação) | 🟡 — config. de estoque e "consultar site" sem teste de rota |
-| PERF-23 | Pedido sugerido/obrigatório/carrinho: admin, franqueado, gerente com Pedido | `server.js` (~1794, 2198-2242) | `franqueado-loja.test` (carrinho salvo, carrinho montado); `permissoes-telas.test` "decidir as sugestões no Pedido exige a tela Pedido" | 🟡 — pedido sugerido/obrigatório sem teste de rota |
-| PERF-24 | Inventário: vendedora conta às cegas, sem custo; não envia, não zera, não desfaz | `inventario.js` `paraUsuario`; rotas `/api/inventario` | `inventario.test` "cega para vendedora" | 🟡 |
-| PERF-25 | Validade: custo do lote só para quem vê custos | `semCusto` | `lotes.test` (lógica) | ❌ (rota) |
+| PERF-19 | Gerente só usa as telas marcadas em Configurações → Usuários; a lista única de telas (grupos do menu, regra de cada perfil, regras fixas travadas) fica em `src/telas.js` | `telas.js`; `config.js` `TELAS`/`TELAS_GERENTE_PADRAO`; `podeTela` nas rotas; menu em `main.js`; `config.js` (tela) | `telas.test` (tela nova fora da lista avisa; regras fixas); `permissoes-telas.test` (servidor de verdade por perfil); `config-telas.spec`; `perfis-seguranca2.test.js` | ✅ |
+| PERF-20 | Exportar para o contador e A pagar: quem tem a tela Resultado (decisão do dono); envios por e-mail à contabilidade: só admin e franqueado | `server.js` (~2311-2372) | `permissoes-telas.test` "caixa a pagar e planilha do contador"; `perfis-seguranca2.test.js` | ✅ |
+| PERF-21 | Feriados trabalhados: gerente com Comissionamento; ajuste de escala: gerente com Mapa | `/api/feriados`, `/api/escala-ajustes` | `permissoes-telas.test` (escala: gerente sem Movimento e escala 403, com 200); `perfis-seguranca2.test.js` | ✅ |
+| PERF-22 | Config. de estoque, classe e "consultar site": admin/franqueado; classificação da rede: só admin | `server.js` (~1742-1785, 2376) | `franqueado-loja.test` "da rede continua só do admin" (classificação); `perfis-seguranca2.test.js` | 🟡 — falta o franqueado consultando o site (sairia para a internet) |
+| PERF-23 | Pedido sugerido/obrigatório/carrinho: admin, franqueado, gerente com Pedido | `server.js` (~1794, 2198-2242) | `franqueado-loja.test` (carrinho salvo, carrinho montado); `permissoes-telas.test` "decidir as sugestões no Pedido exige a tela Pedido"; `perfis-seguranca2.test.js` | ✅ |
+| PERF-24 | Inventário: vendedora conta às cegas, sem custo; não envia, não zera, não desfaz | `inventario.js` `paraUsuario`; rotas `/api/inventario` | `inventario.test` "cega para vendedora"; `perfis-seguranca2.test.js` | ✅ |
+| PERF-25 | Validade: custo do lote só para quem vê custos | `semCusto` | `lotes.test` (lógica); `perfis-seguranca2.test.js` | ✅ |
 | PERF-26 | Lista de espera: vendedora sempre; gerente com a tela; modelo da mensagem não é da vendedora | middleware `/api/espera` | `regras.spec` (como admin); `permissoes-telas.test` (vendedora 200; gerente sem a tela 403; padrão inclui) | ✅ |
-| PERF-27 | Checklist: todos marcam; só quem não é vendedora edita a lista | `server.js` (~1504-1518) | `checklist.test` (lógica); `permissoes-telas.test` "checklist: a vendedora vê você ou equipe" | 🟡 — editar a lista sem teste de rota |
-| PERF-28 | Contatos e campanhas de WhatsApp só para quem vê clientes | `server.js` (~779-885) | `zap-rotas.test` (campanha do robô, lista conferida, envio manual com a regra forte) | 🟡 — `/api/contatos` para vendedora sem teste |
+| PERF-27 | Checklist: todos marcam; só quem não é vendedora edita a lista | `server.js` (~1504-1518) | `checklist.test` (lógica); `permissoes-telas.test` "checklist: a vendedora vê você ou equipe"; `perfis-seguranca2.test.js` | ✅ |
+| PERF-28 | Contatos e campanhas de WhatsApp só para quem vê clientes | `server.js` (~779-885) | `zap-rotas.test` (campanha do robô, lista conferida, envio manual com a regra forte); `perfis-seguranca2.test.js` | ✅ |
 | PERF-29 | A apresentação entra como admin e nunca grava | `server.js` (~428-430) | todos os e2e | ✅ |
 | PERFIL-TELA-01 | Vendedora vê na tela só as telas dela, sem custo, margem nem dados de clientes (exceto Lista de espera); tela proibida não abre pelo endereço | `main.js` `configurarAbas`/`rota`, `src/telas.js` | `tests/perfis/perfis.spec.js` | ✅ |
 | PERFIL-TELA-02 | Minha comissão da vendedora só com os números dela; sem texto quebrado ("null") | `extras.js` `TS.pages.minha`, `cartaoMinhaMetaHoje` | `tests/perfis/perfis.spec.js` | ✅ |
@@ -63,24 +63,24 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 
 | Código | Regra | Onde está garantida | Teste | Cobertura |
 |---|---|---|---|---|
-| SEG-01 | Segredos e `dados/` nunca vão para o Git | `.gitignore`; hook `.claude/hooks/segredos.js` | — | ❌ — hook não cobre `config/notificacoes.json`, ver C-09 |
+| SEG-01 | Segredos e `dados/` nunca vão para o Git | `.gitignore`; hook `.claude/hooks/segredos.js` | `perfis-seguranca2.test.js` | ✅ — corrigido, ver L-05 |
 | SEG-02 | Chave da IA criptografada; só os 4 últimos caracteres voltam | `ia.js` `cifrar`/`situacao` | `ia.test` "chave… nunca devolvida"; `ia.spec` "chave fica em Configurações" | ✅ |
 | SEG-03 | Senhas SMTP/Gmail e token do Telegram nunca voltam (só "tem senha") | `notificacoes.js` `publico`/`publicoLoja` | `seguranca-perfis.test` SEG-03 | ✅ |
-| SEG-04 | Senhas do AppNext, FIXE e Sistema de Pedidos nunca voltam | `admin-api.js` `/estado`; `pedido.js` `acesso()` | — | ❌ — senha do Pedido fica no disco ao excluir loja, ver C-08 |
+| SEG-04 | Senhas do AppNext, FIXE e Sistema de Pedidos nunca voltam | `admin-api.js` `/estado`; `pedido.js` `acesso()` | `perfis-seguranca2.test.js` | ✅ |
 | SEG-05 | Token de upload comparado em tempo constante | `server.js` `safeEq` (~370-388) | `seguranca-perfis.test` SEG-05 | ✅ |
-| SEG-06 | Senhas com scrypt, conferidas em tempo constante | `config.js` `confereSenhaAsync` | `blind` "scrypt assíncrono em tempo constante" | 🟡 |
-| SEG-07 | Cookie de sessão assinado, httpOnly, sameSite, secure; cai ao trocar senha | `server.js` (~41-62, 351) | `seguranca.test` "Sair continua valendo depois de reiniciar" | 🟡 — atributos do cookie sem teste |
-| SEG-08 | Limite de tentativas no login (e na chave da IA, perguntas, CNPJ) | `server.js` `tooMany`/`falhou` | `seguranca.test` (login por IP+usuário; apresentação com limite por IP; buscas da Lista de espera) | 🟡 — chave da IA e CNPJ sem teste |
+| SEG-06 | Senhas com scrypt, conferidas em tempo constante | `config.js` `confereSenhaAsync` | `blind` "scrypt assíncrono em tempo constante"; `perfis-seguranca2.test.js` | ✅ |
+| SEG-07 | Cookie de sessão assinado, httpOnly, sameSite, secure; cai ao trocar senha | `server.js` (~41-62, 351) | `seguranca.test` "Sair continua valendo depois de reiniciar"; `perfis-seguranca2.test.js` | ✅ |
+| SEG-08 | Limite de tentativas no login (e na chave da IA, perguntas, CNPJ) | `server.js` `tooMany`/`falhou` | `seguranca.test` (login por IP+usuário; apresentação com limite por IP; buscas da Lista de espera); `perfis-seguranca2.test.js` | ✅ |
 | SEG-09 | Troca de senha: 8-200 caracteres, diferente da atual, derruba outras sessões | `server.js` (~737-772) | `seguranca-perfis.test` SEG-09 | ✅ |
 | SEG-10 | Cabeçalhos de segurança e CSP restrita | `server.js` (~253-263) | `seguranca-perfis.test` SEG-10 | ✅ |
 | SEG-11 | Login/sair/trocar senha só da mesma origem | `mesmaOrigemForm` | `seguranca-perfis.test` SEG-11 | ✅ |
-| SEG-12 | Toda rota que grava exige `X-Painel: 1` | middlewares e rotas (todas conferidas) | `franqueado-loja.test`, `conferencia-rotas.test`, `push-rotas.test`, `permissoes-telas.test`, `seguranca.test` (sem X-Painel → recusado, em várias rotas) | 🟡 — não há varredura de todas as rotas |
-| SEG-13 | Ações importantes vão para a auditoria | `C.auditar` (dezenas de rotas) | `blind` (só grava/lê uma linha) | 🟡 — faltam algumas ações, ver C-01 |
-| SEG-14 | Apresentação nunca grava nem envia (servidor) | rotas `/api/demo/*`, curinga 404 | `ia.spec`, `reajuste.spec`, `esc` ("nada é salvo") | 🟡 |
-| SEG-15 | Na tela da apresentação, gravações são barradas no navegador | `core.js` troca do `fetch` | `esc`, `voltar.spec` (indireto) | 🟡 |
-| SEG-16 | Dados guardados no aparelho: por pessoa e loja, 7 dias, apagados ao sair/entrar | `main.js` `Guardados`; `login.js` | `guardados.spec` | 🟡 (falta Sair, troca de pessoa, 7 dias) |
-| SEG-17 | Dado de cliente não vai para localStorage/IndexedDB fora das regras do SEG-16 | uso atual conferido | — | ❌ |
-| SEG-18 | Permissão no servidor, não só escondendo na tela | ver PERF | `ia.test` | 🟡 |
+| SEG-12 | Toda rota que grava exige `X-Painel: 1` | middlewares e rotas (todas conferidas) | `franqueado-loja.test`, `conferencia-rotas.test`, `push-rotas.test`, `permissoes-telas.test`, `seguranca.test` (sem X-Painel → recusado, em várias rotas); `perfis-seguranca2.test.js` | ✅ |
+| SEG-13 | Ações importantes vão para a auditoria | `C.auditar` (dezenas de rotas) | `blind` (só grava/lê uma linha); `perfis-seguranca2.test.js` | ✅ |
+| SEG-14 | Apresentação nunca grava nem envia (servidor) | rotas `/api/demo/*`, curinga 404 | `ia.spec`, `reajuste.spec`, `esc` ("nada é salvo"); `perfis-seguranca2.test.js` | ✅ |
+| SEG-15 | Na tela da apresentação, gravações são barradas no navegador | `core.js` troca do `fetch` | `esc`, `voltar.spec` (indireto); `seguranca-apresentacao.spec.js` | ✅ |
+| SEG-16 | Dados guardados no aparelho: por pessoa e loja, 7 dias, apagados ao sair/entrar | `main.js` `Guardados`; `login.js` | `guardados.spec`; `tests/perfis/seguranca-dados.spec.js` | ✅ |
+| SEG-17 | Dado de cliente não vai para localStorage/IndexedDB fora das regras do SEG-16 | uso atual conferido | `tests/perfis/seguranca-dados.spec.js` | ✅ |
+| SEG-18 | Permissão no servidor, não só escondendo na tela | ver PERF | `ia.test`; `perfis-seguranca2.test.js` | ✅ |
 | SEG-19 | E-mails pessoais do dono fora de código, commits e logs | nada automático | `seguranca-perfis.test` SEG-19 (arquivos versionados e mensagens de commit; não cobre logs da VPS nem o autor dos commits) | 🟡 |
 
 ## 3. IA (IA)
@@ -272,7 +272,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | EST-04 | Situação: acabou / falta antes da entrega / abaixo do mínimo / pedir / OK (produto com saldo que nunca vendeu fica só em Parados: o mínimo do AppNext não pede reposição — decisão do dono, 27/11/2026) | `estoque.js` | `estoque-regras.test` EST-04 | ✅ |
 | EST-05 | Estoque parado: com saldo e sem venda há N dias | `estoque.js` | `estoque-regras.test` EST-05; `estoque.spec` (etiqueta) | ✅ |
 | EST-06 | Mínimo sugerido × mínimo do AppNext | `estoque.js` | `estoque-regras.test` EST-06 | ✅ |
-| EST-07 | Nota lançada depois da planilha de estoque | `estoque.js` | `estoque.spec` | 🟡 — conta notas que não são de compra |
+| EST-07 | Nota lançada depois da planilha de estoque | `estoque.js` | `estoque.spec`; `estoque-regras2.test.js` | 🟡 — conta toda nota de entrada concluída, não só compra — ver L-07 |
 | EST-08 | Valor do estoque a custo (só com saldo e custo) | `estoque.js` | `estoque-regras.test` EST-08 | ✅ |
 | EST-09 | Consumo de saco e etiqueta pelos pacotes vendidos | `estoque.js` `consumo` | `estoque-regras.test` EST-09 | ✅ |
 | EST-10 | Baixar pedido em CSV | `estoque.js` | `estoque-regras.test` EST-10 (situação por extenso no CSV desde 27/11/2026) | ✅ |
@@ -281,20 +281,20 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | EST-21 | Saldo dos lotes pela ordem de entrada | `lotes.js` | `lotes.test` | ✅ |
 | EST-22 | Editar nº do lote e validade | `lotes.js` | `lotes.test` "edição do nº do lote…" | ✅ |
 | EST-23 | "Deste lote ainda tem X"; soma dos lotes = estoque | `lotes.js` | `lotes.test` (2) | ✅ |
-| EST-24 | Contagem por lote vira ponto de partida | `lotes.js`; `inventario.js` | `regras.spec` (tela) | 🟡 |
+| EST-24 | Contagem por lote vira ponto de partida | `lotes.js`; `inventario.js` | `regras.spec` (tela); `estoque-regras2.test.js` | ✅ |
 | EST-25 | Valor em risco (vence em menos de 60 dias) | `lotes.js` | `lotes.test` | ✅ |
 | EST-26 | Lote pendente na nota de entrada | `lotes.js` | `lotes.test` (2); `regras.spec` | ✅ |
 | EST-27 | Trava de estoque nas mensagens (chá a granel só com pelo menos 100 g: `MINIMO_GRANEL_KG`, decisão do dono) | `lotes.js` `disponivel` | `lotes.test` ("pelo menos 100 g"); `regras.spec` | ✅ |
-| EST-28 | "Vender primeiro" na Promoção | `validade.js` | `regras.spec` | 🟡 |
+| EST-28 | "Vender primeiro" na Promoção | `validade.js` | `regras.spec`; `estoque-regras2.test.js` | ✅ |
 | EST-30 | Catálogo do inventário | `inventario.js` | `inventario.test` | ✅ |
 | EST-31 | Como se conta (kg com casas, unidade inteira) | `inventario.js` | `inventario.test`; `regras.spec` | ✅ |
-| EST-32 | Contagem cega para a vendedora | `inventario.js` | `inventario.test` | 🟡 |
+| EST-32 | Contagem cega para a vendedora | `inventario.js` | `inventario.test`; `estoque-regras2.test.js` | ✅ — corrigido, ver L-01 |
 | EST-33 | Item não contado vai como 0 | `inventario.js` | `inventario.test` (2) | ✅ |
 | EST-34 | "Zerar os não listados" dentro do recorte | `inventario.js` | `inventario.test` (2); `regras.spec` | ✅ |
 | EST-35 | Planilha no modelo do AppNext | `inventario.js` | `inventario.test` | ✅ |
 | EST-36 | Desfazer o inventário | `inventario.js` | `inventario.test` | ✅ (lógica) — rota é GET, ver A-04 |
 | EST-37 | Envio pelo robô só marca importado com resultado real | `inventario.js` | `inventario.test` | ✅ |
-| EST-38 | Etapas: gerar planilha, importado, reabrir | `inventario.js` | `regras.spec` | 🟡 |
+| EST-38 | Etapas: gerar planilha, importado, reabrir | `inventario.js` | `regras.spec`; `estoque-regras2.test.js` | ✅ |
 | EST-41 | Reabrir para contar só no mesmo dia (Brasília) em que a contagem foi aberta; depois, a tela avisa e pede contagem nova (decisão do dono) | `inventario.js` `podeReabrir` (servidor) e `mesmoDia` (tela) | `inventario.test` "reabrir para contar: só no mesmo dia"; `regras.spec` "reabrir para contar só no mesmo dia" | ✅ |
 | EST-42 | ⭐ Sugestões: vendedora sempre e gerente com a tela marcada (padrão inclui) sugerem produto; coluna "Estoque agora": quantidade para quem decide o pedido, só tem/pouco/acabou para quem sugere para o próximo pedido; a vendedora vê só nome e situação (tem/pouco/acabou) e só as próprias | `sugestoes.js` (`buscar`, `lista`); `server.js` `/api/sugestoes` | `sugestoes.test` "situação…", "pedido…"; `sugestoes.spec`; `permissoes-telas.test` | ✅ |
 | EST-43 | Sugestão com estoque na loja exige justificativa (chá a granel < 700 g não) | `sugestoes.js` `criar` | `sugestoes.test` "criar…"; `sugestoes.spec` | ✅ |
@@ -304,7 +304,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | EST-39 | Cobertura do inventário e aviso de 25 dias | `inventario.js` | `inventario.test`; `regras.spec` | ✅ |
 | EST-40 | Limites do inventário (2.000 itens) | `inventario.js` | `estoque-regras.test` EST-40 (o limite vale também ao incluir itens, desde 27/11/2026) | ✅ |
 | EST-50 | Valor do pedido = % do faturamento (CMV real) | `pedido.js` | `pedido-regras.test` EST-50 | ✅ |
-| EST-51 | Quantidade a pedir (quilo inteiro, múltiplo do site) | `pedido.js` | — | ❌ — prazo diferente do Estoque, ver D-03 |
+| EST-51 | Quantidade a pedir (quilo inteiro, múltiplo do site) | `pedido.js` | `estoque-regras2.test.js` | 🟡 — arredondamento coberto; o prazo do Pedido ainda não é o do Estoque (D-03, teste todo) |
 | EST-52 | Prioridades do pedido | `pedido.js` | `pedido-regras.test` EST-52 | ✅ |
 | EST-53 | Divisão do valor entre grupos | `pedido.js` | `pedido-regras.test` EST-53 | ✅ |
 | EST-54 | Data comemorativa | `pedido.js` | `pedido-regras.test` EST-54 (data que vira o ano corrigida em 27/11/2026) | ✅ |
@@ -339,7 +339,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | EST-ABERTO-01 | Chá a granel: a validade do chá aberto (pacote de 1 kg na lata) é 6 meses a partir da abertura, no lugar da data da chegada, sem teto pela validade do pacote (decisão do dono, 20/11/2026); a coluna Validade mostra essa data final de consumo; lote só com pacote fechado segue a validade do pacote; o pacote aberto é deduzido pelo saldo e os fechados ganham a ordem de abertura; clicar no nome do chá abre os lotes (nota, chegada, aberto ou fechado, abertura, vencimento) | `src/lotes.js` (`pacotesDoLote`, `comAbertura`); `validade.js` (`pacotes`, `janelaPacotes`, coluna Validade) | `abertura.test`; `lotes.test`; `abertura.spec` | ✅ |
 | EST-ABERTO-06 | Toda data de vencimento vem preenchida e pode ser editada: validade do pacote (na chegada) e "consumir até" (depois de aberto), com volta para a sugerida; auditado | `lotes.js` `editar`, `editarAbertura` (`ate`); `PUT /api/validade/abertura`, `/api/validade/lote` | `abertura.test` "abri um pacote hoje"; `abertura.spec` | ✅ |
 | EST-ABERTO-07 | Histórico de aberturas: quando o pacote acaba, fica registrado por chá (nota, chegada, abertura estimada ou informada por quem, vencimento e quando acabou), por 3 anos, e aparece na janela dos lotes; pacote que deixou de estar aberto porque o estoque voltou atrás não vira histórico; alterações à mão seguem também na auditoria | `lotes.js` (`observarAberturas`, `historicoAberturas`); `/api/validade` (`historico`); `validade.js` `janelaPacotes` | `abertura.test` "primeira observação", "abri um pacote hoje"; `abertura.spec` | ✅ (começa a contar da instalação: não há histórico retroativo) |
-| EST-ABERTO-02 | Data de abertura estimada pelo ritmo de compra, nunca antes da chegada; guardada na primeira observação (depois de cada atualização dos dados, não em leitura de tela); a equipe pode corrigir (entre a chegada e hoje), auditado | `lotes.js` (`estimarAbertura`, `observarAberturas`, `editarAbertura`); `PUT /api/validade/abertura` | `abertura.test` "primeira observação"; `abertura.spec` | 🟡 — a estimativa em si não tem como ser conferida sem a loja; a rota de correção não tem teste de permissão próprio (usa `lojaVal`, o mesmo do lote) |
+| EST-ABERTO-02 | Data de abertura estimada pelo ritmo de compra, nunca antes da chegada; guardada na primeira observação (depois de cada atualização dos dados, não em leitura de tela); a equipe pode corrigir (entre a chegada e hoje), auditado | `lotes.js` (`estimarAbertura`, `observarAberturas`, `editarAbertura`); `PUT /api/validade/abertura` | `abertura.test` "primeira observação"; `abertura.spec`; `estoque-regras2.test.js` | 🟡 — permissão da rota coberta; a estimativa em si não |
 | EST-ABERTO-03 | Saída e entrada pelo AppNext: saída sai do lote mais antigo e abre o próximo pacote; entrada sem nota vira saldo sem data; valor em risco e perdas contam só o que está na lata quando o prazo é o da abertura | `lotes.js` (`distribuir`, `resumo`, `kgVence`); `perdas.js` | `abertura.test` "entrada e saída", "chá parado" | ✅ |
 | EST-ABERTO-04 | Aviso no aparelho quando um chá aberto entra nos últimos 30 dias do prazo, uma vez por pacote, para quem usa a Validade | `server.js` (`avaliarEspera`); `push.js` (tipo `validade`) | `abertura.test` "não repete"; `push.test` | 🟡 — o disparo de ponta a ponta não é testado |
 | UN-ENV-01 | Chá envasado é vendido em pacote fechado e contado em UNIDADE, mesmo cadastrado em "Kg" no AppNext (decisão do dono: "9,000 kg" = 9 pacotes). Um ponto só: `ES.atual` devolve o envasado como "Un" (`tipoProd`, `unAppNext`) e todas as telas (Estoque, Pedido, mínimo, previsão, inventário) usam unidade; a trava de 100 g é só do granel; a planilha do inventário devolve a unidade do AppNext. Tipo do produto (granel, envasado, alimento) definido uma vez em `src/tipoprod.js`: grupo do AppNext (nota de entrada, cadastro de preços) e, sem grupo, o nome do item em kg | `tipoprod.js` (`tipo`, `normalizar`); `estoque.js` `atual`/`atualCru`; `inventario.js` (`ua`); `demo.js` | `tipoprod.test` (2); `lotes.test` "UN-ENV-01"; `lotes-envasados.spec` "UN-ENV-01" | ✅ |
@@ -355,42 +355,42 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | Código | Regra | Onde está garantida | Teste | Cobertura |
 |---|---|---|---|---|
 | PRC-01 | Custo e margem nunca para a vendedora (ver PERF-04) | rotas de estoque | `permissoes-telas.test` "telas de custo" | ✅ |
-| PRC-02 | Inventário: vendedora sem custo nem quantidade do sistema | `inventario.js` | `inventario.test` | 🟡 |
+| PRC-02 | Inventário: vendedora sem custo nem quantidade do sistema | `inventario.js` | `inventario.test`; `estoque-regras2.test.js` | ✅ — corrigido, ver L-01 |
 | PRC-03 | Validade: custo do lote só para quem vê custos | `semCusto` | `seguranca-perfis.test` PRC-03 | ✅ |
 | PRC-05 | "Sincronizar agora" das notas: admin e o franqueado na loja dele | `server.js` | `franqueado-loja.test` "Sincronizar agora (notas de entrada)" | ✅ |
 | PRC-06 | Config. de estoque e classe travada: admin e franqueado | `server.js` | `seguranca-perfis.test` PRC-06 | ✅ |
 | PRC-07 | Tela Site: só preço de tabela, sem custo | `server.js` | `seguranca-perfis.test` PRC-07 | ✅ |
-| PRC-10 | Custo do pacote de chá = gramas × custo do kg + embalagem | `estoque.js` `custo`/`custoCadastro` | `voltar.spec` (indireto) | 🟡 |
-| PRC-11 | Venda casa com o estoque por código, código+gramas, dígito do tamanho ou nome | `estoque.js` `casar` | — | ❌ |
+| PRC-10 | Custo do pacote de chá = gramas × custo do kg + embalagem | `estoque.js` `custo`/`custoCadastro` | `voltar.spec` (indireto); `precos-regras.test.js` | ✅ |
+| PRC-11 | Venda casa com o estoque por código, código+gramas, dígito do tamanho ou nome | `estoque.js` `casar` | `precos-regras.test.js` | ✅ |
 | PRC-12 | Venda sem custo fica fora da margem e é listada | `estoque.js` | `margem-resultado.test` PRC-12 | ✅ |
 | PRC-13 | Taxas fora do faturamento e da margem | `estoque.js` | `margem-resultado.test` PRC-13 | ✅ |
-| PRC-14 | Margem bruta = (venda − custo) ÷ venda | `estoque.js`; `precos.js` | `dicas.spec`; `voltar.spec` | 🟡 — "lucro bruto" com duas definições, ver B-07 |
+| PRC-14 | Margem bruta = (venda − custo) ÷ venda | `estoque.js`; `precos.js` | `dicas.spec`; `voltar.spec`; `precos-regras.test.js` | ✅ |
 | PRC-15 | Deduções da margem líquida (comissão, royalties, Simples, maquininha, custos) | `estoque.js` `criarDeducoes` | `margem-resultado.test` PRC-15 | ✅ |
 | PRC-16 | Ponto de equilíbrio | `estoque.js` | `margem-resultado.test` PRC-16 | ✅ |
 | PRC-17 | Classe oficial (Estrela, Volume, Joia, Peso morto) | `estoque.js` | `margem-resultado.test` PRC-17 | ✅ |
 | PRC-18 | Margem de tabela | `estoque.js` | `margem-resultado.test` PRC-18 | ✅ |
-| PRC-19 | Histórico de custo do estoque só anota mudanças | `src/estoque.js` | — | ❌ |
-| PRC-20 | Compras = notas "Compra" concluídas | `src/estoque.js` | — | ❌ |
+| PRC-19 | Histórico de custo do estoque só anota mudanças | `src/estoque.js` | `precos-regras.test.js` | ✅ |
+| PRC-20 | Compras = notas "Compra" concluídas | `src/estoque.js` | `precos-regras.test.js` | ✅ |
 | PRC-21 | Planilha de estoque do AppNext lida corretamente | `src/estoque.js` | `blind` "cadastro, estoque e tabela…" | ✅ |
-| PRC-22 | Item que some da planilha fica com 0 e mantém o custo | `src/estoque.js` | — | ❌ |
-| PRC-30 | Venda e margem pelo preço do CADASTRO (coluna "No sistema"); sem cadastro, pelo caixa ("sem cadastro" + "margem pelo caixa") | `precos.js` `vendaPeloCadastro` | `dicas.spec` "venda e margem pelo preço do cadastro", "No sistema e No caixa lado a lado" | 🟡 |
+| PRC-22 | Item que some da planilha fica com 0 e mantém o custo | `src/estoque.js` | `precos-regras.test.js` | ✅ |
+| PRC-30 | Venda e margem pelo preço do CADASTRO (coluna "No sistema"); sem cadastro, pelo caixa ("sem cadastro" + "margem pelo caixa") | `precos.js` `vendaPeloCadastro` | `dicas.spec` "venda e margem pelo preço do cadastro", "No sistema e No caixa lado a lado"; `precos-regras.test.js` | ✅ |
 | PRC-31 | Colunas "No sistema" (cadastro) e "No caixa" (cupons) lado a lado; "No caixa" é só conferência, com ⓘ | `precos.js` | `dicas.spec` "ⓘ explica a coluna No caixa" | ✅ |
 | PRC-32 | Motivo provável da diferença caixa × cadastro | `precos.js` `porQueDifere` | `dicas.spec` "motivo provável…" | ✅ |
 | PRC-33 | Histórico do cadastro só anota mudanças | `tabela.js` `registrarPreco` | `reajuste.test` "histórico do preço…" | ✅ |
-| PRC-34 | Importação do cadastro (composto vale sobre simples) | `tabela.js` | `blind` (só `.erro`) | 🟡 |
-| PRC-35 | Reajuste pelo caixa: preço mais comum que se mantém | `precos.js` | — | ❌ |
-| PRC-36 | Custo histórico do produto (notas + fotos do estoque) | `precos.js` | — | ❌ |
-| PRC-37 | "Perderam margem" | `precos.js` | — | ❌ |
-| PRC-38 | Preço para voltar à margem de antes (,90) | `precos.js` | — | ❌ |
-| PRC-40 | Custo antes de uma nota | `precos.js` `custoAntes` | `reajuste.spec`, `voltar.spec` (indireto) | 🟡 |
+| PRC-34 | Importação do cadastro (composto vale sobre simples) | `tabela.js` | `blind` (só `.erro`); `estoque-regras2.test.js` | ✅ — corrigido, ver L-02 |
+| PRC-35 | Reajuste pelo caixa: preço mais comum que se mantém | `precos.js` | `precos-regras.test.js` | ✅ |
+| PRC-36 | Custo histórico do produto (notas + fotos do estoque) | `precos.js` | `precos-regras.test.js` | ✅ |
+| PRC-37 | "Perderam margem" | `precos.js` | `precos-regras.test.js` | ✅ |
+| PRC-38 | Preço para voltar à margem de antes (,90) | `precos.js` | `precos-regras.test.js` | 🟡 — botão "Voltar à margem de antes" arredonda para 10 centavos, o aviso para ,90 — ver L-07 |
+| PRC-40 | Custo antes de uma nota | `precos.js` `custoAntes` | `reajuste.spec`, `voltar.spec` (indireto); `precos-regras.test.js` | ✅ |
 | PRC-41 | "O custo subiu" com preço sugerido | `precos.js` `impactoCusto` | `voltar.spec` (2) | ✅ — limites 0,5% × 0,05% diferentes, ver D-04 |
 | PRC-42 | Linhas em amarelo (também no celular) | `precos.js` | `voltar.spec` (2) | ✅ |
-| PRC-43 | Janela de pacotes do chá | `precos.js` | `voltar.spec` | 🟡 (o teste pode passar sem rodar) |
+| PRC-43 | Janela de pacotes do chá | `precos.js` | `voltar.spec`; `precos-regras.test.js` | ✅ |
 | PRC-44 | Histórico de compras do item | `precos.js` | `voltar.spec` | ✅ |
 | PRC-45 | E-mail de reajuste conferido no servidor | `server.js`; `cobranca.js` | `reajuste.test` (2); `reajuste.spec` | ✅ |
-| PRC-46 | Filtros da lista de notas | `precos.js` | `regras.spec` (2) | 🟡 |
-| PRC-47 | Desconto da nota | `precos.js` | — | ❌ |
-| PRC-50 | "Nosso preço" na comparação com o site | `site.js` | `telas.spec` (abre) | ❌ |
+| PRC-46 | Filtros da lista de notas | `precos.js` | `regras.spec` (2); `precos-regras.test.js` | ✅ |
+| PRC-47 | Desconto da nota | `precos.js` | `precos-regras.test.js` | ✅ |
+| PRC-50 | "Nosso preço" na comparação com o site | `site.js` | `telas.spec` (abre); `precos-regras.test.js` | ✅ |
 | SITE-DATA-01…04 | Produtos → Site, filtro "Mudou em" (pedido do dono, 23/11/2026): as mudanças de um dia saem do histórico do site pela data da consulta em que o painel as viu (horário de Brasília; preço cheio, preço com promoção, entrou/saiu de promoção, esgotou/voltou, saiu/voltou ao site; o primeiro ponto não conta); o servidor guarda a lista das consultas (`dados/site/consultas.json`, desde 23/11/2026) para separar "nenhuma mudança" de "sem consulta do site neste dia"; antes da lista, dia sem mudança registrada = "sem consulta registrada" | `public/js/sitedia.js` (`mudancasDoDia`, `diasDeConsulta`, `situacaoDia`); `src/site.js` (`somarConsulta`, `consultasTela`); `server.js` `GET /api/site` | `sitedia.test` SITE-DATA-01…04 | ✅ |
 | SITE-DATA-05…06 | Tela: "Qualquer dia" · "Hoje" · "Ontem" e campo de data (`TS.aoConfirmar`) ao lado da busca; com um dia, a tabela e a contagem das abas mostram só os produtos que mudaram nele (as abas valem junto) e a coluna vira "Mudança em dd/mm/aa" (de → para, hora da consulta); dia sem consulta diz isso; o filtro fica durante a visita (`state.siteDia`); sem rolagem para o lado (1100 px com letra larga e 390 px); apresentação com mudanças hoje, ontem e dias atrás e sem consulta há 6 e 7 dias | `public/js/site.js` (`campoDia`, `vazioDia`, `demoHistorico`); `styles.css` (`.site-busca`, `.site-dia`) | `site-data.spec` SITE-DATA-05…06 | ✅ |
 | PRC-EF-02…07 | Efeito do reajuste, bordas: preço subiu e a venda caiu demais = ruim; desconta o movimento da loja; cedo demais mostra prévia (< 30 dias) ou nada (< 7); sem base não inventa; reajuste vem do cadastro (o caixa só antes do histórico); amostra mínima de 30 unidades | `public/js/efeitopreco.js` `avaliar`, `reajustesDe` | `efeitopreco.test` PRC-EF-02…07 | ✅ |
@@ -783,6 +783,17 @@ Todos os da lista A foram conferidos no código, um por um.
 | K-06 | ~~No celular, o cartão de feriados e a lista de produtos fora da meta do Comissionamento rolavam para o lado (só aparecia com o período padrão dentro de um mês, por isso o teste não pegava antes)~~ — **corrigido** (cada linha vira cartão, `data-l`) | LARG-01 | `public/js/feriados.js`, `public/js/pages.js`, `styles.css` |
 | K-07 | Testes de tela que dependiam do dia: no domingo a loja Centro da apresentação fecha (sem venda "hoje", ninguém na escala), no fim do mês o período padrão já cabe num mês, e o produto escolhido às vezes já ia para o pedido obrigatório. A apresentação não mudou (o domingo fechado é conferido pelos testes do robô); os testes escolhem a loja, o dia ou o produto de que precisam e esperam os dados da loja nova | APP | `comissao-periodo`, `listas-celular`, `escala-horario`, `banco-horas`, `sugestoes`, `visaodono` |
 
+### L. Etapa 5 dos testes (perfis, segurança, estoque e preços, 29/11/2026)
+| # | Achado | Regra | Onde |
+|---|---|---|---|
+| L-01 | ~~Gerente com só a tela Inventário recebia o custo dos itens na contagem e o ajuste em R$ na lista~~ — **corrigido** (D-07: custo só com tela de custo) | EST-32, PRC-02 | `server.js` (`/api/inventario`, `/api/inventario/contagem`) |
+| L-02 | ~~Código que está nos compostos e nos simples alternava o preço no histórico a cada importação (reajuste falso)~~ — **corrigido** (vale o composto, como no resumo) | PRC-34 | `src/tabela.js` (`importar`) |
+| L-03 | ~~Conta com a franquia mandava CPF e nome de quem resgatou o prêmio para a gerente sem a tela Clientes~~ — **corrigido** (`contaPara`) | PERF-07 (A-02) | `server.js` |
+| L-04 | ~~Lista de espera mandava à vendedora o nome e o login das colegas (pedido, quem avisou, quem cancelou e a lista de vendedoras)~~ — **corrigido** (só o dela; o resto "COLEGA"/"equipe") | PERF-08 (A-01) | `server.js` (`/api/espera`) |
+| L-05 | ~~Hook de segredos deixava passar `config/notificacoes.json`, `config/acessos.json` e `config/auditoria.jsonl`~~ — **corrigido** | SEG-01 (C-09) | `.claude/hooks/segredos.js` |
+| L-06 | ~~Excluir orçamento, ação na Lista de espera e "Sincronizar agora" não iam para a auditoria~~ — **corrigido** (sem dado de cliente) | SEG-13 (C-01) | `server.js` |
+| L-07 | Divergências para o dono: o Pedido usa os dias dele e não o prazo do Estoque (D-03, pendente); "Voltar à margem de antes" arredonda para 10 centavos e o aviso para ,90; "nota depois da planilha" conta toda entrada concluída (devolução de cliente também); a planilha do inventário para o AppNext continua com o custo (o AppNext pede); o "Nosso preço" do Site tira as taxas pela lista e não por `TS.contaFat` | EST-51, PRC-38, EST-07, PRC-50 | — |
+
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |
 |---|---|---|---|
@@ -840,23 +851,23 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 <!-- resumo:inicio -->
 | Área | Regras | ✅ | 🟡 | ❌ |
 |---|---|---|---|---|
-| Perfis e permissões (PERF) | 34 | 13 | 17 | 4 |
-| Segurança, segredos, auditoria e apresentação (SEG) | 19 | 6 | 10 | 3 |
+| Perfis e permissões (PERF) | 34 | 33 | 1 | 0 |
+| Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
 | IA (IA) | 16 | 10 | 6 | 0 |
 | NF-e, devolução e notas de entrada (NFE) | 49 | 34 | 12 | 3 |
 | Dinheiro com a franquia (FRQ) | 19 | 13 | 6 | 0 |
 | Coletor e robôs (COL) | 7 | 1 | 2 | 4 |
 | Escala, horários, feriados e férias (ESC) | 45 | 35 | 8 | 2 |
 | Equipe, metas e comissão (EQP) | 13 | 9 | 3 | 1 |
-| Estoque, inventário, lotes e pedido (EST) | 83 | 69 | 13 | 1 |
-| Preços, custos e notas de entrada (PRC) | 42 | 24 | 8 | 10 |
+| Estoque, inventário, lotes e pedido (EST) | 83 | 73 | 10 | 0 |
+| Preços, custos e notas de entrada (PRC) | 42 | 41 | 1 | 0 |
 | Resultado e rentabilidade (RES) | 51 | 45 | 6 | 0 |
 | Vendas e métricas (VEN) | 28 | 20 | 8 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 83 | 69 | 10 | 4 |
 | Orçamento (ORC) | 7 | 6 | 1 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 10 | 3 | 0 |
 | Estrutura do painel e atualização (APP) | 50 | 37 | 13 | 0 |
-| **Total** | **559** | **401 (72%)** | **126 (23%)** | **32 (6%)** |
+| **Total** | **559** | **454 (81%)** | **91 (16%)** | **14 (3%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
