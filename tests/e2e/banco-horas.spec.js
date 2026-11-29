@@ -57,6 +57,8 @@ test('BANCO-10: e-mail do fechamento mostra o destino do feriado, o que pagar e 
 
 test('BANCO-03 (tela): escala — "Folga pelo banco de horas" marca o dia e entra no banco (desconta a jornada)', async ({ page }) => {
   await abrir(page, '#mapa');
+  // celular: um dia de semana (a loja da apresentação fecha no domingo; o dia de hoje pode não ter ninguém trabalhando)
+  await page.evaluate(() => { const d = new Date(Date.parse(TS.hojeSP() + 'T12:00:00Z')); while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() - 1); TS.state.escDia = d.toISOString().slice(0, 10); });
   await page.getByRole('tab', { name: 'Escala do mês' }).click();
   const cel = page.locator('td.trab.clicavel, .escm-p.clicavel:not(:has(.escm-h.folga))').first();
   await cel.click();

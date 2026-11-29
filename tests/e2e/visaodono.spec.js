@@ -117,7 +117,7 @@ test('Início: aviso de validade no grupo Estoque (vencidos em vermelho, até 30
     await expect(v).toContainText('a custo'); // a apresentação vê custo
     await expect(v.locator('.ini-adiar')).toHaveCount(0); // vermelho não é adiado
   }
-  if (pf.critica.lotes) await expect(grupo.locator('.ini-aviso.ini-warn', { hasText: 'em até 30 dias' })).toContainText(new RegExp(`Validade: ${pf.critica.lotes} lote`));
+  if (pf.critica.lotes) await expect(grupo.locator('.ini-aviso.ini-warn', { hasText: 'em até 30 dias' }).filter({ hasText: /Validade: \d+ lote/ })).toContainText(new RegExp(`Validade: ${pf.critica.lotes} lote`));
   const faixa = pf.vencido.lotes ? 'vencido' : 'critica';
   await aviso.click();
   await expect(page).toHaveURL(/#validade/);

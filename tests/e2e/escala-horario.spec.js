@@ -82,7 +82,11 @@ test('Escala: intervalo da jornada acima de 8h e o da jornada de até 8h são co
 // Ajuste manual: atalhos de um toque (abre/meio/fecha) com a jornada certa, relógio de 10 em 10 min e resumo na hora
 test('Escala → ajuste manual: atalhos Abre/Meio/Fecha, passo de 10 min e resumo da jornada com avisos', async ({ page }) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
-  await page.evaluate(() => { location.hash = '#mapa'; });
+  // celular: um dia de semana, de horário cheio (no domingo o turno ocupa o dia todo e só existe "Abre")
+  await page.evaluate(() => {
+    const d = new Date(Date.parse(TS.hojeSP() + 'T12:00:00Z')); while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() - 1);
+    TS.state.escDia = d.toISOString().slice(0, 10); location.hash = '#mapa';
+  });
   const cel = page.locator(CEL_TRAB).first();
   await expect(cel).toBeVisible();
   await cel.evaluate((td) => td.click());
@@ -148,7 +152,9 @@ test('Horário e equipe: digitar a hora inteira no campo não perde o foco', asy
 test('Escala do mês: horas líquidas por dia e horário do feriado no cabeçalho', async ({ page }, info) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.selectOption('#lojaSel', 'demo-parque');
-  await page.evaluate(() => { TS.state.escMesYm = '2026-11'; TS.state.mapaAba = 'escala'; location.hash = '#mapa'; });
+  await page.waitForFunction(() => TS.state.loja === 'demo-parque'); await page.waitForLoadState('networkidle');
+  // celular: um dia de semana com gente trabalhando (hoje pode ser domingo ou feriado)
+  await page.evaluate(() => { TS.state.escMesYm = '2026-11'; TS.state.escDia = '2026-11-24'; TS.state.mapaAba = 'escala'; location.hash = '#mapa'; });
   if (info.project.name === 'celular') {
     // ESC-MOB-01: o dia escolhido mostra cada pessoa com o horário, o intervalo e as horas líquidas (= total − intervalo)
     const p = page.locator('.escm-p:not(:has(.escm-h.folga)):not(:has(.escm-h.ferias))').first();
