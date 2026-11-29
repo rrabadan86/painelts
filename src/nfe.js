@@ -70,6 +70,8 @@ function emitir(id, ridTeste, por) {
   if (!t || t.estado !== 'teste') return { erro: 'Emita a partir de um teste que deu certo ("Testar sem salvar").' };
   if (t.emitidaEm) return { erro: 'Esta nota já foi mandada para emitir.', repetido: true }; // NFE-04: 409
   if (!(Date.now() - Date.parse(t.fim || t.em) < 2 * 3600e3)) return { erro: 'Este teste tem mais de 2 horas: teste de novo para conferir o total antes de emitir.' };
+  // sem o total do teste o robô não tem com o que conferir antes de concluir: não emite (A-06)
+  if (!(t.totalAppNext > 0)) return { erro: 'O teste não trouxe o total da nota do AppNext: teste de novo antes de emitir.' };
   const orig = lerJ(path.join(envio(id), ridTeste + '.json'), null);
   if (!orig) return { erro: 'Não achei o pedido do teste: teste de novo.' };
   const rid = crypto.randomBytes(6).toString('hex');

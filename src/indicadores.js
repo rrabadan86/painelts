@@ -30,15 +30,29 @@ function metricas(vendas) {
   return { vt: r.fat, cupons: r.cupons, qtd: r.itens, tkm: r.tkm, pma: r.pma, ipa: r.ipa, kg: r.kg, pctEG: r.fat ? r.eg / r.fat : null, arom: r.arom, puro: r.puro, acess: r.acess,
     lojaVend: lv, pctPuro: lv ? r.puro / lv : null, pctAcess: lv ? r.acess / lv : null, metaLoja: lv };
 }
-/** a loja abre neste dia? Dia da semana fechado no horário de funcionamento ou data marcada como fechada.
- *  (Os feriados nacionais sem horário próprio só existem na tela; aqui contam como dia normal.) */
 const DIAS_OP = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
+// feriados nacionais e locais e o horário de feriado: a MESMA conta da tela (public/js/feriados.js, carregado aqui sem página)
+let FER = null;
+function feriados() {
+  if (FER) return FER;
+  try {
+    const vm = require('vm'), fs = require('fs'), path = require('path');
+    const TS = { h: () => null, fmt: {}, state: {} };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'feriados.js'), 'utf8'), { TS, console }, { filename: 'feriados.js' });
+    FER = TS;
+  } catch (e) { console.error('[indicadores] feriados:', e.message); FER = {}; }
+  return FER;
+}
+/** a loja abre neste dia? Igual a TS.lojaAberta (extras.js): dia da semana fechado, ou feriado (nacional/local) com o
+ *  horário de feriado fechado — o da data ou o padrão de feriados da loja (META-VEND-01) */
 function lojaAberta(loja, iso) {
-  const esp = loja && loja.feriadosHorario && loja.feriadosHorario[iso];
-  if (esp) return !esp.fechado;
   const func = loja && loja.operacao && loja.operacao.funcionamento;
   const f = func && func[DIAS_OP[new Date(iso + 'T12:00:00Z').getUTCDay()]];
-  return !(f && f.fechado);
+  if (f && f.fechado) return false;
+  const F = feriados();
+  if (!F.feriadosDoMes || !F.horarioFeriado) { const esp = loja && loja.feriadosHorario && loja.feriadosHorario[iso]; return !(esp && esp.fechado); }
+  if (!F.feriadosDoMes(loja, iso.slice(0, 7)).some((x) => x.data === iso)) return true;
+  return !(F.horarioFeriado(loja, iso) || {}).fechado;
 }
 /**
  * Projeção do mês pela conta única (CT.projecaoMes): vendas até `ate` (último dia COMPLETO) + cada dia que falta pela média
@@ -66,7 +80,7 @@ function totaisSemEG(vendas) {
   if (!t) {
     t = {};
     for (const v of vendas) {
-      if (v.grupoC === EG || v.cat === EG || !v.data || /^taxa /i.test(String(v.descricao || '').trim())) continue;
+      if (v.grupoC === EG || v.cat === EG || !v.data || CT.ehTaxa(v.descricao)) continue;
       const ym = v.data.slice(0, 7);
       t[ym] = (t[ym] || 0) + (v.vt || 0);
     }

@@ -49,7 +49,7 @@ test('destinatários e histórico', () => {
   assert.equal(COB.historico('lj')[0].tipo, 'devolucoes');
 });
 
-test('envio automático: dia 2 a partir do horário, uma vez por mês e por tipo', () => {
+test('envio automático: dia 2 a partir do horário (ou depois, se o dia passou), uma vez por mês e por tipo', () => {
   assert.equal(COB.devidoAgora('la', 'devolucoes', '2026-12-02T10:00'), false, 'desligado');
   assert.match(COB.salvarAuto('la', { dia: 31 }).erro, /1 e 28/);
   assert.match(COB.salvarAuto('la', { para: { fidelidade: 'ruim' } }).erro, /ruim/);
@@ -58,7 +58,8 @@ test('envio automático: dia 2 a partir do horário, uma vez por mês e por tipo
   assert.deepEqual(COB.emails('la', 'fidelidade'), ['fin@x.com']);
   assert.equal(COB.devidoAgora('la', 'devolucoes', '2026-12-02T08:59'), false);
   assert.equal(COB.devidoAgora('la', 'devolucoes', '2026-12-02T09:05'), true);
-  assert.equal(COB.devidoAgora('la', 'devolucoes', '2026-12-03T09:05'), false);
+  assert.equal(COB.devidoAgora('la', 'devolucoes', '2026-12-03T09:05'), true, 'o dia 2 passou sem envio (servidor parado): sai no dia seguinte (C-05)');
+  assert.equal(COB.devidoAgora('la', 'devolucoes', '2026-12-01T23:59'), false, 'antes do dia, não');
   COB.marcarAuto('la', 'devolucoes', '2026-12', { ok: true, itens: 2, total: 100 });
   assert.equal(COB.devidoAgora('la', 'devolucoes', '2026-12-02T15:00'), false, 'já foi neste mês');
   assert.equal(COB.devidoAgora('la', 'fidelidade', '2026-12-02T15:00'), true, 'o outro tipo ainda não');
