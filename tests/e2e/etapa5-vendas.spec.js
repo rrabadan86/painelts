@@ -26,11 +26,13 @@ for (const [nome, hash, alvo, soPc] of [['Estoque', '#estoque', '#content', fals
     const box = page.locator(alvo);
     const i = (celular ? box.locator('.table-wrap .dica-i, .lmob-it .dica-i, .t-mob .dica-i') : box.locator('table.t thead th .dica-i')).first();
     await expect(i).toBeVisible({ timeout: 30000 });
+    // toca só com o balão fechado: tocar de novo com ele aberto o fecha (o laço tocava duas vezes no servidor do GitHub)
+    const balao = page.locator('.dica-balao:visible').first();
     await expect(async () => {
-      if (celular) await i.tap(); else await i.click();
-      await expect(page.locator('.dica-balao')).toBeVisible({ timeout: 2000 });
+      if (!(await balao.count())) { if (celular) await i.tap(); else await i.click(); }
+      await expect(balao).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 15000 });
-    expect((await page.locator('.dica-balao').innerText()).trim().length).toBeGreaterThan(10);
+    expect((await balao.textContent({ timeout: 5000 }) || '').trim().length).toBeGreaterThan(10);
     if (!celular) {
       // o ⓘ no cabeçalho não reordena a tabela: a coluna ordenada continua a mesma
       const ordenada = await box.locator('table.t thead th.sorted').first().innerText();
