@@ -336,6 +336,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | SUG-TELA-01 | ⭐ Sugestões: confirmação que não some, linha nova em destaque; resposta nova abre na aba dela, diz produto e resultado e o destaque dura a visita; erro da justificativa no campo; "Estoque agora" da vendedora só quando mudou | `sugestoes.js` (`state.sugMsg`, `vis`, `resultadoTxt`) | `sugestoes.spec` "marcar produto…", "aviso de resposta…" | ✅ |
 | WPP-EMOJI-01 | Envio manual pelo WhatsApp (campanhas, ficha do cliente, Lista de espera, Orçamento) abre `api.whatsapp.com/send?phone=…&text=…`, não `wa.me/…?text=`: pelo wa.me os emojis chegavam como "��" no celular (acentos passavam). Texto vai bem formado (metade de emoji some, não derruba) | `msgwpp.js` (`linkComTexto`); `clientes.js` (`linkWpp`), `espera.js`, `orcamento.js` | `zapfila.test` WPP-EMOJI-01 | 🟡 (codificação conferida; a entrega no WhatsApp real precisa ser confirmada pelo dono) |
 | EST-PED-CONJ-01 | Venda conjunta do site (mug + infusor): o favorito e o robô aceitam em "Colocar Todos no Carrinho" (decisão do dono), uma vez por produto, e nunca finalizam o pedido; o que veio junto aparece no resultado e o par fica guardado por loja | `carrinho-site.js` `vendaConjunta`; `coletor/nextsoft_pedido.py` `venda_conjunta`; `pedido.js` `progresso`, `conjuntos` | `carrinho-salvo.test` (2); `carrinho-salvo.spec` "Favorito" (janela de mentira) | 🟡 — não testado no site real; a janela foi reproduzida pelo print do dono. O robô em Python não tem teste automático |
+| EST-PED-CONJ-03 | Venda conjunta no Pedido: o que vem junto da mug (par guardado pelo favorito/robô, `PED.conjuntos`) entra no valor do pedido (herói, barra do limite, compras × teto, divisão do valor) e na proporção (na parte do item que vem junto); quantidade = qtd × porUnidade, arredondada para cima; sem par guardado nada muda; não vira linha do carrinho | `pedido.js` (`juntoDe`, `valorLinha`, `calcular`); `server.js` `/api/pedido` e `/api/demo/pedido` (`conjuntos`) | `pedido-conjuntos.test.js`; `pedido-conjuntos.spec.js` | ✅ — no site real depende do par guardado pelo favorito (EST-PED-CONJ-01) |
 | EST-ABERTO-01 | Chá a granel: a validade do chá aberto (pacote de 1 kg na lata) é 6 meses a partir da abertura, no lugar da data da chegada, sem teto pela validade do pacote (decisão do dono, 20/11/2026); a coluna Validade mostra essa data final de consumo; lote só com pacote fechado segue a validade do pacote; o pacote aberto é deduzido pelo saldo e os fechados ganham a ordem de abertura; clicar no nome do chá abre os lotes (nota, chegada, aberto ou fechado, abertura, vencimento) | `src/lotes.js` (`pacotesDoLote`, `comAbertura`); `validade.js` (`pacotes`, `janelaPacotes`, coluna Validade) | `abertura.test`; `lotes.test`; `abertura.spec` | ✅ |
 | EST-ABERTO-06 | Toda data de vencimento vem preenchida e pode ser editada: validade do pacote (na chegada) e "consumir até" (depois de aberto), com volta para a sugerida; auditado | `lotes.js` `editar`, `editarAbertura` (`ate`); `PUT /api/validade/abertura`, `/api/validade/lote` | `abertura.test` "abri um pacote hoje"; `abertura.spec` | ✅ |
 | EST-ABERTO-07 | Histórico de aberturas: quando o pacote acaba, fica registrado por chá (nota, chegada, abertura estimada ou informada por quem, vencimento e quando acabou), por 3 anos, e aparece na janela dos lotes; pacote que deixou de estar aberto porque o estoque voltou atrás não vira histórico; alterações à mão seguem também na auditoria | `lotes.js` (`observarAberturas`, `historicoAberturas`); `/api/validade` (`historico`); `validade.js` `janelaPacotes` | `abertura.test` "primeira observação", "abri um pacote hoje"; `abertura.spec` | ✅ (começa a contar da instalação: não há histórico retroativo) |
@@ -877,7 +878,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 2 | 3 | 2 |
 | Escala, horários, feriados e férias (ESC) | 45 | 44 | 1 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 83 | 75 | 8 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 84 | 76 | 8 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 51 | 50 | 1 | 0 |
 | Vendas e métricas (VEN) | 28 | 28 | 0 | 0 |
@@ -885,7 +886,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 7 | 7 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 50 | 44 | 6 | 0 |
-| **Total** | **559** | **520 (93%)** | **36 (6%)** | **3 (1%)** |
+| **Total** | **560** | **521 (93%)** | **36 (6%)** | **3 (1%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
