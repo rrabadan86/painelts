@@ -185,6 +185,8 @@
       ['Estoque a custo', 'Valor do estoque, com o parado e o que sobra.', C],
       ['Abas', 'O que repor, Perdendo venda, Parados, Sobrando, Com saldo e Todos.'],
       ['Fora de linha', 'Indisponível no site de pedidos há 90 dias ou mais: liquidar.'],
+      ['Cobertura', 'A meta de estoque desta tela (decide Para repor e Sobrando). O tamanho do pedido segue os dias do Pedido.'],
+      ['Nota depois da planilha', 'Produto com nota de entrada lançada depois da última planilha do AppNext: o ⓘ mostra qual nota (número, data e tipo).'],
     ], []],
     ['validade', 'Estoque', 'Validade', 'Lotes, datas e o que vence primeiro.', 'Toda a equipe (gerente com a tela)', [
       ['Lotes por validade', 'Lotes vencidos, vencendo em 30 dias e o resto.'],
@@ -197,6 +199,7 @@
     ['pedido', 'Estoque', 'Pedido', 'O pedido sugerido para a franquia e o robô que monta o carrinho no Sistema de Pedidos.', 'Admin, franqueado e gerente com a tela', [
       ['Seu pedido desta semana', 'O valor do pedido com a barra do limite.', C],
       ['Tudo que precisa', 'O que a loja precisa para os próximos dias, pelo ritmo de venda.'],
+      ['Quanto pedir', 'Venda por dia × (dias de entrega + dias do Pedido) − estoque − o que vem no obrigatório − o que já chegou em nota lançada depois da planilha do estoque (📦).'],
       ['Compras × teto', 'Quanto ainda cabe de compras no mês.', C],
       ['Abas', 'Carrinho completo, Pedido obrigatório, Complemento, Verificar e Site de pedidos completo.'],
       ['Montar carrinho no site', 'O robô só coloca no carrinho; quem finaliza o pedido é você, no site.'],

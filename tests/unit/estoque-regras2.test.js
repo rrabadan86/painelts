@@ -209,6 +209,7 @@ function carregarPedido() {
   vm.runInContext("var window = globalThis; var location = { pathname: '/', hash: '' }; var document = { addEventListener() {}, title: 'Painel', hidden: false };", ctx);
   vm.runInContext(fs.readFileSync(path.join(JS, 'core.js'), 'utf8'), ctx, { filename: 'core.js' });
   vm.runInContext('TS.pages = TS.pages || {};', ctx);
+  vm.runInContext(fs.readFileSync(path.join(JS, 'notasdepois.js'), 'utf8'), ctx, { filename: 'notasdepois.js' });
   const src = fs.readFileSync(path.join(JS, 'pedido.js'), 'utf8');
   const marca = '  // ---------- tela ----------';
   assert.ok(src.includes(marca), 'pedido.js mudou: o teste procura a marca "// ---------- tela ----------" depois de calcular()');
@@ -232,9 +233,9 @@ function cenarioPedido(vendas, estoque) {
 }
 /** 30 dias seguidos de consumo de q por dia do produto */
 const porDia = (cod, q, cha = false) => Array.from({ length: 30 }, (_, k) => ({ d: antesP(k), cha, cons: [[cod, q]] }));
-function pedido(estoque, vendas, { catalogo = null, ecfg = { entregaDias: 7 }, dias = 14 } = {}) {
+function pedido(estoque, vendas, { catalogo = null, ecfg = { entregaDias: 7 }, dias = 14, nd = null } = {}) {
   PT.__ped.setVal(new Map());
-  return PT.__ped.calcular(cenarioPedido(vendas, estoque), { itens: estoque }, ecfg, catalogo, { dias, folgaPct: 10, cmvPct: null, crescimentoPct: null, proporcao: null }, 'reposicao', null, null, {}, null, {});
+  return PT.__ped.calcular(cenarioPedido(vendas, estoque), { itens: estoque }, ecfg, catalogo, { dias, folgaPct: 10, cmvPct: null, crescimentoPct: null, proporcao: null }, 'reposicao', null, null, {}, null, {}, nd);
 }
 const lin = (R, cod) => R.linhas.find((r) => String(r.cod) === String(cod) && !r.obrig);
 
@@ -274,10 +275,60 @@ test('EST-51: quantidade a pedir — chá a granel em quilo inteiro, o resto no 
   assert.strictEqual(lin(pedido(est, vendas), 'U2').sugerido, 16);
 });
 
-test('EST-51: o prazo da conta do Pedido é o mesmo do Estoque (entrega + cobertura), como decidiu o dono (D-03)', { todo: 'BUG: public/js/pedido.js:70 usa N = pcfg.dias (dias de vendas do Pedido, padrão 14) e ignora ecfg.coberturaDias; com cobertura 21 e dias 14: Bule 1/dia, estoque 5 → sugerido 16 (7 + 14); esperado 23 (7 + 21). D-03 pede o mesmo prazo e também que o Pedido desconte as notas lançadas depois da planilha (a conta nem recebe as notas)' }, () => {
+test('EST-51: o prazo da conta do Pedido continua o do Pedido (pcfg.dias), não a cobertura do Estoque (decisão do dono, 29/11/2026)', () => {
   const est = [{ cod: 'U1', desc: 'Bule', un: 'UN', custo: 40, qtd: 5 }];
   const R = pedido(est, porDia('U1', 1), { ecfg: { entregaDias: 7, coberturaDias: 21 }, dias: 14 });
-  assert.strictEqual(lin(R, 'U1').sugerido, 23);
+  assert.strictEqual(lin(R, 'U1').sugerido, 16, '1/dia × (7 de entrega + 14 do Pedido) − 5 = 16; a cobertura de 21 do Estoque não entra');
+  assert.match(lin(R, 'U1').conta, /7 dias de entrega \+ 14 dias até o próximo pedido/);
+});
+
+test('EST-51: o Pedido desconta as notas de entrada lançadas depois da planilha (a mesma conta do Estoque, EST-07) e diz qual nota', () => {
+  const est = [{ cod: 'U1', desc: 'Bule', un: 'UN', custo: 40, qtd: 5 }, { cod: 'U2', desc: 'Caneca', un: 'UN', custo: 20, qtd: 5 },
+    { cod: 'K1', desc: 'Chá A', un: 'Kg', custo: 100, qtd: 0.6 }, { cod: 'U3', desc: 'Pires', un: 'UN', custo: 10, qtd: 5 }];
+  const notas = [
+    { nf: 301, entrada: '2026-11-21T09:00:00', status: 'Concluída', motivo: 'Compra', itens: [{ cod: 'U1', qtd: 6 }, { cod: 'K1', qtd: 1 }] },  // depois: desconta
+    { nf: 302, entrada: '2026-11-22', status: 'Concluída', motivo: 'Devolução de cliente', itens: [{ cod: 'U1', qtd: 2 }] },                  // depois: soma
+    { nf: 303, entrada: '2026-11-20', status: 'Concluída', motivo: 'Compra', itens: [{ cod: 'U2', qtd: 6 }] },                              // mesmo dia: talvez já no saldo, não desconta
+    { nf: 304, entrada: '2026-11-23', status: 'Em digitação', motivo: 'Compra', itens: [{ cod: 'U3', qtd: 9 }] },                           // não concluída
+    { nf: 305, entrada: '2026-11-19', status: 'Concluída', motivo: 'Compra', itens: [{ cod: 'U3', qtd: 9 }] },                              // antes: já no saldo
+  ];
+  const nd = PT.notasDepois(notas, '2026-11-20T13:00:00Z');
+  const vendas = [...porDia('U1', 1), ...porDia('U2', 1), ...porDia('K1', 0.1, true), ...porDia('U3', 1)];
+  const sem = pedido(est, vendas), com = pedido(est, vendas, { nd });
+  assert.strictEqual(lin(sem, 'U1').sugerido, 16);
+  assert.strictEqual(lin(com, 'U1').sugerido, 8, '16 − 6 da NF 301 − 2 da NF 302');
+  assert.strictEqual(lin(com, 'U1').chegou, 8);
+  assert.match(lin(com, 'U1').conta, /6 un que já chegaram na NF 301 de 21\/11 \(Compra\) − 2 un que já chegaram na NF 302 de 22\/11 \(Devolução de cliente\), ainda fora da planilha/);
+  assert.strictEqual(lin(com, 'U2').sugerido, lin(sem, 'U2').sugerido, 'nota do mesmo dia da planilha pode já estar no saldo: não desconta');
+  assert.ok(!lin(com, 'U2').chegou);
+  assert.strictEqual(lin(com, 'U3').sugerido, lin(sem, 'U3').sugerido, 'não concluída e de antes da planilha: não descontam');
+  // chá a granel: 0,1 × 21 − 0,6 − 1 = 0,5 → 1 kg (sem a nota: 1,5 → 2 kg)
+  assert.strictEqual(lin(sem, 'K1').sugerido, 2);
+  assert.strictEqual(lin(com, 'K1').sugerido, 1);
+  // com tudo o que precisa já chegado, o produto sai da lista de reposição
+  const cheio = PT.notasDepois([{ nf: 306, entrada: '2026-11-21', status: 'Concluída', motivo: 'Compra', itens: [{ cod: 'U1', qtd: 30 }] }], '2026-11-20T13:00:00Z');
+  assert.strictEqual(lin(pedido(est, vendas, { nd: cheio }), 'U1'), undefined);
+});
+
+test('EST-07: notasDepois — uma conta só para Estoque e Pedido: concluída, entrada no dia da planilha ou depois; só a de depois é descontada', () => {
+  const { notasDepois, notaTxt } = require('../../public/js/notasdepois.js');
+  const notas = [
+    { nf: 1, entrada: '2026-11-21', status: 'Concluída', motivo: 'Devolução de cliente', itens: [{ cod: 7, qtd: 2 }] },
+    { nf: 2, entrada: '2026-11-20T08:00:00', status: 'concluída', motivo: 'Compra', itens: [{ cod: '7', qtd: 3 }] },
+    { nf: 3, entrada: '2026-11-25', status: 'Em digitação', itens: [{ cod: '7', qtd: 50 }] },
+    { nf: 4, entrada: '2026-11-19', status: 'Concluída', itens: [{ cod: '7', qtd: 50 }] },
+  ];
+  // planilha às 23h de São Paulo de 20/11 (02:00Z de 21/11): o dia que vale é o de São Paulo
+  const r = notasDepois(notas, '2026-11-21T02:00:00Z');
+  assert.strictEqual(r.diaPlanilha, '2026-11-20');
+  assert.deepStrictEqual(r.novas.map((n) => n.nf), [1, 2]);
+  assert.deepStrictEqual(r.depois.map((n) => n.nf), [1]);
+  assert.strictEqual(r.mesmo, 1);
+  assert.strictEqual(r.porCod.get('7').length, 2);
+  assert.strictEqual(r.chegou(7), 2, 'só a de depois do dia da planilha');
+  assert.strictEqual(notaTxt(r.depoisDe('7')[0]), 'NF 1 (Devolução de cliente, entrada em 21/11)');
+  assert.strictEqual(notasDepois(notas, null).chegou('7'), 0, 'sem data da planilha: nada');
+  assert.strictEqual(notasDepois(null, '2026-11-20T12:00:00Z').novas.length, 0);
 });
 
 // ======================= telas no vm (Estoque e Promoção) =======================
@@ -313,7 +364,7 @@ function painel(linhas, rotas, arquivos = []) {
   const run = (f) => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
   for (const f of ['core.js', 'contas.js', 'rules.js', 'classeprod.js', 'custodata.js']) run(f);
   vm.runInContext(PECAS, ctx);
-  for (const f of ['grupoprod.js', 'ruptura.js', 'visaodono.js', 'estoque.js', ...arquivos]) run(f);
+  for (const f of ['grupoprod.js', 'ruptura.js', 'visaodono.js', 'notasdepois.js', 'estoque.js', ...arquivos]) run(f);
   const dict = { loja: [], vendedor: [], descricao: [], produto: [], grupo: [], grupoC: [], cat: [], cod: [] };
   const id = (c, t) => { let i = dict[c].indexOf(t); if (i < 0) { dict[c].push(t); i = dict[c].length - 1; } return i; };
   const v = { data: [], cupom: [], min: [], qtd: [], soNumeros: [], qtdCha: [], vu: [], du: [], vt: [], loja: [], vendedor: [], cod: [], descricao: [], produto: [], grupo: [], grupoC: [], cat: [] };
@@ -366,6 +417,13 @@ test('EST-07: nota de entrada concluída lançada depois da planilha de estoque 
   assert.match(cel('503').textContent, /\+ 6.*da NF 201, 205 ainda não está no saldo/, 'duas notas depois: soma');
   assert.match(cel('502').textContent, /\+ 3.*da NF 202 \(talvez já no saldo\)/);
   assert.match(cel('502').attrs.title, /mesmo dia da planilha/);
+  // EST-07 (decisão do dono, 29/11/2026): o ⓘ diz qual nota causou a marca — número, data de entrada e o tipo
+  assert.match(cel('503').attrs.title, /NF 201 \(Compra, entrada em 21\/11\): \+ 2/);
+  assert.match(cel('503').attrs.title, /NF 205 \(Compra, entrada em 22\/11\): \+ 4/);
+  assert.match(cel('503').attrs.title, /depois da planilha de estoque do AppNext \(20\/11\/2026\)/);
+  assert.ok(achar(cel('500'), (n) => n.tag === 'dica').length, 'o ⓘ tocável vai junto da marca');
+  // a cobertura é a meta do Estoque; o tamanho do pedido segue os dias do Pedido
+  assert.match(card.attrs.sub, /o tamanho do pedido no Pedido segue os dias do Pedido/);
   assert.strictEqual(cel('504'), undefined, 'nota de antes da planilha: já no saldo');
   assert.strictEqual(cel('505'), undefined, 'nota não concluída: não conta');
   const aviso = achar(raiz, (n) => /est-notas-depois/.test(n.attrs.class || ''))[0];
