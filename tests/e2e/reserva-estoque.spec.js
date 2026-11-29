@@ -51,7 +51,7 @@ test('RES-ENC-04: Estoque mostra "🔒 reservado" com o livre e o nº do orçame
   await card.locator('.est-busca').fill(r.nome);
   const marca = card.locator('.est-reserva').first();
   await expect(marca).toBeVisible();
-  await expect(marca).toContainText(/🔒 .* reservado · livre/);
+  await expect(marca).toContainText(/🔒 .* · livre/);
   // a explicação diz o orçamento e não o cliente
   const dica = await marca.getAttribute('title');
   expect(dica).toContain('orçamento nº 3');

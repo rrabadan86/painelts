@@ -1451,7 +1451,7 @@
     const celEstoque = (r) => {
       const es = entradas.get(String(r.cod));
       return h('span', null, qtdTxt(r.saldo, r.it), r.reserva ? ' ' : null, r.reserva ? h('small', { class: 'est-reserva', title: TS.reservaDica(r.reserva, (q) => qtdTxt(q, r.it)) },
-        `🔒 ${qtdTxt(r.reserva.qtd, r.it)} reservado · livre ${qtdTxt(r.qtd, r.it)}`, ' ', TS.dica(TS.reservaDica(r.reserva, (q) => qtdTxt(q, r.it)))) : null, es ? h('small', { class: 'est-entrada', title: porqueEntrada(es, r.it) },
+        `🔒 ${qtdTxt(r.reserva.qtd, r.it)} · livre ${qtdTxt(r.qtd, r.it)}`, ' ', TS.dica(TS.reservaDica(r.reserva, (q) => qtdTxt(q, r.it)))) : null, es ? h('small', { class: 'est-entrada', title: porqueEntrada(es, r.it) },
         `+ ${qtdTxt(es.reduce((a, e) => a + (e.qtd || 0), 0), r.it)} da NF ${es.map((e) => e.nf).join(', ')}`, es.every((e) => e.mesmoDia) ? ' (talvez já no saldo)' : ' ainda não está no saldo', ' ', TS.dica(porqueEntrada(es, r.it))) : null);
     };
     const colsT = [
