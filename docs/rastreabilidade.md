@@ -586,6 +586,14 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ORC-05 | Custo guardado; documento do cliente sem custo | `orcamentos.js`; `orcamento.js` | `voltar.spec` | ✅ |
 | ORC-06 | CNPJ preenche só campos vazios (ver NFE-11) | `orcamento.js` | `consulta-cnpj.spec` | ✅ |
 | ORC-07 | Cliente da base ou de orçamentos anteriores | `orcamento.js` | `voltar.spec` | ✅ |
+| RES-ENC-01 | Orçamento aprovado reserva no estoque os itens com o mesmo código do AppNext (decisão do dono, 29/11/2026) | `src/reservas.js` (`calcular`, `reservasDaLoja`) | `reservas.test.js`; `reserva-estoque.spec.js` | ✅ |
+| RES-ENC-02 | "Entregue" e "Liberar a reserva" soltam a reserva; "Entregar até" vencido avisa no Início | `src/orcamentos.js` (`entrega`); `inicio.js` | `reservas.test.js` | ✅ |
+| RES-ENC-03 | Item sem código ou fora da planilha do estoque não reserva | `src/reservas.js` | `reservas.test.js` | ✅ |
+| RES-ENC-04 | Livre = saldo − reservado; Estoque (repor, perdendo venda, dura, pedir) e Pedido usam o livre e somam a falta da encomenda | `estoque.js`; `pedido.js` | `reservas.test.js`; `reserva-estoque.spec.js` | ✅ |
+| RES-ENC-05 | A trava de estoque das mensagens e do robô usa o livre | `src/lotes.js` (`disponivel`); `zapauto` | `reservas.test.js` | ✅ |
+| RES-ENC-06 | Entregar e liberar: POST com X-Painel, só admin e franqueado da loja, auditado | `server.js` `/api/orcamentos/:id/entrega` | `reservas.test.js` | ✅ |
+| RES-ENC-07 | Gerente com Estoque vê a quantidade reservada e o nº do orçamento, nunca o cliente nem o preço; apresentação com orçamentos fictícios | `server.js` `/api/estoque`, `/api/demo/orcamentos` | `reservas.test.js`; `reserva-estoque.spec.js` | ✅ |
+| RES-ENC-08 | A entrega não muda a situação do orçamento aprovado (ORC-03) | `src/orcamentos.js` | `reservas.test.js` | ✅ |
 
 ## 15. Checklist, fechamento e avisos (OPE)
 
@@ -883,10 +891,10 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Resultado e rentabilidade (RES) | 51 | 50 | 1 | 0 |
 | Vendas e métricas (VEN) | 28 | 28 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 83 | 77 | 6 | 0 |
-| Orçamento (ORC) | 7 | 7 | 0 | 0 |
+| Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 50 | 44 | 6 | 0 |
-| **Total** | **560** | **521 (93%)** | **36 (6%)** | **3 (1%)** |
+| **Total** | **568** | **529 (93%)** | **36 (6%)** | **3 (1%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

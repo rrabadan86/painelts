@@ -83,7 +83,11 @@
   // nd = TS.notasDepois(notas de entrada, estoque.em): notas lançadas depois da planilha do AppNext (a mesma conta do Estoque,
   // EST-07). O prazo continua o do Pedido (pcfg.dias); o que já chegou e ainda não está na planilha é descontado (EST-51,
   // decisão do dono 29/11/2026).
-  function calcular(M, estoque, ecfg, catalogo, pcfg, modo, ev, editados, ccfg, obrig, espera = {}, nd = null, conj = null) {
+  // resv = reservas de /api/estoque (orçamentos aprovados, conta do servidor em src/reservas.js): o reservado é demanda que já está
+  // comprometida — o Pedido usa o estoque LIVRE (saldo − reservado) no lugar do saldo (RES-ENC-04)
+  function calcular(M, estoque, ecfg, catalogo, pcfg, modo, ev, editados, ccfg, obrig, espera = {}, nd = null, conj = null, resv = null) {
+    const RSV = (resv && resv.porCod) || {};
+    const livreDe = (it) => { const r = RSV[String(it.cod)]; return r ? r.livre : Math.max(0, it.qtd || 0); };
     const db = TS.db, I = TS.rules.ids;
     const fim = db.maxDay, hoje = fim + 1;
     const N = pcfg.dias, ent = ecfg.entregaDias;
@@ -197,13 +201,17 @@
     for (const it of estoque.itens) {
       const vel = (cons.get(it.cod) || 0) / 30;
       const prev = vel * (modo === 'evento' ? 1 : sazonal(it));
-      const qtd = Math.max(0, it.qtd || 0);
+      const reserva = RSV[String(it.cod)] || null;
+      const qtd = livreDe(it); // livre: o reservado para encomenda já tem dono
       const chega = OB.has(String(it.cod)) ? OB.get(String(it.cod)).qtd : 0; // vem no pedido obrigatório
       // já chegou em nota lançada depois da planilha (ainda fora do saldo do AppNext): conta como estoque
       const notasChegou = nd && nd.depoisDe ? nd.depoisDe(it.cod).filter((e) => e.qtd > 0) : [];
       const chegou = notasChegou.reduce((a, e) => a + e.qtd, 0);
       const qtdEf = qtd + chega + chegou;
+      // o que a encomenda reservada pede além do saldo (o livre já é zero): entra como demanda, mesmo sem venda (RES-ENC-04)
+      const faltaRes = reserva ? Math.max(0, reserva.falta - chega - chegou) : 0;
       const esp = espera[String(it.cod)] || null; // lista de espera (Clientes → Lista de espera)
+      const txtRes = reserva ? ` (saldo ${qtdTxt(reserva.saldo, it)} − 🔒 ${qtdTxt(reserva.qtd, it)} reservado para encomenda${reserva.orcs.length ? ` do orçamento nº ${reserva.orcs.map((o) => o.numero).join(', ')}` : ''})` : '';
       const txtChega = (chega ? ` − ${qtdTxt(chega, it)} que vêm no pedido obrigatório` : '')
         + (chegou ? ` − ${notasChegou.map((e) => `${qtdTxt(e.qtd, it)} que já chegaram na NF ${e.nf} de ${TS.notasDepois.ddmm(e.dia)}${e.motivo ? ` (${e.motivo})` : ''}`).join(' − ')}, ainda fora da planilha` : '');
       let precisa, conta, prior = 0;
@@ -213,8 +221,8 @@
         // consumo normal até começar: no máximo entrega + intervalo de pedidos (o resto as reposições normais cobrem)
         const ate = Math.min(Math.max(0, ev0 - hoje), ent + N);
         const noEvento = ly * cresc, antes = prev * ate;
-        precisa = noEvento + antes - qtdEf;
-        conta = `No ${ev.nome} do ano passado: ${qtdTxt(ly, it)} × crescimento ${fmt.n2(cresc)} = ${qtdTxt(noEvento, it)}. Consumo normal até lá (${fmt.int(ate)} dias × ${qtdTxt(prev, it)}/dia) = ${qtdTxt(antes, it)}. Menos o estoque de ${qtdTxt(qtd, it)}${txtChega}.`;
+        precisa = noEvento + antes - qtdEf + faltaRes;
+        conta = `No ${ev.nome} do ano passado: ${qtdTxt(ly, it)} × crescimento ${fmt.n2(cresc)} = ${qtdTxt(noEvento, it)}. Consumo normal até lá (${fmt.int(ate)} dias × ${qtdTxt(prev, it)}/dia) = ${qtdTxt(antes, it)}. Menos o estoque ${reserva ? 'livre ' : ''}de ${qtdTxt(qtd, it)}${txtRes}${txtChega}.${faltaRes > 0 ? ` Mais ${qtdTxt(faltaRes, it)} que o estoque não cobre da encomenda reservada.` : ''}`;
       } else {
         // chá a granel que vendeu nos últimos 90 dias e está abaixo do piso: entra sempre, na frente
         const cl = classe.get(it.cod);
@@ -222,10 +230,11 @@
         prior = ehCha && qtdEf < PISO ? 2 : ehCha && cl === 'estrela' && qtdEf < PISO_ESTRELA ? 1 : 0;
         // cliente na lista de espera com o estoque zerado: entra na frente de tudo
         if (esp && qtdEf <= 0) prior = 3;
-        if (!(prev > 0) && !(it.min && qtdEf < it.min) && !prior) continue;
-        precisa = Math.max(prev * H - qtdEf, (it.min || 0) - qtdEf, prior ? 1e-6 : 0);
-        conta = `Previsão ${qtdTxt(prev, it)}/dia × (${ent} dias de entrega + ${N} dias até o próximo pedido) = ${qtdTxt(prev * H, it)} − estoque ${qtdTxt(qtd, it)}${txtChega}${it.min && it.min - qtdEf > prev * H - qtdEf ? ` · o mínimo do AppNext pede ${qtdTxt(it.min - qtdEf, it)}` : ''}.`
+        if (!(prev > 0) && !(it.min && qtdEf < it.min) && !prior && !(faltaRes > 0)) continue;
+        precisa = Math.max(prev * H - qtdEf, (it.min || 0) - qtdEf, prior ? 1e-6 : 0) + faltaRes;
+        conta = `Previsão ${qtdTxt(prev, it)}/dia × (${ent} dias de entrega + ${N} dias até o próximo pedido) = ${qtdTxt(prev * H, it)} − estoque ${reserva ? 'livre ' : ''}${qtdTxt(qtd, it)}${txtRes}${txtChega}${it.min && it.min - qtdEf > prev * H - qtdEf ? ` · o mínimo do AppNext pede ${qtdTxt(it.min - qtdEf, it)}` : ''}.`
           + (prior === 3 ? ` Prioridade: ${esp.pedidos} ${esp.pedidos === 1 ? 'cliente esperando' : 'clientes esperando'} na lista de espera.` : prior === 2 ? ' Prioridade: estoque abaixo de 500 g.' : prior === 1 ? ' Prioridade: Estrela com estoque abaixo de 700 g.' : '')
+          + (faltaRes > 0 ? ` Mais ${qtdTxt(faltaRes, it)} que o estoque não cobre da encomenda reservada.` : '')
           + (it.un === 'Kg' ? ' Chá a granel só em quilo inteiro.' : '')
           + (VAL.has(String(it.cod)) ? ` Atenção: ${qtdTxt(VAL.get(String(it.cod)).kg, it)} deste chá ${VAL.get(String(it.cod)).dias < 0 ? 'estão em lote já vencido' : `vencem em ${VAL.get(String(it.cod)).dias} dias`}: venda antes de comprar mais.` : '');
       }
@@ -239,7 +248,7 @@
       const sugerido = arred(precisa, c, it);
       const site = !catalogo ? 'sem' : !c ? 'fora' : !c.disp ? 'indisp' : 'ok';
       const unidadeEstranha = c && c.disp && it.custo > 0 && (c.preco / it.custo > 4 || c.preco / it.custo < 0.25);
-      linhas.push({ cod: it.cod, produto: it.desc, it, c, grupo: g, grupoTxt: GRUPOS[g], qtd, chega, chegou, notasChegou, prev, dias, urgente, precisa, sugerido, conta, preco, lucroDia, site, unidadeEstranha,
+      linhas.push({ cod: it.cod, produto: it.desc, it, c, grupo: g, grupoTxt: GRUPOS[g], qtd, reserva, chega, chegou, notasChegou, prev, dias, urgente, precisa, sugerido, conta, preco, lucroDia, site, unidadeEstranha,
         classe: classe.get(it.cod) || null, classeFixa: classe.fixa(it.cod), prior, esp,
         margem: vendaItem.get(it.cod) ? (contrib.get(it.cod) || 0) / vendaItem.get(it.cod) : null, pedir: 0, motivo: '' });
     }
@@ -255,7 +264,7 @@
         const doEst = M.porCod.get(cod);
         const it = doEst || { cod, desc: c.nome, un: 'Un', custo: null, qtd: 0 };
         const g = grupoDe(cod) || (doEst ? (doEst.un === 'Kg' ? 'cha' : doEst.tipo === 'PN' ? 'acess' : 'insumo') : 'outros');
-        linhas.push({ cod, produto: doEst ? doEst.desc : c.nome, it, c, grupo: g, grupoTxt: GRUPOS[g], qtd: Math.max(0, it.qtd || 0), prev: 0, dias: null, urgente: false, precisa: 0, sugerido: 0,
+        linhas.push({ cod, produto: doEst ? doEst.desc : c.nome, it, c, grupo: g, grupoTxt: GRUPOS[g], qtd: livreDe(it), reserva: RSV[cod] || null, prev: 0, dias: null, urgente: false, precisa: 0, sugerido: 0,
           conta: doEst ? 'Pela previsão não precisa de reposição agora. Peça à mão se quiser.' : 'Não está no estoque do AppNext (bem de consumo da operação ou produto novo). Peça à mão se precisar.',
           preco: c.disp ? c.preco : null, lucroDia: (contrib.get(cod) || 0) / 30, site: c.disp ? 'ok' : 'indisp', unidadeEstranha: false, classe: classe.get(cod) || null, classeFixa: classe.fixa(cod), margem: null,
           pedir: 0, motivo: '', extra: true, semEstoque: !doEst });
@@ -270,7 +279,7 @@
       const g = grupoDe(x.cod) || (doEst ? (doEst.un === 'Kg' ? 'cha' : doEst.tipo === 'PN' ? 'acess' : 'insumo') : 'outros');
       const preco = x.preco != null ? x.preco : c && c.disp ? c.preco : it.custo || null;
       obG[g] += x.qtd * (preco || 0);
-      linhas.push({ cod: x.cod, produto: doEst ? doEst.desc : (c && c.nome) || x.nome || x.cod, it, c, grupo: g, grupoTxt: GRUPOS[g], qtd: Math.max(0, it.qtd || 0), prev: 0, dias: null, urgente: false, precisa: x.qtd, sugerido: x.qtd,
+      linhas.push({ cod: x.cod, produto: doEst ? doEst.desc : (c && c.nome) || x.nome || x.cod, it, c, grupo: g, grupoTxt: GRUPOS[g], qtd: livreDe(it), reserva: RSV[String(x.cod)] || null, prev: 0, dias: null, urgente: false, precisa: x.qtd, sugerido: x.qtd,
         conta: `Vem no ${[...x.de].join(', ')}: a franquia manda de qualquer forma. Não vai para o carrinho.`, preco, lucroDia: (contrib.get(x.cod) || 0) / 30, site: 'obrig', obrig: true, unidadeEstranha: false,
         classe: classe.get(x.cod) || null, classeFixa: classe.fixa(x.cod), margem: null, pedir: x.qtd, motivo: 'obrigatório' });
     }
@@ -388,7 +397,7 @@
     const chave = `${loja}|${modo}|${ev ? ev.id : ''}`;
     const editados = qtdPorLoja.get(chave) || qtdPorLoja.set(chave, new Map()).get(chave);
     // Rpronto: redesenho depois de pôr/tirar um produto (não refaz a conta; as quantidades já estão nas linhas)
-    const R = Rpronto || calcular(M, e.estoque, e.cfg, p.catalogo, par, modo, ev, editados, e.classe, p.obrigatorio, p.espera || {}, TS.notasDepois ? TS.notasDepois(p.notasEntrada, e.estoque.em) : null, p.conjuntos || null);
+    const R = Rpronto || calcular(M, e.estoque, e.cfg, p.catalogo, par, modo, ev, editados, e.classe, p.obrigatorio, p.espera || {}, TS.notasDepois ? TS.notasDepois(p.notasEntrada, e.estoque.em) : null, p.conjuntos || null, e.reservas || null);
     // ⭐ sugestões da equipe: só marcam a linha (não mudam a conta); quem faz o pedido decide no quadro
     const SUG = new Map((p.sugestoes || []).map((g) => [String(g.cod), g]));
     for (const r of R.linhas) r.sug = SUG.get(String(r.cod)) || null;
@@ -751,6 +760,8 @@
     // nome do produto (com as marcas); no computador, o grupo do AppNext e o subgrupo embaixo do nome (sem a coluna Grupo:
     // a tabela não rola para o lado a 1100 px — grupo pela regra de grupoprod.js). O cartão do celular mostra o grupo na linha própria.
     const grpEl = (r) => h('small', { class: 'est-tam ped-grp', title: 'Grupo do produto no AppNext, como sai nas vendas (ex.: CHÁ VERDE AROMATIZADO) e, ao lado, o subgrupo do cadastro. No chá a granel, os dos pacotes dele. Produto que ainda não vendeu mostra o grupo do cadastro de preços; sem cadastro, fica sem grupo.' }, r.grpTxt || '—', subDif(r) ? h('small', { class: 'ped-sub' }, r.sub) : null);
+    // 🔒 reservado para encomenda (orçamento aprovado): o estoque da linha já é o livre; a marca diz quanto e de que orçamento
+    const resEl = (r) => (r.reserva ? h('small', { class: 'est-reserva ped-res', title: TS.reservaDica(r.reserva, (q) => qtdTxt(q, r.it)) }, `🔒 ${qtdTxt(r.reserva.qtd, r.it)} reservado · orç. nº ${r.reserva.orcs.map((o) => o.numero).join(', ')}`) : null);
     const nomeProd = (r, comGrp) => fotoCel(r, h('span', null, r.classe ? h('span', { class: 'ped-cl-ico', title: `${CLASSE_DICA[r.classe]}${r.classeFixa ? ' (🔒 travada à mão na Rentabilidade)' : ''}`, 'aria-label': 'Classe ' + CLASSES[r.classe] }, CLASSE_ICO[r.classe]) : null, r.produto, r.ficou ? h('span', { class: 'badge cinza ped-ficou', title: 'Esta linha mudou de aba com a sua alteração. Ela continua aqui até você trocar de aba ou de filtro, para não sumir da frente.' }, r.pedir > 0 ? '→ foi para "Complemento"' : '→ saiu do pedido') : null, r.sug ? h('span', { class: 'ped-prio ped-sug', title: tituloSug(r.sug) }, `⭐ ${r.sug.pessoas.length > 1 ? r.sug.pessoas.length + ' pediram' : 'equipe'}`) : null, r.obrig ? h('span', { class: 'ped-tag-obr', title: 'Vem no pedido obrigatório: não vai para o carrinho' }, '🔒 obrigatório') : r.chega ? h('span', { class: 'ped-tag-obr', title: `O pedido obrigatório já traz ${qtdTxt(r.chega, r.it)} deste produto (já descontado do "Precisa"). O que estiver em "Pedir" é a mais e vai para o carrinho.` }, `+ ${qtdTxt(r.chega, r.it)} no obrigatório`) : null, r.chegou ? h('span', { class: 'ped-tag-obr ped-tag-nota', title: `${r.notasChegou.map((e) => `Já chegou ${qtdTxt(e.qtd, r.it)} na NF ${e.nf} de ${TS.notasDepois.ddmm(e.dia)}${e.motivo ? ` (${e.motivo})` : ''}`).join('; ')}, ainda fora da planilha de estoque do AppNext: já descontado do "Precisa" (o Estoque marca o mesmo produto).` }, `📦 + ${qtdTxt(r.chegou, r.it)} na NF ${r.notasChegou.map((e) => e.nf).join(', ')}`) : null, r.esp ? h('a', { class: 'ped-prio ped-esp', href: '#espera', title: `Na lista de espera: ${r.esp.clientes.join(', ')}${r.esp.pedidos > r.esp.clientes.length ? '…' : ''}. Quando a nota chegar, eles aparecem para avisar.`, onclick: (e) => e.stopPropagation() }, `⏳ ${r.esp.pedidos} esperando`) : null, VAL.has(String(r.cod)) ? (() => { const v = VAL.get(String(r.cod)); return h('a', { class: 'pd-vl', href: '#validade', title: `${qtdTxt(v.kg, r.it)} em lote${v.dias < 0 ? ' já vencido' : ` que vence em ${v.dias} dias`}: venda o que tem antes de comprar mais (Estoque → Validade)`, onclick: (e) => e.stopPropagation() }, TS.validade.badge(v.faixa)); })() : null, r.prior && r.prior < 3 ? h('span', { class: 'ped-prio', title: r.prior === 2 ? 'Prioridade: estoque abaixo de 500 g' : 'Prioridade: Estrela com estoque abaixo de 700 g' }, r.prior === 2 ? '< 500 g' : 'Estrela < 700 g') : null, h('small', { class: 'est-tam' }, `cód. ${r.cod}`), comGrp ? grpEl(r) : null));
     const precisaEl = (r) => h('span', { class: 'est-dica', title: r.conta }, qtdTxt(r.sugerido, r.it), (() => { const pv = r.it.un === 'Kg' ? r.precisa : Math.ceil(r.precisa - 1e-9); return (multDe(r) || r.it.un === 'Kg') && pv > 1e-3 && pv < r.sugerido - 1e-9 ? h('small', { class: 'est-tam' }, `pela venda: ${qtdTxt(pv, r.it)}`) : null; })());
     const precoEl = (r) => (r.preco ? h('span', { class: r.unidadeEstranha ? 'neg' : null, title: r.unidadeEstranha ? `Preço do site muito diferente do custo do AppNext (${fmt.brl(r.it.custo)}): confira a unidade.` : null }, fmt.brl(r.preco)) : '—');
@@ -767,7 +778,7 @@
         { key: 'produto', label: 'Produto', align: 'l', sticky: true, wrap: true, title: 'O ícone antes do nome é a classe do produto: ⭐ Estrela (sai muito, boa margem) · 👍 Joia (sai pouco, boa margem) · 📦 Volume (sai muito, margem menor) · 💤 Peso morto (sai pouco, pouca margem). É a classe oficial, a mesma da Rentabilidade; 🔒 = travada à mão. Passe o mouse no ícone para ver. A etiqueta "⭐ equipe" (com texto) é outra coisa: pedido da equipe.',
           render: (r) => nomeProd(r, true) },
         // 2ª passada (23/11/2026): 8 colunas, sem rolar para o lado a 1100 px — o detalhe vai embaixo do valor na mesma célula
-        { key: 'sit', label: 'Situação', align: 'l', title: 'Situação do produto e, embaixo, o estoque de agora e quantos dias ele dura no ritmo de venda.', render: (r) => { const [t, c] = SITU(r); return h('span', null, h('span', { class: 'badge ' + c }, t), h('small', { class: 'est-tam ped-est' }, `${qtdTxt(r.qtd, r.it)} em estoque · dura ${r.dias == null ? '—' : r.dias > 365 ? '+1 ano' : `${fmt.int(r.dias)} dias`}`)); }, sortVal: (r) => (r.qtd <= 0 ? 3 : r.urgente ? 2 : 1) },
+        { key: 'sit', label: 'Situação', align: 'l', title: 'Situação do produto e, embaixo, o estoque de agora e quantos dias ele dura no ritmo de venda.', render: (r) => { const [t, c] = SITU(r); return h('span', null, h('span', { class: 'badge ' + c }, t), h('small', { class: 'est-tam ped-est' }, `${qtdTxt(r.qtd, r.it)} ${r.reserva ? 'livre' : 'em estoque'} · dura ${r.dias == null ? '—' : r.dias > 365 ? '+1 ano' : `${fmt.int(r.dias)} dias`}`), resEl(r)); }, sortVal: (r) => (r.qtd <= 0 ? 3 : r.urgente ? 2 : 1) },
         { key: 'pedir', label: 'Pedir', title: 'Quantidade do pedido: altere à vontade (0 tira do pedido). O total e a proporção se atualizam. Embaixo, quanto precisa, arredondado ao múltiplo do site (chá a granel em quilo inteiro); passe o mouse para ver a conta.', render: (r) => h('span', null, campoQtd(r), juntoEl(r), h('small', { class: 'est-tam ped-precisa' }, 'precisa ', precisaEl(r))), sortVal: (r) => r.pedir },
         { key: 'preco', label: 'Preço · Margem bruta', title: 'Preço no Sistema de Pedidos (FRANQUIAS); sem catálogo, o custo do AppNext. Embaixo, a margem bruta pelo preço de tabela (sem desconto) com o custo de hoje: (preço − custo) ÷ preço. Chá a granel: a média entre o pacote de 50 g e o de 100 g (custo = chá + saco e etiqueta); passe o mouse para ver cada pacote. — = sem preço de tabela ou sem custo.', render: (r) => h('span', null, precoEl(r), h('small', { class: 'est-tam' }, 'margem ', margemEl(r))), sortVal: (r) => r.preco },
 { key: 'total', label: 'Total', render: (r) => { const s = h('span', { class: 'ped-tot' }, r.pedir > 0 ? fmt.brl(r.pedir * (r.preco || 0)) : '—'); r._tot = s; return s; }, sortVal: (r) => r.pedir * (r.preco || 0) },
@@ -810,7 +821,7 @@
           h('div', { class: 'ped-card-top' }, h('div', { class: 'ped-card-nome' }, nome), h('span', { class: 'badge ' + c }, t)),
           h('div', { class: 'ped-card-meta' }, [r.grpTxt, r.margemPac != null ? `margem bruta ${fmt.pct(r.margemPac)}` : ''].filter(Boolean).join(' · ')),
           h('div', { class: 'ped-card-nums' },
-            h('div', null, h('small', null, 'Estoque'), h('b', null, qtdTxt(r.qtd, r.it))),
+            h('div', null, h('small', null, r.reserva ? 'Estoque livre' : 'Estoque'), h('b', null, qtdTxt(r.qtd, r.it)), resEl(r)),
             h('div', null, h('small', null, 'Dura'), h('b', null, r.dias == null ? '—' : r.dias > 365 ? '+1 ano' : `${fmt.int(r.dias)} d`)),
             h('div', null, h('small', null, 'Precisa'), precisaEl(r))),
           juntoEl(r),

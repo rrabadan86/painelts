@@ -2700,6 +2700,15 @@ details.vl-ajuda summary { cursor: pointer; font-weight: 600; }
   .orc-linha > span[data-r]::before { content: attr(data-r); display: block; font-size: 12px; color: #6b6b6b; }
   .orc-cond { grid-template-columns: 1fr 1fr; }
 }
+/* reserva de estoque para encomenda (orçamento aprovado; Estoque e Pedido mostram a marca 🔒) — RES-ENC */
+.orc-res-etq { display: block; margin-top: 3px; }
+.orc-res-falta { display: block; font-size: 12px; font-weight: 600; white-space: normal; }
+.orc-res-pe { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.orc-ate-c { min-width: 0; max-width: 260px; }
+.orc-ate-c small { display: block; margin-top: 3px; }
+.orc-res-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.est-reserva { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); font-weight: 600; white-space: normal; }
+@media (max-width: 700px) { .orc-res-pe { flex-direction: column; align-items: stretch; } .orc-ate-c { max-width: none; } .orc-res-acoes .btn { flex: 1 1 100%; } }
 /* documento do orçamento (impressão) */
 .orc-doc h2 { margin: 0; color: var(--green, #2C5234); }
 .orc-doc-cab { display: flex; justify-content: space-between; gap: 20px; border-bottom: 3px solid var(--green, #2C5234); padding-bottom: 10px; margin-bottom: 12px; }

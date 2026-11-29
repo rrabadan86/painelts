@@ -81,6 +81,32 @@ function situacao(id, oid, sit, motivo, por) {
   return { ok: o };
 }
 
+/**
+ * Encomenda do orçamento aprovado (reserva de estoque, RES-ENC-02/03): não muda a situação "aprovado" (ORC-03).
+ *   acao 'ate'      → entregarAte = data AAAA-MM-DD (vazio apaga): só lembra; passou sem "Entregue", aviso no Início
+ *   acao 'entregue' → entregueEm/entreguePor: a reserva acaba (o produto saiu da loja)
+ *   acao 'liberar'  → reservaLiberadaEm/reservaLiberadaPor: o cliente desistiu da entrega, o produto volta a ser livre
+ */
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+function entrega(id, oid, acao, ate, por) {
+  const o = ler(id, oid);
+  if (!o) return { erro: 'Orçamento não encontrado.' };
+  if (o.situacao !== 'aprovado') return { erro: 'Só orçamento aprovado tem reserva e entrega.' };
+  if (o.entregueEm) return { erro: 'Este orçamento já foi marcado como entregue.' };
+  if (o.reservaLiberadaEm) return { erro: 'A reserva deste orçamento já foi liberada.' };
+  const agora = new Date().toISOString();
+  if (acao === 'ate') {
+    const d = String(ate ?? '').trim();
+    if (d && (!DIA.test(d) || Number.isNaN(Date.parse(d + 'T12:00:00Z')))) return { erro: 'Data de entrega inválida.' };
+    if (d) o.entregarAte = d; else delete o.entregarAte;
+  } else if (acao === 'entregue') { o.entregueEm = agora; o.entreguePor = por; }
+  else if (acao === 'liberar') { o.reservaLiberadaEm = agora; o.reservaLiberadaPor = por; }
+  else return { erro: 'Ação inválida.' };
+  o.historico = [...(o.historico || []), { acao, ate: acao === 'ate' ? o.entregarAte || '' : undefined, por, em: agora }].slice(-30);
+  C.gravarAtomico(path.join(pasta(id), o.id + '.json'), JSON.stringify(o), 0o640);
+  return { ok: o };
+}
+
 function excluir(id, oid) {
   const o = ler(id, oid);
   if (!o) return { erro: 'Orçamento não encontrado.' };
@@ -104,4 +130,4 @@ function totais(o) {
   return { bruto: r2(bruto), desconto: r2(bruto - produtos), produtos: r2(produtos), frete: r2(o.frete || 0), total: r2(total), custo: r2(custo + (o.custoExtra || 0)), lucroBruto: r2(produtos - custo - (o.custoExtra || 0)), semCusto };
 }
 
-module.exports = { ler, lista, salvar, situacao, excluir, totais, normalizar, SIT };
+module.exports = { ler, lista, salvar, situacao, entrega, excluir, totais, normalizar, SIT };

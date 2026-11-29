@@ -6,19 +6,43 @@
   const toast = (msg, erro) => { const t = h('div', { class: 'toast' + (erro ? ' err' : '') }, msg); document.body.append(t); setTimeout(() => t.remove(), erro ? 6000 : 3000); };
   const SIT = { rascunho: ['Rascunho', 'cf-cinza'], enviado: ['Enviado', 'cf-aberto'], aprovado: ['Aprovado', 'cf-ok'], perdido: ['Perdido', 'cf-atrasado'] };
   const PAG = { pix: 'PIX', boleto: 'Boleto', cartao: 'Cartão', dinheiro: 'Dinheiro' };
+  // reserva de estoque do orçamento aprovado (estado calculado no servidor, src/reservas.js → estadoReserva)
+  const RES_ETQ = {
+    reservado: ['🔒 reservado', 'warn', 'Os produtos deste orçamento que existem no estoque estão separados para a encomenda até marcar "Entregue" ou "Liberar a reserva".'],
+    entregue: ['entregue', 'ok', 'A encomenda foi entregue: a reserva do estoque acabou.'],
+    liberada: ['reserva liberada', 'cinza', 'O cliente desistiu da entrega: os produtos voltaram a ficar livres no estoque.'],
+  };
   const pct = (v) => (v == null || !Number.isFinite(v) ? '—' : fmt.pct(v, 1));
   const num = (v) => { const x = Number(String(v ?? '').replace(/\./g, '').replace(',', '.')); return Number.isFinite(x) ? x : 0; };
   // campo digitado: "1.234,56" (milhar com ponto), "1234,56" ou "123.45" (teclado com ponto decimal)
   const numIn = (v) => { const t = String(v ?? '').trim(); const x = Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); return Number.isFinite(x) ? x : 0; };
 
   // apresentação: nada é salvo no servidor (fica na memória da página)
-  const DEMO = { lista: [], n: 0 };
+  // os orçamentos fictícios (um aprovado com reserva no estoque fictício) vêm de /api/demo/orcamentos uma vez por loja
+  const DEMO = { lista: [], n: 100, loja: null };
   async function api(metodo, p, corpo) {
     if (TS.demo) {
-      if (metodo === 'GET') return { orcamentos: DEMO.lista };
-      if (p.endsWith('/situacao')) { const o = DEMO.lista.find((x) => p.includes(x.id)); Object.assign(o, { situacao: corpo.situacao, motivoPerda: corpo.motivo || undefined }); return { ok: o }; }
+      if (metodo === 'GET' && p.startsWith('orcamentos')) {
+        const loja = new URLSearchParams(p.split('?')[1] || '').get('loja');
+        if (DEMO.loja !== loja) {
+          const r = await fetch('/api/demo/orcamentos?loja=' + encodeURIComponent(loja || ''), { credentials: 'same-origin' }).catch(() => null);
+          const j = r && r.ok ? await r.json().catch(() => ({})) : {};
+          DEMO.lista = j.orcamentos || []; DEMO.loja = loja;
+        }
+        return { orcamentos: DEMO.lista };
+      }
+      if (metodo === 'GET') return {};
+      if (p.endsWith('/situacao')) { const o = DEMO.lista.find((x) => p.includes(x.id)); Object.assign(o, { situacao: corpo.situacao, motivoPerda: corpo.motivo || undefined, reserva: corpo.situacao === 'aprovado' ? 'reservado' : null }); return { ok: o }; }
+      // encomenda: só na memória da página (nada é gravado; o Estoque da apresentação continua com a reserva fictícia)
+      if (p.endsWith('/entrega')) {
+        const o = DEMO.lista.find((x) => p.includes(x.id));
+        if (corpo.acao === 'ate') { if (corpo.ate) o.entregarAte = corpo.ate; else delete o.entregarAte; }
+        if (corpo.acao === 'entregue') Object.assign(o, { entregueEm: new Date().toISOString(), entreguePor: 'apresentacao', reserva: 'entregue' });
+        if (corpo.acao === 'liberar') Object.assign(o, { reservaLiberadaEm: new Date().toISOString(), reservaLiberadaPor: 'apresentacao', reserva: 'liberada' });
+        return { ok: o };
+      }
       if (metodo === 'DELETE') { DEMO.lista = DEMO.lista.filter((x) => !p.includes(x.id)); return { ok: true }; }
-      const o = corpo.id ? Object.assign(DEMO.lista.find((x) => x.id === corpo.id), corpo) : { ...corpo, id: 'demo' + (++DEMO.n), numero: DEMO.n, situacao: 'rascunho', criadoEm: new Date().toISOString(), criadoPor: 'apresentacao' };
+      const o = corpo.id ? Object.assign(DEMO.lista.find((x) => x.id === corpo.id), corpo) : { ...corpo, id: 'demo' + (++DEMO.n), numero: Math.max(0, ...DEMO.lista.map((x) => x.numero || 0)) + 1, situacao: 'rascunho', criadoEm: new Date().toISOString(), criadoPor: 'apresentacao' };
       if (!corpo.id) DEMO.lista.unshift(o);
       return { ok: o };
     }
@@ -50,7 +74,8 @@
       return { cod: String(t.cod), nome: t.desc, grupo: t.grupo || '', preco: t.preco, custo: c ? Math.round(c.custo * 100) / 100 : null, disp, composto: !!t.composto };
     });
     const taxas = M && M.ded && M.ded.taxasVenda ? M.ded.taxasVenda() : { roy: 0, imp: 0, maq: 0, com: 0, outrosPct: 0, outrosFix: 0 };
-    return { itens, porCod: new Map(itens.map((i) => [i.cod, i])), taxas };
+    // reserva para encomenda (src/reservas.js, conta do servidor): saldo de agora, reservado e o que falta, por código
+    return { itens, porCod: new Map(itens.map((i) => [i.cod, i])), taxas, est, reservas: x.reservas || { porCod: {}, orcs: [] } };
   }
 
   /** a conta do orçamento: total, custo, lucro bruto, deduções e lucro líquido */
@@ -113,7 +138,8 @@
         { key: 'valor', label: 'Total', fmt: fmt.brl },
         { key: 'mBruta', label: 'Margem bruta', fmt: pct },
         { key: 'mLiq', label: 'Margem líquida', render: (o) => h('span', { class: o.mLiq < 0 ? 'neg' : '' }, pct(o.mLiq)), sortVal: (o) => o.mLiq ?? -9 },
-        { key: 'situacao', label: 'Situação', align: 'l', render: (o) => { const [t, cls] = SIT[o.situacao] || [o.situacao, '']; return h('span', null, h('span', { class: 'cf-st ' + cls }, t), o.motivoPerda ? h('small', { class: 'muted' }, ' · ' + o.motivoPerda) : null); } },
+        { key: 'situacao', label: 'Situação', align: 'l', title: 'Situação do orçamento. No aprovado, embaixo: "🔒 reservado" (os produtos dele que existem no estoque estão separados para a encomenda), "entregue" ou "reserva liberada" (o cliente desistiu da entrega).',
+          render: (o) => { const [t, cls] = SIT[o.situacao] || [o.situacao, '']; const rv = RES_ETQ[o.reserva]; return h('span', null, h('span', { class: 'cf-st ' + cls }, t), o.motivoPerda ? h('small', { class: 'muted' }, ' · ' + o.motivoPerda) : null, rv ? h('small', { class: 'orc-res-etq' }, h('span', { class: 'badge ' + rv[1], title: rv[2] }, rv[0])) : null); } },
       ],
       rows, sortKey: 'numero', pageSize: 15, search: 'Buscar cliente…', searchKeys: ['cli', 'titulo'], cls: 'est-t', onRowClick: (o) => abrir(o.id),
       empty: lista.length ? 'Nenhum orçamento com esse filtro.' : 'Nenhum orçamento ainda. Comece com "Novo orçamento".',
@@ -324,7 +350,10 @@
       let motivo = '';
       if (sit === 'perdido') { motivo = await TS.perguntar('Por que perdemos este orçamento?', { chips: ['Preço', 'Prazo', 'Desistência', 'Concorrente', 'Sem resposta do cliente'], obrigatorio: true, rotulo: 'Motivo', falta: 'Escolha um motivo ou escreva o que aconteceu.', ok: 'Marcar como perdido' }); if (!motivo) return; }
       if (!o.id) { if (!(await salvar())) return; }
-      try { const r = await api('POST', `orcamentos/${o.id}/situacao`, { loja, situacao: sit, motivo }); Object.assign(o, r.ok); toast(`Orçamento #${o.numero}: ${SIT[sit][0].toLowerCase()}.`); editor(corpo, loja, cat, o); } catch (e) { toast(e.message, true); }
+      try { const r = await api('POST', `orcamentos/${o.id}/situacao`, { loja, situacao: sit, motivo }); Object.assign(o, r.ok);
+        // aprovado: os produtos passam a estar reservados — relê o estoque (a reserva vem pronta do servidor) para o quadro e o Estoque
+        if (sit === 'aprovado' && !TS.demo) { try { const x = await TS.estoqueBuscar(loja, true); cat.reservas = x.reservas || cat.reservas; } catch { /* fica o que tinha */ } }
+        toast(`Orçamento #${o.numero}: ${SIT[sit][0].toLowerCase()}.`); editor(corpo, loja, cat, o); } catch (e) { toast(e.message, true); }
     };
     const docCliente = () => documento(o, conta(o, cat.taxas), loja);
     const whats = () => {
@@ -343,8 +372,59 @@
       TS.nfPronta = { loja, numero: o.numero, doc: o.cliente.doc, nome: o.cliente.empresa || o.cliente.contato, vendedora: o.vendedora || '', pagamento: o.pagamento, frete: o.frete || 0, obs: `Orçamento nº ${o.numero}`, itens: o.itens.map((i) => ({ cod: i.cod, nome: i.nome, qtd: i.qtd, preco: pu(i) })) };
       location.hash = '#nfsaida';
     };
-    const dup = () => { const c = JSON.parse(JSON.stringify(o)); delete c.id; delete c.numero; delete c.situacao; delete c.historico; delete c.motivoPerda; state.orcAberto = 'novo'; editor(corpo, loja, cat, c); toast('Cópia aberta: salve para criar o novo orçamento.'); };
+    const dup = () => { const c = JSON.parse(JSON.stringify(o)); for (const k of ['id', 'numero', 'situacao', 'historico', 'motivoPerda', 'reserva', 'entregarAte', 'entregueEm', 'entreguePor', 'reservaLiberadaEm', 'reservaLiberadaPor']) delete c[k]; state.orcAberto = 'novo'; editor(corpo, loja, cat, c); toast('Cópia aberta: salve para criar o novo orçamento.'); };
     const excluir = async () => { if (!o.id || !confirm('Excluir este rascunho?')) return; try { await api('DELETE', `orcamentos/${o.id}?loja=${encodeURIComponent(loja)}`); voltar(); } catch (e) { toast(e.message, true); } };
+
+    // ---------- reserva no estoque (orçamento aprovado): o que está separado, o que o estoque não cobre e a entrega ----------
+    // a conta é do servidor (src/reservas.js, em /api/estoque → reservas); aqui só mostra e pede as ações (RES-ENC-01…07)
+    const qtdUn = (q, e) => (e && e.un === 'Kg' ? `${fmt.kg(q)} kg` : fmt.n2(q).replace(/,00$/, ''));
+    const acaoEntrega = async (acao, ate) => {
+      try {
+        const r = await api('POST', `orcamentos/${o.id}/entrega`, { loja, acao, ate });
+        Object.assign(o, r.ok);
+        if (acao !== 'ate' && !TS.demo) { try { const x = await TS.estoqueBuscar(loja, true); cat.reservas = x.reservas || cat.reservas; } catch { /* fica o que tinha */ } }
+        toast(acao === 'entregue' ? `Orçamento #${o.numero}: entregue. A reserva do estoque acabou.` : acao === 'liberar' ? `Orçamento #${o.numero}: reserva liberada.` : (o.entregarAte ? `Entregar até ${fmt.date(o.entregarAte)}.` : 'Data de entrega apagada.'));
+        editor(corpo, loja, cat, o);
+      } catch (e) { TS.naoSalvo ? TS.naoSalvo(e) : toast(e.message, true); }
+    };
+    const confirmar = (titulo, texto, ok) => (TS.janelaConfirmar ? TS.janelaConfirmar(titulo, [h('p', null, texto)], ok) : Promise.resolve(confirm(texto)));
+    function quadroReserva() {
+      if (o.situacao !== 'aprovado' || !o.id) return null;
+      const est = o.reserva || 'reservado';
+      const quando = (iso, quem) => `${fmt.date(String(iso).slice(0, 10))}${quem ? ' por ' + quem : ''}`;
+      const titulo = h('div', { class: 'card-title' }, 'Reserva no estoque ', TS.dica('Quando o cliente aprova, os produtos do orçamento que existem no estoque do AppNext (mesmo código) ficam separados para a encomenda: o Estoque mostra "🔒 reservado", o Pedido conta como demanda e as mensagens aos clientes não oferecem o que está separado. A reserva acaba ao marcar "Entregue" ou "Liberar a reserva".'));
+      if (est === 'entregue') return h('div', { class: 'card mt orc-reserva', 'data-reserva': 'entregue' }, titulo, h('p', null, h('span', { class: 'badge ok' }, 'entregue'), ` em ${quando(o.entregueEm, o.entreguePor)}: a reserva do estoque acabou.`));
+      if (est === 'liberada') return h('div', { class: 'card mt orc-reserva', 'data-reserva': 'liberada' }, titulo, h('p', null, h('span', { class: 'badge cinza' }, 'reserva liberada'), ` em ${quando(o.reservaLiberadaEm, o.reservaLiberadaPor)}: os produtos voltaram a ficar livres no estoque.`));
+      const rows = o.itens.map((i) => {
+        const e = cat.est && cat.est.get(String(i.cod)), p = cat.reservas.porCod[String(i.cod)];
+        return { cod: i.cod, nome: i.nome, qtd: i.qtd, e, p, temEst: !!e };
+      });
+      const tab = TS.table({
+        cols: [
+          { key: 'nome', label: 'Produto', align: 'l', sticky: true, wrap: true, render: (r) => h('span', null, h('b', null, r.nome), h('small', { class: 'est-tam' }, `cód. ${r.cod}`)) },
+          { key: 'qtd', label: 'Reservado', title: 'Quanto deste orçamento está separado no estoque. Produto que não está no estoque do AppNext com o mesmo código não reserva (ex.: pacote de chá montado na loja).',
+            render: (r) => (r.temEst ? h('b', null, '🔒 ' + qtdUn(r.qtd, r.e)) : h('span', { class: 'muted' }, 'sem reserva')), sortVal: (r) => (r.temEst ? r.qtd : -1) },
+          { key: 'agora', label: 'No estoque agora', title: 'Saldo da última planilha de estoque do AppNext. Quando o estoque não cobre tudo o que está reservado (somando os orçamentos aprovados), o que falta entra no Pedido como demanda.',
+            render: (r) => (!r.temEst ? h('small', { class: 'muted' }, 'não está no estoque do AppNext') : h('span', null, qtdUn(Math.max(0, r.e.qtd || 0), r.e), ' ',
+              r.p && r.p.falta > 0 ? h('small', { class: 'neg orc-res-falta' }, `faltam ${qtdUn(r.p.falta, r.e)} — entra no Pedido${r.p.orcs.length > 1 ? ` (somando ${r.p.orcs.length} orçamentos)` : ''}`) : h('small', { class: 'pos est-tam' }, 'o estoque cobre'))),
+            sortVal: (r) => (r.p ? -r.p.falta : 1) },
+        ],
+        rows, sortKey: null, cls: 'est-t orc-res-t', empty: 'Sem produtos.', linhaMob: { nome: 'nome', val: 'qtd', l2: ['agora'] }, // celular em linhas (LMOB-04)
+      });
+      const ate = h('input', { class: 'f-input orc-ate', type: 'date', value: o.entregarAte || '', 'aria-label': 'Entregar até' });
+      TS.aoConfirmar(ate, () => { if ((ate.value || '') !== (o.entregarAte || '')) acaoEntrega('ate', ate.value || ''); });
+      const venceu = o.entregarAte && o.entregarAte < TS.hojeSP();
+      // título dentro do card-head: Imprimir e Expandir da tabela ficam ao lado dele (visual.md)
+      return h('div', { class: 'card mt orc-reserva', 'data-reserva': 'reservado' }, h('div', { class: 'card-head' }, titulo),
+        h('small', { class: 'muted' }, 'Separado para esta encomenda até a entrega. A equipe com a tela Estoque vê só a quantidade e o nº do orçamento.'),
+        tab,
+        h('div', { class: 'orc-res-pe' },
+          h('label', { class: 'cfr-campo orc-ate-c' }, h('span', null, 'Entregar até (opcional) ', TS.dica('Só para lembrar: passou da data sem "Entregue", aparece um aviso no Início.')), ate,
+            venceu ? h('small', { class: 'neg' }, 'a data passou e a encomenda não foi marcada como entregue') : null),
+          h('div', { class: 'orc-res-acoes' },
+            h('button', { type: 'button', class: 'btn primary', onclick: async () => { if (await confirmar('Marcar como entregue?', 'A reserva do estoque acaba (o produto saiu da loja com o cliente). Não dá para desfazer.', '✓ Entregue')) acaoEntrega('entregue'); } }, '✓ Entregue'),
+            h('button', { type: 'button', class: 'btn', onclick: async () => { if (await confirmar('Liberar a reserva?', 'Use quando o cliente desistiu da entrega: os produtos voltam a ficar livres no estoque (o orçamento continua aprovado). Não dá para desfazer.', 'Liberar a reserva')) acaoEntrega('liberar'); } }, 'Liberar a reserva'))));
+    }
 
     const [sitT, sitC] = SIT[o.situacao || 'rascunho'];
     corpo.replaceChildren(...[
@@ -361,6 +441,7 @@
             infoCli, infoRec),
           h('div', { class: 'card mt' }, h('div', { class: 'card-title' }, 'Produtos'),
             travado ? null : h('div', { class: 'orc-busca' }, busca, sugs), linhasBox),
+          quadroReserva(),
           h('div', { class: 'card mt' }, h('div', { class: 'card-title' }, 'Condições'),
             h('div', { class: 'cfr-grade orc-cond' }, campo('Desconto geral (%)', numEl(o, 'descGeral')), campo('Frete cobrado (R$)', numEl(o, 'frete')),
               campo('Custos extras (R$)', numEl(o, 'custoExtra', { title: 'Embalagem especial, frete pago pela loja, cartão…' })), campo('Pagamento', pagSel),

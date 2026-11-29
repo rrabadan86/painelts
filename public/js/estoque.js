@@ -13,7 +13,7 @@
     const r = await fetch(TS.api(`estoque?loja=${encodeURIComponent(loja)}`), { credentials: 'same-origin' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || 'Falha ao ler o estoque.');
-    const x = { at: Date.now(), estoque: j.estoque, cfg: j.cfg, tabela: j.tabela || null, classe: j.classe || { meses: 6, fixas: {} }, historico: j.historico || {}, compras: j.compras || null, foraDeLinha: j.foraDeLinha || null, espera: j.espera || {} };
+    const x = { at: Date.now(), estoque: j.estoque, cfg: j.cfg, tabela: j.tabela || null, classe: j.classe || { meses: 6, fixas: {} }, historico: j.historico || {}, compras: j.compras || null, foraDeLinha: j.foraDeLinha || null, espera: j.espera || {}, reservas: j.reservas || { porCod: {}, orcs: [] } };
     cache.set(loja, x);
     return x;
   }
@@ -273,6 +273,15 @@
   }
 
   TS.estoqueBuscar = buscar;
+  /** ⓘ da marca "🔒 reservado" (Estoque e Pedido): de que orçamento e até quando. r = reservas.porCod[cod] de /api/estoque (conta do
+   *  servidor, src/reservas.js); qtdTxt formata a quantidade. Só nº do orçamento e quantidades: sem cliente nem preço (RES-ENC-06). */
+  TS.reservaDica = function (r, qtdTxt = (q) => fmt.n2(q).replace(/,00$/, '')) {
+    if (!r) return '';
+    const orcs = (r.orcs || []).map((o) => `orçamento nº ${o.numero}${(r.orcs || []).length > 1 ? ` (${qtdTxt(o.qtd)})` : ''}${o.ate ? ` (entregar até ${fmt.date(o.ate).slice(0, 5)})` : ''}`);
+    return `Separado para encomenda do ${orcs.join(', ')}: ${qtdTxt(r.qtd)} reservado de um saldo de ${qtdTxt(r.saldo)}, livre ${qtdTxt(r.livre)}.`
+      + (r.falta > 0 ? ` O estoque não cobre: faltam ${qtdTxt(r.falta)}, que entram no Pedido.` : '')
+      + ' O que repor e o Pedido contam só o livre. A reserva acaba quando o orçamento é marcado como entregue ou a reserva é liberada.';
+  };
   /** a frase que explica a cobertura onde ela aparece (decisão do dono, 29/11/2026) */
   TS.estoqueFraseCobertura = 'A cobertura é a meta de estoque do Estoque (decide Para repor, Pedir e Sobrando nesta tela); o tamanho do pedido no Pedido segue os dias do Pedido (o intervalo entre pedidos, nos ajustes do Pedido).';
   /** valor real dos custos fixos por mês, depois de lançar no Resultado: troca na memória (config nova = contas refeitas) */
@@ -479,7 +488,7 @@
 
   // situação do item: o mesmo texto na tabela e no CSV do pedido (EST-04, EST-10)
   const SIT = { acabou: ['Acabou', 'erro', 0], falta: ['Falta antes da entrega', 'erro', 1], minimo: ['Abaixo do mínimo', 'erro', 2], pedir: ['Pedir', 'warn', 3], ok: ['OK', 'ok', 4] };
-  function pintar(corpo, { estoque, cfg, historico, classe: ccfg, tabela, foraDeLinha, espera, compras }, modo = 'estoque') {
+  function pintar(corpo, { estoque, cfg, historico, classe: ccfg, tabela, foraDeLinha, espera, compras, reservas }, modo = 'estoque') {
     corpo.replaceChildren();
     // cada tela põe só a sua parte (a conta é a mesma)
     const R = modo === 'rentab', E = modo === 'estoque', EQ = modo === 'equilibrio';
@@ -961,26 +970,34 @@
     let valorEstoque = 0, valorParado = 0;
     const parados = [];
     const todos = []; // todos os produtos da planilha do AppNext (a tabela única da tela Estoque)
+    const RSV = (reservas && reservas.porCod) || {};
     for (const it of estoque.itens) {
       const vel = (cons.get(it.cod) || 0) / 30;
       const sz = sazonal(it);
       const prev = vel * sz.f; // venda por dia esperada nos próximos dias
-      const qtd = Math.max(0, it.qtd || 0);
-      if (it.custo && qtd > 0) valorEstoque += qtd * it.custo;
+      const saldo = Math.max(0, it.qtd || 0);
+      // reserva para encomenda (orçamento aprovado, conta do servidor em src/reservas.js): a reposição (Para repor, Perdendo venda,
+      // Sobrando, Dura, Pedir) usa o LIVRE = saldo − reservado; o valor do estoque e os parados continuam pelo saldo (RES-ENC-04)
+      const reserva = RSV[String(it.cod)] || null;
+      const qtd = reserva ? reserva.livre : saldo;
+      if (it.custo && saldo > 0) valorEstoque += saldo * it.custo;
       const dias = prev > 0 ? qtd / prev : null;
       // produto com saldo que nunca vendeu fica só em Parados: o mínimo do AppNext não pede reposição (EST-04, decisão do dono 27/11/2026)
-      const nuncaVendeu = ultimaVenda.get(it.cod) == null && qtd > 0;
+      const nuncaVendeu = ultimaVenda.get(it.cod) == null && saldo > 0;
       const minEf = nuncaVendeu ? 0 : it.min || 0;
-      let pedir = Math.max(0, prev * H - qtd, minEf - qtd);
+      // encomenda reservada que o saldo não cobre (falta): é demanda certa, entra no Pedir mesmo sem venda (RES-ENC-04)
+      const faltaRes = reserva ? reserva.falta : 0;
+      let pedir = Math.max(0, prev * H - qtd, minEf - qtd) + faltaRes;
       pedir = it.un === 'Kg' ? Math.ceil(pedir * 10) / 10 : Math.ceil(pedir);
       let sit = 'ok';
       if (prev > 0 && qtd <= 0) sit = 'acabou';
       else if (dias != null && dias < ent) sit = 'falta';
       else if (minEf && qtd < minEf) sit = 'minimo';
       else if (dias != null && dias < H) sit = 'pedir';
+      else if (faltaRes > 0) sit = qtd <= 0 ? 'acabou' : 'pedir';
       const ult = ultimaVenda.get(it.cod);
       const vendeuAlgumaVez = ult != null;
-      if (TS.visaoDono.ehParado({ qtd, custo: it.custo, foraLinha: foraLinhaDe(it.cod), ult, fim, paradoDias: cfg.paradoDias, novoPN: temCod && it.tipo === 'PN' })) { // fora de linha conta à parte (liquidar)
+      if (TS.visaoDono.ehParado({ qtd, custo: it.custo, foraLinha: foraLinhaDe(it.cod), ult, fim, paradoDias: cfg.paradoDias, novoPN: temCod && it.tipo === 'PN' })) { // fora de linha conta à parte (liquidar); parado = só o livre (o reservado já tem dono)
         const v = qtd * it.custo; valorParado += v;
         parados.push({ cod: it.cod, produto: it.desc, tipo: TIPO_ITEM(it), qtd, it, valor: v, ultima: vendeuAlgumaVez ? TS.dayToIso(ult) : null, dias: vendeuAlgumaVez ? fim - ult : null });
       }
@@ -988,21 +1005,21 @@
       let sug = prev * ent * (1 + seg / 100);
       sug = sug <= 0 ? null : it.un === 'Kg' ? Math.ceil(sug * 10) / 10 : Math.ceil(sug);
       const minSit = sug == null ? null : !it.min ? 'sem' : it.min > sug * 2 ? 'alto' : it.min < sug * 0.7 ? 'baixo' : 'ok';
-      const linha = { cod: it.cod, produto: it.desc, tipo: TIPO_ITEM(it), it, qtd, min: it.min, sug, minSit, vel, prev, fator: sz.f, origem: sz.origem, dias, pedir, custoPedido: pedir * (it.custo || 0), sit };
-      if (vel > 0 || (minEf && qtd < minEf)) repo.push(linha);
+      const linha = { cod: it.cod, produto: it.desc, tipo: TIPO_ITEM(it), it, qtd, saldo, reserva, min: it.min, sug, minSit, vel, prev, fator: sz.f, origem: sz.origem, dias, pedir, custoPedido: pedir * (it.custo || 0), sit };
+      if (vel > 0 || (minEf && qtd < minEf) || faltaRes > 0) repo.push(linha);
       const parado = parados.length && parados[parados.length - 1].cod === it.cod;
-      todos.push({ ...linha, valor: it.custo && qtd > 0 ? qtd * it.custo : 0, ultima: vendeuAlgumaVez ? TS.dayToIso(ult) : null, semVenda: vendeuAlgumaVez ? fim - ult : null, parado: !!parado, nunca: !vendeuAlgumaVez, foraLinha: foraLinhaDe(it.cod) });
+      todos.push({ ...linha, valor: it.custo && saldo > 0 ? saldo * it.custo : 0, ultima: vendeuAlgumaVez ? TS.dayToIso(ult) : null, semVenda: vendeuAlgumaVez ? fim - ult : null, parado: !!parado, nunca: !vendeuAlgumaVez, foraLinha: foraLinhaDe(it.cod) });
     }
     // venda perdida por falta (zerado que vendia) e excesso (vende, mas sobra): contas em ruptura.js
     const RUP = TS.ruptura.marcar({ linhas: todos, M, H, espera });
     const diasTxt = (d) => (d == null ? '—' : `${fmt.int(d)} ${Math.round(d) === 1 ? 'dia' : 'dias'}`);
     const porque = (r) => ({
-      acabou: `Estoque zerado e a previsão é vender ${qtdTxt(r.prev, r.it)} por dia.`,
+      acabou: r.reserva && !(r.prev > 0) ? 'O estoque livre zerou: o saldo está todo reservado para encomenda e ainda falta para completá-la.' : `Estoque ${r.reserva ? 'livre ' : ''}zerado e a previsão é vender ${qtdTxt(r.prev, r.it)} por dia.`,
       falta: `O estoque dura ${diasTxt(r.dias)} e a entrega leva ${ent} dias: acaba antes de o pedido chegar.`,
       minimo: `Estoque de ${qtdTxt(r.qtd, r.it)} abaixo do mínimo de ${qtdTxt(r.min, r.it)} cadastrado no AppNext.`,
       pedir: `O estoque dura ${diasTxt(r.dias)}: menos que a entrega (${ent} dias) + o período do pedido (${cob} dias). Hora de pedir.`,
       ok: `O estoque dura ${diasTxt(r.dias)}: dá para a entrega e o período do pedido.`,
-    })[r.sit];
+    })[r.sit] + (r.reserva ? ' ' + TS.reservaDica(r.reserva, (q) => qtdTxt(q, r.it)) : '');
     const sugTxt = (r) => {
       const base = `Previsão ${qtdTxt(r.prev, r.it)}/dia × ${ent} dias de entrega = ${qtdTxt(r.prev * ent, r.it)}, + ${seg}% de segurança = ${qtdTxt(r.sug, r.it)}.`;
       return base + ({
@@ -1021,9 +1038,10 @@
     };
     const contaPedido = (r) => {
       const precisa = r.prev * (ent + cob);
-      const pelaVenda = `Previsão ${qtdTxt(r.prev, r.it)}/dia × (${ent} dias de entrega + ${cob} dias de pedido) = ${qtdTxt(precisa, r.it)} − estoque ${qtdTxt(r.qtd, r.it)}`;
+      const pelaVenda = `Previsão ${qtdTxt(r.prev, r.it)}/dia × (${ent} dias de entrega + ${cob} dias de pedido) = ${qtdTxt(precisa, r.it)} − estoque ${r.reserva ? `livre ${qtdTxt(r.qtd, r.it)} (saldo ${qtdTxt(r.saldo, r.it)} − 🔒 ${qtdTxt(r.reserva.qtd, r.it)} reservado para encomenda)` : qtdTxt(r.qtd, r.it)}`;
       const peloMin = r.min && r.min - r.qtd > precisa - r.qtd ? ` · o mínimo do AppNext pede mais: ${qtdTxt(r.min, r.it)} − estoque = ${qtdTxt(r.min - r.qtd, r.it)}` : '';
-      return `${pelaVenda}${peloMin}. Arredondado para ${qtdTxt(r.pedir, r.it)}.`;
+      const daEnc = r.reserva && r.reserva.falta > 0 ? ` + ${qtdTxt(r.reserva.falta, r.it)} da encomenda reservada que o saldo não cobre` : '';
+      return `${pelaVenda}${peloMin}${daEnc}. Arredondado para ${qtdTxt(r.pedir, r.it)}.`;
     };
     const repor = repo.filter((r) => r.sit !== 'ok' && r.pedir > 0 && !foraLinhaDe(r.cod)); // fora de linha não se repõe
     const urgentes = repor.filter((r) => r.sit === 'acabou' || r.sit === 'falta').length;
@@ -1397,12 +1415,12 @@
     const SIT_T = { ...SIT, liquidar: ['Fora de linha · liquidar', 'warn', 5], parado: ['Parado', 'warn', 5], novo: ['Novo · ainda não vendeu', 'novo', 6], ok: ['OK', 'ok', 7], foralinha: ['Fora de linha', 'cinza', 8], semsaldo: ['Sem saldo', 'cinza', 8] };
     for (const r of todos) {
       // fora de linha não se repõe (a franquia não vende mais): com saldo, é para liquidar
-      if (r.foraLinha) { r.est = r.qtd > 0 ? 'liquidar' : 'foralinha'; continue; }
+      if (r.foraLinha) { r.est = r.saldo > 0 ? 'liquidar' : 'foralinha'; continue; }
       r.est = ['acabou', 'falta', 'minimo', 'pedir'].includes(r.sit) && (r.sit !== 'pedir' || r.pedir > 0) ? r.sit
-        : r.parado ? 'parado' : r.nunca && r.qtd > 0 ? 'novo' : r.qtd <= 0 ? 'semsaldo' : 'ok';
+        : r.parado ? 'parado' : r.nunca && r.saldo > 0 ? 'novo' : r.saldo <= 0 ? 'semsaldo' : 'ok';
     }
-    const porqueT = (r) => (r.foraLinha ? `Indisponível no Sistema de Pedidos desde ${fmt.date(r.foraLinha)} (${FL_DIAS}+ dias): saiu de linha na franquia, não dá para repor.${r.qtd > 0 ? ` Venda o saldo de ${qtdTxt(r.qtd, r.it)} (vitrine, promoção, kit).` : ''}`
-      : r.est === 'parado' ? `Saldo de ${qtdTxt(r.qtd, r.it)} ${r.ultima ? `e a última venda foi há ${diasTxt(r.semVenda)}` : 'e nenhuma venda no histórico do painel'}: dinheiro parado.`
+    const porqueT = (r) => (r.foraLinha ? `Indisponível no Sistema de Pedidos desde ${fmt.date(r.foraLinha)} (${FL_DIAS}+ dias): saiu de linha na franquia, não dá para repor.${r.saldo > 0 ? ` Venda o saldo de ${qtdTxt(r.saldo, r.it)} (vitrine, promoção, kit).` : ''}`
+      : r.est === 'parado' ? `Saldo de ${qtdTxt(r.saldo, r.it)} ${r.ultima ? `e a última venda foi há ${diasTxt(r.semVenda)}` : 'e nenhuma venda no histórico do painel'}: dinheiro parado.`
       : r.est === 'novo' ? 'Tem saldo e ainda não vendeu no histórico do painel (produto novo ou matéria-prima de pacotes que ainda não saíram).'
         : r.est === 'semsaldo' ? 'Sem saldo no AppNext e sem venda nos últimos 30 dias.' : porque(r));
     const FILTROS = {
@@ -1410,8 +1428,8 @@
       falta: ['Perdendo venda', (r) => !!r.rup, 'Produtos zerados que vendiam: quanto a loja deixa de vender por dia sem eles (estimativa pela venda antes de zerar).'],
       parados: ['Parados', (r) => r.parado && !r.foraLinha, 'Têm saldo e não vendem há 60 dias ou mais: dinheiro parado na prateleira.'],
       sobrando: ['Sobrando', (r) => !!r.exc, 'Vendem, mas o saldo dura muito mais que o necessário: dinheiro sobrando em estoque.'],
-      ...(todos.some((r) => r.foraLinha && r.qtd > 0) ? { liquidar: ['Fora de linha · liquidar', (r) => r.foraLinha && r.qtd > 0, 'Indisponíveis há 90 dias ou mais no Sistema de Pedidos e ainda com saldo: não voltam, vale liquidar.'] } : {}),
-      saldo: ['Com saldo', (r) => r.qtd > 0, 'Tudo que tem saldo hoje na planilha do AppNext.'],
+      ...(todos.some((r) => r.foraLinha && r.saldo > 0) ? { liquidar: ['Fora de linha · liquidar', (r) => r.foraLinha && r.saldo > 0, 'Indisponíveis há 90 dias ou mais no Sistema de Pedidos e ainda com saldo: não voltam, vale liquidar.'] } : {}),
+      saldo: ['Com saldo', (r) => r.saldo > 0, 'Tudo que tem saldo hoje na planilha do AppNext.'],
       todos: ['Todos', () => true, 'Todos os produtos da planilha de estoque do AppNext, com ou sem saldo.'],
     };
     // "todos" antigo era "Tudo que vende"; o Início manda "repor"
@@ -1429,9 +1447,11 @@
     const porqueEntrada = (es, it) => `Nota de entrada lançada depois da planilha de estoque do AppNext (${fmt.date(diaPlanilha)}): o saldo dela ainda não está aqui.\n\n`
       + es.map((e) => `${TS.notasDepois.notaTxt(e)}: + ${qtdTxt(e.qtd, it)}${e.mesmoDia ? ' (mesmo dia da planilha: pode já estar no saldo)' : ''}`).join('\n')
       + '\n\nToda nota de entrada concluída conta. O Pedido desconta o que entrou depois do dia da planilha.';
+    // 🔒 reservado para encomenda: quantidade, o livre e o nº do orçamento (nunca o cliente nem o preço: o gerente também vê)
     const celEstoque = (r) => {
       const es = entradas.get(String(r.cod));
-      return h('span', null, qtdTxt(r.qtd, r.it), es ? h('small', { class: 'est-entrada', title: porqueEntrada(es, r.it) },
+      return h('span', null, qtdTxt(r.saldo, r.it), r.reserva ? ' ' : null, r.reserva ? h('small', { class: 'est-reserva', title: TS.reservaDica(r.reserva, (q) => qtdTxt(q, r.it)) },
+        `🔒 ${qtdTxt(r.reserva.qtd, r.it)} · livre ${qtdTxt(r.qtd, r.it)}`, ' ', TS.dica(TS.reservaDica(r.reserva, (q) => qtdTxt(q, r.it)))) : null, es ? h('small', { class: 'est-entrada', title: porqueEntrada(es, r.it) },
         `+ ${qtdTxt(es.reduce((a, e) => a + (e.qtd || 0), 0), r.it)} da NF ${es.map((e) => e.nf).join(', ')}`, es.every((e) => e.mesmoDia) ? ' (talvez já no saldo)' : ' ainda não está no saldo', ' ', TS.dica(porqueEntrada(es, r.it))) : null);
     };
     const colsT = [
@@ -1441,7 +1461,7 @@
               : r.produto, podePed ? h('a', { href: '#pedido', class: 'est-ir', title: 'Abrir o Pedido já buscando este produto', onclick: (e) => { e.preventDefault(); TS.irParaPedido(r.produto); } }, 'no pedido ›') : null) },
           { key: 'tipo', label: 'Tipo', align: 'l', title: 'Chá a granel (em kg, vendido em pacotes de vários tamanhos), produto pronto ou insumo/embalagem (saco kraft, etiqueta…)' },
           { key: 'est', label: 'Situação', labelMob: '', align: 'l', title: 'Passe o mouse (ou toque) na etiqueta para ver o motivo', render: (r) => h('span', { class: 'badge ' + SIT_T[r.est][1], title: porqueT(r) }, SIT_T[r.est][0]), sortVal: (r) => -SIT_T[r.est][2] },
-          { key: 'qtd', label: 'Estoque', title: 'Saldo da última planilha de estoque do AppNext (data no topo). Nota de entrada lançada depois aparece embaixo do saldo', render: celEstoque },
+          { key: 'qtd', label: 'Estoque', title: 'Saldo da última planilha de estoque do AppNext (data no topo). Nota de entrada lançada depois aparece embaixo do saldo. "🔒 reservado" = separado para a encomenda de um orçamento aprovado: o que repor, o que dura e quanto pedir contam só o livre (saldo − reservado)', render: celEstoque, sortVal: (r) => r.saldo },
           { key: 'min', label: 'Mínimo', title: 'Estoque mínimo cadastrado no AppNext (— = sem mínimo)', render: (r) => (r.min ? qtdTxt(r.min, r.it) : '—') },
           { key: 'sug', label: 'Mín. sugerido', title: `Mínimo calculado pela venda: venda por dia × ${ent} dias de entrega + ${seg}% de segurança. Azul = o mínimo do AppNext está bom; vermelho = muito baixo (vai faltar); amarelo = muito alto (dinheiro parado). Use para corrigir o cadastro no AppNext`,
             render: (r) => (r.sug == null ? '—' : h('span', { class: 'est-sug est-sug-' + r.minSit, title: sugTxt(r) }, qtdTxt(r.sug, r.it))), sortVal: (r) => r.sug },
@@ -1575,7 +1595,7 @@
     const esc = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const num = (v, d) => v.toFixed(d).replace('.', ',');
     const linhas = [['Código', 'Produto', 'Unidade', 'Estoque', 'Pedir', 'Custo unitário', 'Custo do pedido', 'Situação'].join(';'),
-      ...lista.map((r) => [r.cod, r.produto, r.it.un, num(r.qtd, r.it.un === 'Kg' ? 3 : 0), num(r.pedir, r.it.un === 'Kg' ? 1 : 0), num(r.it.custo || 0, 2), num(r.custoPedido, 2), SIT[r.sit] ? SIT[r.sit][0] : r.sit].map(esc).join(';'))];
+      ...lista.map((r) => [r.cod, r.produto, r.it.un, num(r.saldo ?? r.qtd, r.it.un === 'Kg' ? 3 : 0), num(r.pedir, r.it.un === 'Kg' ? 1 : 0), num(r.it.custo || 0, 2), num(r.custoPedido, 2), SIT[r.sit] ? SIT[r.sit][0] : r.sit].map(esc).join(';'))];
     const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = h('a', { href: URL.createObjectURL(blob), download: `pedido-${state.loja}-${TS.hojeSP ? TS.hojeSP() : new Date().toISOString().slice(0, 10)}.csv` });
     document.body.append(a); a.click(); a.remove();

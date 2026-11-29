@@ -26,6 +26,8 @@ for (const [nome, hash, alvo, soPc] of [['Estoque', '#estoque', '#content', fals
     const box = page.locator(alvo);
     const i = (celular ? box.locator('.table-wrap .dica-i, .lmob-it .dica-i, .t-mob .dica-i') : box.locator('table.t thead th .dica-i')).first();
     await expect(i).toBeVisible({ timeout: 30000 });
+    // rola até o ⓘ antes de tocar: rolar a página fecha o balão (o toque com rolagem junto abria e fechava no mesmo instante)
+    await i.scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
     // toca só com o balão fechado: tocar de novo com ele aberto o fecha (o laço tocava duas vezes no servidor do GitHub)
     const balao = page.locator('.dica-balao:visible').first();
     await expect(async () => {

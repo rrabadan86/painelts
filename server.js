@@ -543,6 +543,35 @@ app.get('/api/demo/brasil/cep/:cep', (req, res) => {
 });
 const ESd = require('./src/estoque'), PEDd = require('./src/pedido');
 const lojaDemo = (req) => DEMO.lojasDemo().find((l) => l.id === String(req.query.loja || ''));
+/** orçamentos fictícios da apresentação (RES-ENC-07): um aprovado com reserva de dois produtos do estoque fictício — um que o
+ *  estoque cobre e outro que não cobre ("faltam N — entra no Pedido") — com a entrega já vencida (aviso no Início), um enviado
+ *  e um perdido. A escolha é pelo código (não depende do dia); as ações da tela ficam só na memória do navegador. */
+function orcamentosDemo(lojaId) {
+  const e = DEMO.estoqueDemo(lojaId);
+  const its = (e.estoque.itens || []).filter((i) => i.un !== 'Kg' && i.custo > 0 && i.qtd > 0).sort((a, b) => (String(a.cod) < String(b.cod) ? -1 : 1));
+  const cobre = its.find((i) => i.qtd >= 3) || its[0];
+  const falta = its.find((i) => i !== cobre && i.qtd <= 4) || its.find((i) => i !== cobre);
+  const preco = (i) => Math.round(i.custo * 2.2 * 10) / 10; // a mesma tabela fictícia de /api/demo/estoque
+  const item = (i, qtd) => ({ cod: String(i.cod), nome: i.desc, qtd, preco: preco(i), desc: 5, custo: Math.round(i.custo * 100) / 100, grupo: 'ACESSÓRIOS' });
+  const dia = (n) => new Date(Date.now() + n * 864e5).toISOString();
+  const base = { descGeral: 0, frete: 0, custoExtra: 0, pagamento: 'pix', comissao: false, validadeDias: 7, entrega: '', obs: '', titulo: '', vendedora: '', historico: [], criadoPor: 'apresentacao' };
+  const lista = [];
+  if (cobre) lista.push({ ...base, id: 'demo-orc-3', numero: 3, situacao: 'aprovado', titulo: 'Kits de fim de ano', entrega: 'retirada na loja',
+    cliente: { empresa: 'Empresa Exemplo Ltda', contato: 'Contato Exemplo', doc: '', telefone: '', email: '', cpf: '' },
+    itens: [item(cobre, 2), ...(falta ? [item(falta, Math.round(falta.qtd) + 3)] : [])], entregarAte: dia(-2).slice(0, 10), criadoEm: dia(-6) });
+  if (its[2]) lista.push({ ...base, id: 'demo-orc-2', numero: 2, situacao: 'enviado', cliente: { empresa: 'Escritório Fictício', contato: '', doc: '', telefone: '', email: '', cpf: '' }, itens: [item(its[2], 10)], criadoEm: dia(-3) });
+  if (its[3]) lista.push({ ...base, id: 'demo-orc-1', numero: 1, situacao: 'perdido', motivoPerda: 'Preço', cliente: { empresa: 'Clínica de Exemplo', contato: '', doc: '', telefone: '', email: '', cpf: '' }, itens: [item(its[3], 6)], criadoEm: dia(-20) });
+  return { lista, estoque: e.estoque };
+}
+app.get('/api/demo/orcamentos', (req, res) => {
+  if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  try {
+    const ORCd = require('./src/orcamentos'), RSVd = require('./src/reservas');
+    res.json({ orcamentos: orcamentosDemo(req.query.loja).lista.map((o) => ({ ...o, totais: ORCd.totais(o), reserva: RSVd.estadoReserva(o) })) });
+  } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+});
+/** reservas da apresentação: a mesma conta (src/reservas.js) sobre os orçamentos fictícios */
+const reservasDemo = (lojaId) => { const d = orcamentosDemo(lojaId); return require('./src/reservas').calcular(d.lista, d.estoque); };
 app.get('/api/demo/estoque', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
   try {
@@ -563,7 +592,7 @@ app.get('/api/demo/estoque', (req, res) => {
     // lista de espera fictícia: clientes aguardando dois produtos zerados que venderam há pouco (têm nota de compra recente)
     const espera = Object.fromEntries((e.estoque.itens || []).filter((i) => !(i.qtd > 0) && i.custo > 0 && e.compras.itens[i.cod]).slice(0, 2).map((i, k) => [String(i.cod), k + 1]));
     res.json({ estoque: e.estoque, cfg: { ...ESd.cfg({ estoqueCfg: e.estoqueCfg }), fixosMes: {} }, classe: ESd.classeCfg({}), historico: e.historico,
-      compras: require('./src/demo-compras').comprasDoAno(e.compras, e.estoque, e.historico, (DEMO.partes().find((x) => x.id === req.query.loja) || {}).vendas), tabela, foraDeLinha, espera });
+      compras: require('./src/demo-compras').comprasDoAno(e.compras, e.estoque, e.historico, (DEMO.partes().find((x) => x.id === req.query.loja) || {}).vendas), tabela, foraDeLinha, espera, reservas: reservasDemo(req.query.loja) });
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 // inventário na apresentação: o catálogo fictício (a contagem fica só no navegador; nada é salvo)
@@ -578,7 +607,7 @@ app.get('/api/demo/inventario/catalogo', (req, res) => {
 app.get('/api/demo/estoque/disponivel', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
   const e = DEMO.estoqueDemo(req.query.loja);
-  res.json(require('./src/lotes').disponivel({ estoque: e.estoque, compras: e.compras }));
+  res.json(require('./src/lotes').disponivel({ estoque: e.estoque, compras: e.compras, reservas: reservasDemo(req.query.loja) }));
 });
 // validade na apresentação: as entradas fictícias "envelhecidas" para mostrar todas as faixas (nada é salvo)
 /** lotes fictícios da loja (entradas "envelhecidas" de 0 a 13 meses): os mesmos na Validade, no Início e nas perdas do Resultado */
@@ -1449,7 +1478,7 @@ require('./src/conversas').iniciar(); // Clientes → Conversas: busca no servi�
 // recorrentes (src/zapauto.js roda a conta da própria tela com o mesmo pacote de dados de /api/dados de quem vê tudo)
 require('./src/zapauto').iniciar({
   corpo: async (loja) => { const d = await pacote([loja], false, 'completo'); return { sig: d.etag, json: () => (d.buf || zlib.gunzipSync(d.gz)).toString('utf8') }; },
-  disponivel: (id) => LOT.disponivel({ estoque: ES.atual(id), compras: ES.compras(id) }),
+  disponivel: (id) => { const est = ES.atual(id); return LOT.disponivel({ estoque: est, compras: ES.compras(id), reservas: RSV.reservasDaLoja(id, est) }); }, // RES-ENC-05
   // Campanha Resumo diário: os lotes de chá perto da validade (motivo "Chá dele perto da validade"), só nome e dias
   validade: (id) => ({ lotes: LOT.daLoja(id).lotes.map((l) => ({ desc: l.desc, dias: l.dias })) }),
 });
@@ -1655,6 +1684,7 @@ const podeContabilidade = (req) => req.perfil === 'admin' || req.perfil === 'fra
 /** gerente com a tela liberada em Configurações → Usuários (Estoque e margem, Pedido, Resultado) */
 const podeTela = (req, ...telas) => podeContabilidade(req) || (req.perfil === 'gerente' && (C.telasDo(C.usuario(req.user)) || []).some((t) => telas.includes(t)));
 const ES = require('./src/estoque');
+const RSV = require('./src/reservas'); // reserva de estoque para encomenda (orçamento aprovado): conta única
 const TAB = require('./src/tabela'), FXM = require('./src/fixosmes');
 app.get('/api/estoque', (req, res) => {
   if (!podeTela(req, 'rentab', 'estoque', 'precos', 'notas', 'pedido', 'dre')) return res.status(403).json({ erro: 'Sem permissão.' });
@@ -1671,7 +1701,10 @@ app.get('/api/estoque', (req, res) => {
   // CMV pelo estoque: estoque inicial e final (fotos da virada), compras e devoluções de cada mês (src/cmvestoque.js, CMV-EST-01)
   let cmvEstoque = {};
   try { cmvEstoque = require('./src/cmvestoque').resumo(loja.id, (() => { const ns = ES.notas(loja.id) || { notas: [] }; return { notas: ns.notas, notasDesde: ns.desde || null, saidas: NFS.lista(loja.id).notas }; })()); } catch (e) { console.error('[cmv estoque]', e.message); }
-  res.json({ estoque: est, cfg: { ...ES.cfg(lc), fixosMes: FXM.ler(loja.id).despesas, cmvEstoque }, classe: ES.classeCfg(lc), tabela: TAB.resumo(loja.id), historico: ES.historico(loja.id), compras: ES.compras(loja.id), foraDeLinha, espera });
+  // reserva para encomenda (orçamentos aprovados não entregues): quantidade, livre e nº do orçamento — sem cliente nem preço (RES-ENC-06)
+  let reservas = { porCod: {}, orcs: [] };
+  try { reservas = RSV.reservasDaLoja(loja.id, est); } catch (e) { console.error('[reservas]', e.message); }
+  res.json({ estoque: est, cfg: { ...ES.cfg(lc), fixosMes: FXM.ler(loja.id).despesas, cmvEstoque }, classe: ES.classeCfg(lc), tabela: TAB.resumo(loja.id), historico: ES.historico(loja.id), compras: ES.compras(loja.id), foraDeLinha, espera, reservas });
 });
 // notas de entrada (compras) do AppNext, inteiras: lista e detalhe na tela Preços
 // NF-e emitidas pela loja (saída): lista, nota completa, XML original e DANFE para imprimir
@@ -2251,7 +2284,7 @@ const lojaOrc = (req, res, corpo) => {
   if (!loja) { res.status(400).json({ erro: 'Escolha uma loja.' }); return null; }
   return loja;
 };
-app.get('/api/orcamentos', (req, res) => { const loja = lojaOrc(req, res); if (loja) res.json({ orcamentos: ORC.lista(loja.id).map((o) => ({ ...o, totais: ORC.totais(o) })) }); });
+app.get('/api/orcamentos', (req, res) => { const loja = lojaOrc(req, res); if (loja) res.json({ orcamentos: ORC.lista(loja.id).map((o) => ({ ...o, totais: ORC.totais(o), reserva: RSV.estadoReserva(o) })) }); });
 app.post('/api/orcamentos', express.json({ limit: '200kb' }), (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
   const loja = lojaOrc(req, res, true); if (!loja) return;
@@ -2266,7 +2299,18 @@ app.post('/api/orcamentos/:id/situacao', express.json({ limit: '5kb' }), (req, r
   const r = ORC.situacao(loja.id, String(req.params.id), String(req.body.situacao || ''), req.body.motivo, req.user);
   if (r.erro) return res.status(400).json({ erro: r.erro });
   C.auditar(req.user, `orçamento ${r.ok.numero}: ${r.ok.situacao}`, loja.id, { loja: loja.id, numero: r.ok.numero, motivo: r.ok.motivoPerda || null });
-  res.json({ ok: { ...r.ok, totais: ORC.totais(r.ok) } });
+  res.json({ ok: { ...r.ok, totais: ORC.totais(r.ok), reserva: RSV.estadoReserva(r.ok) } });
+});
+// encomenda do orçamento aprovado: "Entregar até", "Entregue" e "Liberar a reserva" (RES-ENC-02/03; a situação continua "aprovado", ORC-03)
+app.post('/api/orcamentos/:id/entrega', express.json({ limit: '2kb' }), (req, res) => {
+  if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
+  const loja = lojaOrc(req, res, true); if (!loja) return;
+  const acao = String(req.body.acao || '');
+  const r = ORC.entrega(loja.id, String(req.params.id), acao, req.body.ate, req.user);
+  if (r.erro) return res.status(400).json({ erro: r.erro });
+  const txt = { ate: r.ok.entregarAte ? `entregar até ${r.ok.entregarAte}` : 'sem data de entrega', entregue: 'entregue (reserva do estoque encerrada)', liberar: 'reserva do estoque liberada' }[acao];
+  C.auditar(req.user, `orçamento ${r.ok.numero}: ${txt}`, loja.id, { loja: loja.id, numero: r.ok.numero, acao, ate: r.ok.entregarAte || null });
+  res.json({ ok: { ...r.ok, totais: ORC.totais(r.ok), reserva: RSV.estadoReserva(r.ok) } });
 });
 app.delete('/api/orcamentos/:id', (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
@@ -2947,7 +2991,8 @@ app.get('/api/estoque/disponivel', (req, res) => {
   if (!(podeClientes(req) || (req.perfil !== 'vendedor' && podeValidade(req)))) return res.status(403).json({ erro: 'Sem permissão.' });
   const loja = req.lojas.find((l) => l.id === String(req.query.loja || ''));
   if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
-  res.json(LOT.disponivel({ estoque: ES.atual(loja.id), compras: ES.compras(loja.id) }));
+  const est = ES.atual(loja.id);
+  res.json(LOT.disponivel({ estoque: est, compras: ES.compras(loja.id), reservas: RSV.reservasDaLoja(loja.id, est) })); // reservado não é oferecido (RES-ENC-05)
 });
 app.put('/api/validade/lote', express.json({ limit: '4kb' }), (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });

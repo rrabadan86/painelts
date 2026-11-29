@@ -148,7 +148,7 @@ test('Orçamento: monta com margem bruta e líquida, salva, aprova e o documento
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#orcamento'; });
   await page.getByRole('button', { name: '+ Novo orçamento' }).click();
-  await page.locator('.cfr-campo', { hasText: 'Empresa' }).locator('input').fill('Empresa Exemplo Ltda');
+  await page.locator('.cfr-campo', { hasText: 'Empresa' }).locator('input').fill('Empresa Nova Teste Ltda');
   const busca = page.getByPlaceholder('Buscar produto: nome ou código…');
   await busca.fill('ch');
   await page.locator('.orc-sug').first().click();
@@ -165,7 +165,7 @@ test('Orçamento: monta com margem bruta e líquida, salva, aprova e o documento
   await expect(page.getByRole('button', { name: '✓ Cliente aprovou' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '🖨 Imprimir / PDF para o cliente' })).toBeDisabled();
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await expect(page.locator('.inv-titulo')).toContainText('Orçamento #1');
+  await expect(page.locator('.inv-titulo')).toContainText(/Orçamento #\d+/); // a apresentação já tem os orçamentos fictícios (RES-ENC-07)
   await expect(page.getByRole('button', { name: '✓ Cliente aprovou' })).toBeEnabled();
   await page.locator('.cfr-campo', { hasText: 'Entrega' }).locator('input').fill('retirada');
   await expect(page.getByRole('button', { name: '✓ Cliente aprovou' })).toBeDisabled();
@@ -175,7 +175,7 @@ test('Orçamento: monta com margem bruta e líquida, salva, aprova e o documento
   await expect(page.locator('.cf-st', { hasText: 'Aprovado' })).toBeVisible();
   await expect(page.getByRole('button', { name: '🧾 Emitir NF-e de venda' })).toBeVisible();
   await page.getByRole('button', { name: '‹ Orçamentos' }).click();
-  await expect(page.locator('.card', { hasText: 'Orçamentos' })).toContainText('Empresa Exemplo Ltda');
+  await expect(page.locator('.card', { hasText: 'Orçamentos' })).toContainText('Empresa Nova Teste Ltda');
 });
 
 test('Custo subiu: margem antes × agora e preço sugerido para manter a margem', async ({ page }, info) => {

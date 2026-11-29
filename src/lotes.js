@@ -618,11 +618,19 @@ function granelEstoque({ estoque, compras }) {
 const MINIMO_GRANEL_KG = 0.1;
 /** o que tem em estoque: [nome, unidade, 1 = tem (ou chegou nota depois do estoque exportado) / 0 = não tem] — sem quantidade nem custo.
  *  Chá a granel (Kg, não envasado) só "tem" com pelo menos 100 g; o resto, com qualquer quantidade. */
-function disponivel({ estoque, compras }) {
+function disponivel({ estoque, compras, reservas }) {
   const dEst = String((estoque && estoque.em) || '').slice(0, 10);
   const ent = (compras && compras.itens) || {};
   const minimo = (i) => (ehGranel(i) ? MINIMO_GRANEL_KG - 0.0005 : 0.0005);
-  const itens = ((estoque && estoque.itens) || []).map((i) => [i.desc || '', i.un || '', (Number(i.qtd) || 0) > minimo(i) || (ent[String(i.cod)] || []).some(([dia]) => DIA.test(dEst) && dia > dEst) ? 1 : 0]);
+  // produto reservado para encomenda (orçamento aprovado, src/reservas.js): conta só o livre = saldo − reservado, e a nota que
+  // chegou depois da planilha não libera (ela pode ser justamente a que cobre a encomenda) — RES-ENC-05
+  const res = (reservas && reservas.porCod) || {};
+  const tem = (i) => {
+    const r = res[String(i.cod)];
+    if (r) return r.livre > minimo(i);
+    return (Number(i.qtd) || 0) > minimo(i) || (ent[String(i.cod)] || []).some(([dia]) => DIA.test(dEst) && dia > dEst);
+  };
+  const itens = ((estoque && estoque.itens) || []).map((i) => [i.desc || '', i.un || '', tem(i) ? 1 : 0]);
   return { em: (estoque && estoque.em) || null, itens };
 }
 
