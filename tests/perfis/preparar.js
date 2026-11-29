@@ -30,6 +30,15 @@ const SENHA = 'senha-perfis-123';
   fs.mkdirSync(path.join(C.pastaLoja('l1'), 'estoque'), { recursive: true });
   C.gravarAtomico(path.join(C.pastaLoja('l1'), 'estoque', 'atual.json'), JSON.stringify(est.estoque), 0o640);
   fs.mkdirSync(C.pastaLoja('l2'), { recursive: true });
+  // dois cupons com CPF (base de XML do coletor; CPFs de exemplo, nomes inventados): dado de cliente para conferir onde ele
+  // pode ficar guardado no navegador (SEG-16/17, tests/perfis/seguranca-dados.spec.js)
+  const zlib = require('zlib');
+  const dia = vendas[vendas.length - 1].data;
+  fs.mkdirSync(path.join(C.pastaLoja('l1'), 'base'), { recursive: true });
+  fs.writeFileSync(path.join(C.pastaLoja('l1'), 'base', 'xml.json.gz'), zlib.gzipSync(JSON.stringify({ notas: {
+    k1: { c: '990001', d: dia, m: '65', cpf: '39053344705', n: 'MARIA PERFIS TESTE' },
+    k2: { c: '990002', d: dia, m: '65', cpf: '52998224725', n: 'JOANA PERFIS TESTE' },
+  }, importacoes: [{ de: dia, ate: dia }] })));
 
   const senha = await C.hashSenhaAsync(SENHA);
   const u = (perfil, extra) => ({ senha, perfil, lojas: ['l1'], ativo: true, telasV: 8, ...extra });
@@ -46,6 +55,6 @@ const SENHA = 'senha-perfis-123';
     },
   }, null, 1));
   // o que os testes precisam saber (sem senha guardada em lugar nenhum além do lojas.json temporário)
-  fs.writeFileSync(path.join(DATA_DIR, 'perfis.json'), JSON.stringify({ vendedora: vendedoras[0], colegas: vendedoras.slice(1) }));
+  fs.writeFileSync(path.join(DATA_DIR, 'perfis.json'), JSON.stringify({ vendedora: vendedoras[0], colegas: vendedoras.slice(1), cpfs: ['39053344705', '52998224725'] }));
   console.log(`[perfis] pronto: ${vendas.length} vendas, ${est.estoque.itens.length} itens de estoque, vendedora ${vendedoras[0]}`);
 })().catch((e) => { console.error(e); process.exit(1); });

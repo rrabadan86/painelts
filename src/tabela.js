@@ -89,7 +89,9 @@ async function importar(id, buf, origem = 'painel') {
   // histórico do preço de cadastro: { cod: [[AAAA-MM-DD, preço], …] } — guarda só quando o preço muda
   // (na primeira vez, a lista anterior entra como ponto de partida)
   d.historico = d.historico || {};
-  const anotar = (lista, em) => { for (const i of lista || []) registrarPreco(d.historico, i.cod, diaBrasilia(em), i.preco); };
+  // código que também está nos compostos: vale o preço do composto (como no resumo) — o simples não anota (PRC-34)
+  const doComposto = novo.tipo === 'simples' ? new Set(((d.compostos && d.compostos.itens) || []).map((i) => i.cod)) : new Set();
+  const anotar = (lista, em) => { for (const i of lista || []) if (!doComposto.has(i.cod)) registrarPreco(d.historico, i.cod, diaBrasilia(em), i.preco); };
   if (d[novo.tipo] && !d.historicoDesde) anotar(d[novo.tipo].itens, d[novo.tipo].em);
   anotar(novo.itens, novo.em);
   d.historicoDesde = d.historicoDesde || diaBrasilia(novo.em);
