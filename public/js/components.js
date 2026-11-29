@@ -601,7 +601,7 @@
     // páginas: montar centenas de linhas de uma vez travava a troca de tela (o navegador calcula o layout de todas).
     // Celular: cartões são altos, sempre em páginas de 40. Computador: tabela grande em páginas de 100.
     // A busca e a ordenação valem para todas as linhas; a impressão mostra tudo (tw._tudo).
-    if (MOB && rows.length > 60) pageSize = Math.min(pageSize || 40, 40);
+    if (MOB && rows.length > 40) pageSize = Math.min(pageSize || 40, 40);
     else if (!MOB && !pageSize && rows.length > 150) pageSize = 100;
     const rotulo = (c) => (typeof c.label === 'string' ? c.label : '');
     const wrap = h('div', { class: MOB ? 'tab-mob-w' : null });

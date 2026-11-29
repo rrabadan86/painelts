@@ -827,7 +827,7 @@
     const porMesAll = TS.agrupar(prevAll, (i) => db.ym[i]);
     const tabM = arvoreMensal(base, porMesAll, { de, ate: Math.min(ate, db.maxDay) });
     // ---- mix por vendedor
-    const porVend = [...TS.agrupar(base, (i) => db.vend[i])].map(([v, idx]) => ({ nome: db.D.vendedor[v], ...R().mixPct(idx), vt: TS.soma(idx, 'vt') })).filter((r) => r.arom != null).sort((a, b) => b.vt - a.vt);
+    const porVend = [...TS.agrupar(base.filter((i) => !I.excluiComparativos.has(db.vend[i])), (i) => db.vend[i])].map(([v, idx]) => ({ nome: db.D.vendedor[v], ...R().mixPct(idx), vt: TS.soma(idx, 'vt') })).filter((r) => r.arom != null).sort((a, b) => b.vt - a.vt);
     const mixLoja = R().mixPct(base);
     if (porVend.length > 1 && mixLoja.arom != null) porVend.push({ nome: 'Média da loja', ...mixLoja, media: true });
     if (temFr && fr.mix) porVend.push({ nome: FR, ...fr.mix, media: true, franquia: true });
