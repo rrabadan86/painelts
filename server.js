@@ -1912,8 +1912,13 @@ app.post('/api/devolucoes/:id/nfe', express.json({ limit: '1kb' }), async (req, 
   if (!podeTela(req, 'notas')) return res.status(403).json({ erro: 'Só quem tem a tela Notas fiscais emite a NF-e.' });
   const d = DEV.ler(loja.id, String(req.params.id));
   if (!d) return res.status(404).json({ erro: 'Devolução não encontrada.' });
-  if (d.nfe && (d.nfe.estado === 'na_fila' || d.nfe.estado === 'concluida' || (d.nfe.estado === 'ok' && d.nfe.situacao !== 'cancelada'))) return res.status(409).json({ erro: d.nfe.estado === 'ok' ? 'A NF-e desta devolução já foi gravada no AppNext.' : d.nfe.estado === 'concluida' ? 'A saída já foi concluída no AppNext: homologue lá.' : 'O robô já está cuidando desta devolução.' });
+  // rascunho gravado sem concluir (estado ok sem NF-e emitida): o AppNext não deixa concluir a saída que o robô gravou, só
+  // cancelar (visto pelo dono, 29/11/2026) — depois de cancelar lá, a loja pede de novo (Testar → Emitir)
+  const emitidaJa = d.nfe && d.nfe.estado === 'ok' && (d.nfe.emitida || d.nfe.chave) && d.nfe.situacao !== 'cancelada';
+  if (d.nfe && (d.nfe.estado === 'na_fila' || d.nfe.estado === 'concluida' || emitidaJa)) return res.status(409).json({ erro: emitidaJa ? 'A NF-e desta devolução já foi emitida.' : d.nfe.estado === 'concluida' ? 'A saída já foi concluída no AppNext: homologue lá.' : 'O robô já está cuidando desta devolução.' });
   const b = req.body || {};
+  // "gravar sem concluir" não existe mais na devolução: só Testar (sem salvar) e Emitir (concluir e transmitir)
+  if (!b.simular && !b.emitir) return res.status(400).json({ erro: 'Use "Testar" e depois "Emitir NF-e": o AppNext não deixa concluir a saída de devolução gravada sem concluir.' });
   const r = await nfeDevolucao(loja, d, req.user, !!b.simular, !!b.emitir);
   if (r && r.erroPedido) return res.status(400).json({ erro: r.erroPedido });
   res.json({ ok: true, devolucao: r });
