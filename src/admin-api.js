@@ -63,7 +63,11 @@ function hostSmtpInvalido(host) {
 }
 
 const DIAS_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
-function validarOperacao(o) {
+/**
+ * vendedores = [{ nome }] da loja (das vendas; vazio = dados ainda não carregados, não dá para conferir);
+ * salva = operação gravada antes (o vendedor que já estava salvo continua aceito, para não travar outro ajuste).
+ */
+function validarOperacao(o, vendedores, salva) {
   if (!o || typeof o !== 'object' || !o.funcionamento || !o.equipe) return 'Dados inválidos.';
   const hm = (x) => typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x);
   for (const d of DIAS_SEMANA) {
@@ -101,6 +105,17 @@ function validarOperacao(o) {
       if (!dia(p.folga || 'auto') || !dia(p.folga2 || 'auto')) return `Folga fixa de ${p.nome || 'uma pessoa'} inválida.`;
       if (p.turno != null && !['tanto', 'manha', 'noite'].includes(p.turno)) return `Preferência de turno de ${p.nome || 'uma pessoa'} inválida.`;
       if (p.folga === 'dom' || p.folga2 === 'dom') return 'O domingo segue o rodízio: escolha outro dia fixo.';
+    }
+    // ESC-19: "Vendedor no AppNext" — vazio (= mesmo nome) ou um vendedor da loja, nunca texto livre
+    const up = (x) => String(x == null ? '' : x).trim().toUpperCase();
+    const antes = new Set((((salva && salva.equipe && salva.equipe.pessoas) || [])).map((q) => q && up(q.vendedor)).filter(Boolean));
+    const daLoja = new Set((vendedores || []).map((v) => up(v && v.nome)).filter((n) => n && n !== 'SEM VENDEDOR'));
+    for (const p of e.pessoas) {
+      if (p.vendedor == null || p.vendedor === '') continue;
+      if (typeof p.vendedor !== 'string' || p.vendedor.length > 60) return `Vendedor no AppNext de ${p.nome || 'uma pessoa'} inválido.`;
+      const v = up(p.vendedor);
+      if (daLoja.size && !daLoja.has(v) && !antes.has(v)) return `Não é vendedor desta loja: ${v.slice(0, 60)}. Escolha o vendedor no AppNext na lista.`;
+      p.vendedor = v;
     }
   }
   return null;
@@ -589,7 +604,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
   // ---------- horário de funcionamento e equipe (Mapa de Calor / escala) ----------
   r.put('/lojas/:id/operacao', lojaPermitida, json, (req, res) => {
     const o = req.body && req.body.operacao;
-    const erro = validarOperacao(o);
+    const erro = validarOperacao(o, vendedoresDe(req.loja.id), req.loja.operacao);
     if (erro) return res.status(400).json({ erro });
     C.alterar((cfg) => { cfg.lojas.find((x) => x.id === req.loja.id).operacao = o; });
     aud(req, 'alterou horário e equipe', req.loja.id, { loja: req.loja.id, funcionarios: o.equipe.funcionarios, carga: o.equipe.cargaSemanal, escala: o.equipe.escala });
@@ -1122,4 +1137,4 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
   app.use('/api/admin', r);
 }
 
-module.exports = { registrar, validarRegras };
+module.exports = { registrar, validarRegras, validarOperacao };

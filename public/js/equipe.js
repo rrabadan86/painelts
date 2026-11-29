@@ -222,7 +222,7 @@
     if (!ctx.salva) root.append(h('div', { class: 'notice warn' }, h('b', null, 'Sem escala lançada para esta loja. '), 'A venda por hora fica em "—" até a equipe e o horário serem salvos em ',
       h('button', { type: 'button', class: 'link-btn', onclick: () => { state.mapaAba = 'equipe'; TS.render(); } }, 'Equipe e regras ›'), ' (com o nome de cada pessoa como aparece nas vendas).'));
     else if (!T.turnos.length) root.append(h('div', { class: 'notice warn' }, h('b', null, 'Nenhuma pessoa da escala foi encontrada nas vendas deste período. '),
-      `Na escala: ${ctx.pessoas().join(', ') || '(sem nomes)'}. Escreva em Equipe e regras o nome (ou o primeiro nome) igual ao do vendedor no AppNext. Até lá a venda por hora fica em "—".`));
+      `Na escala: ${ctx.pessoas().join(', ') || '(sem nomes)'}. Em Equipe e regras, escolha o "Vendedor no AppNext" de cada pessoa (ou escreva o nome igual ao do vendedor). Até lá a venda por hora fica em "—".`));
     else if (T.semPar.length) root.append(h('div', { class: 'notice' }, `Na escala, mas sem venda com esse nome no período: ${T.semPar.join(', ')}. As horas dessas pessoas não entram na conta.`));
 
     // ---- detalhe de uma pessoa (a lista some, com "‹ Voltar")

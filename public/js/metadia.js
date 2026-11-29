@@ -46,7 +46,7 @@
     if (!r) return '';
     if (r.modo === 'escala') return 'A parte de cada pessoa segue as horas dela na escala de hoje (sem o intervalo). Folga e férias ficam sem meta no dia.';
     if (r.motivo === 'sem-acesso') return 'Meta de hoje dividida em partes iguais entre quem não está de férias.';
-    if (r.motivo === 'ninguem-na-escala') return 'Ninguém da escala de hoje foi encontrado nas vendas (o nome na escala precisa ser igual ao do vendedor): a meta de hoje foi dividida em partes iguais entre quem não está de férias.';
+    if (r.motivo === 'ninguem-na-escala') return 'Ninguém da escala de hoje foi encontrado nas vendas (escolha o "Vendedor no AppNext" de cada pessoa em Equipe e regras, ou use o mesmo nome do vendedor): a meta de hoje foi dividida em partes iguais entre quem não está de férias.';
     return 'Sem escala lançada para esta loja: a meta de hoje foi dividida em partes iguais entre quem não está de férias. Lance a escala em Equipe → Movimento e escala para dividir pelas horas de cada pessoa.';
   }
 

@@ -347,7 +347,8 @@
   function pessoasDe(e) {
     return Array.from({ length: e.funcionarios || 1 }, (_, i) => {
       const p = (e.pessoas && e.pessoas[i]) || {};
-      return { nome: p.nome || (e.nomes && e.nomes[i]) || `Pessoa ${i + 1}`, folga: p.folga || 'auto', folga2: p.folga2 || 'auto', turno: p.turno === 'manha' || p.turno === 'noite' ? p.turno : 'tanto' };
+      const vend = typeof p.vendedor === 'string' ? p.vendedor.trim().toUpperCase() : ''; // ESC-19: vendedor no AppNext ('' = mesmo nome)
+      return { nome: p.nome || (e.nomes && e.nomes[i]) || `Pessoa ${i + 1}`, folga: p.folga || 'auto', folga2: p.folga2 || 'auto', turno: p.turno === 'manha' || p.turno === 'noite' ? p.turno : 'tanto', ...(vend ? { vendedor: vend } : {}) };
     });
   }
   /** quanto um turno combina com a preferência (0 a 1): manhã = começar cedo, noite = terminar no fechamento */
@@ -588,7 +589,22 @@
   const resumoRodizio = (r) => ({ descoberto: r.semanas.reduce((s, w) => s + w.descoberto, 0), abaixo: r.semanas.reduce((s, w) => s + w.abaixo, 0) });
 
   // ---------- editor de horário e equipe (usado aqui e em Configurações) ----------
-  TS.editorOperacao = function (op, aoMudar) {
+  /** vendedores da loja escolhida, pelas vendas já carregadas: [{ nome, ultima (AAAA-MM-DD) }] (sem "SEM VENDEDOR") */
+  function vendedoresDasVendas() {
+    const db = TS.db;
+    if (!db || !db.n || !state.loja || state.loja === 'todas') return [];
+    const ult = new Map();
+    for (const i of TS.filtrar({ ignorar: ['datas', 'vendedores', 'grupos', 'cats', 'produto'] })) {
+      const v = String(db.D.vendedor[db.vend[i]] || '').trim();
+      if (v && !/^SEM VENDEDOR$/i.test(v) && !(ult.get(v) >= db.day[i])) ult.set(v, db.day[i]);
+    }
+    return [...ult].map(([nome, d]) => ({ nome, ultima: TS.dayToIso(d) }));
+  }
+  const DIAS_ATIVO_VEND = 90; // o mesmo "ativo" das regras de comissão (venda nos últimos 90 dias)
+  const DICA_VEND_APPNEXT = 'O vendedor desta pessoa no AppNext (como aparece nas vendas). Use quando o nome na escala é diferente (ex.: "Gabi" na escala e GABRIELLY no AppNext): as férias, a meta de hoje pelas horas, o rendimento da equipe e o banco de horas passam a achar a pessoa por ele. "— mesmo nome —" = o nome da escala já é o do AppNext. A lista traz quem vendeu nos últimos 90 dias.';
+
+  /** editor de horário e equipe. opts.vendedores = [{ nome, ultima }] da loja (Configurações manda a lista do servidor; sem ela, as vendas carregadas) */
+  TS.editorOperacao = function (op, aoMudar, opts) {
     const box = h('div', { class: 'op-editor' });
     const linhas = DIAS.map((d, i) => {
       const f = op.funcionamento[d];
@@ -632,22 +648,46 @@
       return h('label', null, h('span', null, DIAS_CURTO[i]), x);
     }));
     const pessoas = pessoasDe(e);
+    // ESC-19: "Vendedor no AppNext" — escolha entre os vendedores ativos da loja (nunca texto livre)
+    const vendTodos = ((opts && opts.vendedores) || vendedoresDasVendas()).filter((v) => v && v.nome && !/^SEM VENDEDOR$/i.test(String(v.nome).trim()));
+    const ultimaV = vendTodos.reduce((m, v) => (v.ultima && v.ultima > m ? v.ultima : m), '');
+    const corteV = ultimaV ? new Date(Date.parse(ultimaV.slice(0, 10) + 'T12:00:00Z') - DIAS_ATIVO_VEND * 864e5).toISOString().slice(0, 10) : '';
+    const conhecidos = new Set(vendTodos.map((v) => String(v.nome).trim().toUpperCase()));
+    const ativosV = [...new Set(vendTodos.filter((v) => !v.ultima || String(v.ultima).slice(0, 10) >= corteV).map((v) => String(v.nome).trim().toUpperCase()))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const bonitoV = (n) => (TS.msgWpp && TS.msgWpp.nomeProprio ? TS.msgWpp.nomeProprio(n) : n);
     const optsDia = (atual, comAuto) => [comAuto ? h('option', { value: 'auto', selected: atual === 'auto' || null }, 'Automático') : null,
       ...[0, 1, 2, 3, 4, 5].map((i) => h('option', { value: DIAS[i], selected: atual === DIAS[i] || null }, DIAS_NOME[i]))].filter(Boolean);
-    const salvarPessoas = () => { e.pessoas = pessoas.map((p) => ({ ...p })); e.nomes = pessoas.map((p) => p.nome); };
+    const salvarPessoas = () => { e.pessoas = pessoas.map((p) => { const q = { ...p }; if (!q.vendedor) delete q.vendedor; return q; }); e.nomes = pessoas.map((p) => p.nome); };
     const linhasP = pessoas.map((p) => {
-      const nome = h('input', { class: 'f-input', value: p.nome, maxlength: 40 });
-      TS.aoConfirmar(nome, () => { p.nome = nome.value.trim() || p.nome; salvarPessoas(); aoMudar && aoMudar(); });
+      const nome = h('input', { class: 'f-input', value: p.nome, maxlength: 40, 'aria-label': 'Nome na escala' });
+      // embaixo do nome: o vendedor no AppNext quando é outro, ou o aviso de que o nome não casa com nenhum vendedor
+      const nota = h('small', { class: 'op-vend-nota', 'data-vend-nota': '' });
+      const pintarNota = () => {
+        const v = TS.vendedorDaPessoa(p).toUpperCase();
+        const outro = p.vendedor && p.vendedor !== String(p.nome).trim().toUpperCase();
+        const naoCasa = conhecidos.size && !conhecidos.has(v);
+        nota.className = 'op-vend-nota ' + (naoCasa ? 'warn-t' : 'muted');
+        nota.replaceChildren(...[outro ? `AppNext: ${v}` : null,
+          naoCasa ? `${outro ? ' · ' : ''}Nenhum vendedor com esse nome nas vendas: as férias e a meta por horas não vão achar esta pessoa. Escolha o vendedor no AppNext.` : null].filter(Boolean));
+        nota.hidden = !outro && !naoCasa;
+      };
+      pintarNota();
+      TS.aoConfirmar(nome, () => { p.nome = nome.value.trim() || p.nome; salvarPessoas(); pintarNota(); aoMudar && aoMudar(); });
+      const listaV = p.vendedor && !ativosV.includes(p.vendedor) ? [...ativosV, p.vendedor] : ativosV;
+      const vd = h('select', { class: 'f-input', 'data-vend': '', 'aria-label': `Vendedor no AppNext de ${p.nome}` },
+        h('option', { value: '', selected: !p.vendedor || null }, '— mesmo nome —'),
+        ...listaV.map((n) => h('option', { value: n, selected: p.vendedor === n || null }, bonitoV(n) + (ativosV.includes(n) ? '' : ' (inativo)'))));
+      vd.addEventListener('change', () => { if (vd.value) p.vendedor = vd.value; else delete p.vendedor; salvarPessoas(); pintarNota(); aoMudar && aoMudar(); });
       const f1 = h('select', { class: 'f-input' }, optsDia(p.folga, true));
       f1.addEventListener('change', () => { p.folga = f1.value; salvarPessoas(); aoMudar && aoMudar(); });
       const f2 = h('select', { class: 'f-input' }, optsDia(p.folga2, true));
       f2.addEventListener('change', () => { p.folga2 = f2.value; salvarPessoas(); aoMudar && aoMudar(); });
       const tu = h('select', { class: 'f-input' }, [['tanto', 'Tanto faz'], ['manha', 'Manhã'], ['noite', 'Noite']].map(([v, t]) => h('option', { value: v, selected: p.turno === v || null }, t)));
       tu.addEventListener('change', () => { p.turno = tu.value; salvarPessoas(); aoMudar && aoMudar(); });
-      return h('tr', null, h('td', { 'data-l': 'Nome' }, nome), h('td', { 'data-l': 'Prefere trabalhar' }, tu), h('td', { class: 'so-rodizio', 'data-l': 'Folga fixa' }, f1), h('td', { class: 'so-rodizio so-5x2', 'data-l': '2ª folga' }, f2));
+      return h('tr', null, h('td', { 'data-l': 'Nome' }, nome, nota), h('td', { 'data-l': 'Vendedor no AppNext', class: 'op-vend' }, vd, h('span', { class: 'so-mob' }, TS.dica(DICA_VEND_APPNEXT))), h('td', { 'data-l': 'Prefere trabalhar' }, tu), h('td', { class: 'so-rodizio', 'data-l': 'Folga fixa' }, f1), h('td', { class: 'so-rodizio so-5x2', 'data-l': '2ª folga' }, f2));
     });
     const tabP = h('table', { class: 'op-pessoas' + (ehRodizio(e) ? ' rodizio' : '') + (diasDaEscala(e.escala) <= 5 ? ' e5x2' : '') },
-      h('thead', null, h('tr', null, h('th', null, 'Nome'), h('th', { title: 'Manhã = abre a loja · Noite = fecha a loja. A escala respeita ao máximo, sem deixar a loja descoberta.' }, 'Prefere trabalhar'), h('th', { class: 'so-rodizio' }, 'Folga fixa (quando trabalha no domingo)'), h('th', { class: 'so-rodizio so-5x2', title: 'Na 5x2 e na 4x3. Na 4x3 a 3ª folga é escolhida pelo painel (o dia de menor movimento).' }, '2ª folga (5x2 e 4x3)'))), h('tbody', null, linhasP));
+      h('thead', null, h('tr', null, h('th', null, 'Nome'), h('th', null, 'Vendedor no AppNext ', TS.dica(DICA_VEND_APPNEXT)), h('th', { title: 'Manhã = abre a loja · Noite = fecha a loja. A escala respeita ao máximo, sem deixar a loja descoberta.' }, 'Prefere trabalhar'), h('th', { class: 'so-rodizio' }, 'Folga fixa (quando trabalha no domingo)'), h('th', { class: 'so-rodizio so-5x2', title: 'Na 5x2 e na 4x3. Na 4x3 a 3ª folga é escolhida pelo painel (o dia de menor movimento).' }, '2ª folga (5x2 e 4x3)'))), h('tbody', null, linhasP));
     const campo = (rot, el, dica) => h('label', { class: 'cfg-campo' }, h('span', null, rot), el, dica ? h('small', null, dica) : null);
     box.append(
       h('div', { class: 'f-label' }, 'Horário de funcionamento'),
@@ -700,7 +740,7 @@
     if (aba === 'banco') {
       if (!cfgMapa) { cx.banco.append(h('div', { class: 'notice mt' }, 'Escolha uma loja no seletor do topo para ver o banco de horas.')); return; }
       const eqB = cfgMapa.operacao && cfgMapa.operacao.equipe;
-      TS.bancoHoras.tela(cx.banco, cfgMapa, eqB ? pessoasDe(eqB).map((p) => p.nome) : []);
+      TS.bancoHoras.tela(cx.banco, cfgMapa, eqB ? pessoasDe(eqB).map(TS.vendedorDaPessoa) : []); // o banco é pelo nome nas vendas (ESC-19)
       return;
     }
     const anoI = +TS.dayToIso(db.minDay).slice(0, 4), anoF = +TS.dayToIso(db.maxDay).slice(0, 4);
@@ -823,7 +863,7 @@
 
     const cfgLoja = (db.metas || []).find((m) => m.id === opInfo.id) || null;
     // venda por hora trabalhada e ficha da equipe (public/js/equipe.js): usa as horas desta mesma escala
-    const rendimento = (semanas, L) => { if (aba === 'rendimento' && TS.equipe) TS.equipe.render(cx.rendimento, { salva: opInfo.salva, pessoas: () => pessoasDe(op.equipe).map((p) => p.nome), turnos: (deIso, ateIso) => turnosDoPeriodo({ op, cfg: cfgLoja, semanas, L, need, deIso, ateIso }) }); };
+    const rendimento = (semanas, L) => { if (aba === 'rendimento' && TS.equipe) TS.equipe.render(cx.rendimento, { salva: opInfo.salva, pessoas: () => pessoasDe(op.equipe).map(TS.vendedorDaPessoa), turnos: (deIso, ateIso) => turnosDoPeriodo({ op, cfg: cfgLoja, semanas, L, need, deIso, ateIso }) }); };
     if (rodizio) {
       Q.append(h('div', { class: 'mt' }, cartaoRodizio(need, op, horas, ideal)));
       const rr = montarRodizio(need, op, pessoasDe(op.equipe));
@@ -887,7 +927,7 @@
       const sem = semanas[w];
       const i = pessoas.indexOf(p);
       const fer = feriados.get(iso);
-      const emFerias = ferias.some((f) => String(f.vendedor).trim().toUpperCase() === p.nome.trim().toUpperCase() && f.de <= iso && f.ate >= iso);
+      const emFerias = ferias.some((f) => String(f.vendedor).trim().toUpperCase() === TS.vendedorDaPessoa(p).toUpperCase() && f.de <= iso && f.ate >= iso); // ESC-19
       if (emFerias) return { tipo: 'ferias', motivo: 'Férias', semana: w };
       if (fer) {
         const hf = TS.horarioFeriado ? TS.horarioFeriado({ ...(cfg || {}), operacao: op }, iso) : null;
@@ -951,14 +991,14 @@
     return { dias, pessoas, cel, feriados };
   }
 
-  /** turnos de trabalho da escala entre duas datas (regras atuais + ajustes salvos de cada mês): [{ nome, iso, ini, fim, pausa }] */
+  /** turnos de trabalho da escala entre duas datas (regras atuais + ajustes salvos de cada mês): [{ nome (nas vendas), escala (nome na escala), iso, ini, fim, pausa }] */
   function turnosDoPeriodo({ op, cfg, semanas, L, need, deIso, ateIso }) {
     const out = [];
     for (let ym = deIso.slice(0, 7); ym <= ateIso.slice(0, 7); ym = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 1)).toISOString().slice(0, 7)) {
       const E = escalaDoMes({ op, cfg, semanas, L, ym, need, ajustes: ((cfg && cfg.escalaAjustes) || {})[ym] || {} });
       E.dias.forEach((iso, k) => {
         if (iso < deIso || iso > ateIso) return;
-        E.pessoas.forEach((p, i) => { const c = E.cel[i][k]; if (c.tipo === 'trab') out.push({ nome: p.nome, iso, ini: c.ini, fim: c.fim, pausa: c.pausa || null }); });
+        E.pessoas.forEach((p, i) => { const c = E.cel[i][k]; if (c.tipo === 'trab') out.push({ nome: TS.vendedorDaPessoa(p), escala: p.nome, iso, ini: c.ini, fim: c.fim, pausa: c.pausa || null }); }); // nome = como nas vendas (ESC-19)
       });
     }
     return out;
@@ -966,7 +1006,7 @@
 
   /** Turnos da escala SALVA da loja escolhida entre duas datas, para outras telas (cartão "Meta de hoje"): a mesma conta da
    *  aba Escala do mês (movimento do período da tela → pessoas necessárias → escala + ajustes do mês).
-   *  → { pessoas: [nome], turnos: [{ nome, iso, ini, fim, pausa }] } ou null (sem loja, escala não lançada, sem os nomes da
+   *  → { pessoas: [nome nas vendas], turnos: [{ nome (nas vendas, TS.vendedorDaPessoa), escala, iso, ini, fim, pausa }] } ou null (sem loja, escala não lançada, sem os nomes da
    *  equipe — a vendedora não recebe — ou sem hora nas vendas). */
   TS.escalaTurnos = function (deIso, ateIso) {
     try {
@@ -989,7 +1029,7 @@
       let semanas, L = 1;
       if (ehRodizio(e)) { const rr = montarRodizio(need, op, pessoas); semanas = rr.semanas; L = rr.L; }
       else semanas = [{ turnosP: montarEscala(need, op, e.funcionarios).pessoas, motivos: null }];
-      return { pessoas: pessoas.map((p) => p.nome), turnos: turnosDoPeriodo({ op, cfg, semanas, L, need, deIso, ateIso }) };
+      return { pessoas: pessoas.map(TS.vendedorDaPessoa), turnos: turnosDoPeriodo({ op, cfg, semanas, L, need, deIso, ateIso }) };
     } catch (err) { console.error('[escala]', err); return null; }
   };
 
@@ -1098,7 +1138,7 @@
     };
     const liqDe = (i) => E.cel[i].reduce((s, c) => s + liquido(c), 0);
     const bancoR = BHx && cfg ? BHx.daLoja(cfg) : null;
-    const saldoDe = (p) => { const x = bancoR && bancoR.pessoas.get(p.nome.trim().toUpperCase()); return x ? x.saldo : 0; };
+    const saldoDe = (p) => { const x = bancoR && bancoR.pessoas.get(TS.vendedorDaPessoa(p).toUpperCase()); return x ? x.saldo : 0; };
     const resumoMes = (paraPdf) => h('table', { class: 'sem-t resumo' + (paraPdf ? ' pdf' : '') },
       h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Resumo do mês'), h('th', null, 'Dias trabalhados'), h('th', null, 'Folgas'), h('th', null, 'Férias'), h('th', { class: 'tot', title: `Carga semanal (${op.equipe.cargaSemanal}h) ÷ 7 × dias do mês, sem férias e feriados com a loja fechada.` }, 'Deveria trabalhar'), h('th', { class: 'tot' }, 'Horas totais'), h('th', { class: 'tot', title: 'Horas trabalhadas sem o intervalo; embaixo, a diferença para o que deveria trabalhar.' }, 'Horas líquidas'), bancoR ? h('th', { class: 'tot', title: 'Saldo de hoje no banco de horas (aba Banco de horas): + a loja deve à pessoa; − a pessoa deve horas.' }, 'Saldo do banco') : null)),
       h('tbody', null, E.pessoas.map((p, i) => {
@@ -1284,7 +1324,7 @@
     // semana do mês de destino (`ajustesQueRepetem`). Ajuste pontual fica só no dia dele (decisão do dono).
     // Feriados do destino ficam de fora; férias e quem saiu da equipe são tirados aqui.
     const nomesEq = new Set(pessoasDe(op.equipe).map((q) => q.nome.trim().toUpperCase()));
-    const deFerias = (nome, iso) => ((cfg && cfg.ferias) || []).some((f) => String(f.vendedor).trim().toUpperCase() === nome && f.de <= iso && f.ate >= iso);
+    const deFerias = (nome, iso) => { const v = TS.nomeNasVendas(op.equipe, nome); return ((cfg && cfg.ferias) || []).some((f) => String(f.vendedor).trim().toUpperCase() === v && f.de <= iso && f.ate >= iso); }; // nome da escala → vendedor (ESC-19)
     function replicar(srcYm, dstYm, src) {
       const ferSrc = new Set(TS.feriadosDoMes ? TS.feriadosDoMes(cfg, srcYm).map((f) => f.data) : []);
       const ferDst = new Set(TS.feriadosDoMes ? TS.feriadosDoMes(cfg, dstYm).map((f) => f.data) : []);
