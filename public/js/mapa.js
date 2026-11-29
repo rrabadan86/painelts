@@ -436,7 +436,8 @@
     const maxF = Math.max(1, Math.min(10, Math.round(+e.maxFolgaDia || 1)));
     const kDom = domAberto ? Math.min(N, Math.max(Math.max(...need[DOM]), N - maxF)) : 0;
     const folgamDom = N - kDom;
-    const L = folgamDom > 0 && kDom > 0 ? Math.min(8, N / mdc(N, folgamDom)) : 1;
+    // ciclo inteiro até 16 semanas: com 8 de teto, a 9ª pessoa nunca folgava no domingo (B-05)
+    const L = folgamDom > 0 && kDom > 0 ? Math.min(16, N / mdc(N, folgamDom)) : 1;
     // dias fixos automáticos: espalha nos dias de menor movimento (ter a sáb; segunda já recebe quem folga no domingo)
     const somaDia = need.map((r) => r.reduce((a, b) => a + b, 0));
     const usados = Array(7).fill(0);
@@ -925,6 +926,8 @@
         pessoas.forEach((p, i) => {
           const a = aj[p.nome.trim().toUpperCase()];
           if (!a) return;
+          // férias e loja fechada valem mais que o ajuste salvo (B-03): o ajuste fica guardado, mas não vira turno
+          if (cel[i][k].tipo === 'ferias' || cel[i][k].tipo === 'fechado') return;
           if (a.tipo === 'folga') cel[i][k] = { tipo: 'folga', motivo: a.banco ? 'Folga (banco)' : 'Folga (ajuste)', aj: true, banco: !!a.banco, feriado: fer && fer.nome };
           else {
             const ini = hm(a.ini), fim = hm(a.fim);
@@ -1007,12 +1010,21 @@
     const DS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
     const curto = (m) => (m % 60 ? hhmm(m) : `${Math.floor(m / 60)}h`);
     const minimoDia = (iso) => { const wd = wdDe(iso); return Math.max(0, ...need[wd]); };
+    // loja fechada no dia pelo horário (feriado fechado, ou dia da semana fechado sem feriado aberto) — não pelas células:
+    // férias num dia fechado davam alerta falso (B-04) e feriado aberto num dia fechado ficava sem alerta (E-22)
+    const lojaFechada = (iso) => {
+      const fer = E.feriados.get(iso);
+      const hf = fer && TS.horarioFeriado ? TS.horarioFeriado({ ...(cfg || {}), operacao: op }, iso) : null;
+      if (hf) return !!hf.fechado;
+      return !!op.funcionamento[DIAS[wdDe(iso)]].fechado;
+    };
+    const minimoAberto = (iso) => (lojaFechada(iso) ? 0 : Math.max(1, minimoDia(iso)));
     // alertas por dia: menos gente que o mínimo/necessário
     const alertas = [];
     E.dias.forEach((iso, k) => {
       const n = E.cel.filter((row) => row[k].tipo === 'trab').length;
-      const fechado = E.cel.every((row) => row[k].tipo === 'fechado');
-      const min = minimoDia(iso);
+      const fechado = lojaFechada(iso);
+      const min = minimoAberto(iso);
       if (!fechado && min && n < min) alertas.push(`${iso.slice(8)}/${iso.slice(5, 7)}: ${n} pessoa(s) na loja, mínimo ${min}${E.cel.some((row) => row[k].tipo === 'ferias') ? ' (férias)' : ''}`);
     });
     const bruto = (c) => (c.tipo === 'trab' ? c.fim - c.ini : 0);
@@ -1072,8 +1084,8 @@
           const k = E.dias.indexOf(d);
           if (k < 0) return h('td', { class: 'fora' });
           const nP = E.cel.filter((row) => row[k].tipo === 'trab').length;
-          const fechado = E.cel.every((row) => row[k].tipo === 'fechado');
-          const min = minimoDia(d);
+          const fechado = lojaFechada(d);
+          const min = minimoAberto(d);
           return h('td', { class: !fechado && min && nP < min ? 'neg' : '' }, fechado ? '—' : `${nP} pessoa${nP === 1 ? '' : 's'}`);
         }), h('td'), h('td'))));
     };

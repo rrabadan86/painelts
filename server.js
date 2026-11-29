@@ -1788,7 +1788,13 @@ async function nfeDevolucao(loja, d, por, simular, emitir) {
 }
 app.get('/api/devolucoes', async (req, res) => {
   const loja = lojaDev(req, res); if (!loja) return;
-  let ds = DEV.lista(loja.id).slice(0, 50).map((d) => sincronizarNfDevolucao(loja, DEV.conferirNfe(loja.id, d)));
+  // o resultado do robô (teste, emitida, erro) vai para a auditoria uma vez, quando sai da fila (NFE-03)
+  const conferir = (d) => {
+    const antes = d.nfe && d.nfe.estado, x = DEV.conferirNfe(loja.id, d);
+    if (antes === 'na_fila' && x && x.nfe && x.nfe.estado !== 'na_fila') C.auditar('robô', `NF-e de devolução: resultado do robô (${x.nfe.estado})`, loja.id, { loja: loja.id, id: x.id, nf: x.nota && x.nota.nf, erro: x.nfe.erro || null, total: x.nfe.total ?? null });
+    return x;
+  };
+  let ds = DEV.lista(loja.id).slice(0, 50).map((d) => sincronizarNfDevolucao(loja, conferir(d)));
   // pedido perdido (o coletor reiniciou com ele na fila): vira erro
   if (ds.some((d) => d.nfe && d.nfe.estado === 'na_fila') && COL.ativo()) {
     let robo = null; try { robo = (await COL.status(loja.id)).nfe; } catch { /* ok */ }
@@ -1864,6 +1870,8 @@ app.post('/api/devolucoes', express.json({ limit: '12mb' }), async (req, res) =>
 });
 app.post('/api/devolucoes/:id/nfe', express.json({ limit: '1kb' }), async (req, res) => {
   const loja = lojaDev(req, res); if (!loja) return;
+  // emitir/homologar a NF-e de devolução: só quem tem Notas fiscais (Preços sozinho só vê a devolução — NFE-02, A-03)
+  if (!podeTela(req, 'notas')) return res.status(403).json({ erro: 'Só quem tem a tela Notas fiscais emite a NF-e.' });
   const d = DEV.ler(loja.id, String(req.params.id));
   if (!d) return res.status(404).json({ erro: 'Devolução não encontrada.' });
   if (d.nfe && (d.nfe.estado === 'na_fila' || d.nfe.estado === 'concluida' || (d.nfe.estado === 'ok' && d.nfe.situacao !== 'cancelada'))) return res.status(409).json({ erro: d.nfe.estado === 'ok' ? 'A NF-e desta devolução já foi gravada no AppNext.' : d.nfe.estado === 'concluida' ? 'A saída já foi concluída no AppNext: homologue lá.' : 'O robô já está cuidando desta devolução.' });
@@ -1876,6 +1884,7 @@ app.post('/api/devolucoes/:id/reenviar', express.json({ limit: '1kb' }), async (
   const loja = lojaDev(req, res); if (!loja) return;
   const d = DEV.ler(loja.id, String(req.params.id));
   if (!d) return res.status(404).json({ erro: 'Devolução não encontrada.' });
+  C.auditar(req.user, 'reenviou o e-mail da devolução à franquia', loja.id, { loja: loja.id, id: d.id, nf: d.nota && d.nota.nf });
   res.json({ ok: true, devolucao: await enviarDevolucao(loja, d, true) });
 });
 app.delete('/api/devolucoes/:id', (req, res) => {

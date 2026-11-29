@@ -22,8 +22,8 @@ ACAO = os.getenv("ACAO", "").strip()
 ENTRADA = os.getenv("ENTRADA_NFE", "").strip()
 SAIDA = os.getenv("SAIDA_RESULTADO", "").strip()
 SIMULAR = os.getenv("SIMULAR", "") == "1"
-if ACAO not in ("cadastros", "rascunho", "devolucao") or not SAIDA or (ACAO != "cadastros" and not ENTRADA):
-    print("ERRO: defina ACAO (cadastros|rascunho|devolucao), SAIDA_RESULTADO e, no rascunho/devolução, ENTRADA_NFE")
+if ACAO not in ("cadastros", "rascunho", "devolucao", "parceiro") or not SAIDA or (ACAO != "cadastros" and not ENTRADA):
+    print("ERRO: defina ACAO (cadastros|rascunho|devolucao|parceiro), SAIDA_RESULTADO e, no rascunho/devolução/parceiro, ENTRADA_NFE")
     sys.exit(2)
 os.environ.setdefault("SAIDA_ARQUIVO", str(Path.cwd() / "_nao_usado.xlsx"))
 
@@ -655,7 +655,8 @@ def parceiro(page, pedido, t0):
     step(f"3) Preenchendo {'empresa' if pedido['tipo'] == 'PJ' else 'pessoa física'} e endereço pelo CEP")
     r = page.evaluate(PARCEIRO, pedido)
     e = r["endereco"]
-    log(f"   {r['nome']} · {r['doc']} · grupo {r['grupo']}")
+    doc = re.sub(r"\D", "", str(r.get('doc') or ''))
+    log(f"   {r['nome']} · doc …{doc[-4:]} · grupo {r['grupo']}")  # CPF/CNPJ nunca inteiro no log (COL-07)
     log(f"   endereço: {e['logradouro']}, {e['numero']} · {e['bairro']} · {e['municipio']}/{e['uf']} · CEP {e['cep']} (IBGE {e['ibge']})")
     if r["invalidos"]:
         raise RuntimeError("o AppNext recusou estes campos, nada foi salvo: " + ", ".join(NOMES_CAMPO.get(k, k) for k in r["invalidos"]))

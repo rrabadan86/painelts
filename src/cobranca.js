@@ -121,17 +121,28 @@ function salvarAuto(id, b) {
   return { ok: a };
 }
 /** é hora de mandar? (dia e horário do mês, ainda não enviado neste mês) */
+const TENTATIVAS = 3; // envio automático que falhou: tenta de novo no mesmo mês, até 3 vezes
 function devidoAgora(id, tipo, agora) {
   const a = auto(id);
   if (!a[tipo]) return false;
   const ym = agora.slice(0, 7), dd = +agora.slice(8, 10), hm = agora.slice(11, 16);
-  return dd === a.dia && hm >= a.hora && a.ultima[tipo] !== ym;
+  // chegou a hora do dia (ou o dia já passou neste mês: o servidor estava parado no dia — C-05)
+  const naHora = dd > a.dia || (dd === a.dia && hm >= a.hora);
+  if (!naHora) return false;
+  if (a.ultima[tipo] !== ym) return true;
+  // já tentou neste mês: só tenta de novo se o envio falhou, até 3 vezes no mês (FRQ-07)
+  const r = (a.resultado || {})[tipo];
+  return !!(r && r.ok === false && !r.andamento && r.ym === ym && (r.tentativas || 1) < TENTATIVAS); // caiu no meio do envio: não reenvia sozinha
 }
 function marcarAuto(id, tipo, ym, resultado) {
   const d = ler(id);
   d.auto = { ...AUTO_PADRAO, ...d.auto };
+  const antes = (d.auto.resultado || {})[tipo];
+  // tentativas que falharam no mês; a marca "enviando…" (andamento) só carrega a conta, não conta como falha
+  const ja = antes && antes.ym === ym ? antes.tentativas || 0 : 0;
+  const tentativas = resultado && resultado.andamento ? ja || undefined : resultado && resultado.ok === false ? ja + 1 : undefined;
   d.auto.ultima = { ...d.auto.ultima, [tipo]: ym };
-  d.auto.resultado = { ...d.auto.resultado, [tipo]: { ...resultado, em: new Date().toISOString() } };
+  d.auto.resultado = { ...d.auto.resultado, [tipo]: { ...resultado, ym, ...(tentativas ? { tentativas } : {}), em: new Date().toISOString() } };
   gravar(id, d);
 }
 
