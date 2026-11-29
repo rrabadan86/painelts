@@ -6,6 +6,10 @@ const { test, expect } = require('./_base');
 const abrir = async (page) => {
   await page.goto('/apresentacao');
   await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas', null, { timeout: 60000 });
+  // a loja que abre todos os dias: a Centro fecha no domingo e aí "Hoje" fica sem venda
+  await page.selectOption('#lojaSel', 'demo-parque');
+  await page.waitForFunction(() => TS.state.loja === 'demo-parque' && TS.db);
+  await page.waitForLoadState('networkidle'); // os dados da loja nova chegam depois da troca
 };
 
 test('COM-PER-01: "Hoje" no Comissionamento usa a meta de hoje (a mesma do Início); a comissão segue do mês', async ({ page }) => {

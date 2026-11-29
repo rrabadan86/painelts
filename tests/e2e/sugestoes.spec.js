@@ -12,7 +12,8 @@ test('Sugestões: marcar produto, justificar quando tem na loja e revisar no Ped
   const prod = await page.evaluate(async () => {
     const loja = TS.state.loja;
     const e = await (await fetch(`/api/demo/estoque?loja=${encodeURIComponent(loja)}`)).json();
-    const it = e.estoque.itens.find((i) => i.qtd > 1 && i.un !== 'Kg' && i.desc.length > 5);
+    // o de mais estoque: não cai no pedido obrigatório em dia nenhum (o primeiro da lista às vezes já ia para o carrinho)
+    const it = e.estoque.itens.filter((i) => i.qtd > 1 && i.un !== 'Kg' && i.desc.length > 5).sort((a, b) => b.qtd - a.qtd)[0];
     return { desc: it.desc };
   });
   await page.locator('.sug-busca').fill(prod.desc.slice(0, 12));

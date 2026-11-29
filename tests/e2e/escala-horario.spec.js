@@ -152,7 +152,9 @@ test('Horário e equipe: digitar a hora inteira no campo não perde o foco', asy
 test('Escala do mês: horas líquidas por dia e horário do feriado no cabeçalho', async ({ page }, info) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.selectOption('#lojaSel', 'demo-parque');
-  await page.evaluate(() => { TS.state.escMesYm = '2026-11'; TS.state.mapaAba = 'escala'; location.hash = '#mapa'; });
+  await page.waitForFunction(() => TS.state.loja === 'demo-parque'); await page.waitForLoadState('networkidle');
+  // celular: um dia de semana com gente trabalhando (hoje pode ser domingo ou feriado)
+  await page.evaluate(() => { TS.state.escMesYm = '2026-11'; TS.state.escDia = '2026-11-24'; TS.state.mapaAba = 'escala'; location.hash = '#mapa'; });
   if (info.project.name === 'celular') {
     // ESC-MOB-01: o dia escolhido mostra cada pessoa com o horário, o intervalo e as horas líquidas (= total − intervalo)
     const p = page.locator('.escm-p:not(:has(.escm-h.folga)):not(:has(.escm-h.ferias))').first();
