@@ -74,6 +74,17 @@ TS.MESES = MESES;
 TS.DIAS_SEMANA = DIAS_SEMANA;
 TS.ymLabel = (ym) => `${MESES[+ym.slice(5, 7) - 1]}/${ym.slice(2, 4)}`;
 
+// ---------- pessoa da escala × vendedor do AppNext (ESC-19, decisão do dono de 29/11/2026) ----------
+/** nome da pessoa da escala nas vendas: o "Vendedor no AppNext" escolhido em Equipe e regras (pessoas[i].vendedor) ou,
+ *  sem escolha, o próprio nome da escala. Única definição: férias, meta de hoje por horas, rendimento e banco de horas usam esta. */
+TS.vendedorDaPessoa = (p) => String((p && (p.vendedor || p.nome)) || '').trim();
+/** um nome da escala (ou já das vendas) → o nome nas vendas, em MAIÚSCULAS, pela equipe salva (`operacao.equipe`) */
+TS.nomeNasVendas = (equipe, nome) => {
+  const n = String(nome == null ? '' : nome).trim().toUpperCase();
+  const p = ((equipe && equipe.pessoas) || []).find((q) => q && String(q.nome || '').trim().toUpperCase() === n);
+  return p ? TS.vendedorDaPessoa(p).toUpperCase() : n;
+};
+
 // ---------- datas (dias desde 1970, no fuso de Brasília) ----------
 const DAY = 86400000;
 const FMT_HOJE_SP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });

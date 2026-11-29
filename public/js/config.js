@@ -1190,7 +1190,7 @@
     const op = JSON.parse(JSON.stringify(l.operacao || TS.operacaoPadrao()));
     return h('section', { class: 'cfg-bloco cfg-form' }, h('h3', null, 'Horário e equipe'),
       h('p', { class: 'muted' }, 'Usados em Equipe → Movimento e escala para calcular quantas pessoas cada horário precisa e sugerir a escala.'),
-      TS.editorOperacao(op, () => { sujo = true; }),
+      TS.editorOperacao(op, () => { sujo = true; }, { vendedores: l.vendedores || [] }), // ESC-19: vendedor no AppNext entre os da loja
       h('div', { class: 'cfg-acoes' }, acao('Salvar horário e equipe', async () => { await api('PUT', `/lojas/${l.id}/operacao`, { operacao: op }); TS.recarregar && TS.recarregar(true); return 'Salvo.'; }, 'btn primary')));
   }
 

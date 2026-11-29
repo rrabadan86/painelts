@@ -28,6 +28,10 @@
     return j;
   }
 
+  /** notas de entrada da loja (as mesmas do Estoque); falhou, segue sem elas */
+  const notasEntrada = (loja) => fetch(TS.api(`estoque/notas?loja=${encodeURIComponent(loja)}`), { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.json() : null)).then((j) => (j && j.notas) || []).catch(() => []);
+
   const unid = (it) => (it.un === 'Kg' ? 'kg' : (it.un || 'un').toLowerCase());
   /** passo de compra: chá a granel (kg) só em quilo inteiro; o resto, o múltiplo do site (ou 1 unidade) */
   const passoDe = (c, it) => (it.un === 'Kg' ? Math.max(1, Math.ceil(((c && c.mult) || 1) - 1e-9)) : (c && c.mult) || 1);
@@ -64,7 +68,10 @@
 
   /** o cálculo: tudo que a tela mostra */
   let VAL = new Map(); // cod → { dias, faixa, kg } do lote mais urgente (< 90 dias)
-  function calcular(M, estoque, ecfg, catalogo, pcfg, modo, ev, editados, ccfg, obrig, espera = {}) {
+  // nd = TS.notasDepois(notas de entrada, estoque.em): notas lançadas depois da planilha do AppNext (a mesma conta do Estoque,
+  // EST-07). O prazo continua o do Pedido (pcfg.dias); o que já chegou e ainda não está na planilha é descontado (EST-51,
+  // decisão do dono 29/11/2026).
+  function calcular(M, estoque, ecfg, catalogo, pcfg, modo, ev, editados, ccfg, obrig, espera = {}, nd = null) {
     const db = TS.db, I = TS.rules.ids;
     const fim = db.maxDay, hoje = fim + 1;
     const N = pcfg.dias, ent = ecfg.entregaDias;
@@ -180,9 +187,13 @@
       const prev = vel * (modo === 'evento' ? 1 : sazonal(it));
       const qtd = Math.max(0, it.qtd || 0);
       const chega = OB.has(String(it.cod)) ? OB.get(String(it.cod)).qtd : 0; // vem no pedido obrigatório
-      const qtdEf = qtd + chega;
+      // já chegou em nota lançada depois da planilha (ainda fora do saldo do AppNext): conta como estoque
+      const notasChegou = nd && nd.depoisDe ? nd.depoisDe(it.cod).filter((e) => e.qtd > 0) : [];
+      const chegou = notasChegou.reduce((a, e) => a + e.qtd, 0);
+      const qtdEf = qtd + chega + chegou;
       const esp = espera[String(it.cod)] || null; // lista de espera (Clientes → Lista de espera)
-      const txtChega = chega ? ` − ${qtdTxt(chega, it)} que vêm no pedido obrigatório` : '';
+      const txtChega = (chega ? ` − ${qtdTxt(chega, it)} que vêm no pedido obrigatório` : '')
+        + (chegou ? ` − ${notasChegou.map((e) => `${qtdTxt(e.qtd, it)} que já chegaram na NF ${e.nf} de ${TS.notasDepois.ddmm(e.dia)}${e.motivo ? ` (${e.motivo})` : ''}`).join(' − ')}, ainda fora da planilha` : '');
       let precisa, conta, prior = 0;
       if (modo === 'evento') {
         const ly = lyEv.get(it.cod) || 0;
@@ -210,13 +221,13 @@
       const c = catPorCod.get(String(it.cod));
       const g = grupoDe(it.cod) || (it.un === 'Kg' ? 'cha' : 'acess');
       const preco = c && c.disp ? c.preco : (it.custo || null);
-      const dias = prev > 0 ? qtd / prev : null;
-      const urgente = qtd <= 0 || (dias != null && dias < ent);
+      const dias = prev > 0 ? (qtd + chegou) / prev : null;
+      const urgente = qtd + chegou <= 0 || (dias != null && dias < ent);
       const lucroDia = (contrib.get(it.cod) || 0) / 30;
       const sugerido = arred(precisa, c, it);
       const site = !catalogo ? 'sem' : !c ? 'fora' : !c.disp ? 'indisp' : 'ok';
       const unidadeEstranha = c && c.disp && it.custo > 0 && (c.preco / it.custo > 4 || c.preco / it.custo < 0.25);
-      linhas.push({ cod: it.cod, produto: it.desc, it, c, grupo: g, grupoTxt: GRUPOS[g], qtd, chega, prev, dias, urgente, precisa, sugerido, conta, preco, lucroDia, site, unidadeEstranha,
+      linhas.push({ cod: it.cod, produto: it.desc, it, c, grupo: g, grupoTxt: GRUPOS[g], qtd, chega, chegou, notasChegou, prev, dias, urgente, precisa, sugerido, conta, preco, lucroDia, site, unidadeEstranha,
         classe: classe.get(it.cod) || null, classeFixa: classe.fixa(it.cod), prior, esp,
         margem: vendaItem.get(it.cod) ? (contrib.get(it.cod) || 0) / vendaItem.get(it.cod) : null, pedir: 0, motivo: '' });
     }
@@ -318,7 +329,11 @@
     const corpo = h('div', null, h('div', { class: 'loading' }, h('div', null, h('div', { class: 'spinner' }), h('p', null, 'Montando o pedido…'))));
     root.append(corpo);
     const loja = state.loja;
-    Promise.all([TS.estoqueBuscar(loja), buscar(loja).then(async (p) => { if (TS.sug) p.sugestoes = await TS.sug.paraPedido(loja, p).catch(() => p.sugestoes || []); return p; }), TS.custosLoja(), TS.validade ? TS.validade.riscoPorCod(loja) : new Map(), TS.foto ? TS.foto.carregar() : null]).then(([e, p, M, vl]) => {
+    Promise.all([TS.estoqueBuscar(loja), buscar(loja).then(async (p) => {
+      // notas de entrada: o que entrou depois da planilha de estoque já chegou e não é pedido de novo (EST-51); sem elas, a conta segue sem desconto
+      const [sug, notas] = await Promise.all([TS.sug ? TS.sug.paraPedido(loja, p).catch(() => p.sugestoes || []) : p.sugestoes, notasEntrada(loja)]);
+      p.sugestoes = sug; p.notasEntrada = notas; return p;
+    }), TS.custosLoja(), TS.validade ? TS.validade.riscoPorCod(loja) : new Map(), TS.foto ? TS.foto.carregar() : null]).then(([e, p, M, vl]) => {
       if (!corpo.isConnected) return;
       VAL = vl; // lotes de chá a granel perto da validade (Estoque → Validade)
       if (!e.estoque || !e.estoque.itens || !e.estoque.itens.length || !M) {
@@ -339,7 +354,7 @@
     const chave = `${loja}|${modo}|${ev ? ev.id : ''}`;
     const editados = qtdPorLoja.get(chave) || qtdPorLoja.set(chave, new Map()).get(chave);
     // Rpronto: redesenho depois de pôr/tirar um produto (não refaz a conta; as quantidades já estão nas linhas)
-    const R = Rpronto || calcular(M, e.estoque, e.cfg, p.catalogo, par, modo, ev, editados, e.classe, p.obrigatorio, p.espera || {});
+    const R = Rpronto || calcular(M, e.estoque, e.cfg, p.catalogo, par, modo, ev, editados, e.classe, p.obrigatorio, p.espera || {}, TS.notasDepois ? TS.notasDepois(p.notasEntrada, e.estoque.em) : null);
     // ⭐ sugestões da equipe: só marcam a linha (não mudam a conta); quem faz o pedido decide no quadro
     const SUG = new Map((p.sugestoes || []).map((g) => [String(g.cod), g]));
     for (const r of R.linhas) r.sug = SUG.get(String(r.cod)) || null;
@@ -692,7 +707,7 @@
     // nome do produto (com as marcas); no computador, o grupo do AppNext e o subgrupo embaixo do nome (sem a coluna Grupo:
     // a tabela não rola para o lado a 1100 px — grupo pela regra de grupoprod.js). O cartão do celular mostra o grupo na linha própria.
     const grpEl = (r) => h('small', { class: 'est-tam ped-grp', title: 'Grupo do produto no AppNext, como sai nas vendas (ex.: CHÁ VERDE AROMATIZADO) e, ao lado, o subgrupo do cadastro. No chá a granel, os dos pacotes dele. Produto que ainda não vendeu mostra o grupo do cadastro de preços; sem cadastro, fica sem grupo.' }, r.grpTxt || '—', subDif(r) ? h('small', { class: 'ped-sub' }, r.sub) : null);
-    const nomeProd = (r, comGrp) => fotoCel(r, h('span', null, r.classe ? h('span', { class: 'ped-cl-ico', title: `${CLASSE_DICA[r.classe]}${r.classeFixa ? ' (🔒 travada à mão na Rentabilidade)' : ''}`, 'aria-label': 'Classe ' + CLASSES[r.classe] }, CLASSE_ICO[r.classe]) : null, r.produto, r.ficou ? h('span', { class: 'badge cinza ped-ficou', title: 'Esta linha mudou de aba com a sua alteração. Ela continua aqui até você trocar de aba ou de filtro, para não sumir da frente.' }, r.pedir > 0 ? '→ foi para "Complemento"' : '→ saiu do pedido') : null, r.sug ? h('span', { class: 'ped-prio ped-sug', title: tituloSug(r.sug) }, `⭐ ${r.sug.pessoas.length > 1 ? r.sug.pessoas.length + ' pediram' : 'equipe'}`) : null, r.obrig ? h('span', { class: 'ped-tag-obr', title: 'Vem no pedido obrigatório: não vai para o carrinho' }, '🔒 obrigatório') : r.chega ? h('span', { class: 'ped-tag-obr', title: `O pedido obrigatório já traz ${qtdTxt(r.chega, r.it)} deste produto (já descontado do "Precisa"). O que estiver em "Pedir" é a mais e vai para o carrinho.` }, `+ ${qtdTxt(r.chega, r.it)} no obrigatório`) : null, r.esp ? h('a', { class: 'ped-prio ped-esp', href: '#espera', title: `Na lista de espera: ${r.esp.clientes.join(', ')}${r.esp.pedidos > r.esp.clientes.length ? '…' : ''}. Quando a nota chegar, eles aparecem para avisar.`, onclick: (e) => e.stopPropagation() }, `⏳ ${r.esp.pedidos} esperando`) : null, VAL.has(String(r.cod)) ? (() => { const v = VAL.get(String(r.cod)); return h('a', { class: 'pd-vl', href: '#validade', title: `${qtdTxt(v.kg, r.it)} em lote${v.dias < 0 ? ' já vencido' : ` que vence em ${v.dias} dias`}: venda o que tem antes de comprar mais (Estoque → Validade)`, onclick: (e) => e.stopPropagation() }, TS.validade.badge(v.faixa)); })() : null, r.prior && r.prior < 3 ? h('span', { class: 'ped-prio', title: r.prior === 2 ? 'Prioridade: estoque abaixo de 500 g' : 'Prioridade: Estrela com estoque abaixo de 700 g' }, r.prior === 2 ? '< 500 g' : 'Estrela < 700 g') : null, h('small', { class: 'est-tam' }, `cód. ${r.cod}`), comGrp ? grpEl(r) : null));
+    const nomeProd = (r, comGrp) => fotoCel(r, h('span', null, r.classe ? h('span', { class: 'ped-cl-ico', title: `${CLASSE_DICA[r.classe]}${r.classeFixa ? ' (🔒 travada à mão na Rentabilidade)' : ''}`, 'aria-label': 'Classe ' + CLASSES[r.classe] }, CLASSE_ICO[r.classe]) : null, r.produto, r.ficou ? h('span', { class: 'badge cinza ped-ficou', title: 'Esta linha mudou de aba com a sua alteração. Ela continua aqui até você trocar de aba ou de filtro, para não sumir da frente.' }, r.pedir > 0 ? '→ foi para "Complemento"' : '→ saiu do pedido') : null, r.sug ? h('span', { class: 'ped-prio ped-sug', title: tituloSug(r.sug) }, `⭐ ${r.sug.pessoas.length > 1 ? r.sug.pessoas.length + ' pediram' : 'equipe'}`) : null, r.obrig ? h('span', { class: 'ped-tag-obr', title: 'Vem no pedido obrigatório: não vai para o carrinho' }, '🔒 obrigatório') : r.chega ? h('span', { class: 'ped-tag-obr', title: `O pedido obrigatório já traz ${qtdTxt(r.chega, r.it)} deste produto (já descontado do "Precisa"). O que estiver em "Pedir" é a mais e vai para o carrinho.` }, `+ ${qtdTxt(r.chega, r.it)} no obrigatório`) : null, r.chegou ? h('span', { class: 'ped-tag-obr ped-tag-nota', title: `${r.notasChegou.map((e) => `Já chegou ${qtdTxt(e.qtd, r.it)} na NF ${e.nf} de ${TS.notasDepois.ddmm(e.dia)}${e.motivo ? ` (${e.motivo})` : ''}`).join('; ')}, ainda fora da planilha de estoque do AppNext: já descontado do "Precisa" (o Estoque marca o mesmo produto).` }, `📦 + ${qtdTxt(r.chegou, r.it)} na NF ${r.notasChegou.map((e) => e.nf).join(', ')}`) : null, r.esp ? h('a', { class: 'ped-prio ped-esp', href: '#espera', title: `Na lista de espera: ${r.esp.clientes.join(', ')}${r.esp.pedidos > r.esp.clientes.length ? '…' : ''}. Quando a nota chegar, eles aparecem para avisar.`, onclick: (e) => e.stopPropagation() }, `⏳ ${r.esp.pedidos} esperando`) : null, VAL.has(String(r.cod)) ? (() => { const v = VAL.get(String(r.cod)); return h('a', { class: 'pd-vl', href: '#validade', title: `${qtdTxt(v.kg, r.it)} em lote${v.dias < 0 ? ' já vencido' : ` que vence em ${v.dias} dias`}: venda o que tem antes de comprar mais (Estoque → Validade)`, onclick: (e) => e.stopPropagation() }, TS.validade.badge(v.faixa)); })() : null, r.prior && r.prior < 3 ? h('span', { class: 'ped-prio', title: r.prior === 2 ? 'Prioridade: estoque abaixo de 500 g' : 'Prioridade: Estrela com estoque abaixo de 700 g' }, r.prior === 2 ? '< 500 g' : 'Estrela < 700 g') : null, h('small', { class: 'est-tam' }, `cód. ${r.cod}`), comGrp ? grpEl(r) : null));
     const precisaEl = (r) => h('span', { class: 'est-dica', title: r.conta }, qtdTxt(r.sugerido, r.it), (() => { const pv = r.it.un === 'Kg' ? r.precisa : Math.ceil(r.precisa - 1e-9); return (multDe(r) || r.it.un === 'Kg') && pv > 1e-3 && pv < r.sugerido - 1e-9 ? h('small', { class: 'est-tam' }, `pela venda: ${qtdTxt(pv, r.it)}`) : null; })());
     const precoEl = (r) => (r.preco ? h('span', { class: r.unidadeEstranha ? 'neg' : null, title: r.unidadeEstranha ? `Preço do site muito diferente do custo do AppNext (${fmt.brl(r.it.custo)}): confira a unidade.` : null }, fmt.brl(r.preco)) : '—');
     const margemEl = (r) => (r.margemPac == null ? h('span', { class: 'muted' }, '—') : h('span', { class: 'est-dica' + (r.margemPac < 0 ? ' neg' : ''), title: r.margemTxt }, fmt.pct(r.margemPac)));

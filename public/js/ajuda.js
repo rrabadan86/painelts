@@ -157,6 +157,7 @@
       ['Por que a folga fixa mudou de dia?', 'O máximo de pessoas de folga no mesmo dia e o mínimo de pessoas na loja valem mais que a folga fixa. Se o dia já está cheio, a folga vai para outro dia da semana, e a escala mostra o motivo ao passar o dedo na folga.'],
       ['Como funciona o banco de horas?', 'Aba Banco de horas: feriado no banco entra em dobro; "Folga pelo banco" na escala desconta a jornada do dia; lançamentos com motivo valem para o resto. Compensa do mais antigo. A hora que a pessoa deve vence em 6 meses (ou 12, nas regras) e some; o crédito dela não vence: o painel avisa para dar a folga ou pagar.'],
       ['Posso usar a escala 4x3?', 'Pode: 4 dias de trabalho e 3 folgas. A jornada passa de 8h por dia e precisa de acordo de compensação; o painel avisa se passar de 10h, o máximo da CLT.'],
+      ['As férias não aparecem na escala ou a pessoa não entra na meta de hoje. Por quê?', 'O nome na escala precisa achar o vendedor do AppNext. Em Equipe e regras, escolha o "Vendedor no AppNext" da pessoa (embaixo do nome aparece "AppNext: …"; o aviso diz quando o nome não acha ninguém).'],
     ]],
     ['checklist', 'Equipe', 'Checklist', 'Abertura e fechamento: marque cada item quando fizer.', 'Toda a equipe', [
       ['Itens', 'Cada item marcado guarda o nome e a hora.'],
@@ -185,6 +186,8 @@
       ['Estoque a custo', 'Valor do estoque, com o parado e o que sobra.', C],
       ['Abas', 'O que repor, Perdendo venda, Parados, Sobrando, Com saldo e Todos.'],
       ['Fora de linha', 'Indisponível no site de pedidos há 90 dias ou mais: liquidar.'],
+      ['Cobertura', 'A meta de estoque desta tela (decide Para repor e Sobrando). O tamanho do pedido segue os dias do Pedido.'],
+      ['Nota depois da planilha', 'Produto com nota de entrada lançada depois da última planilha do AppNext: o ⓘ mostra qual nota (número, data e tipo).'],
     ], []],
     ['validade', 'Estoque', 'Validade', 'Lotes, datas e o que vence primeiro.', 'Toda a equipe (gerente com a tela)', [
       ['Lotes por validade', 'Lotes vencidos, vencendo em 30 dias e o resto.'],
@@ -197,6 +200,7 @@
     ['pedido', 'Estoque', 'Pedido', 'O pedido sugerido para a franquia e o robô que monta o carrinho no Sistema de Pedidos.', 'Admin, franqueado e gerente com a tela', [
       ['Seu pedido desta semana', 'O valor do pedido com a barra do limite.', C],
       ['Tudo que precisa', 'O que a loja precisa para os próximos dias, pelo ritmo de venda.'],
+      ['Quanto pedir', 'Venda por dia × (dias de entrega + dias do Pedido) − estoque − o que vem no obrigatório − o que já chegou em nota lançada depois da planilha do estoque (📦).'],
       ['Compras × teto', 'Quanto ainda cabe de compras no mês.', C],
       ['Abas', 'Carrinho completo, Pedido obrigatório, Complemento, Verificar e Site de pedidos completo.'],
       ['Montar carrinho no site', 'O robô só coloca no carrinho; quem finaliza o pedido é você, no site.'],

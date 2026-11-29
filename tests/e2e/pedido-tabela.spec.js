@@ -150,3 +150,24 @@ test('Pedido: "Data comemorativa" abre na PRÓXIMA data, não na primeira da lis
   const esperado = await page.evaluate(async () => { const p = await (await fetch(`/api/demo/pedido?loja=${encodeURIComponent(TS.state.loja)}`)).json(); return TS.pedidoCalc.eventoPadrao(p.cfg.eventos, TS.db.maxDay + 1).id; });
   await expect(sel).toHaveValue(esperado);
 });
+
+test('EST-51: o Pedido desconta a nota de entrada lançada depois da planilha e mostra qual nota (decisão do dono, 29/11/2026)', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  // nota fictícia depois da planilha com 1 de cada produto do estoque (a apresentação não tem nenhuma)
+  await page.route('**/api/demo/estoque/notas*', async (route) => {
+    const j = await (await route.fetch()).json();
+    const e = await (await page.request.get('/api/demo/estoque?loja=demo-centro')).json();
+    const depois = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10);
+    j.notas = [{ nf: 8888, serie: 1, entrada: depois, emissao: depois, status: 'Concluída', motivo: 'Compra', fornecedor: 'Teste',
+      itens: (e.estoque || e).itens.map((x) => ({ cod: x.cod, nome: x.desc, un: x.un, qtd: 1, custo: 10 })) }, ...(j.notas || [])];
+    await route.fulfill({ json: j });
+  });
+  await abrir(page);
+  await aba(page, /^Site de pedidos completo \(/).click();
+  const tag = page.locator('.ped-tag-nota').first();
+  await expect(tag).toBeVisible();
+  await expect(tag).toContainText('NF 8888');
+  expect(await tag.getAttribute('title')).toMatch(/Já chegou .* na NF 8888 de \d\d\/\d\d \(Compra\), ainda fora da planilha/);
+  expect(erros).toEqual([]);
+});

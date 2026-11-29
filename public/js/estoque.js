@@ -273,6 +273,8 @@
   }
 
   TS.estoqueBuscar = buscar;
+  /** a frase que explica a cobertura onde ela aparece (decisão do dono, 29/11/2026) */
+  TS.estoqueFraseCobertura = 'A cobertura é a meta de estoque do Estoque (decide Para repor, Pedir e Sobrando nesta tela); o tamanho do pedido no Pedido segue os dias do Pedido (o intervalo entre pedidos, nos ajustes do Pedido).';
   /** valor real dos custos fixos por mês, depois de lançar no Resultado: troca na memória (config nova = contas refeitas) */
   TS.estoqueFixosMes = (loja, fixosMes, mudaPadrao) => {
     const c = cache.get(loja); if (!c) return;
@@ -920,6 +922,8 @@
     // ---------- reposição: últimos 30 dias da loja (sem os filtros) + sazonalidade do ano passado ----------
     const ent = cfg.entregaDias, cob = cfg.coberturaDias, seg = cfg.segurancaPct ?? 50;
     const H = ent + cob; // horizonte do pedido
+    // decisão do dono (29/11/2026): a cobertura é a meta de estoque desta tela; o Pedido segue os dias dele (EST-51)
+    const FRASE_COB = TS.estoqueFraseCobertura;
     const fim = db.maxDay, ini = fim - 29;
     // ano passado: os 30 dias equivalentes aos de agora e os H dias seguintes (o que vem pela frente)
     const lyB0 = fim - 364 - 29, lyB1 = fim - 364, lyN0 = fim - 363, lyN1 = fim - 364 + H;
@@ -1053,7 +1057,7 @@
         linhas: [fT.n ? verT(`${fmt.int(fT.n)} ${fT.n === 1 ? 'produto zerado que vende' : 'produtos zerados que vendem'} ›`, 'falta') : 'nenhum produto zerado que vendia',
           fT.n && (fT.esperando || fT.comConta) ? h('span', { class: 'muted' }, [fT.esperando ? `⏳ ${fmt.int(fT.esperando)} com cliente esperando` : null, fT.comConta ? `${fmt.brl0(fT.acumulado)} perdidos até agora` : null].filter(Boolean).join(' · ')) : null] },
       { rot: 'Para repor', num: fmt.int(repor.length), sub: repor.length === 1 ? 'produto' : 'produtos',
-        dica: `Produtos que vendem e cujo saldo não cobre a entrega (${ent} dias) + o período do pedido (${cob} dias): a lista do que pedir agora. Urgente = acabou ou acaba antes de o pedido chegar. Pedido sugerido = quantidade a pedir × custo do AppNext.`,
+        dica: `Produtos que vendem e cujo saldo não cobre a entrega (${ent} dias) + o período do pedido (${cob} dias): a lista do que pedir agora. Urgente = acabou ou acaba antes de o pedido chegar. Pedido sugerido = quantidade a pedir × custo do AppNext. ${FRASE_COB}`,
         linhas: [repor.length ? { el: `${fmt.int(urgentes)} ${urgentes === 1 ? 'urgente' : 'urgentes'} · pedido sugerido ${fmt.brl0(pedidoSug)}`, cls: urgentes ? 'neg' : null } : 'nada para repor agora 👏',
           repor.length ? h('div', { class: 'est-p2-acoes' }, podePedH ? h('a', { class: 'btn primary', href: '#pedido' }, 'Montar o pedido ›') : null, verT('ver na tabela ›', 'repor')) : null] },
       { rot: temCustoE ? 'Estoque a custo' : 'Com saldo', num: temCustoE ? fmt.brl0(valorEstoque) : fmt.int(comSaldo),
@@ -1417,13 +1421,18 @@
     const conta = (k) => todos.filter(FILTROS[k][1]).length;
     const podePed = (TS.telasEstoque || []).includes('pedido');
     // notas de entrada lançadas depois da planilha de estoque: o saldo delas ainda não está aqui
-    let entradas = new Map(); // cod → [{ nf, dia, qtd, mesmoDia }]
-    const diaPlanilha = estoque.em ? new Date(estoque.em).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) : null;
+    // (conta única em notasdepois.js, a mesma que o Pedido usa para descontar o que já chegou — EST-07)
+    let entradas = new Map(); // cod → [{ nf, dia, qtd, mesmoDia, motivo }]
+    const diaPlanilha = TS.notasDepois ? TS.notasDepois([], estoque.em).diaPlanilha : null;
     const avisoNotas = h('div', { class: 'est-notas-depois' });
+    // ⓘ da marca: qual nota causou (número, data de entrada e o tipo: Compra, Devolução de cliente…)
+    const porqueEntrada = (es, it) => `Nota de entrada lançada depois da planilha de estoque do AppNext (${fmt.date(diaPlanilha)}): o saldo dela ainda não está aqui.\n\n`
+      + es.map((e) => `${TS.notasDepois.notaTxt(e)}: + ${qtdTxt(e.qtd, it)}${e.mesmoDia ? ' (mesmo dia da planilha: pode já estar no saldo)' : ''}`).join('\n')
+      + '\n\nToda nota de entrada concluída conta. O Pedido desconta o que entrou depois do dia da planilha.';
     const celEstoque = (r) => {
       const es = entradas.get(String(r.cod));
-      return h('span', null, qtdTxt(r.qtd, r.it), es ? h('small', { class: 'est-entrada', title: es.map((e) => `NF ${e.nf} lançada em ${fmt.date(e.dia)}${e.mesmoDia ? ' (mesmo dia da planilha: pode já estar no saldo)' : ''}`).join('\n') },
-        `+ ${qtdTxt(es.reduce((a, e) => a + (e.qtd || 0), 0), r.it)} da NF ${es.map((e) => e.nf).join(', ')}`, es.every((e) => e.mesmoDia) ? ' (talvez já no saldo)' : ' ainda não está no saldo') : null);
+      return h('span', null, qtdTxt(r.qtd, r.it), es ? h('small', { class: 'est-entrada', title: porqueEntrada(es, r.it) },
+        `+ ${qtdTxt(es.reduce((a, e) => a + (e.qtd || 0), 0), r.it)} da NF ${es.map((e) => e.nf).join(', ')}`, es.every((e) => e.mesmoDia) ? ' (talvez já no saldo)' : ' ainda não está no saldo', ' ', TS.dica(porqueEntrada(es, r.it))) : null);
     };
     const colsT = [
           { key: 'produto', label: 'Produto', align: 'l', sticky: true, wrap: true, title: 'Chá a granel: clique no nome para ver os lotes dele (o que está aberto, desde quando e até quando vale; os pacotes fechados na ordem de abrir) e para marcar "Abrir lote".',
@@ -1517,14 +1526,10 @@
     if (diaPlanilha && state.loja && state.loja !== 'todas') fetch(TS.api(`estoque/notas?loja=${encodeURIComponent(state.loja)}`), { credentials: 'same-origin' })
       .then((r) => (r.ok ? r.json() : null)).then((j) => {
         if (!j || !tabBoxT.isConnected) return;
-        const novas = (j.notas || []).filter((n) => /^conclu/i.test(n.status || '') && String(n.entrada || '').slice(0, 10) >= diaPlanilha);
-        if (!novas.length) return;
-        entradas = new Map();
-        for (const n of novas) for (const i of n.itens || []) {
-          const k = String(i.cod);
-          (entradas.get(k) || entradas.set(k, []).get(k)).push({ nf: n.nf, dia: String(n.entrada).slice(0, 10), qtd: i.qtd, mesmoDia: String(n.entrada).slice(0, 10) === diaPlanilha });
-        }
-        const depois = novas.filter((n) => String(n.entrada).slice(0, 10) > diaPlanilha), mesmo = novas.length - depois.length;
+        const ND = TS.notasDepois(j.notas, estoque.em);
+        if (!ND.novas.length) return;
+        entradas = ND.porCod;
+        const { depois, mesmo } = ND;
         avisoNotas.replaceChildren(h('span', null, '📦 ',
           depois.length ? `${depois.length === 1 ? 'A NF' : 'As NFs'} ${depois.map((n) => n.nf).join(', ')} ${depois.length === 1 ? 'foi lançada' : 'foram lançadas'} depois da planilha de estoque: o saldo ${depois.length === 1 ? 'dela' : 'delas'} entra na próxima atualização. ` : '',
           mesmo ? `${mesmo === 1 ? '1 nota lançada' : `${mesmo} notas lançadas`} no mesmo dia da planilha (pode já estar no saldo). ` : '',
@@ -1540,7 +1545,7 @@
       h('b', { class: 'est-sug est-sug-sem' }, `${fmt.int(repo.filter((r) => r.minSit === 'sem').length)} sem mínimo`));
     // subtítulo como texto: o cartão corta sozinho na primeira frase e guarda o resto em "Como ler ▸"
     const cardT = TS.cardWithTools('Produtos',
-      `Todos os ${fmt.int(todos.length)} produtos da planilha do AppNext; clique no nome do chá para ver os lotes. Reposição pelo ritmo dos últimos 30 dias ajustado pela época do ano (coluna Previsão/dia) · entrega em ${ent} dias · pedido para ${cob} dias de venda. Chás a granel em kg (inclui o consumo de saco kraft e etiquetas). Parado = com saldo e sem venda há ${cfg.paradoDias}+ dias. Perdendo venda = zerado que vendia (estimativa pela venda dos ${TS.ruptura.JANELA} dias antes de zerar). Sobrando = vende, mas o saldo dura mais de ${TS.ruptura.FATOR_EXCESSO * H} dias.`,
+      `Todos os ${fmt.int(todos.length)} produtos da planilha do AppNext; clique no nome do chá para ver os lotes. Reposição pelo ritmo dos últimos 30 dias ajustado pela época do ano (coluna Previsão/dia) · entrega em ${ent} dias · pedido para ${cob} dias de venda. Chás a granel em kg (inclui o consumo de saco kraft e etiquetas). Parado = com saldo e sem venda há ${cfg.paradoDias}+ dias. Perdendo venda = zerado que vendia (estimativa pela venda dos ${TS.ruptura.JANELA} dias antes de zerar). Sobrando = vende, mas o saldo dura mais de ${TS.ruptura.FATOR_EXCESSO * H} dias. ${FRASE_COB}`,
       csv,
       h('div', { class: 'est-tools est-p2-tools' }, busca, segT),
       h('div', null, infoBusca, avisoNotas, tabBoxT, minRes));
@@ -1764,7 +1769,7 @@
       h('div', { class: 'f-label', style: { marginTop: '14px' } }, 'Reposição'),
       h('div', { class: 'est-cfg-g' },
         h('label', null, h('span', null, 'Entrega do fornecedor'), h('div', null, ent, ' dias')),
-        h('label', null, h('span', null, 'Pedir para'), h('div', null, cob, ' dias de venda')),
+        h('label', null, h('span', null, 'Pedir para (cobertura)', TS.dica(`Quantos dias de venda o estoque deve cobrir depois da entrega. ${TS.estoqueFraseCobertura}`)), h('div', null, cob, ' dias de venda')),
         h('label', null, h('span', null, 'Parado depois de'), h('div', null, par, ' dias sem venda')),
         h('label', null, h('span', null, 'Segurança do mínimo sugerido'), h('div', null, seg, ' %')),
         h('label', null, h('span', null, 'Teto de compras do mês', TS.dica('Quanto das vendas a loja aceita gastar em compras no mês (padrão 32%). Aparece em "Compras × vendas", no Pedido e no Resultado: acima disso a loja está comprando mais do que o combinado para o que vende.')), h('div', null, teto, ' % das vendas'))),

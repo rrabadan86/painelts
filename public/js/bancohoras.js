@@ -14,7 +14,11 @@
 (function () {
   const TS = (typeof window !== 'undefined' && window.TS) || (typeof globalThis !== 'undefined' && globalThis.TS) || {};
   const PRAZOS = [6, 12];
-  const DESDE_PADRAO = '2026-11'; // o mês da decisão: o feriado de 20/11 já pode ir para o banco (ou ser marcado "pagar")
+  const DESDE_PADRAO = '2026-11';
+  /** ESC-19: a chave de cada pessoa no banco é o nome nas vendas (o "Vendedor no AppNext" da escala ou o próprio nome):
+   *  o feriado (Comissionamento, pelo nome nas vendas), a folga pelo banco (escala, pelo nome da escala) e o lançamento caem
+   *  na mesma pessoa. A regra é uma só, `TS.nomeNasVendas` (core.js); sem ela (teste sem core.js), o nome como veio. */
+  const chave = (cfg, nome) => (TS.nomeNasVendas ? TS.nomeNasVendas(cfg && cfg.operacao && cfg.operacao.equipe, nome) : String(nome).trim().toUpperCase()); // o mês da decisão: o feriado de 20/11 já pode ir para o banco (ou ser marcado "pagar")
 
   /** regras da loja: { padrao: 'banco'|'pagar', prazo: 6|12, desde: 'AAAA-MM' } */
   function regras(cfg) {
@@ -31,7 +35,8 @@
     if (data.slice(0, 7) < r.desde) return 'pagar';
     const d = ((cfg && cfg.feriadosAcerto) || {})[data.slice(0, 7)];
     const x = d && d[data];
-    const p = x && x.p && x.p[String(nome).trim().toUpperCase()];
+    const k = chave(cfg, nome);
+    const p = x && x.p && (x.p[k] || x.p[String(nome).trim().toUpperCase()]);
     return p === 'banco' || p === 'pagar' ? p : x && (x.d === 'banco' || x.d === 'pagar') ? x.d : r.padrao;
   }
   /** jornada do dia em minutos (carga semanal ÷ dias da escala, em blocos de 10 min — a mesma da escala) */
@@ -58,7 +63,7 @@
   function movimentos(cfg, { ate, feriadosDoMes }) {
     const r = regras(cfg), jorn = jornadaMin(cfg);
     const porNome = new Map();
-    const add = (nome, m) => { const n = String(nome).trim().toUpperCase(); if (!porNome.has(n)) porNome.set(n, []); porNome.get(n).push(m); };
+    const add = (nome, m) => { const n = chave(cfg, nome); if (!porNome.has(n)) porNome.set(n, []); porNome.get(n).push(m); };
     if (feriadosDoMes) for (const ym of meses(r.desde, ate.slice(0, 7))) {
       for (const f of feriadosDoMes(ym) || []) {
         if (f.data > ate) continue;
@@ -136,7 +141,7 @@
     return { inicio, entrou, saiu, venceu, fim: inicio + entrou + saiu + venceu, movs: no };
   }
 
-  const API = { regras, acertoDe, jornadaMin, movimentos, conta, calcular, resumoMes, maisMeses, hTxt, sinal, PRAZOS, DESDE_PADRAO };
+  const API = { chave, regras, acertoDe, jornadaMin, movimentos, conta, calcular, resumoMes, maisMeses, hTxt, sinal, PRAZOS, DESDE_PADRAO };
   /** no navegador: a loja com os feriados da tela (TS.horasFeriados) e hoje de Brasília */
   API.daLoja = function (cfg, ate) {
     const hoje = ate || (TS.hojeSP ? TS.hojeSP() : new Date().toISOString().slice(0, 10));

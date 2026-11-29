@@ -1,6 +1,6 @@
 'use strict';
 /* Regras da montagem da escala (Equipe → Movimento e escala, public/js/mapa.js) que só tinham teste de tela:
-   ESC-06, ESC-08, ESC-09, ESC-13, ESC-14, ESC-15, ESC-17, ESC-20, ESC-22, ESC-23 e ESC-24.
+   ESC-06, ESC-08, ESC-09, ESC-13, ESC-14, ESC-15, ESC-17, ESC-20, ESC-22, ESC-23 e ESC-24; e ESC-19 (vendedor no AppNext de cada pessoa).
    Sem mudar código de produção: core.js, feriados.js e mapa.js rodam no Node (vm) como em margem-resultado.test.js, com as
    peças de tela (TS.h, TS.card, TS.table…) trocadas por um desenho em memória. Entradas usadas:
    - TS._escala.montarRodizio / montarEscala / ajustesQueRepetem (expostas para teste);
@@ -494,4 +494,96 @@ test('ESC-24: horas líquidas = total − intervalo no dia, na semana e no mês 
     assert.strictEqual(tr.kids[5].textContent, hTxt(ts.reduce((s, t) => s + bruto(t), 0)), `${nome}: horas totais do mês`);
     assert.strictEqual(tr.kids[6].kids[0], hTxt(ts.reduce((s, t) => s + bruto(t) - pausa(t), 0)), `${nome}: horas líquidas do mês`);
   }
+});
+
+// ======================= ESC-19: pessoa da escala × vendedor no AppNext =======================
+// "Gabi" na escala, GABRIELLY no AppNext: as férias (cadastradas pelo vendedor) e as ligações escala ↔ vendas usam
+// pessoas[i].vendedor || nome (TS.vendedorDaPessoa, core.js). Sem vendedor escolhido, como antes: pelo nome.
+const equipeGabi = (gabi = { nome: 'Gabi', vendedor: 'GABRIELLY' }) => equipe3({ pessoas: [{ nome: 'ANA' }, gabi, { nome: 'CAU' }] });
+const FERIAS_G = [{ vendedor: 'GABRIELLY', de: '2026-09-14', ate: '2026-09-18' }];
+
+test('ESC-19: férias de "GABRIELLY" valem para a pessoa "Gabi" com o vendedor GABRIELLY (escala, turnos e meta por horas)', () => {
+  const TS = painel();
+  TS.carregar(vendasCalmas(), loja({ funcionamento: func(), equipe: equipeGabi() }, { ferias: FERIAS_G }));
+  assert.strictEqual(TS.vendedorDaPessoa({ nome: 'Gabi', vendedor: 'GABRIELLY' }), 'GABRIELLY');
+  assert.strictEqual(TS.vendedorDaPessoa({ nome: 'Gabi' }), 'Gabi');
+  assert.strictEqual(TS.nomeNasVendas({ pessoas: [{ nome: 'Gabi', vendedor: 'GABRIELLY' }] }, 'GABI'), 'GABRIELLY');
+  const r = js(TS.escalaTurnos('2026-09-01', '2026-09-30'));
+  assert.ok(r.pessoas.includes('GABRIELLY') && !r.pessoas.includes('Gabi'), 'a escala entrega o nome nas vendas: ' + r.pessoas);
+  const dela = r.turnos.filter((t) => t.escala === 'Gabi');
+  assert.ok(dela.length > 0 && dela.every((t) => t.nome === 'GABRIELLY'), 'turno da Gabi sai com o nome do AppNext (meta por horas e rendimento casam)');
+  assert.ok(!dela.some((t) => t.iso >= '2026-09-14' && t.iso <= '2026-09-18'), 'de férias de 14 a 18/09: sem turno');
+  assert.ok(dela.some((t) => t.iso === '2026-09-21' || t.iso === '2026-09-22'), 'depois das férias volta a trabalhar');
+  // a meta de hoje por horas casa a pessoa com o vendedor sem depender do nome escrito na escala
+  const equipe = require('../../public/js/equipe.js');
+  const par = equipe.casarNomes(r.pessoas, ['ANA', 'GABRIELLY', 'CAU']);
+  assert.strictEqual(par.get('GABRIELLY'), 'GABRIELLY');
+});
+
+test('ESC-19: sem vendedor escolhido continua pelo nome — "Gabi" não pega as férias de GABRIELLY; ANA pega as dela', () => {
+  const TS = painel();
+  TS.carregar(vendasCalmas(), loja({ funcionamento: func(), equipe: equipeGabi({ nome: 'Gabi' }) }, { ferias: [...FERIAS_G, { vendedor: 'ana', de: '2026-09-14', ate: '2026-09-18' }] }));
+  const r = js(TS.escalaTurnos('2026-09-01', '2026-09-30'));
+  assert.ok(r.pessoas.includes('Gabi'));
+  const semana = (n) => r.turnos.filter((t) => t.escala === n && t.iso >= '2026-09-14' && t.iso <= '2026-09-18');
+  assert.ok(semana('Gabi').length > 0, 'Gabi sem vendedor: as férias de GABRIELLY não são dela');
+  assert.strictEqual(semana('ANA').length, 0, 'ANA (mesmo nome do vendedor) de férias');
+});
+
+test('ESC-19: Equipe e regras — "Vendedor no AppNext" é escolha entre os vendedores ativos, com "— mesmo nome —"; embaixo do nome, "AppNext: …" ou o aviso', () => {
+  const TS = painel();
+  TS.carregar(vendasCalmas(), loja({ funcionamento: func(), equipe: equipeGabi({ nome: 'Gabi' }) }));
+  const raiz = desenhar(TS, 'equipe');
+  const sels = achar(raiz, (n) => n.tag === 'select' && 'data-vend' in n.attrs);
+  assert.strictEqual(sels.length, 3, 'um seletor por pessoa');
+  const opcoes = js(sels[1].kids.map((o) => [o.attrs.value, o.textContent]));
+  assert.deepStrictEqual(opcoes, [['', '— mesmo nome —'], ['ANA', 'ANA']], 'só os vendedores das vendas (sem texto livre)');
+  const notas = achar(raiz, (n) => 'data-vend-nota' in n.attrs);
+  assert.strictEqual(notas[0].hidden, true, 'ANA = vendedor: sem nota');
+  assert.match(notas[1].textContent, /Nenhum vendedor com esse nome nas vendas: as férias e a meta por horas não vão achar esta pessoa/);
+  assert.match(notas[1].className, /warn-t/);
+  assert.ok(achar(raiz, (n) => n.tag === 'th' && /Vendedor no AppNext/.test(n.textContent) && achar(n, (x) => x.tag === 'dica').length).length, 'ⓘ na coluna nova');
+  // com o vendedor escolhido (guardado em pessoas[i].vendedor)
+  TS.carregar(vendasCalmas(), loja({ funcionamento: func(), equipe: equipeGabi({ nome: 'Gabi', vendedor: 'ANA' }) }));
+  const n2 = achar(desenhar(TS, 'equipe'), (n) => 'data-vend-nota' in n.attrs);
+  assert.strictEqual(n2[1].textContent, 'AppNext: ANA');
+  assert.strictEqual(n2[1].hidden, false);
+});
+
+/** validarOperacao (src/admin-api.js), como em feriados-regras.test.js */
+function validarOperacaoSrv() {
+  return require('../../src/admin-api.js').validarOperacao;
+}
+test('ESC-19: o servidor aceita só um vendedor da loja (ou vazio) em pessoas[i].vendedor; fora da loja é recusado', () => {
+  const val = validarOperacaoSrv();
+  const f = Object.fromEntries(DIAS.map((d) => [d, { abre: '10:00', fecha: '18:00', fechado: false }]));
+  const op = (vendedor) => ({ funcionamento: f, equipe: { funcionarios: 2, cargaSemanal: 44, escala: '6x1', intervalo: 60, capacidade: 4, pessoas: [{ nome: 'Gabi', ...(vendedor === undefined ? {} : { vendedor }) }, { nome: 'ANA' }] } });
+  const vendLoja = [{ nome: 'GABRIELLY' }, { nome: 'ANA' }, { nome: 'SEM VENDEDOR' }];
+  assert.strictEqual(val(op(undefined), vendLoja), null, 'sem vendedor = mesmo nome');
+  assert.strictEqual(val(op(''), vendLoja), null, 'vazio = mesmo nome');
+  const o = op('gabrielly');
+  assert.strictEqual(val(o, vendLoja), null, 'vendedor da loja (sem diferença de maiúsculas)');
+  assert.strictEqual(o.equipe.pessoas[0].vendedor, 'GABRIELLY', 'guardado em maiúsculas, como nas vendas');
+  assert.match(val(op('FULANA DE OUTRA LOJA'), vendLoja), /Não é vendedor desta loja: FULANA DE OUTRA LOJA/);
+  assert.match(val(op('SEM VENDEDOR'), vendLoja), /Não é vendedor desta loja/);
+  assert.match(val(op(42), vendLoja), /Vendedor no AppNext de Gabi inválido/);
+  // o vendedor que já estava salvo continua aceito (não trava outro ajuste se ele saiu da lista)
+  assert.strictEqual(val(op('ANTIGA'), vendLoja, op('ANTIGA')), null);
+});
+
+test('ESC-19: banco de horas — feriado (nome nas vendas), folga pelo banco (nome da escala) e lançamento caem na mesma pessoa', () => {
+  const ctx = vm.createContext({ console });
+  vm.runInContext("var window = globalThis; var location = { pathname: '/', hash: '' };", ctx);
+  for (const f of ['core.js', 'bancohoras.js']) vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
+  const TS = vm.runInContext('TS', ctx);
+  const cfg = {
+    operacao: { equipe: { escala: '6x1', cargaSemanal: 42, pessoas: [{ nome: 'Gabi', vendedor: 'GABRIELLY' }, { nome: 'ANA' }] } },
+    bancoHoras: { prazo: 6, desde: '2026-11', lanc: [{ id: 'x', nome: 'GABRIELLY', data: '2026-11-25', min: 60, motivo: 'teste' }] },
+    escalaAjustes: { '2026-11': { '2026-11-24': { GABI: { tipo: 'folga', banco: true } } } },
+    feriadosAcerto: { '2026-11': { '2026-11-20': { p: { GABRIELLY: 'banco' } } } },
+  };
+  const R = TS.bancoHoras.calcular(cfg, { ate: '2026-11-29', feriadosDoMes: () => [{ data: '2026-11-20', nome: 'Consciência Negra', horas: { GABRIELLY: 360 } }] });
+  assert.deepStrictEqual([...R.pessoas.keys()], ['GABRIELLY'], 'uma pessoa só no banco');
+  assert.strictEqual(R.pessoas.get('GABRIELLY').saldo, 720 - 420 + 60, '+12h do feriado − jornada da folga + 1h');
+  assert.strictEqual(TS.bancoHoras.acertoDe(cfg, '2026-11-20', 'Gabi'), 'banco', 'o acerto do feriado acha a pessoa pelo nome da escala');
 });

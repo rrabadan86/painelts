@@ -299,7 +299,7 @@ test('PRC-30: venda e margem pelo preço do CADASTRO (com o histórico do cadast
   assert.deepStrictEqual([r3.Infusor.base, r3.Infusor.vAt, iso(r3.Infusor.vDia)], ['caixa', 55, '2026-10-05']);
 });
 
-test('PRC-38: preço para voltar à margem de antes — "O custo subiu" arredonda para ,90; a janela do produto para os 10 centavos de cima', async () => {
+test('PRC-38: preço para voltar à margem de antes — "O custo subiu" e a janela do produto arredondam para ,90 de cima (decisão do dono, 29/11/2026)', async () => {
   const { TS, rows, tab } = await telaPrecos();
   const cha = porNome(rows)['Chá Preto 50G'];
   // "O custo subiu" (nota de entrada): custo novo ÷ (1 − margem de antes) = 11 ÷ 0,4 = 27,50 → R$ 27,90
@@ -313,14 +313,14 @@ test('PRC-38: preço para voltar à margem de antes — "O custo subiu" arredond
   assert.ok(!imp.some((x) => x.cod === '500'), 'produto que não usa o item não entra');
   // custo que subiu menos de 0,5%: não entra
   assert.deepStrictEqual(js(TS.impactoCusto(M, tabela, [{ cod: '27010', nome: 'Chá Preto', antes: 200, depois: 200.5 }])), []);
-  // janela do produto: botão "Voltar à margem de antes (60%)" = 11 ÷ 0,4 = 27,50 (para cima, nos 10 centavos)
+  // janela do produto: botão "Voltar à margem de antes (60%)" = 11 ÷ 0,4 = 27,50 → R$ 27,90 (o mesmo ,90 do aviso)
   const cNome = tab.cols.find((c) => c.key === 'nome');
   const link = achar(cNome.render(cha), (n) => n.tag === 'a')[0];
   link.attrs.onclick({ preventDefault() {} });
   const janela = TS.__ctx.__body[TS.__ctx.__body.length - 1];
   const bt = achar(janela, (n) => n.tag === 'button' && /Voltar à margem de antes/.test(n.textContent))[0];
   assert.ok(bt, 'a janela tem o botão de voltar à margem de antes');
-  assert.match(bt.textContent, /60,0\s?%\): R\$\s?27,50/);
+  assert.match(bt.textContent, /60,0\s?%\): R\$\s?27,90/);
 });
 
 // ======================= PRC-40, 46, 47: notas de entrada =======================

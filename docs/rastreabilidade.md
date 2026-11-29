@@ -218,7 +218,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ESC-16 | Semana começa no domingo ou na segunda | `semanaSeg`, `inicioDe` | `esc` (2 testes) | ✅ |
 | ESC-17 | "Semana 1" do rodízio a partir da data escolhida | `escalaDoMes` | `escala-regras.test.js` | ✅ |
 | ESC-18 | Horário do feriado: data > padrão de feriados > dia da semana | `TS.horarioFeriado` | `esc` "horário do feriado no cabeçalho"; `feriados-regras.test.js` | ✅ |
-| ESC-19 | Férias aparecem na escala e travam o dia | `escalaDoMes` | `etapa5-escala-clientes.test.js` | ✅ |
+| ESC-19 | Férias aparecem na escala e travam o dia; a pessoa da escala liga às vendas pelo "Vendedor no AppNext" escolhido em Equipe e regras (ou pelo nome): férias, meta de hoje por horas, rendimento e banco de horas | `TS.vendedorDaPessoa`/`TS.nomeNasVendas` (core.js); `escalaDoMes`, `turnosDoPeriodo`, `TS.editorOperacao`, `bancohoras.js`; `validarOperacao` (src/admin-api.js) | `etapa5-escala-clientes.test.js`; `escala-regras.test.js`; `escala-vendedor.spec.js` | ✅ — corrigido, ver B-06 |
 | ESC-20 | Feriado: fechado = Fechado; com horário = turno cortado; <1h = folga | `escalaDoMes` | `escala-regras.test.js` | ✅ |
 | ESC-21 | Ajuste manual trava a escolha e refaz as colegas; salva com permissão e auditoria | `mapa.js`; `/api/escala-ajustes` | `esc` "atalhos Abre/Meio/Fecha"; `etapa5-escala-clientes.test.js` | ✅ — corrigido, ver M-11 |
 | ESC-22 | Repetir ajustes nos mesmos dias da semana (sem feriados; férias tiradas no editor e no replicar) | `ajustesQueRepetem`; `mapa.js` | `escala-regras.test.js` (2 testes) | ✅ |
@@ -272,7 +272,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | EST-04 | Situação: acabou / falta antes da entrega / abaixo do mínimo / pedir / OK (produto com saldo que nunca vendeu fica só em Parados: o mínimo do AppNext não pede reposição — decisão do dono, 27/11/2026) | `estoque.js` | `estoque-regras.test` EST-04 | ✅ |
 | EST-05 | Estoque parado: com saldo e sem venda há N dias | `estoque.js` | `estoque-regras.test` EST-05; `estoque.spec` (etiqueta) | ✅ |
 | EST-06 | Mínimo sugerido × mínimo do AppNext | `estoque.js` | `estoque-regras.test` EST-06 | ✅ |
-| EST-07 | Nota lançada depois da planilha de estoque | `estoque.js` | `estoque.spec`; `estoque-regras2.test.js` | 🟡 — conta toda nota de entrada concluída, não só compra — ver L-07 |
+| EST-07 | Nota lançada depois da planilha de estoque | `estoque.js` — conta única em `notasdepois.js` (Estoque e Pedido); o ⓘ da marca mostra número, data e tipo da nota | `estoque.spec`; `estoque-regras2.test.js` | ✅ — toda nota de entrada concluída conta (decisão do dono, 29/11/2026) |
 | EST-08 | Valor do estoque a custo (só com saldo e custo) | `estoque.js` | `estoque-regras.test` EST-08 | ✅ |
 | EST-09 | Consumo de saco e etiqueta pelos pacotes vendidos | `estoque.js` `consumo` | `estoque-regras.test` EST-09 | ✅ |
 | EST-10 | Baixar pedido em CSV | `estoque.js` | `estoque-regras.test` EST-10 (situação por extenso no CSV desde 27/11/2026) | ✅ |
@@ -304,7 +304,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | EST-39 | Cobertura do inventário e aviso de 25 dias | `inventario.js` | `inventario.test`; `regras.spec` | ✅ |
 | EST-40 | Limites do inventário (2.000 itens) | `inventario.js` | `estoque-regras.test` EST-40 (o limite vale também ao incluir itens, desde 27/11/2026) | ✅ |
 | EST-50 | Valor do pedido = % do faturamento (CMV real) | `pedido.js` | `pedido-regras.test` EST-50 | ✅ |
-| EST-51 | Quantidade a pedir (quilo inteiro, múltiplo do site) | `pedido.js` | `estoque-regras2.test.js` | 🟡 — arredondamento coberto; o prazo do Pedido ainda não é o do Estoque (D-03, teste todo) |
+| EST-51 | Quantidade a pedir (quilo inteiro, múltiplo do site); prazo = dias do Pedido (não a cobertura do Estoque); desconta o que já chegou em nota de entrada lançada depois do dia da planilha (decisão do dono, 29/11/2026) | `pedido.js`; `notasdepois.js` | `estoque-regras2.test.js`; `pedido-tabela.spec.js` | ✅ |
 | EST-52 | Prioridades do pedido | `pedido.js` | `pedido-regras.test` EST-52 | ✅ |
 | EST-53 | Divisão do valor entre grupos | `pedido.js` | `pedido-regras.test` EST-53 | ✅ |
 | EST-54 | Data comemorativa | `pedido.js` | `pedido-regras.test` EST-54 (data que vira o ano corrigida em 27/11/2026) | ✅ |
@@ -381,7 +381,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | PRC-35 | Reajuste pelo caixa: preço mais comum que se mantém | `precos.js` | `precos-regras.test.js` | ✅ |
 | PRC-36 | Custo histórico do produto (notas + fotos do estoque) | `precos.js` | `precos-regras.test.js` | ✅ |
 | PRC-37 | "Perderam margem" | `precos.js` | `precos-regras.test.js` | ✅ |
-| PRC-38 | Preço para voltar à margem de antes (,90) | `precos.js` | `precos-regras.test.js` | 🟡 — botão "Voltar à margem de antes" arredonda para 10 centavos, o aviso para ,90 — ver L-07 |
+| PRC-38 | Preço para voltar à margem de antes (,90) | `precos.js` | `precos-regras.test.js` | ✅ — o aviso e o botão usam `TS.preco90` (,90 de cima, decisão do dono 29/11/2026) |
 | PRC-40 | Custo antes de uma nota | `precos.js` `custoAntes` | `reajuste.spec`, `voltar.spec` (indireto); `precos-regras.test.js` | ✅ |
 | PRC-41 | "O custo subiu" com preço sugerido | `precos.js` `impactoCusto` | `voltar.spec` (2) | ✅ — limites 0,5% × 0,05% diferentes, ver D-04 |
 | PRC-42 | Linhas em amarelo (também no celular) | `precos.js` | `voltar.spec` (2) | ✅ |
@@ -591,7 +591,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | Código | Regra | Onde está garantida | Teste | Cobertura |
 |---|---|---|---|---|
 | OPE-01 | Checklist: todos marcam, guarda quem e hora; só hoje ou ontem | `checklist.js`; servidor | `checklist.test`; `voltar.spec`; `etapa5-rotas.test.js` | ✅ |
-| OPE-02 | Itens: vendedora não edita; 1 a 40 por parte | `checklist.js`; servidor | `checklist.test`; `etapa5-rotas.test.js` | ✅ |
+| OPE-02 | Itens: vendedora não edita; 1 a 40 por parte | `checklist.js`; servidor | `checklist.test`; `etapa5-rotas.test.js` | ✅ — mais de 40 itens é recusado com quantos tirar (decisão do dono, 29/11/2026) |
 | OPE-03 | Checklist no e-mail de fechamento | `checklist.js`; `notificacoes.js` | `checklist.test` | ✅ |
 | OPE-04 | Contas do fechamento do dia (como a planilha antiga) | `fechamento.js` | `blind` "fechamento e classificação…"; `etapa5-diversos.test.js` | ✅ |
 | OPE-05 | Envio automático do fechamento (uma vez por dia; loja desligada não envia; falha não marca o dia) | `notificacoes.js` | `fechamento-avisos.test.js` (4 testes) | ✅ |
@@ -685,7 +685,7 @@ Todos os da lista A foram conferidos no código, um por um.
 | B-03 | Ajuste manual passa por cima de férias e de dia fechado; "trocar o dia" deixa escolher quem está de férias | ESC-21 |
 | B-04 | Alerta falso "0 pessoas" em feriado fechado quando alguém está de férias | ESC-27 |
 | B-05 | Rodízio com 9 ou mais pessoas e 1 folga por domingo: o ciclo é cortado em 8 semanas e alguém nunca folga no domingo | ESC-11 |
-| B-06 | Férias ligadas à escala pelo nome: se o nome da equipe for diferente do nome nas vendas ("Gabi" × "GABRIELLY"), as férias somem da escala | ESC-19 |
+| B-06 | ~~Férias ligadas à escala pelo nome: se o nome da equipe for diferente do nome nas vendas ("Gabi" × "GABRIELLY"), as férias somem da escala~~ — **corrigido em 29/11/2026**: "Vendedor no AppNext" por pessoa na escala | ESC-19 |
 | B-07 | "Lucro bruto" com duas definições (Resultado já tira impostos; Rentabilidade não) | PRC-14 |
 | B-08 | Meta automática pode sair diferente no painel e no e-mail de fechamento (taxas e Espaço Gourmet tratados diferente) | EQP-01 |
 
@@ -810,7 +810,7 @@ Todos os da lista A foram conferidos no código, um por um.
 | M-11 | ~~Ajuste manual passava por cima de férias e de dia fechado~~ — **corrigido** (o ajuste fica guardado, mas não vira turno) | ESC-21 (B-03) | `public/js/mapa.js` (`escalaDoMes`) |
 | M-12 | ~~Alerta "0 pessoas" em feriado fechado com alguém de férias; feriado aberto num dia normalmente fechado ficava sem alerta~~ — **corrigido** (pelo horário da loja no dia) | ESC-27 (B-04), E-22 | `public/js/mapa.js` (`cartaoMes`) |
 | M-13 | ~~Evolução mensal no celular: o mês aberto fazia a lista rolar 12 px para o lado~~ — **corrigido** | PASSADA-2 | `styles.css` (`.evm-mes.aberta`) |
-| M-14 | Divergências para o dono: Hoje/Ontem/Semana usam o relógio de Brasília (os outros atalhos, o último dia com venda); o checklist guarda só os 40 primeiros itens sem avisar; devolução sem coletor responde 200 com o erro dentro (a venda responde 400); férias ligam pelo nome (B-06); a fila manual de campanhas conta o dia pela hora do navegador | VEN-04, OPE-02, NFE-05, ESC-19, CLI-05 | — |
+| M-14 | Divergências para o dono: Hoje/Ontem/Semana usam o relógio de Brasília (os outros atalhos, o último dia com venda); devolução sem coletor responde 200 com o erro dentro (a venda responde 400); a fila manual de campanhas conta o dia pela hora do navegador | VEN-04, NFE-05, CLI-05 | — |
 
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |
@@ -877,15 +877,15 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 2 | 3 | 2 |
 | Escala, horários, feriados e férias (ESC) | 45 | 44 | 1 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 83 | 73 | 10 | 0 |
-| Preços, custos e notas de entrada (PRC) | 42 | 41 | 1 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 83 | 75 | 8 | 0 |
+| Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 51 | 50 | 1 | 0 |
 | Vendas e métricas (VEN) | 28 | 28 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 83 | 77 | 6 | 0 |
 | Orçamento (ORC) | 7 | 7 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 50 | 44 | 6 | 0 |
-| **Total** | **559** | **517 (92%)** | **39 (7%)** | **3 (1%)** |
+| **Total** | **559** | **520 (93%)** | **36 (6%)** | **3 (1%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
