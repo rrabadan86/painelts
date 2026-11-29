@@ -269,24 +269,24 @@
             if (!Object.keys(x.p).length) delete x.p;
             sujoF = true; pintar();
           } }, ac === 'banco' ? `banco +${horasTxt(2 * m)}` : `pagar ${horasTxt(2 * m)}`, (acerto[f.data] && acerto[f.data].p && nome in acerto[f.data].p) ? ' ✎' : '') : null;
-        return h('td', null, inp, dica, selo);
-      }), h('td', { class: 'b' }, horasTxt(tot(nome))))));
+        return h('td', { 'data-l': `${f.data.slice(8)}/${f.data.slice(5, 7)}` }, inp, dica, selo);
+      }), h('td', { class: 'b', 'data-l': 'Total' }, horasTxt(tot(nome))))));
       card.append(h('div', { class: 'table-wrap free' }, h('table', { class: 't feriados-t' },
         h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Pessoa'), lista.map((f) => h('th', { title: f.nome }, `${f.data.slice(8)}/${f.data.slice(5, 7)}`)), h('th', null, 'Total')),
-          h('tr', { class: 'linha-horario' }, h('td', { class: 'l' }, 'Loja abre'), lista.map((f) => h('td', null, celulaHorario(f.data))), h('td')),
+          h('tr', { class: 'linha-horario' }, h('td', { class: 'l' }, 'Loja abre'), lista.map((f) => h('td', { 'data-l': `${f.data.slice(8)}/${f.data.slice(5, 7)}` }, celulaHorario(f.data))), h('td')),
           comBanco ? h('tr', { class: 'linha-acerto' }, h('td', { class: 'l' }, 'Acerto', TS.dica(`Banco de horas: as horas do feriado entram em dobro no saldo da pessoa (6h = +12h). Pagar: seguem para o fechamento, também em dobro (6h = 12h a pagar). O padrão (${regrasBH.padrao === 'banco' ? 'banco' : 'pagar'}) está em Movimento e escala → Equipe e regras; tocar no selo da pessoa troca só para ela.`)),
             lista.map((f) => {
               const sel = h('select', { class: 'f-input bh-acerto', 'aria-label': `Acerto do feriado ${f.data}`, disabled: !editavel || null },
                 h('option', { value: 'banco', selected: ((acerto[f.data] && acerto[f.data].d) || regrasBH.padrao) === 'banco' || null }, 'Banco de horas (×2)'),
                 h('option', { value: 'pagar', selected: ((acerto[f.data] && acerto[f.data].d) || regrasBH.padrao) === 'pagar' || null }, 'Pagar'));
               sel.addEventListener('change', () => { (acerto[f.data] ||= {}).d = sel.value; sujoF = true; pintar(); });
-              return h('td', null, sel);
+              return h('td', { 'data-l': `${f.data.slice(8)}/${f.data.slice(5, 7)}` }, sel);
             }), h('td')) : null),
         tb, h('tfoot', null, h('tr', null, h('td', { class: 'l' }, 'Total'), lista.map((f) => {
-          if (!comBanco) return h('td', null, horasTxt(totDia(f.data)));
+          if (!comBanco) return h('td', { 'data-l': `${f.data.slice(8)}/${f.data.slice(5, 7)}` }, horasTxt(totDia(f.data)));
           let b = 0, pg = 0; for (const [nm, mm] of Object.entries(hv[f.data] || {})) if (acertoDe(f.data, nm) === 'banco') b += mm; else pg += mm;
-          return h('td', null, horasTxt(totDia(f.data)), b || pg ? h('small', { class: 'muted bh-tot' }, [b ? `banco +${horasTxt(2 * b)}` : '', pg ? `pagar ${horasTxt(2 * pg)}` : ''].filter(Boolean).join(' · ')) : null);
-        }), h('td', null, horasTxt(lista.reduce((s, f) => s + totDia(f.data), 0))))))));
+          return h('td', { 'data-l': `${f.data.slice(8)}/${f.data.slice(5, 7)}` }, horasTxt(totDia(f.data)), b || pg ? h('small', { class: 'muted bh-tot' }, [b ? `banco +${horasTxt(2 * b)}` : '', pg ? `pagar ${horasTxt(2 * pg)}` : ''].filter(Boolean).join(' · ')) : null);
+        }), h('td', { 'data-l': 'Total' }, horasTxt(lista.reduce((s, f) => s + totDia(f.data), 0))))))));
       card.append(h('div', { class: 'feriado-rodape' }, h('span', { class: 'muted' },
         `Quem vendeu no feriado entra sozinho com as horas do horário da loja naquele dia (até a jornada de ${horasTxt(jornada)}, descontando o intervalo da escala da loja) — mudou o horário, as horas acompanham. Para corrigir, digite em cima (07:20, 7h20 ou 7,5); apagar = não trabalhou. "↺ automático" desfaz a correção.${editavel ? ' Clique em Salvar para guardar as correções.' : ''}`)));
     }

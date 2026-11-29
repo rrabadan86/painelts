@@ -1027,7 +1027,7 @@
           const sel = h('select', { class: 'f-input', disabled: !ehAdm || null, style: { width: 'auto', minWidth: '180px' } }, OPC.map(([v, t]) => h('option', { value: v, selected: p.classe === v || null }, t)));
           const st = h('span', { class: 'muted', style: { marginLeft: '8px', fontSize: '12px' } });
           sel.addEventListener('change', () => marcar(p.desc, p.classe, sel.value, st));
-          return h('tr', { class: p.classe === 'fora' ? 'muted' : null }, h('td', { class: 'l' }, p.desc), h('td', { class: 'l muted' }, p.grupo), h('td', null, fmt.int(p.qtd)), h('td', null, fmt.brl(p.vt)), h('td', { class: 'l' }, sel, st));
+          return h('tr', { class: p.classe === 'fora' ? 'muted' : null }, h('td', { class: 'l' }, p.desc), h('td', { class: 'l muted', 'data-l': 'Grupo no AppNext' }, p.grupo), h('td', { 'data-l': 'Qtd' }, fmt.int(p.qtd)), h('td', { 'data-l': 'Vendido' }, fmt.brl(p.vt)), h('td', { class: 'l', 'data-l': 'Classificação' }, sel, st));
         });
         // os que já foram reclassificados (contam na meta): dá para desfazer
         const ROT = { arom: 'Chá aromatizado', puro: 'Chá puro', acess: 'Acessório' };
@@ -1043,7 +1043,7 @@
           h('p', { class: 'muted', style: { margin: '6px 0' } }, ehAdm
             ? 'Escolha a classificação de cada produto e clique em "Salvar classificação": chá aromatizado, chá puro ou acessório passam a contar na meta, na comissão e nos royalties (em todas as lojas e em todos os meses, inclusive os já vendidos); "Fica fora" confirma que não conta e o aviso não aparece mais para ele. Vale até alguém mudar aqui.'
             : 'Só o administrador do painel muda a classificação dos produtos.'),
-          prods.size ? h('div', { class: 'table-wrap free' }, h('table', { class: 't' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Produto'), h('th', { class: 'l' }, 'Grupo no AppNext'), h('th', null, 'Qtd'), h('th', null, 'Vendido'), h('th', { class: 'l' }, 'Classificação'))), h('tbody', null, linhas))) : null,
+          prods.size ? h('div', { class: 'table-wrap free' }, h('table', { class: 't fora-t' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Produto'), h('th', { class: 'l' }, 'Grupo no AppNext'), h('th', null, 'Qtd'), h('th', null, 'Vendido'), h('th', { class: 'l' }, 'Classificação'))), h('tbody', null, linhas))) : null,
           barra,
           recl.length ? h('div', { style: { marginTop: '10px' } }, h('b', null, `Já reclassificados no painel (${recl.length})`), h('div', { class: 'table-wrap free' }, h('table', { class: 't' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Produto'), h('th', { class: 'l' }, 'Por'), h('th', { class: 'l' }, 'Conta como'))), h('tbody', null, linhasRecl)))) : null);
         if (state.foraAberto) det.open = true;

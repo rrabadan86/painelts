@@ -147,8 +147,8 @@ test('LMOB-03: Comissionamento, Promoção, Rendimento, Vendedoras e clientes e 
     } else await expect(card.locator('.lmob'), oQue).toHaveCount(0);
     await semRolarDeLado(page);
   };
-  await page.evaluate(() => { location.hash = '#comissionamento'; });
-  await page.getByRole('button', { name: /Ver o mês atual/ }).first().click();
+  // o mês atual (o período padrão só passa de um mês em alguns dias: no fim do mês já cabe nele e o botão não aparece)
+  await page.evaluate(() => { location.hash = '#comissionamento'; TS.aplicarPreset('mes'); TS.render(); });
   await confere('.card:has-text("Comissão por vendedor")', 'Comissão por vendedor');
   if (cel) await expect(page.locator('.card:has-text("Comissão por vendedor") .lmob-total')).toContainText('Total a pagar');
   await page.evaluate(() => { location.hash = '#promocao'; });

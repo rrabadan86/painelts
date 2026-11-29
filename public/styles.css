@@ -4384,3 +4384,28 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .card-sec-dir .exp-btn:hover { background: var(--cream-2); }
 @media (max-width: 640px) { .card-sec-dir .exp-btn span { display: none; } }
 .qc-ferr { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+
+/* Feriados no celular (LARG-01, 29/11/2026): a grade pessoa × feriado não rola de lado — cada linha vira um cartão com a data em cima de cada campo */
+@media (max-width: 860px) {
+  .feriados-t, .feriados-t thead, .feriados-t tbody, .feriados-t tfoot { display: block; width: 100%; }
+  .feriados-t thead tr:first-child { display: none; }
+  .feriados-t tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .feriados-t td, .feriados-t th { display: block; min-width: 0; padding: 0; border: 0; text-align: left; }
+  .feriados-t td.l { grid-column: 1 / -1; font-weight: 700; }
+  .feriados-t td:empty { display: none; }
+  .feriados-t td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+  .feriados-t .hora-in, .feriados-t .bh-acerto { width: 100%; }
+}
+
+/* Produtos fora da meta (Comissionamento) no celular: cada produto um cartão, sem rolar de lado (LARG-01, 29/11/2026) */
+@media (max-width: 860px) {
+  .fora-t, .fora-t tbody { display: block; width: 100%; }
+  .fora-t thead { display: none; }
+  .fora-t tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .fora-t td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .fora-t td:first-child, .fora-t td:last-child { grid-column: 1 / -1; }
+  .fora-t td:first-child { font-weight: 700; }
+  .fora-t td[data-l]::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+  .fora-t select.f-input { display: block; width: 100% !important; min-width: 0 !important; }
+  .fora-t td:last-child span { display: block; margin-left: 0 !important; }
+}

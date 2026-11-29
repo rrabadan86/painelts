@@ -780,6 +780,8 @@ Todos os da lista A foram conferidos no código, um por um.
 | K-03 | ~~Erro do Telegram com o endereço duas vezes mostrava o token na segunda~~ — **corrigido** (troca todas as ocorrências) | OPE-08 | `src/notificacoes.js` (`tg`) |
 | K-04 | ~~Mensagem longa do Telegram cortada no meio de um emoji (as duas partes viravam texto inválido)~~ — **corrigido** (`partesTelegram`: corta na quebra de linha ou antes do emoji) | OPE-08 | `src/notificacoes.js` |
 | K-05 | Divergências registradas: a tabela do Resumo mostra "SEM VENDEDOR" de propósito; o atualizador instala uma versão que falhou junto com uma mais nova que passou ("vale pela mais nova") | VEN-11, APP-07 | — |
+| K-06 | ~~No celular, o cartão de feriados e a lista de produtos fora da meta do Comissionamento rolavam para o lado (só aparecia com o período padrão dentro de um mês, por isso o teste não pegava antes)~~ — **corrigido** (cada linha vira cartão, `data-l`) | LARG-01 | `public/js/feriados.js`, `public/js/pages.js`, `styles.css` |
+| K-07 | Testes de tela que dependiam do dia: no domingo a loja da apresentação estava fechada (sem venda "hoje") e no fim do mês o período padrão já cabia num mês. A loja Centro da apresentação passa a abrir no domingo à tarde (14h–20h) e os testes escolhem o dia/mês que precisam | APP | `src/demo.js`; `comissao-periodo`, `listas-celular`, `escala-horario`, `visaodono` |
 
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |

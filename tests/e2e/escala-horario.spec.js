@@ -82,7 +82,11 @@ test('Escala: intervalo da jornada acima de 8h e o da jornada de até 8h são co
 // Ajuste manual: atalhos de um toque (abre/meio/fecha) com a jornada certa, relógio de 10 em 10 min e resumo na hora
 test('Escala → ajuste manual: atalhos Abre/Meio/Fecha, passo de 10 min e resumo da jornada com avisos', async ({ page }) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
-  await page.evaluate(() => { location.hash = '#mapa'; });
+  // celular: um dia de semana, de horário cheio (no domingo o turno ocupa o dia todo e só existe "Abre")
+  await page.evaluate(() => {
+    const d = new Date(Date.parse(TS.hojeSP() + 'T12:00:00Z')); while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() - 1);
+    TS.state.escDia = d.toISOString().slice(0, 10); location.hash = '#mapa';
+  });
   const cel = page.locator(CEL_TRAB).first();
   await expect(cel).toBeVisible();
   await cel.evaluate((td) => td.click());
