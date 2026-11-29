@@ -160,12 +160,14 @@ TS.metaPeriodo = function () {
 TS.totaisSemEG = function () {
   const db = TS.db;
   if (db._totSemEG) return db._totSemEG;
-  const eg = db.D.grupoC.indexOf('ESPAÇO GOURMET');
-  // taxas (serviço e entrega) não são venda: não entram na base da meta automática
-  const taxa = new Set(['Taxa de Serviço', 'Taxa Delivery'].map((t) => db.D.descricao.indexOf(t)).filter((x) => x >= 0));
+  const eg = db.D.grupoC.indexOf('ESPAÇO GOURMET'), egCat = db.D.cat ? db.D.cat.indexOf('ESPAÇO GOURMET') : -1;
+  // taxas (serviço e entrega) não são venda: não entram na base da meta automática — a mesma definição do servidor
+  // (TS.contas.ehTaxa, sem diferença de maiúsculas e espaços; EQP-01/B-08)
+  const ehTaxa = (TS.contas && TS.contas.ehTaxa) || ((d) => /^taxa (de serviço|delivery)$/i.test(String(d || '').trim()));
+  const taxa = new Set(db.D.descricao.map((d, k) => (ehTaxa(d) ? k : -1)).filter((x) => x >= 0));
   const m = new Map();
   for (let i = 0; i < db.n; i++) {
-    if (db.grupoC[i] === eg || taxa.has(db.desc[i])) continue;
+    if (db.grupoC[i] === eg || (egCat >= 0 && db.cat && db.cat[i] === egCat) || taxa.has(db.desc[i])) continue;
     const l = db.D.loja[db.loja[i]];
     let t = m.get(l); if (!t) m.set(l, (t = {}));
     t[db.ym[i]] = (t[db.ym[i]] || 0) + (db.vt[i] || 0);

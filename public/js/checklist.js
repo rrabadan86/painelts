@@ -19,7 +19,16 @@
       if (corpo.obs != null) m.obs[corpo.tipo] = corpo.obs; else if (corpo.feito) m[corpo.tipo][corpo.item] = { por: 'apresentacao', em: new Date().toISOString() }; else delete m[corpo.tipo][corpo.item];
       return { ok: true, marcados: m };
     }
-    const r = await fetch('/api/' + p, { method: metodo, credentials: 'same-origin', headers: corpo ? { 'Content-Type': 'application/json', 'X-Painel': '1' } : {}, body: corpo ? JSON.stringify(corpo) : undefined });
+    // conexão que cai (celular trocou de aba, internet): espera a página voltar e tenta de novo só a leitura; nunca mostra o
+    // "Failed to fetch" do navegador (APP-04, C-04)
+    let r;
+    for (let t = 0; ; t++) {
+      try { r = await fetch('/api/' + p, { method: metodo, credentials: 'same-origin', headers: corpo ? { 'Content-Type': 'application/json', 'X-Painel': '1' } : {}, body: corpo ? JSON.stringify(corpo) : undefined }); break; } catch (e) {
+        if (!(TS.erroDeRede && TS.erroDeRede(e))) throw e;
+        if (t || metodo !== 'GET') throw new Error('Sem conexão com o painel agora. Tente de novo em instantes.');
+        await TS.esperarVisivel();
+      }
+    }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || 'Falha.');
     return j;

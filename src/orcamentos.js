@@ -71,6 +71,8 @@ function situacao(id, oid, sit, motivo, por) {
   const o = ler(id, oid);
   if (!o) return { erro: 'Orçamento não encontrado.' };
   if (!SIT.includes(sit)) return { erro: 'Situação inválida.' };
+  // aprovado não volta: o cliente já aceitou e a venda/NF-e seguem dele (ORC-03, A-07)
+  if (o.situacao === 'aprovado' && sit !== 'aprovado') return { erro: 'Orçamento aprovado não muda de situação. Para outra proposta, crie um orçamento novo.' };
   if (sit === 'perdido' && !txt(motivo, 200)) return { erro: 'Diga o motivo da perda (preço, prazo, desistência…).' };
   o.situacao = sit;
   o.historico = [...(o.historico || []), { sit, motivo: txt(motivo, 200), por, em: new Date().toISOString() }].slice(-30);
