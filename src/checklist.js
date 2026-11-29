@@ -30,11 +30,14 @@ function itens(id) {
   for (const t of TIPOS) r[t] = PADRAO[t].map((texto, k) => ({ id: `${t[0]}${k + 1}`, texto }));
   return r;
 }
+const MAX_ITENS = 40;
 function salvarItens(id, b) {
   const r = {};
   for (const t of TIPOS) {
-    const l = (Array.isArray(b[t]) ? b[t] : []).map((x) => ({ id: /^[\w]{1,16}$/.test(String(x.id || '')) ? String(x.id) : novoId(), texto: txt(x.texto, 120) })).filter((x) => x.texto).slice(0, 40);
+    const l = (Array.isArray(b[t]) ? b[t] : []).map((x) => ({ id: /^[\w]{1,16}$/.test(String(x.id || '')) ? String(x.id) : novoId(), texto: txt(x.texto, 120) })).filter((x) => x.texto);
     if (!l.length) return { erro: `A lista de ${t} precisa de pelo menos um item.` };
+    // mais de 40: recusa e explica (antes guardava só os 40 primeiros sem avisar — decisão do dono, 29/11/2026)
+    if (l.length > MAX_ITENS) return { erro: `A lista de ${t} aceita até ${MAX_ITENS} itens; você tem ${l.length}. Tire ${l.length - MAX_ITENS} para salvar.` };
     r[t] = l;
   }
   fs.mkdirSync(pasta(id), { recursive: true });

@@ -8,6 +8,8 @@
  * - Período: o filtro de período da lateral. "Anterior" = antes do período; "Atual" = no fim do período.
  * Só para quem vê o Estoque e margem. */
 (function () {
+  /** preço de prateleira terminado em ,90, para cima (o mesmo no aviso "O custo subiu" e em "Voltar à margem de antes" — PRC-38) */
+  TS.preco90 = (v) => Math.round((Math.ceil(v - 0.9 + 1e-9) + 0.9) * 100) / 100;
   const { h, fmt, state } = TS;
 
   const quando = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '—');
@@ -468,7 +470,7 @@
       composicao(r),
       blocoVenda(r),
       h('div', { class: 'f-label mt' }, 'Simular preço de venda'),
-      h('div', { class: 'prc-sim' }, h('span', null, 'R$ '), inp, manter && Math.abs(manter - venda) > 0.01 ? h('button', { type: 'button', class: 'btn', onclick: () => { inp.value = (Math.ceil(manter * 10) / 10).toFixed(2); sim(); } }, `Voltar à margem de antes (${fmt.pct(r.mAnt)}): ${fmt.brl(Math.ceil(manter * 10) / 10)}`) : null),
+      h('div', { class: 'prc-sim' }, h('span', null, 'R$ '), inp, manter && Math.abs(manter - venda) > 0.01 ? h('button', { type: 'button', class: 'btn', onclick: () => { inp.value = TS.preco90(manter).toFixed(2); sim(); } }, `Voltar à margem de antes (${fmt.pct(r.mAnt)}): ${fmt.brl(TS.preco90(manter))}`) : null),
       out, h('small', { class: 'muted' }, 'O painel só simula: o preço é alterado no AppNext.'),
       TS.efeitoPreco ? TS.efeitoPreco.detalhe(r) : null,
       h('div', { class: 'f-label mt' }, 'Reajustes (mais recente primeiro)'),
@@ -725,7 +727,7 @@
       const fixo = c.custo - parte * (c.it.custo || 0); // embalagem (pacote de chá)
       const cA = fixo + parte * it.antes, cD = fixo + parte * it.depois;
       const mA = (t.preco - cA) / t.preco, mD = (t.preco - cD) / t.preco;
-      const sug = mA < 0.95 ? Math.ceil((cD / (1 - mA)) - 0.9) + 0.9 : null;
+      const sug = mA < 0.95 ? TS.preco90(cD / (1 - mA)) : null;
       out.push({ cod: t.cod, desc: t.desc, preco: t.preco, item: it.nome, itCod: String(it.cod), cA, cD, mA, mD, sug: sug && sug > t.preco ? sug : null });
     }
     return out.sort((a, b) => (a.mD - a.mA) - (b.mD - b.mA));

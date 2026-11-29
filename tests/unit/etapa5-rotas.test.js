@@ -171,7 +171,7 @@ test('OPE-01: checklist — qualquer pessoa da loja marca (com quem e hora), só
 });
 
 // ======================================= OPE-02 =======================================
-test('OPE-02: itens do checklist — vendedora não edita; gerente/franqueado editam de 1 a 40 itens por parte (auditado)', async () => {
+test('OPE-02: itens do checklist — vendedora não edita; gerente/franqueado editam de 1 a 40 itens por parte, mais que isso é recusado com a explicação (auditado)', async () => {
   const lista = (n, p) => Array.from({ length: n }, (_, k) => ({ texto: `${p} ${k + 1}` }));
   const v = await pedir('vend', 'PUT', '/api/checklist/itens', { loja: 'l1', abertura: lista(3, 'A'), fechamento: lista(3, 'F') });
   assert.strictEqual(v.status, 403);
@@ -180,11 +180,10 @@ test('OPE-02: itens do checklist — vendedora não edita; gerente/franqueado ed
   // 0 itens numa parte: recusado; item só com espaços não conta
   assert.strictEqual((await pedir('ger', 'PUT', '/api/checklist/itens', { loja: 'l1', abertura: [], fechamento: lista(3, 'F') })).status, 400);
   assert.strictEqual((await pedir('ger', 'PUT', '/api/checklist/itens', { loja: 'l1', abertura: [{ texto: '   ' }], fechamento: lista(3, 'F') })).status, 400);
-  // 41 itens: o servidor guarda só os 40 primeiros (corta, não recusa — ver o relatório)
+  // 41 itens: o servidor recusa e explica quantos tirar (decisão do dono, 29/11/2026; antes cortava sem avisar)
   const muito = await pedir('ger', 'PUT', '/api/checklist/itens', { loja: 'l1', abertura: lista(41, 'A'), fechamento: lista(3, 'F') });
-  assert.strictEqual(muito.status, 200, muito.txt);
-  assert.strictEqual(muito.j.ok.abertura.length, 40);
-  assert.strictEqual(muito.j.ok.abertura[39].texto, 'A 40');
+  assert.strictEqual(muito.status, 400, muito.txt);
+  assert.match(muito.j.erro, /até 40 itens; você tem 41\. Tire 1 para salvar/);
   // 1 e 40 passam
   const ok = await pedir('ger', 'PUT', '/api/checklist/itens', { loja: 'l1', abertura: lista(40, 'A'), fechamento: lista(1, 'F') });
   assert.strictEqual(ok.status, 200, ok.txt);
