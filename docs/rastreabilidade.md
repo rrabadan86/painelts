@@ -111,6 +111,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | NFE-01 | Robô conclui/homologa só depois do teste conferido (total igual, até 2 h) | `nfe.js` `emitir`; `devolucao.js`; robô | `nfe.test` "emitir… só a partir de um teste ok"; `devolucao.test` "emitir só depois de um teste"; `etapa5-nfe-franquia.test.js` | ✅ — corrigido, ver M-06 |
 | NFE-02 | Só admin, franqueado e gerente com Notas fiscais | `lojaNfe`; `lojaDev` | `etapa5-nfe-franquia.test.js` | ✅ — corrigido, ver M-05 |
 | NFE-03 | Toda ação (teste, rascunho, emitir) é auditada | `server.js` | `etapa5-nfe-franquia.test.js` | ✅ — corrigido, ver M-07 |
+| NFE-DEV-01 | Devolução: sem "gravar sem concluir" (o AppNext não deixa concluir a saída que o robô grava assim, só cancelar — visto pelo dono na loja de Torres, 29/11/2026); só "Testar a NF-e" e "Emitir NF-e" (conclui e transmite, a nota sai com número); rascunho antigo aparece como travado e pode ser pedido de novo depois de cancelado no AppNext | `server.js` `/api/devolucoes/:id/nfe`; `public/js/devolucao.js` | `seguranca-perfis.test.js` | ✅ |
 | NFE-04 | Pedido repetido para a mesma nota devolve 409 | `server.js`; `coletor.py` | `seguranca-perfis.test` NFE-04 (o painel; o 409 do próprio coletor.py não); `etapa5-nfe-franquia.test.js` | 🟡 — o 409 do painel coberto; o do coletor.py não |
 | NFE-05 | Sem coletor ligado: erro, nunca fingir que mandou | `server.js` | — | ❌ — devolução responde 200 com erro dentro |
 | NFE-06 | Robô confere itens/preços/total e para sem salvar se não bater | `nextsoft_nfe.py` | `devolucao.test` (só preenchimento) | 🟡 |
@@ -881,7 +882,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Perfis e permissões (PERF) | 34 | 33 | 1 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
 | IA (IA) | 16 | 16 | 0 | 0 |
-| NF-e, devolução e notas de entrada (NFE) | 49 | 39 | 9 | 1 |
+| NF-e, devolução e notas de entrada (NFE) | 50 | 40 | 9 | 1 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 2 | 3 | 2 |
 | Escala, horários, feriados e férias (ESC) | 45 | 44 | 1 | 0 |
@@ -894,7 +895,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 50 | 44 | 6 | 0 |
-| **Total** | **568** | **529 (93%)** | **36 (6%)** | **3 (1%)** |
+| **Total** | **569** | **530 (93%)** | **36 (6%)** | **3 (1%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

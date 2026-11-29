@@ -25,7 +25,7 @@ const TOKEN_GERAL = 'token-upload-geral-de-teste-0123456789';
 const TOKEN_L1 = 'token-upload-l1-de-teste-0123456789';
 const TOKEN_L2 = 'token-upload-l2-de-teste-0123456789';
 const CHAVE_IA = 'sk-ant-api03-' + 'y'.repeat(40) + 'ZZ99';
-const DEV_FILA = 'aaaaaaaaaaa1', DEV_OK = 'aaaaaaaaaaa2', DEV_CONCL = 'aaaaaaaaaaa3', NFE_TESTE = 'bbbbbbbbbbb1';
+const DEV_FILA = 'aaaaaaaaaaa1', DEV_OK = 'aaaaaaaaaaa2', DEV_CONCL = 'aaaaaaaaaaa3', DEV_RASC = 'aaaaaaaaaaa4', NFE_TESTE = 'bbbbbbbbbbb1';
 
 let srv, col;
 const cookies = {};
@@ -105,6 +105,7 @@ before(async () => {
   dev(DEV_FILA, { estado: 'na_fila', em: new Date().toISOString() });
   dev(DEV_OK, { estado: 'ok', em: new Date().toISOString(), chave: '5'.repeat(44) });
   dev(DEV_CONCL, { estado: 'concluida', em: new Date().toISOString() });
+  dev(DEV_RASC, { estado: 'ok', em: new Date().toISOString() }); // rascunho gravado sem concluir (versão antiga): o AppNext não deixa concluir
   // coletor de mentira: o robô da NF-e "já está trabalhando" (409) para qualquer pedido de NF-e
   // NF-e de venda já testada (estado "teste", há 5 min), pronta para emitir (NFE-04)
   const pastaNfe = path.join(C.pastaLoja('l1'), 'nfe');
@@ -499,12 +500,17 @@ test('IA-16: pergunta à IA vai para a auditoria (sem o texto) e há limite de p
 });
 
 // ---------------------------------------------------------------- NFE ----------------------------------------------------------------
-test('NFE-04: pedido repetido para a mesma nota devolve 409 (devolução na fila, gravada ou concluída; robô ocupado)', async () => {
-  for (const [id, re] of [[DEV_FILA, /já está cuidando/], [DEV_OK, /já foi gravada/], [DEV_CONCL, /já foi concluída/]]) {
+test('NFE-04: pedido repetido para a mesma nota devolve 409 (devolução na fila, emitida ou concluída; robô ocupado); rascunho travado pode ser pedido de novo', async () => {
+  for (const [id, re] of [[DEV_FILA, /já está cuidando/], [DEV_OK, /já foi emitida/], [DEV_CONCL, /já foi concluída/]]) {
     const r = await pedir('dono', `/api/devolucoes/${id}/nfe`, corpo('POST', { loja: 'l1' }));
     assert.strictEqual(r.status, 409, id);
     assert.match((await r.json()).erro, re);
   }
+  // rascunho gravado sem concluir (o AppNext só deixa cancelar): pode pedir de novo, mas só Testar/Emitir — "gravar sem concluir" não existe mais
+  const g = await pedir('dono', `/api/devolucoes/${DEV_RASC}/nfe`, corpo('POST', { loja: 'l1' }));
+  assert.strictEqual(g.status, 400, 'gravar sem concluir é recusado');
+  assert.match((await g.json()).erro, /Testar.*Emitir/);
+  assert.notStrictEqual(await status('dono', `/api/devolucoes/${DEV_RASC}/nfe`, corpo('POST', { loja: 'l1', simular: true })), 409, 'o rascunho travado não impede testar de novo');
   // excluir com o robô gravando também espera (409)
   assert.strictEqual(await status('dono', `/api/devolucoes/${DEV_FILA}?loja=l1`, { method: 'DELETE' }), 409);
   // o coletor diz que o robô da NF-e já está trabalhando: o painel repassa 409 (não 400 nem 200)
