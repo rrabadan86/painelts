@@ -134,6 +134,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | HOJE-MOB-01 | Clientes → Hoje no celular (mockup aprovado pelo dono em 25/11/2026): Motivo e Vendedora em botões com a folha (cada opção com explicação e quantos clientes mostra); cada cliente: nome + WhatsApp numa linha, etiquetas, "quem atende · gosta de · dias sem vir"; a mensagem sai da lista e aparece inteira ao tocar no nome, com "Ver ficha ›"; o WhatsApp passa pelas mesmas travas e o "Desfazer" continua. No computador não muda | `public/js/clientes.js` (`filtrosMob`, `linha` do Hoje); `styles.css` (`.hj-mob`) | `hoje.spec` HOJE-01 (celular) | ✅ |
 | ESC-MOB-01 | Equipe → Movimento e escala → Escala do mês no celular (mockup aprovado pelo dono em 25/11/2026): a semana em 7 botões de dia (pessoas na loja, fechado, feriado e falta de gente marcados; ‹ › troca de semana), o dia escolhido com cada pessoa numa linha (horário · intervalo · horas líquidas, ou folga/férias; tocar abre o ajuste embaixo da própria linha) e o feriado com o horário da loja no título; resumo do mês uma linha por pessoa. Não rola mais de lado (saiu do G-01). PDF e computador continuam com a tabela | `public/js/mapa.js` (`tabelaMob` em `cartaoMes`); `styles.css` (`.escm*`) | `escala-horario.spec` (celular); `telas.spec` LARG-01 | ✅ |
 | ESC-VIZ-01 | Escala do mês: na virada do mês a semana aparece inteira — os dias do mês vizinho mais claros, com a escala daquele mês (mesma sequência do rodízio, ajustes salvos de lá), fora dos totais; ajustáveis ali mesmo e salvos no mês deles (mockup aprovado pelo dono, 30/11/2026) | `public/js/mapa.js` (`cartaoMes`: `eDe`, `celDe`, `ajDoDia`, `AJ.viz`); `styles.css` (`.sem-t td.viz`) | `escala-horario.spec.js` ESC-VIZ-01 | ✅ |
+| ESC-INT-7H-01 | Jornada acima de 7h tem o intervalo cheio (1h, "Intervalo — jornada acima de 7h"); de 4h a 7h, o intervalo curto (decisão do dono, 30/11/2026; antes o limite era 8h) | `public/js/mapa.js` (`LIMITE_INTERVALO`, `intervaloMin`, `pausaDoTurno`) | `feriados-regras.test.js` ESC-INT-7H-01; `escala-horario.spec.js` | ✅ |
+| ESC-INT-SEP-01 | No mesmo dia, ninguém sai para o intervalo junto com outra pessoa: o intervalo que cruza com um já posto anda de 10 em 10 min (pelo menos 2h de trabalho antes e depois), também nos ajustes manuais (decisão do dono, 30/11/2026) | `public/js/mapa.js` (`separarPausas` no fim de `escalaDoMes`) | `feriados-regras.test.js` ESC-INT-SEP-01 | ✅ |
 | SUBMENU-01 | O submenu do grupo (Resumo · Comparativos · …) não mostra barra de rolagem de cima para baixo: a aba ativa desce 1 px sobre a borda e o Windows desenhava a barra (print do dono, 25/11/2026) | `public/styles.css` (`.submenu { overflow-y: hidden }`) | `telas.spec` (sem rolagem lateral) | ✅ (visual) |
 | CAMP-TIRAR-01 | Criar/editar campanha → prévia da lista: 2 colunas (Cliente · Pontos) e o ✕ de tirar o cliente no fim da célula dos pontos, na mesma linha — a 3ª coluna "Tirar" escapava à direita e a lista rolava de lado na coluna estreita (print do dono, 25/11/2026) | `public/js/campanhas.js` (prévia); `styles.css` (`.cp-pts-l`) | `campanha-fora.spec` CAMP-FORA-04 (1366, 1100 e 900 px e celular) | ✅ |
 | FRAN-03 | Configuração guiada (AppNext, Sistema de Pedidos, FIXE e Gmail da loja): abre sozinha uma vez por loja, só para o franqueado e só se faltar acesso; só admin e franqueado, só na loja dele; a resposta traz só sim/não, nunca usuário nem senha | `src/guia.js` (`situacao`, `abreSozinha`); `admin-api.js` (`/guia`, `/lojas/:id/guia/visto`); `public/js/guia.js` | `guia.test`; `franqueado-loja.test` "configuração guiada"; `guia.spec` | ✅ |
@@ -893,7 +895,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Perfis e permissões (PERF) | 34 | 34 | 0 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
 | IA (IA) | 16 | 16 | 0 | 0 |
-| NF-e, devolução e notas de entrada (NFE) | 57 | 53 | 4 | 0 |
+| NF-e, devolução e notas de entrada (NFE) | 59 | 55 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 48 | 47 | 1 | 0 |
@@ -906,7 +908,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **580** | **562 (97%)** | **18 (3%)** | **0 (0%)** |
+| **Total** | **582** | **564 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

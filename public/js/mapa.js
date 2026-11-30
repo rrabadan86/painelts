@@ -20,11 +20,13 @@
   const cobHora = (linha, fx, hr) => { const xs = []; for (let s0 = hr * PH; s0 < hr * PH + PH; s0++) if (!fx || (s0 >= fx[0] && s0 < fx[1])) xs.push(linha[s0]); return xs.length ? Math.min(...xs) : 0; };
   /** turno em minutos: quem abre começa na hora exata da abertura e quem fecha sai na hora exata do fechamento (mesma jornada) */
   /**
-   * Intervalo (min) de uma jornada: acima de 8h → "intervalo" da equipe; de 4h a 8h → "intervaloAte8"
+   * Intervalo (min) de uma jornada: acima de 7h → "intervalo" da equipe; de 4h a 7h → "intervaloAte8" (o nome ficou o
+   * antigo; o limite era 8h até 30/11/2026 — decisão do dono, ESC-INT-7H-01: jornada acima de 7h tem 1h de intervalo)
    * (sem ele, o de antes: acima de 6h o "intervalo", até 6h 30 min); até 4h, sem intervalo.
    */
+  const LIMITE_INTERVALO = 420;
   function intervaloMin(e, jorn) {
-    if (jorn > 480) return Math.max(0, +e.intervalo || 0);
+    if (jorn > LIMITE_INTERVALO) return Math.max(0, +e.intervalo || 0);
     if (jorn > 240) return e.intervaloAte8 != null ? Math.max(0, +e.intervaloAte8 || 0) : jorn > 360 ? Math.max(0, +e.intervalo || 0) : 30;
     return 0;
   }
@@ -46,8 +48,8 @@
     const dur = fim - ini;
     const ivA = +e.intervalo || 0;
     if (dur <= 240) return null; // até 4h: sem intervalo
-    // o menor intervalo que cobre o trabalho que sobra (sempre crescente com o turno): tenta o das faixas de 4h–6h, 6h–8h e acima de 8h
-    const cands = [...new Set([intervaloMin(e, 300), intervaloMin(e, 420), intervaloMin(e, 481), ivA])].filter((x) => x > 0).sort((a, b) => a - b);
+    // o menor intervalo que cobre o trabalho que sobra (sempre crescente com o turno): tenta o das faixas de 4h–6h, 6h–7h e acima de 7h
+    const cands = [...new Set([intervaloMin(e, 300), intervaloMin(e, 400), intervaloMin(e, LIMITE_INTERVALO + 1), ivA])].filter((x) => x > 0).sort((a, b) => a - b);
     let iv = cands.find((c) => c >= intervaloMin(e, dur - c)) ?? cands[cands.length - 1] ?? 0;
     iv = Math.round(iv / B) * B;
     if (!iv) iv = Math.round(intervaloMin(e, 300) / B) * B; // mais de 4h seguidas: no mínimo o intervalo curto (CLT)
@@ -72,7 +74,7 @@
   TS.diasDaEscala = diasDaEscala;
   /** jornada diária acima do que a CLT permite: 8h normais + 2h extras = 10h (art. 59) */
   const JORNADA_MAX = 600;
-  TS._intervalo = { intervaloMin, abaixoClt, pausaDoTurno: (...a) => pausaDoTurno(...a) };
+  TS._intervalo = { intervaloMin, abaixoClt, pausaDoTurno: (...a) => pausaDoTurno(...a), separarPausas: (...a) => separarPausas(...a), LIMITE_INTERVALO };
   /**
    * Replicar/Trazer mês: só vão os ajustes marcados para repetir ("neste e nos próximos <dia da semana>") — em todos os
    * mesmos dias da semana do outro mês. Ajuste pontual fica só no dia dele (decisão do dono). Feriados do destino ficam de fora.
@@ -697,8 +699,8 @@
         campo('Funcionários', num('funcionarios', { min: 1, max: 40, step: 1 })),
         campo('Carga horária semanal (h)', num('cargaSemanal', { min: 4, max: 60, step: 1 }), (() => { const c = +e.cargaSemanal || 44, f = (m) => `${Math.floor(m / 60)}h${String(Math.round(m % 60)).padStart(2, '0')}`; return `${c}h = ${f((c * 60) / 5)} por dia na 5x2 · ${f((c * 60) / 6)} na 6x1 · ${f((c * 60) / 4)} na 4x3`; })()),
         campo('Escala', esc),
-        campo('Intervalo — jornada acima de 8h (min)', num('intervalo', { min: 0, max: 180, step: 5 }), 'CLT: no mínimo 1h (até 2h).'),
-        campo('Intervalo — jornada de até 8h (min)', num('intervaloAte8', { min: 0, max: 180, step: 5, value: e.intervaloAte8 ?? '', placeholder: 'padrão' }), 'De 4h a 8h. Vazio = padrão: de 6h a 8h, o intervalo de cima; de 4h a 6h, 30 min. A CLT pede no mínimo 1h acima de 6h e 15 min de 4h a 6h; menos que 1h acima de 6h só com acordo ou convenção coletiva.'),
+        campo('Intervalo — jornada acima de 7h (min)', num('intervalo', { min: 0, max: 180, step: 5 }), 'CLT: no mínimo 1h (até 2h).'),
+        campo('Intervalo — jornada de até 7h (min)', num('intervaloAte8', { min: 0, max: 180, step: 5, value: e.intervaloAte8 ?? '', placeholder: 'padrão' }), 'De 4h a 7h. Vazio = padrão: de 6h a 7h, o intervalo de cima; de 4h a 6h, 30 min. A CLT pede no mínimo 1h acima de 6h e 15 min de 4h a 6h; menos que 1h acima de 6h só com acordo ou convenção coletiva.'),
         campo('Atendimentos por pessoa por hora', num('capacidade', { min: 1, max: 100, step: 1 }), 'Acima disso, precisa de mais uma pessoa.')),
       (() => {
         const dias = diasDaEscala(e.escala), jorn = (e.cargaSemanal * 60) / dias, iv = intervaloMin(e, jorn);
@@ -988,7 +990,27 @@
         }
       });
     }
+    // intervalos sempre em horários diferentes (decisão do dono, 30/11/2026; ESC-INT-SEP-01): no mesmo dia ninguém sai para o
+    // intervalo junto com outra pessoa — o que cruza com um já posto anda de 10 em 10 min (primeiro para depois, depois para
+    // antes), sempre com pelo menos 2h de trabalho antes e depois; sem lugar, fica onde estava
+    dias.forEach((iso, k) => separarPausas(cel.map((row) => row[k])));
     return { dias, pessoas, cel, feriados };
+  }
+  function separarPausas(cels) {
+    const postas = [];
+    const cruza = (p) => postas.some((q) => p[0] < q[1] && q[0] < p[1]);
+    const lista = cels.filter((c) => c && c.tipo === 'trab' && c.pausa).sort((a, b) => (a.aj ? 0 : 1) - (b.aj ? 0 : 1) || a.pausa[0] - b.pausa[0]);
+    for (const c of lista) {
+      const iv = c.pausa[1] - c.pausa[0];
+      if (!cruza(c.pausa)) { postas.push(c.pausa); continue; }
+      const min = c.ini + 120, max = c.fim - 120 - iv;
+      let achou = null;
+      for (let d = B; !achou && (c.pausa[0] + d <= max || c.pausa[0] - d >= min); d += B) {
+        for (const x of [c.pausa[0] + d, c.pausa[0] - d]) if (!achou && x >= min && x <= max && !cruza([x, x + iv])) achou = [x, x + iv];
+      }
+      if (achou) c.pausa = achou;
+      postas.push(c.pausa);
+    }
   }
 
   /** turnos de trabalho da escala entre duas datas (regras atuais + ajustes salvos de cada mês): [{ nome (nas vendas), escala (nome na escala), iso, ini, fim, pausa }] */
@@ -1229,7 +1251,7 @@
         tabela(true), legenda(true),
         ferMes.length ? h('p', { class: 'imp-obs' }, 'Feriados: ' + ferMes.map((f) => `${f.data.slice(8)}/${f.data.slice(5, 7)} ${f.nome}`).join(' · ')) : null,
         alertas.length ? h('p', { class: 'imp-obs' }, 'Atenção: ' + alertas.join(' · ')) : null,
-        h('p', { class: 'imp-obs' }, `Intervalo: ${op.equipe.intervalo || 0} min nas jornadas acima de 8h${op.equipe.intervaloAte8 != null ? `, ${op.equipe.intervaloAte8} min nas de 4h a 8h` : ''}. Emitido em ${new Date().toLocaleString('pt-BR')}.`),
+        h('p', { class: 'imp-obs' }, `Intervalo: ${op.equipe.intervalo || 0} min nas jornadas acima de 7h${op.equipe.intervaloAte8 != null ? `, ${op.equipe.intervaloAte8} min nas de 4h a 7h` : ''}; cada pessoa num horário diferente. Emitido em ${new Date().toLocaleString('pt-BR')}.`),
         h('div', { class: 'imp-ass' }, h('div', null, h('span'), 'Responsável pela loja'), h('div', null, h('span'), 'Ciente da equipe'))));
       document.body.append(el);
       document.body.classList.add('imprimindo-doc');
@@ -1266,7 +1288,7 @@
       const conferir = () => {
         if (!ini.value || !fim.value || ini.value >= fim.value) { resumo.className = 'aj-resumo neg'; resumo.textContent = 'A entrada precisa ser antes da saída.'; return; }
         const dur = hm(fim.value) - hm(ini.value);
-        const ivA = +eq.intervalo || 0; const iv = dur - ivA > 480 ? ivA : intervaloMin(eq, dur - intervaloMin(eq, Math.min(dur, 480)));
+        const ivA = +eq.intervalo || 0; const iv = dur - ivA > LIMITE_INTERVALO ? ivA : intervaloMin(eq, dur - intervaloMin(eq, Math.min(dur, LIMITE_INTERVALO)));
         const trab = iv && dur - iv > 240 ? dur - iv : dur;
         const avisos = [];
         if (abreM != null && (hm(ini.value) < abreM || hm(fim.value) > fechaM)) avisos.push(`fora do horário da loja (${hhmm(abreM)}–${hhmm(fechaM)})`);

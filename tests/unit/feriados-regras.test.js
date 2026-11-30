@@ -226,7 +226,7 @@ test('ESC-28: validarOperacao recusa fora dos limites, horário invertido e folg
     [(o) => { o.equipe.cargaSemanal = 3; }, /Carga/], [(o) => { o.equipe.cargaSemanal = 61; }, /Carga/],
     [(o) => { o.equipe.escala = '12x36'; }, /Escala/],
     [(o) => { o.equipe.intervalo = -1; }, /Intervalo/], [(o) => { o.equipe.intervalo = 181; }, /Intervalo/],
-    [(o) => { o.equipe.intervaloAte8 = 181; }, /até 8h/],
+    [(o) => { o.equipe.intervaloAte8 = 181; }, /até 7h/],
     [(o) => { o.equipe.capacidade = 0; }, /Atendimentos/], [(o) => { o.equipe.capacidade = 101; }, /Atendimentos/], [(o) => { o.equipe.capacidade = '4'; }, /Atendimentos/],
     [(o) => { o.equipe.nomes = Array(41).fill('x'); }, /Nomes/], [(o) => { o.equipe.nomes = ['x'.repeat(41)]; }, /Nomes/],
     [(o) => { o.equipe.modelo = 'outro'; }, /Modelo/],
@@ -328,4 +328,29 @@ test('FER-FECHA-01: Natal, 1º de janeiro e 1º de maio a loja fica fechada, sal
   assert.equal(TS.horarioFeriado({ operacao: op }, '2026-12-24').origem, 'feriados', 'véspera segue o padrão');
   const proprio = { operacao: op, feriadosHorario: { '2026-12-25': { abre: '14:00', fecha: '20:00', fechado: false } } };
   assert.deepEqual(TS.horarioFeriado(proprio, '2026-12-25'), { abre: '14:00', fecha: '20:00', fechado: false, origem: 'data' }, 'horário próprio da data vale');
+});
+
+// ESC-INT-7H-01 (decisão do dono, 30/11/2026): jornada acima de 7h tem o intervalo de 1h (antes o limite era 8h)
+// ESC-INT-SEP-01: no mesmo dia, ninguém sai para o intervalo junto com outra pessoa
+test('ESC-INT-7H-01 / ESC-INT-SEP-01: acima de 7h, 1h de intervalo; intervalos sempre em horários diferentes', () => {
+  const I = TS._intervalo;
+  const e = { intervalo: 60, intervaloAte8: 30 };
+  assert.strictEqual(I.LIMITE_INTERVALO, 420);
+  assert.strictEqual(I.intervaloMin(e, 7 * 60 + 40), 60, '7h40 de trabalho: 1h');
+  assert.strictEqual(I.intervaloMin(e, 7 * 60), 30, '7h: o de até 7h');
+  const hm = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+  // 31/12 do dono: 09:50–18:00 (8h10 na loja) → agora 1h de intervalo (7h10 de trabalho) — antes saía com 30 min
+  const p = I.pausaDoTurno(hm('09:50'), hm('18:00'), e);
+  assert.strictEqual(p[1] - p[0], 60);
+  // as duas no mesmo turno: os intervalos não se cruzam
+  const a = { tipo: 'trab', ini: hm('09:50'), fim: hm('18:00'), pausa: I.pausaDoTurno(hm('09:50'), hm('18:00'), e), aj: true };
+  const b = { tipo: 'trab', ini: hm('09:50'), fim: hm('18:00'), pausa: I.pausaDoTurno(hm('09:50'), hm('18:00'), e), aj: true };
+  I.separarPausas([a, b, { tipo: 'folga' }]);
+  assert.ok(a.pausa[1] <= b.pausa[0] || b.pausa[1] <= a.pausa[0], `não se cruzam: ${a.pausa} × ${b.pausa}`);
+  for (const c of [a, b]) assert.ok(c.pausa[0] >= c.ini + 120 && c.pausa[1] <= c.fim - 120, 'pelo menos 2h de trabalho antes e depois');
+  // sem cruzamento, nada muda
+  const c = { tipo: 'trab', ini: hm('13:00'), fim: hm('22:00'), pausa: [hm('17:00'), hm('18:00')] };
+  const d = { tipo: 'trab', ini: hm('10:00'), fim: hm('19:00'), pausa: [hm('13:30'), hm('14:30')] };
+  I.separarPausas([c, d]);
+  assert.deepStrictEqual([c.pausa, d.pausa], [[hm('17:00'), hm('18:00')], [hm('13:30'), hm('14:30')]]);
 });

@@ -44,7 +44,7 @@ test('Escala: abertura às 09:40 tem gente desde 09:40 (antes começava 10:00) e
 });
 
 // Intervalo configurável por faixa de jornada: acima de 8h e até 8h
-test('Escala: intervalo da jornada acima de 8h e o da jornada de até 8h são configurados à parte', async ({ page }) => {
+test('Escala: intervalo da jornada acima de 7h e o da jornada de até 7h são configurados à parte', async ({ page }) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS._escala && TS._intervalo && TS.editorOperacao);
   const r = await page.evaluate(() => {
     const { intervaloMin, abaixoClt } = TS._intervalo;
@@ -73,8 +73,8 @@ test('Escala: intervalo da jornada acima de 8h e o da jornada de até 8h são co
   expect(r.clt).toEqual([true, false, false, true]);
   expect(r.seisPorUm).toEqual([470]);
   expect(r.cincoPorDois).toEqual([590]);
-  expect(r.labels).toContain('Intervalo — jornada acima de 8h (min)');
-  expect(r.labels).toContain('Intervalo — jornada de até 8h (min)');
+  expect(r.labels).toContain('Intervalo — jornada acima de 7h (min)');
+  expect(r.labels).toContain('Intervalo — jornada de até 7h (min)');
   expect(r.info).toMatch(/7h20 por dia → intervalo de 30 min/);
   expect(r.infoNeg).toBe(true); // 30 min numa jornada acima de 6h fica abaixo da CLT: avisa
 });
