@@ -68,6 +68,28 @@ const DIAS_SEMANA = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
  * salva = operação gravada antes (o vendedor que já estava salvo continua aceito, para não travar outro ajuste).
  */
 function validarOperacao(o, vendedores, salva) {
+  const erro = validarUmaOp(o, vendedores, salva);
+  if (erro || !o || o.vigencias == null) { if (!erro && o) delete o.vigencias; return erro; }
+  // regras com data de início (ESC-VIG-01, pedido do dono de 30/11/2026): cada uma vale do mês `desde` até a próxima
+  if (!Array.isArray(o.vigencias) || o.vigencias.length > 12) return 'Regras por mês inválidas (no máximo 12).';
+  const VIG = require('../public/js/vigencia');
+  const salvaTodas = salva ? { equipe: VIG.equipeTodas(salva) } : null; // vendedor já salvo em qualquer regra continua aceito
+  const vistos = new Set();
+  const limpas = [];
+  for (const v of o.vigencias) {
+    const desde = v && String(v.desde || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(desde)) return 'Mês de início das regras inválido.';
+    if (vistos.has(desde)) return `Já existem regras a partir de ${desde.slice(5)}/${desde.slice(0, 4)}.`;
+    vistos.add(desde);
+    const e2 = validarUmaOp(v, vendedores, salvaTodas);
+    if (e2) return `Regras a partir de ${desde.slice(5)}/${desde.slice(0, 4)}: ${e2}`;
+    limpas.push({ desde, funcionamento: v.funcionamento, equipe: v.equipe });
+  }
+  if (limpas.length) o.vigencias = limpas.sort((a, b) => (a.desde < b.desde ? -1 : 1)); else delete o.vigencias;
+  delete o.vigente;
+  return null;
+}
+function validarUmaOp(o, vendedores, salva) {
   if (!o || typeof o !== 'object' || !o.funcionamento || !o.equipe) return 'Dados inválidos.';
   const hm = (x) => typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x);
   for (const d of DIAS_SEMANA) {
@@ -608,7 +630,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     const erro = validarOperacao(o, vendedoresDe(req.loja.id), req.loja.operacao);
     if (erro) return res.status(400).json({ erro });
     C.alterar((cfg) => { cfg.lojas.find((x) => x.id === req.loja.id).operacao = o; });
-    aud(req, 'alterou horário e equipe', req.loja.id, { loja: req.loja.id, funcionarios: o.equipe.funcionarios, carga: o.equipe.cargaSemanal, escala: o.equipe.escala });
+    aud(req, 'alterou horário e equipe', req.loja.id, { loja: req.loja.id, funcionarios: o.equipe.funcionarios, carga: o.equipe.cargaSemanal, escala: o.equipe.escala, ...(o.vigencias ? { aPartirDe: o.vigencias.map((v) => v.desde) } : {}) });
     depois();
     res.json({ ok: true });
   });

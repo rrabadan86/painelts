@@ -37,7 +37,8 @@ function feriados() {
   if (FER) return FER;
   try {
     const vm = require('vm'), fs = require('fs'), path = require('path');
-    const TS = { h: () => null, fmt: {}, state: {} };
+    const V = require(path.join(__dirname, '..', 'public', 'js', 'vigencia.js'));
+    const TS = { h: () => null, fmt: {}, state: {}, opDoMes: V.opDoMes }; // regras do mês no horário de feriado (ESC-VIG-01)
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'feriados.js'), 'utf8'), { TS, console }, { filename: 'feriados.js' });
     FER = TS;
   } catch (e) { console.error('[indicadores] feriados:', e.message); FER = {}; }
@@ -46,7 +47,8 @@ function feriados() {
 /** a loja abre neste dia? Igual a TS.lojaAberta (extras.js): dia da semana fechado, ou feriado (nacional/local) com o
  *  horário de feriado fechado — o da data ou o padrão de feriados da loja (META-VEND-01) */
 function lojaAberta(loja, iso) {
-  const func = loja && loja.operacao && loja.operacao.funcionamento;
+  const opD = loja && loja.operacao && require('../public/js/vigencia').opDoMes(loja.operacao, iso.slice(0, 7)); // regras do mês (ESC-VIG-01)
+  const func = opD && opD.funcionamento;
   const f = func && func[DIAS_OP[new Date(iso + 'T12:00:00Z').getUTCDay()]];
   if (f && f.fechado) return false;
   const F = feriados();

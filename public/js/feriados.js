@@ -58,7 +58,8 @@
     const esp = cfg && cfg.feriadosHorario && cfg.feriadosHorario[data];
     if (esp) return { ...esp, origem: 'data' };
     if (TS.DIAS_FECHADOS.includes(String(data).slice(5, 10))) return { abre: null, fecha: null, fechado: true, origem: 'fixo' };
-    const func = cfg && cfg.operacao && cfg.operacao.funcionamento;
+    const opD = cfg && cfg.operacao && (TS.opDoMes ? TS.opDoMes(cfg.operacao, String(data).slice(0, 7)) : cfg.operacao); // regras do mês (ESC-VIG-01)
+    const func = opD && opD.funcionamento;
     const pad = func && func.feriado;
     if (pad && !pad.mesmoDoDia) return { abre: pad.abre, fecha: pad.fecha, fechado: !!pad.fechado, origem: 'feriados' };
     const dia = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'][new Date(data + 'T12:00:00Z').getUTCDay()];
@@ -104,11 +105,11 @@
     return out;
   }
   // sem equipe cadastrada: o mesmo padrão da tela Equipe e regras (44 h, 5x2 e o intervalo de 60 min — ESC-30)
-  const equipeDe = (cfg) => (cfg && cfg.operacao && cfg.operacao.equipe) || (TS.operacaoPadrao && TS.operacaoPadrao().equipe) || { cargaSemanal: 44, escala: '5x2', intervalo: 60 };
+  const equipeDe = (cfg, data) => (cfg && cfg.operacao && (TS.opDoMes && data ? TS.opDoMes(cfg.operacao, data.slice(0, 7)) : cfg.operacao).equipe) || (TS.operacaoPadrao && TS.operacaoPadrao().equipe) || { cargaSemanal: 44, escala: '5x2', intervalo: 60 };
   const jornadaDe = (eq) => Math.round((eq.cargaSemanal * 60) / (TS.diasDaEscala ? TS.diasDaEscala(eq.escala) : 5)); // 6x1, 5x2 ou 4x3 (ESC-4X3-01)
   /** horas automáticas de quem vendeu no feriado: horário da loja naquele dia menos o intervalo da escala (sem a escala carregada: acima de 6h desconta o intervalo), até a jornada */
   function horasAuto(cfg, data) {
-    const eq = equipeDe(cfg), jornada = jornadaDe(eq);
+    const eq = equipeDe(cfg, data), jornada = jornadaDe(eq);
     const ef = TS.horarioFeriado(cfg, data);
     if (ef && ef.fechado) return 0;
     const aberto = ef && ef.abre && ef.fecha ? hm2(ef.fecha) - hm2(ef.abre) : jornada;
