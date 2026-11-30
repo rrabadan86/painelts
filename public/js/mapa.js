@@ -1125,7 +1125,7 @@
               // feriado: mostra o horário que a escala usou e de onde veio (o horário próprio da data, na tela Feriados, vale mais que o padrão)
               const hfx = fer && TS.horarioFeriado ? TS.horarioFeriado({ ...(cfg || {}), operacao: op }, d) : null;
               const hTxtF = hfx ? (hfx.fechado ? 'fechada' : `${hfx.abre}–${hfx.fecha}`) : '';
-              const origF = hfx ? { data: 'horário próprio desta data (tela Feriados)', feriados: 'padrão de feriados (Horário e equipe)', semana: 'horário normal do dia' }[hfx.origem] : '';
+              const origF = hfx ? { data: 'horário próprio desta data (tela Feriados)', feriados: 'padrão de feriados (Horário e equipe)', semana: 'horário normal do dia', fixo: 'a loja não abre neste dia (Natal, 1º de janeiro e 1º de maio)' }[hfx.origem] : '';
               const vizD = !E.dias.includes(d);
               return h('th', { class: (dowDe(d) === 0 ? 'dom' : '') + (fer ? ' fer' : '') + (vizD ? ' viz' : ''), title: (vizD ? `Dia de ${TS.MESES_LONGOS[+d.slice(5, 7) - 1].toLowerCase()}: mostrado para ver a semana inteira; não entra nas horas deste mês. ` : '') + (fer ? `${fer.nome}${hfx ? ` · loja ${hTxtF} (${origF})` : ''}` : '') }, vizD ? h('small', { class: 'viz-mes' }, MES_CURTO[+d.slice(5, 7) - 1]) : null, h('span', null, DSN[dowDe(d)]), h('b', null, `${d.slice(8)}/${d.slice(5, 7)}`),
                 fer ? h('small', null, fer.nome) : null, hfx ? h('small', { class: 'fer-hor' + (hfx.origem === 'data' ? ' proprio' : '') }, hfx.origem === 'data' ? `${hTxtF} ✎` : hTxtF) : null);
