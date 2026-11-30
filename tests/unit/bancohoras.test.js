@@ -105,15 +105,18 @@ test('BANCO-ZERO-01 / BANCO-IMP-01 (servidor): zerar e importar só admin e fran
   }
 });
 
-test('BANCO-DIF-01 (servidor): diferença do mês só depois do mês, uma vez (409), desfazer, auditada', () => {
+test('BANCO-DIF-01/02 (servidor): diferença do mês a qualquer momento (não mês futuro), lançar de novo substitui, desfazer, auditada com o antes', () => {
   const srv = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'server.js'), 'utf8');
   const i = srv.indexOf("app.post('/api/banco-horas/diferenca'");
   assert.ok(i > 0);
   const corpo = srv.slice(i, srv.indexOf('\napp.', i + 10));
   assert.match(corpo, /lojaBanco\(req, res\)/);
-  assert.match(corpo, /if \(ym >= C\.diaSP\(Date\.now\(\)\)\.slice\(0, 7\)\) return res\.status\(400\)/, 'só depois que o mês acaba');
-  assert.match(corpo, /res\.status\(409\)/, 'uma vez por mês');
+  assert.match(corpo, /if \(ym > hojeSrv\.slice\(0, 7\)\) return res\.status\(400\)/, 'mês futuro recusado; o atual pode');
+  assert.doesNotMatch(corpo, /res\.status\(409\)/, 'lançar de novo não é recusado');
+  assert.match(corpo, /\.filter\(\(x\) => !x \|\| x\.dif !== ym\), \.\.\.limpos/, 'substitui os do mês (nunca duplica)');
+  assert.match(corpo, /'atualizou a diferença do mês no banco de horas'/, 'atualização auditada');
+  assert.match(corpo, /antes: \{ pessoas: antes\.length, total: soma\(antes\) \}/, 'auditoria com o antes');
   assert.match(corpo, /dif: ym/, 'marca o mês para desfazer');
-  assert.match(corpo, /C\.auditar\(req\.user, 'lançou a diferença do mês no banco de horas'/);
+  assert.match(corpo, /'lançou a diferença do mês no banco de horas'/);
   assert.match(corpo, /C\.auditar\(req\.user, 'desfez a diferença do mês no banco de horas'/);
 });

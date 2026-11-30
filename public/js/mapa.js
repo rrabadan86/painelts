@@ -1418,42 +1418,61 @@
     // BANCO-DIF-01 (pedido do dono, 30/11/2026): a diferença final do mês (horas líquidas − deveria trabalhar) vai para o banco
     // de horas só por este botão, uma vez por mês e depois que o mês acabou; cada pessoa vira um lançamento no último dia do mês
     const difBanco = (() => {
+      // BANCO-DIF-01/02 (decisões do dono, 30/11/2026): a diferença do mês (horas líquidas − deveria trabalhar) só entra no banco
+      // por este botão; pode lançar a qualquer momento, lançar de novo substitui o do mês (nunca duplica) e o aviso diz quando a
+      // escala mudou depois do lançamento
       if (!cfg || !TS.bancoHoras) return null;
       const ultimo = E.dias[E.dias.length - 1];
-      const acabou = (TS.hojeSP ? TS.hojeSP() : '') > ultimo;
+      const hojeD = TS.hojeSP ? TS.hojeSP() : '';
+      const acabou = hojeD > ultimo;
+      if (hojeD && ym > hojeD.slice(0, 7)) return null; // mês que não começou
+      const dataLanc = acabou || !hojeD ? ultimo : hojeD;
       const rotMes = `${TS.MESES_LONGOS[+ym.slice(5, 7) - 1].slice(0, 3).toLowerCase()}/${ym.slice(0, 4)}`;
+      const nomeB = (n) => (TS.msgWpp ? TS.msgWpp.nomeProprio(n) : n);
       const ja = (((cfg.bancoHoras && cfg.bancoHoras.lanc) || []).filter((l) => l && l.dif === ym));
-      const difs = E.pessoas.map((p, i) => ({ nome: p.nome.trim().toUpperCase(), rot: TS.msgWpp ? TS.msgWpp.nomeProprio(p.nome) : p.nome, min: Math.round(liqDe(i) - deveria(i)) })).filter((x) => x.min);
+      const difs = E.pessoas.map((p, i) => ({ nome: p.nome.trim().toUpperCase(), rot: nomeB(p.nome), min: Math.round(liqDe(i) - deveria(i)) })).filter((x) => x.min);
+      const chaveDe = (lst) => lst.map((x) => `${x.nome}:${x.min}`).sort().join('|');
+      const mudou = ja.length && chaveDe(ja) !== chaveDe(difs);
+      const listaTxt = (lst) => lst.map((x) => `${x.rot || nomeB(x.nome)} ${sinalH(x.min)}`).join(' · ');
       const enviar = async (corpo) => {
         const r = await fetch(TS.api(`banco-horas/diferenca?loja=${encodeURIComponent(cfg.id)}`), { method: 'POST', credentials: 'same-origin', headers: { 'X-Painel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.erro || 'Não foi salvo.');
         return j;
       };
-      if (ja.length) {
-        const q = ja[0];
-        return h('div', { class: 'esc-dif-banco muted', 'data-dif': 'lancada' }, `Diferença de ${rotMes} lançada no banco de horas${q.por ? ` por ${q.por}` : ''}: ${ja.map((l) => `${TS.msgWpp ? TS.msgWpp.nomeProprio(l.nome) : l.nome} ${sinalH(l.min)}`).join(' · ')}. `,
-          pode ? h('button', { type: 'button', class: 'link-btn', onclick: async () => {
-            const ok = await TS.perguntar(`Desfazer a diferença de ${rotMes} no banco de horas?`, { texto: 'Os lançamentos deste mês saem do banco de cada pessoa.', ok: 'Desfazer' });
-            if (ok == null) return;
-            try { await enviar({ ym, desfazer: true }); cfg.bancoHoras = { ...(cfg.bancoHoras || {}), lanc: ((cfg.bancoHoras && cfg.bancoHoras.lanc) || []).filter((l) => l.dif !== ym) }; TS.render(); } catch (e) { TS.naoSalvo(e); }
-          } }, 'desfazer') : null);
-      }
-      if (!pode) return null;
-      const bt = h('button', { type: 'button', class: 'btn', 'data-dif': 'lancar', disabled: !acabou || !difs.length || null,
-        title: !acabou ? `A diferença final só existe depois que o mês acaba: disponível a partir de ${TS.fmt.date(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 1)).toISOString().slice(0, 10))}.` : !difs.length ? 'Ninguém tem diferença neste mês.' : 'Lança no banco de horas a diferença de cada pessoa (horas líquidas − deveria trabalhar).' }, '⇄ Lançar a diferença final do mês no banco');
-      bt.addEventListener('click', async () => {
-        const ok = await TS.perguntar(`Lançar a diferença de ${rotMes} no banco de horas?`, { texto: `${difs.map((x) => `${x.rot}: ${sinalH(x.min)}`).join(' · ')}. Positivo = a loja deve à pessoa; negativo = a pessoa deve horas. Cada uma vira um lançamento em ${TS.fmt.date(ultimo)} (dá para desfazer).`, ok: 'Lançar' });
+      const lancar = async (bt) => {
+        if (!difs.length) return;
+        const ok = await TS.perguntar(`${ja.length ? 'Atualizar' : 'Lançar'} a diferença de ${rotMes} no banco de horas?`, {
+          texto: `${difs.map((x) => `${x.rot}: ${sinalH(x.min)}`).join(' · ')}. Positivo = a loja deve à pessoa; negativo = a pessoa deve horas.${ja.length ? ' Substitui o que foi lançado antes para este mês.' : ''}${acabou ? '' : ` O mês ainda não acabou: a conta é pela escala de hoje; se a escala mudar, lance de novo (substitui).`} Entra no banco em ${TS.fmt.date(dataLanc)} (dá para desfazer).`,
+          ok: ja.length ? 'Atualizar' : 'Lançar' });
         if (ok == null) return;
         bt.disabled = true;
         try {
           const j = await enviar({ ym, saldos: difs.map((x) => ({ nome: x.nome, min: x.min })) });
           const por = (TS.eu && TS.eu.nome) || '';
-          cfg.bancoHoras = { ...(cfg.bancoHoras || {}), lanc: [...((cfg.bancoHoras && cfg.bancoHoras.lanc) || []), ...difs.map((x, k) => ({ id: (j.ids && j.ids[k]) || 'dif' + k, nome: x.nome, data: ultimo, min: x.min, motivo: `Diferença da escala de ${rotMes}`, dif: ym, por }))] };
+          const resto = ((cfg.bancoHoras && cfg.bancoHoras.lanc) || []).filter((l) => !l || l.dif !== ym);
+          cfg.bancoHoras = { ...(cfg.bancoHoras || {}), lanc: [...resto, ...difs.map((x, k) => ({ id: (j.ids && j.ids[k]) || 'dif' + k, nome: x.nome, data: dataLanc, min: x.min, motivo: `Diferença da escala de ${rotMes}`, dif: ym, por }))] };
           TS.render();
         } catch (e) { bt.disabled = false; TS.naoSalvo(e); }
-      });
-      return h('div', { class: 'esc-dif-banco' }, bt, h('small', { class: 'muted' }, acabou ? ' A diferença de cada pessoa (coluna Horas líquidas) entra no banco de horas.' : ` Disponível depois que ${rotMes} acabar.`));
+      };
+      const desfazer = pode ? h('button', { type: 'button', class: 'link-btn', 'data-dif': 'desfazer', onclick: async () => {
+        const ok = await TS.perguntar(`Desfazer a diferença de ${rotMes} no banco de horas?`, { texto: 'Os lançamentos deste mês saem do banco de cada pessoa.', ok: 'Desfazer' });
+        if (ok == null) return;
+        try { await enviar({ ym, desfazer: true }); cfg.bancoHoras = { ...(cfg.bancoHoras || {}), lanc: ((cfg.bancoHoras && cfg.bancoHoras.lanc) || []).filter((l) => l.dif !== ym) }; TS.render(); } catch (e) { TS.naoSalvo(e); }
+      } }, 'desfazer') : null;
+      if (ja.length) {
+        const q = ja[0];
+        const linha = h('div', { class: 'esc-dif-banco muted', 'data-dif': 'lancada' }, `Diferença de ${rotMes} lançada no banco de horas${q.por ? ` por ${q.por}` : ''}: ${listaTxt(ja)}. `, desfazer);
+        if (!mudou) return linha;
+        const bt = h('button', { type: 'button', class: 'btn', 'data-dif': 'atualizar', disabled: !difs.length || null }, '⇄ Atualizar no banco');
+        bt.addEventListener('click', () => lancar(bt));
+        return h('div', null, linha, h('div', { class: 'esc-dif-banco warn-t', 'data-dif': 'mudou' }, `A escala mudou desde então: agora ${difs.length ? listaTxt(difs) : 'ninguém tem diferença'}. `, pode && difs.length ? bt : null));
+      }
+      if (!pode) return null;
+      const bt = h('button', { type: 'button', class: 'btn', 'data-dif': 'lancar', disabled: !difs.length || null,
+        title: !difs.length ? 'Ninguém tem diferença neste mês.' : 'Lança no banco de horas a diferença de cada pessoa (horas líquidas − deveria trabalhar). Lançar de novo substitui.' }, '⇄ Lançar a diferença final do mês no banco');
+      bt.addEventListener('click', () => lancar(bt));
+      return h('div', { class: 'esc-dif-banco' }, bt, h('small', { class: 'muted' }, acabou ? ' A diferença de cada pessoa (coluna Horas líquidas) entra no banco de horas.' : ` ${rotMes} ainda não acabou: dá para lançar pela escala de hoje e lançar de novo se ela mudar.`));
     })();
     return TS.cardWithTools('Escala do mês', `Dia a dia, com feriados e férias. ${L > 1 ? `Rodízio de ${L} semanas contado a partir ${semanaSeg(op.equipe) ? 'da segunda' : 'do domingo'} ${TS.fmt.date(inicioDe(op.equipe, op.equipe.inicioRodizio || INICIO_PADRAO))}.` : 'A semana-modelo se repete todas as semanas.'}`,
       h('div', { class: 'table-tools mes-tools' }, h('div', { class: 'mes-tools-esq' }, sel, btnTrazer, btnReplicar), h('button', { type: 'button', class: 'btn primary', onclick: imprimir }, '⎙ Exportar PDF')),

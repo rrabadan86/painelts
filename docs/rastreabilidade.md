@@ -256,7 +256,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | BANCO-10 | E-mail e PDF do fechamento: feriado "→ banco"/"→ pagar", "Feriados a pagar (em dobro)", "Banco de horas" (saldo e o de antes), "Horas de feriado a pagar" no total; PDF com colunas Acerto/Vale (×2) e o quadro do mês; PDF da escala com B/P no feriado, "Folga (banco)" e o saldo de cada pessoa (coluna do resumo, ESC-DEVE-01) | `contabilidade.js`; `extras.js` (`paginasFechamento`); `mapa.js` (`saldoBanco`) | `banco-horas.spec` BANCO-10; `cobertura-contas.test.js` BANCO-10 (páginas do PDF do fechamento: resumo, Acerto e Vale ×2, quadro do banco) | 🟡 — o PDF da escala (`mapa.js`) ainda sem teste |
 | BANCO-ZERO-01 | Zerar o banco a partir de uma data (pedido do dono, 30/11/2026): tudo antes dela deixa de contar no saldo (feriados, folgas e lançamentos ficam guardados); dá para desfazer; só admin e franqueado, auditado | `public/js/bancohoras.js` (`zeroDe`, `movimentos`, `formZerar`); `server.js` `POST /api/banco-horas/zerar` | `bancohoras.test.js` BANCO-ZERO-01; `banco-horas.spec.js` BANCO-ZERO-01 | ✅ |
 | BANCO-IMP-01 | Importar o saldo que cada pessoa trazia de antes, numa data (a do zero, por padrão): lançamento "Saldo trazido de antes" (`imp: true`) por pessoa, que dá para apagar no extrato; a hora devida trazida vence no prazo a partir dessa data; só admin e franqueado, auditado | `public/js/bancohoras.js` (`formImportar`); `server.js` `POST /api/banco-horas/importar` | `bancohoras.test.js` BANCO-IMP-01; `banco-horas.spec.js` BANCO-IMP-01 | ✅ |
-| BANCO-DIF-01 | Escala do mês → "Lançar a diferença final do mês no banco" (pedido do dono, 30/11/2026): só depois que o mês acaba, uma vez por mês, com confirmação mostrando cada pessoa; vira um lançamento por pessoa (horas líquidas − deveria trabalhar) no último dia do mês, marcado `dif`; "desfazer" tira os do mês; quem lança no banco, auditado | `public/js/mapa.js` (`difBanco` em `cartaoMes`); `server.js` `POST /api/banco-horas/diferenca` | `banco-horas.spec.js` BANCO-DIF-01; `bancohoras.test.js` BANCO-DIF-01 | ✅ |
+| BANCO-DIF-01 | Escala do mês → "Lançar a diferença final do mês no banco" (pedido do dono, 30/11/2026; prazo e "uma vez" trocados pela BANCO-DIF-02), com confirmação mostrando cada pessoa; vira um lançamento por pessoa (horas líquidas − deveria trabalhar) no último dia do mês, marcado `dif`; "desfazer" tira os do mês; quem lança no banco, auditado | `public/js/mapa.js` (`difBanco` em `cartaoMes`); `server.js` `POST /api/banco-horas/diferenca` | `banco-horas.spec.js` BANCO-DIF-01; `bancohoras.test.js` BANCO-DIF-01 | ✅ |
+| BANCO-DIF-02 | Diferença do mês a qualquer momento (decisão do dono, 30/11/2026): o mês em andamento também lança (data de hoje; mês futuro recusado); lançar de novo substitui os lançamentos `dif` do mês (nunca duplica), auditado com o antes; quando a diferença de agora difere da lançada, aviso "A escala mudou desde então" com "Atualizar no banco" | `public/js/mapa.js` (`difBanco`); `server.js` `POST /api/banco-horas/diferenca` | `banco-horas.spec.js` BANCO-DIF-01/02; `bancohoras.test.js` BANCO-DIF-01/02 | ✅ |
 | ESC-DEVE-01 | Resumo do mês da escala (pedido do dono, 26/11/2026): coluna "Deveria trabalhar" = carga semanal ÷ 7 × dias do mês, sem férias e feriados com a loja fechada; embaixo das horas líquidas, a diferença; coluna "Saldo do banco" (saldo de hoje); no celular, "líquidas de Xh", diferença e banco; no PDF da escala o saldo fica só nessa coluna | `mapa.js` (`deveria`, `resumoMes`, `tabelaMob`) | `banco-horas.spec` "ESC-DEVE-01" | ✅ |
 
 ## 8. Equipe, metas e comissão (EQP)
@@ -900,7 +901,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | NF-e, devolução e notas de entrada (NFE) | 59 | 55 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
-| Escala, horários, feriados e férias (ESC) | 50 | 49 | 1 | 0 |
+| Escala, horários, feriados e férias (ESC) | 51 | 50 | 1 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 84 | 78 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
@@ -910,7 +911,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **584** | **566 (97%)** | **18 (3%)** | **0 (0%)** |
+| **Total** | **585** | **567 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
