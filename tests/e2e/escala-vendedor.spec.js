@@ -34,3 +34,28 @@ test('ESC-19: escolher o vendedor no AppNext liga a pessoa da escala às férias
     await expect(resumo.locator('td').nth(2)).toHaveText('10');
   }
 });
+
+// ESC-INI-01 (pedido do dono, 30/11/2026): "Na escala desde" — antes da data, a pessoa aparece com "—" na Escala do mês,
+// sem clique e fora de "Deveria trabalhar" (nada é gravado na apresentação).
+test('ESC-INI-01: pessoa com data de entrada aparece só a partir dela na Escala do mês', async ({ page }, info) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  await page.selectOption('#lojaSel', 'demo-parque');
+  await page.waitForFunction(() => TS.state.loja === 'demo-parque' && TS.db && (TS.db.metas || []).some((m) => m.id === 'demo-parque'));
+  await page.evaluate(() => { TS.state.mapaOp = null; TS.state.mapaAba = 'equipe'; location.hash = '#mapa'; TS.render(); });
+  const ym = await page.evaluate(() => TS.hojeSP().slice(0, 7));
+  const linha = page.locator('table.op-pessoas tbody tr').nth(3); // Bia
+  await expect(linha.locator('input[aria-label="Nome na escala"]')).toHaveValue('Bia');
+  const ini = linha.locator('input[data-inicio]');
+  await ini.fill(`${ym}-16`); await ini.press('Enter'); await ini.blur();
+  await page.waitForFunction(() => ((TS.state.mapaOp.op.equipe.pessoas || [])[3] || {}).inicio);
+  await page.evaluate((m) => { TS.state.escMesYm = m; TS.state.mapaAba = 'escala'; TS.render(); }, ym);
+  if (info.project.name === 'celular') {
+    await page.evaluate((m) => { TS.state.escDia = `${m}-02`; TS.render(); }, ym); // o dia 2: Bia ainda não entrou
+    await expect(page.locator('.escm-p').filter({ hasText: 'Bia' }).locator('.escm-h.antes')).toHaveText('Ainda não entrou');
+  } else {
+    const antes = page.locator('table.sem-t td.antes');
+    expect(await antes.count()).toBeGreaterThanOrEqual(10); // dias 1 a 15 do mês (sem os do mês vizinho)
+    await expect(antes.first()).toHaveText('—');
+    await expect(page.locator('.mes-leg')).toContainText('antes de entrar na escala');
+  }
+});

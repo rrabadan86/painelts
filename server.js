@@ -3724,7 +3724,8 @@ app.post('/api/banco-horas/diferenca', express.json({ limit: '20kb' }), (req, re
   const b = req.body || {};
   const ym = String(b.ym || '');
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return res.status(400).json({ erro: 'Mês inválido.' });
-  if (ym >= C.diaSP(Date.now()).slice(0, 7)) return res.status(400).json({ erro: 'A diferença final só pode ser lançada depois que o mês acaba.' });
+  const hojeSrv = C.diaSP(Date.now());
+  if (ym > hojeSrv.slice(0, 7)) return res.status(400).json({ erro: 'Mês que ainda não começou não tem diferença para lançar.' }); // BANCO-DIF-02: o mês atual pode (lança de novo quando a escala muda)
   const atual = ((C.get().lojas.find((x) => x.id === loja.id) || {}).bancoHoras || {}).lanc || [];
   if (b.desfazer === true) {
     const n = atual.filter((l) => l && l.dif === ym).length;
@@ -3734,7 +3735,7 @@ app.post('/api/banco-horas/diferenca', express.json({ limit: '20kb' }), (req, re
     packCache.clear();
     return res.json({ ok: true });
   }
-  if (atual.some((l) => l && l.dif === ym)) return res.status(409).json({ erro: 'A diferença deste mês já foi lançada (desfaça antes para lançar de novo).' });
+  const antes = atual.filter((l) => l && l.dif === ym); // BANCO-DIF-02: lançar de novo substitui o do mês (nunca duplica)
   const saldos = Array.isArray(b.saldos) ? b.saldos.slice(0, 100) : [];
   const limpos = [];
   for (const x of saldos) {
@@ -3743,16 +3744,19 @@ app.post('/api/banco-horas/diferenca', express.json({ limit: '20kb' }), (req, re
     limpos.push({ nome, min });
   }
   if (!limpos.length) return res.status(400).json({ erro: 'Ninguém tem diferença neste mês.' });
-  const ult = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10);
+  const fimMes = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10);
+  const ult = fimMes < hojeSrv ? fimMes : hojeSrv; // mês em andamento: entra no saldo de hoje
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+ym.slice(5, 7) - 1];
   const por = String((C.usuario(req.user) || {}).nome || req.user).slice(0, 40);
   const ids = limpos.map(() => crypto.randomBytes(6).toString('hex'));
   C.alterar((cfg) => {
     const l = cfg.lojas.find((x) => x.id === loja.id);
     l.bancoHoras = l.bancoHoras || {};
-    l.bancoHoras.lanc = [...(l.bancoHoras.lanc || []), ...limpos.map((x, k) => ({ id: ids[k], nome: x.nome, data: ult, min: x.min, motivo: `Diferença da escala de ${MES}/${ym.slice(0, 4)}`, dif: ym, por, em: new Date().toISOString() }))].slice(-2000);
+    l.bancoHoras.lanc = [...(l.bancoHoras.lanc || []).filter((x) => !x || x.dif !== ym), ...limpos.map((x, k) => ({ id: ids[k], nome: x.nome, data: ult, min: x.min, motivo: `Diferença da escala de ${MES}/${ym.slice(0, 4)}`, dif: ym, por, em: new Date().toISOString() }))].slice(-2000);
   });
-  C.auditar(req.user, 'lançou a diferença do mês no banco de horas', loja.id, { loja: loja.id, ym, pessoas: limpos.length, total: limpos.reduce((s, x) => s + x.min, 0) });
+  const soma = (lst) => lst.reduce((s, x) => s + (x.min || 0), 0);
+  C.auditar(req.user, antes.length ? 'atualizou a diferença do mês no banco de horas' : 'lançou a diferença do mês no banco de horas', loja.id,
+    { loja: loja.id, ym, pessoas: limpos.length, total: soma(limpos), ...(antes.length ? { antes: { pessoas: antes.length, total: soma(antes) } } : {}) });
   packCache.clear();
   res.json({ ok: true, ids });
 });

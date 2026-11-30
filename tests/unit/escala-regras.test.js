@@ -589,3 +589,38 @@ test('ESC-19: banco de horas — feriado (nome nas vendas), folga pelo banco (no
   assert.strictEqual(R.pessoas.get('GABRIELLY').saldo, 720 - 420 + 60, '+12h do feriado − jornada da folga + 1h');
   assert.strictEqual(TS.bancoHoras.acertoDe(cfg, '2026-11-20', 'Gabi'), 'banco', 'o acerto do feriado acha a pessoa pelo nome da escala');
 });
+
+// ======================= ESC-INI-01: na escala desde (pedido do dono, 30/11/2026) =======================
+// Pessoa nova entra na equipe sem aparecer nos meses de antes: pessoas[i].inicio ('AAAA-MM-DD'; vazio = sempre).
+test('ESC-INI-01: antes da data de entrada a pessoa não tem turno (escala, meta por horas); do dia em diante, sim', () => {
+  const TS = painel();
+  TS.carregar(vendasCalmas(), loja({ funcionamento: func(), equipe: equipe3({ pessoas: [{ nome: 'ANA' }, { nome: 'BIA', inicio: '2026-09-16' }, { nome: 'CAU' }] }) }));
+  const r = js(TS.escalaTurnos('2026-08-01', '2026-09-30'));
+  const dela = r.turnos.filter((t) => t.escala === 'BIA');
+  assert.ok(!dela.some((t) => t.iso < '2026-09-16'), 'nenhum turno antes de 16/09 (nem em agosto)');
+  assert.ok(dela.some((t) => t.iso >= '2026-09-16'), 'trabalha a partir de 16/09');
+  assert.ok(r.turnos.some((t) => t.escala === 'ANA' && t.iso < '2026-09-01'), 'quem não tem data continua em todos os meses');
+});
+
+test('ESC-INI-01: Equipe e regras tem "Na escala desde" (data, com ⓘ) por pessoa', () => {
+  const TS = painel();
+  TS.carregar(vendasCalmas(), loja({ funcionamento: func(), equipe: equipe3({ pessoas: [{ nome: 'ANA' }, { nome: 'BIA', inicio: '2026-09-16' }, { nome: 'CAU' }] }) }));
+  const raiz = desenhar(TS, 'equipe');
+  const ins = achar(raiz, (n) => n.tag === 'input' && 'data-inicio' in n.attrs);
+  assert.strictEqual(ins.length, 3, 'um campo por pessoa');
+  assert.strictEqual(ins[0].attrs.type, 'date');
+  assert.strictEqual(String(ins[1].attrs.value), '2026-09-16');
+  assert.ok(!ins[0].attrs.value, 'sem data = desde sempre');
+  assert.ok(achar(raiz, (n) => n.tag === 'th' && /Na escala desde/.test(n.textContent) && achar(n, (x) => x.tag === 'dica').length).length, 'ⓘ na coluna');
+});
+
+test('ESC-INI-01: o servidor aceita data válida ou vazio em pessoas[i].inicio e recusa o resto', () => {
+  const val = validarOperacaoSrv();
+  const f = Object.fromEntries(DIAS.map((d) => [d, { abre: '10:00', fecha: '18:00', fechado: false }]));
+  const op = (inicio) => ({ funcionamento: f, equipe: { funcionarios: 2, cargaSemanal: 44, escala: '6x1', intervalo: 60, capacidade: 4, pessoas: [{ nome: 'BIA', ...(inicio === undefined ? {} : { inicio }) }, { nome: 'ANA' }] } });
+  assert.strictEqual(val(op(undefined), []), null);
+  assert.strictEqual(val(op(''), []), null);
+  assert.strictEqual(val(op('2026-09-16'), []), null);
+  assert.match(val(op('16/09/2026'), []), /Data de entrada na escala de BIA inválida/);
+  assert.match(val(op(20260916), []), /Data de entrada na escala de BIA inválida/);
+});

@@ -230,6 +230,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ESC-18 | Horário do feriado: data > padrão de feriados > dia da semana | `TS.horarioFeriado` | `esc` "horário do feriado no cabeçalho"; `feriados-regras.test.js` | ✅ |
 | FER-FECHA-01 | 25/12, 01/01 e 01/05 a loja não abre (decisão do dono, 30/11/2026): vale mais que o padrão de feriados e o horário do dia; só o horário definido para a própria data (tela Feriados) muda — escala, meta e dias abertos seguem | `public/js/feriados.js` (`TS.DIAS_FECHADOS`, `TS.horarioFeriado` origem `fixo`); servidor pelo mesmo arquivo (`src/indicadores.js`) | `feriados-regras.test.js` FER-FECHA-01 | ✅ |
 | ESC-19 | Férias aparecem na escala e travam o dia; a pessoa da escala liga às vendas pelo "Vendedor no AppNext" escolhido em Equipe e regras (ou pelo nome): férias, meta de hoje por horas, rendimento e banco de horas | `TS.vendedorDaPessoa`/`TS.nomeNasVendas` (core.js); `escalaDoMes`, `turnosDoPeriodo`, `TS.editorOperacao`, `bancohoras.js`; `validarOperacao` (src/admin-api.js) | `etapa5-escala-clientes.test.js`; `escala-regras.test.js`; `escala-vendedor.spec.js` | ✅ — corrigido, ver B-06 |
+| ESC-INI-01 | "Na escala desde" por pessoa (Equipe e regras): antes da data a pessoa aparece com "—" na Escala do mês, sem turno nem ajuste, fora de "Deveria trabalhar", da diferença do mês (banco) e da meta de hoje; vazio = todos os meses; o servidor aceita só data válida | `pessoasDe`, `escalaDoMes` (tipo `antes`), `TS.editorOperacao` (public/js/mapa.js); `validarOperacao` (src/admin-api.js) | `escala-regras.test.js`; `escala-vendedor.spec.js` | ✅ |
 | ESC-20 | Feriado: fechado = Fechado; com horário = turno cortado; <1h = folga | `escalaDoMes` | `escala-regras.test.js` | ✅ |
 | ESC-21 | Ajuste manual trava a escolha e refaz as colegas; salva com permissão e auditoria | `mapa.js`; `/api/escala-ajustes` | `esc` "atalhos Abre/Meio/Fecha"; `etapa5-escala-clientes.test.js` | ✅ — corrigido, ver M-11 |
 | ESC-22 | Repetir ajustes nos mesmos dias da semana (sem feriados; férias tiradas no editor e no replicar) | `ajustesQueRepetem`; `mapa.js` | `escala-regras.test.js` (2 testes) | ✅ |
@@ -255,7 +256,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | BANCO-10 | E-mail e PDF do fechamento: feriado "→ banco"/"→ pagar", "Feriados a pagar (em dobro)", "Banco de horas" (saldo e o de antes), "Horas de feriado a pagar" no total; PDF com colunas Acerto/Vale (×2) e o quadro do mês; PDF da escala com B/P no feriado, "Folga (banco)" e o saldo de cada pessoa (coluna do resumo, ESC-DEVE-01) | `contabilidade.js`; `extras.js` (`paginasFechamento`); `mapa.js` (`saldoBanco`) | `banco-horas.spec` BANCO-10; `cobertura-contas.test.js` BANCO-10 (páginas do PDF do fechamento: resumo, Acerto e Vale ×2, quadro do banco) | 🟡 — o PDF da escala (`mapa.js`) ainda sem teste |
 | BANCO-ZERO-01 | Zerar o banco a partir de uma data (pedido do dono, 30/11/2026): tudo antes dela deixa de contar no saldo (feriados, folgas e lançamentos ficam guardados); dá para desfazer; só admin e franqueado, auditado | `public/js/bancohoras.js` (`zeroDe`, `movimentos`, `formZerar`); `server.js` `POST /api/banco-horas/zerar` | `bancohoras.test.js` BANCO-ZERO-01; `banco-horas.spec.js` BANCO-ZERO-01 | ✅ |
 | BANCO-IMP-01 | Importar o saldo que cada pessoa trazia de antes, numa data (a do zero, por padrão): lançamento "Saldo trazido de antes" (`imp: true`) por pessoa, que dá para apagar no extrato; a hora devida trazida vence no prazo a partir dessa data; só admin e franqueado, auditado | `public/js/bancohoras.js` (`formImportar`); `server.js` `POST /api/banco-horas/importar` | `bancohoras.test.js` BANCO-IMP-01; `banco-horas.spec.js` BANCO-IMP-01 | ✅ |
-| BANCO-DIF-01 | Escala do mês → "Lançar a diferença final do mês no banco" (pedido do dono, 30/11/2026): só depois que o mês acaba, uma vez por mês, com confirmação mostrando cada pessoa; vira um lançamento por pessoa (horas líquidas − deveria trabalhar) no último dia do mês, marcado `dif`; "desfazer" tira os do mês; quem lança no banco, auditado | `public/js/mapa.js` (`difBanco` em `cartaoMes`); `server.js` `POST /api/banco-horas/diferenca` | `banco-horas.spec.js` BANCO-DIF-01; `bancohoras.test.js` BANCO-DIF-01 | ✅ |
+| BANCO-DIF-01 | Escala do mês → "Lançar a diferença final do mês no banco" (pedido do dono, 30/11/2026; prazo e "uma vez" trocados pela BANCO-DIF-02), com confirmação mostrando cada pessoa; vira um lançamento por pessoa (horas líquidas − deveria trabalhar) no último dia do mês, marcado `dif`; "desfazer" tira os do mês; quem lança no banco, auditado | `public/js/mapa.js` (`difBanco` em `cartaoMes`); `server.js` `POST /api/banco-horas/diferenca` | `banco-horas.spec.js` BANCO-DIF-01; `bancohoras.test.js` BANCO-DIF-01 | ✅ |
+| BANCO-DIF-02 | Diferença do mês a qualquer momento (decisão do dono, 30/11/2026): o mês em andamento também lança (data de hoje; mês futuro recusado); lançar de novo substitui os lançamentos `dif` do mês (nunca duplica), auditado com o antes; quando a diferença de agora difere da lançada, aviso "A escala mudou desde então" com "Atualizar no banco" | `public/js/mapa.js` (`difBanco`); `server.js` `POST /api/banco-horas/diferenca` | `banco-horas.spec.js` BANCO-DIF-01/02; `bancohoras.test.js` BANCO-DIF-01/02 | ✅ |
 | ESC-DEVE-01 | Resumo do mês da escala (pedido do dono, 26/11/2026): coluna "Deveria trabalhar" = carga semanal ÷ 7 × dias do mês, sem férias e feriados com a loja fechada; embaixo das horas líquidas, a diferença; coluna "Saldo do banco" (saldo de hoje); no celular, "líquidas de Xh", diferença e banco; no PDF da escala o saldo fica só nessa coluna | `mapa.js` (`deveria`, `resumoMes`, `tabelaMob`) | `banco-horas.spec` "ESC-DEVE-01" | ✅ |
 
 ## 8. Equipe, metas e comissão (EQP)
@@ -899,7 +901,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | NF-e, devolução e notas de entrada (NFE) | 59 | 55 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
-| Escala, horários, feriados e férias (ESC) | 49 | 48 | 1 | 0 |
+| Escala, horários, feriados e férias (ESC) | 51 | 50 | 1 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 84 | 78 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
@@ -909,7 +911,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **583** | **565 (97%)** | **18 (3%)** | **0 (0%)** |
+| **Total** | **585** | **567 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
