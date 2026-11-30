@@ -133,8 +133,12 @@
     // no site de verdade, a checagem por tamanho deixava a janela passar sem ser aceita
     const fechado = (e) => { for (let x = e; x && x.nodeType === 1; x = x.parentElement) if (w.getComputedStyle(x).display === 'none') return true; return false; };
     const achados = [...d.querySelectorAll('a,button,input,span,div,label,td')].filter((b) => RE_TODOS.test(txt(b)) && !fechado(b));
+    // loja real (30/11/2026): o diagnóstico achava o botão e esta busca não (o texto dele não era exatamente o esperado) —
+    // o botão do site tem id fixo (…ucVendaConjunta_btnConfirmarVenda): vale também por ele
+    const porId = [...d.querySelectorAll('[id$="btnConfirmarVenda"], [id*="VendaConjunta"][id*="Confirmar"]')].filter((b) => !fechado(b) && /^(INPUT|BUTTON|A)$/.test(b.tagName));
+    if (porId.length) achados.push(porId[porId.length - 1]);
     if (!achados.length) return null;
-    const el = achados[achados.length - 1]; // o mais interno com o texto
+    const el = achados[achados.length - 1]; // o mais interno com o texto (ou o botão pelo id)
     const botao = el.closest('a,button,input,[onclick]') || el;
     const janela = botao.closest('.modal, .modal-content, [role=dialog], .ui-dialog') || d;
     const itens = [...janela.querySelectorAll('table tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim())).filter((c) => c.length >= 4 && /\d/.test(c[0]))
@@ -187,8 +191,8 @@
       const bot = bots.map((e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id.replace(/^ctl00_ContentPlaceHolder1_/, '') : ''}`).slice(0, 3).join(' ');
       const inp = bots.find((e) => e.tagName === 'INPUT' || e.tagName === 'BUTTON');
       // do botão de envio: tipo, se está dentro do formulário, se está desligado e se o site tem o postback
-      const det = inp ? ` (${inp.type || '?'}${inp.form ? '' : ', fora do form'}${inp.disabled ? ', desligado' : ''}${typeof w.__doPostBack === 'function' ? ', postback' : ''})` : '';
-      return `janelas: ${jan || 'nenhuma'} | botão "Colocar Todos": ${bot || 'não achei'}${det} | texto "Venda Conjunta": ${/venda\s+conjunta/i.test(d.body ? d.body.textContent : '') ? 'sim' : 'não'}`.slice(0, 230);
+      const det = inp ? ` (${inp.type || '?'}${inp.form ? '' : ', fora do form'}${inp.disabled ? ', desligado' : ''}${typeof w.__doPostBack === 'function' ? ', postback' : ''}, texto "${String(inp.value || inp.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)}")` : '';
+      return `janelas: ${jan || 'nenhuma'} | botão "Colocar Todos": ${bot || 'não achei'}${det} | texto "Venda Conjunta": ${/venda\s+conjunta/i.test(d.body ? d.body.textContent : '') ? 'sim' : 'não'}`.slice(0, 280);
     } catch { return ''; }
   }
   const ajustar = (qtd, c) => { let q = Math.max(qtd, c.min || 0); q = Math.round(Math.ceil(q / c.mult - 1e-9) * c.mult * 1000) / 1000; if (c.max && q > c.max) q = Math.floor(c.max / c.mult + 1e-9) * c.mult; return q; };

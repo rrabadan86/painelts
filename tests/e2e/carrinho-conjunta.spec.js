@@ -144,7 +144,20 @@ test('venda conjunta: botão de envio do ASP.NET fora do formulário — o cliqu
   expect(um.achou).toBe(true);
   expect(um.aceito, 'o clique sozinho não envia (o caso da loja)').toBe(0);
   expect(um.diag).toContain('vendaConjuntaModal=block');
-  expect(um.diag).toContain('input#ucVendaConjunta_btnConfirmarVenda (submit, fora do form)');
+  expect(um.diag).toContain('input#ucVendaConjunta_btnConfirmarVenda (submit, fora do form,');
   expect((await rodar(page, pagina(false), 'tentativa2')).aceito, '2ª: envia o formulário com o botão').toBe(1);
   expect((await rodar(page, pagina(true), 'tentativa3')).aceito, '3ª: postback do site pelo nome do botão').toBe(1);
+});
+
+// loja real (30/11/2026, versão 164): o diagnóstico achava "input#ucVendaConjunta_btnConfirmarVenda (submit, postback)" mas
+// o favorito nem tentava (sem "aceitei…" no erro): o texto do botão não era exatamente "Colocar Todos no Carrinho". Agora o
+// botão vale também pelo id fixo do site, e o diagnóstico mostra o texto dele.
+test('venda conjunta: o botão do site vale pelo id (…ucVendaConjunta_btnConfirmarVenda) mesmo com outro texto', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  const html = `<body><form id="aspnetForm"><div id="vendaConjuntaModal" class="modal fade in" style="display:block"><div class="modal-body"><h4>Venda Conjunta</h4>${TABELA}<p><input type="submit" id="ctl00_ContentPlaceHolder1_ucVendaConjunta_btnConfirmarVenda" name="ctl00$ContentPlaceHolder1$ucVendaConjunta$btnConfirmarVenda" value="Colocar Todos no Carrinho »" onclick="window.aceito=(window.aceito||0)+1;return false"></p></div></div></form></body>`;
+  const r = await rodar(page, html, 'clicar');
+  expect(r.achou, 'acha o botão pelo id').toBe(true);
+  expect(r.aceito).toBe(1);
+  expect(r.itens).toEqual([{ cod: '79161', nome: 'Infusor Mug Royal Horse', qtd: 2, preco: 33 }]);
+  expect(r.diag).toContain('texto "Colocar Todos no Carrinho »"');
 });
