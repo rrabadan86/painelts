@@ -114,9 +114,18 @@ def venda_conjunta(page):
       const j = b.closest('.modal, .modal-content, [role=dialog], .ui-dialog') || document;
       const itens = [...j.querySelectorAll('table tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.replace(/\\s+/g, ' ').trim()))
         .filter((c) => c.length >= 4 && /\\d/.test(c[0])).map((c) => ({ cod: c[0], nome: c[1], qtd: num(c[c.length - 2]), preco: num(c[c.length - 1]) }));
-      b.click();
+      document.querySelectorAll('[data-tsc-todos]').forEach((x) => x.removeAttribute('data-tsc-todos'));
+      b.setAttribute('data-tsc-todos', '1');
       return itens;
     }""")
+    if itens is None:
+        return None
+    # o clique de verdade do navegador (como o de uma pessoa): na loja real (30/11/2026) o clique por script no
+    # <input type="submit"> do ASP.NET não fazia o site reagir; sem conseguir, cai no clique por script
+    try:
+        page.locator('[data-tsc-todos="1"]').last.click(timeout=5000)
+    except Exception:  # noqa: BLE001
+        page.evaluate("() => { const b = document.querySelector('[data-tsc-todos=\"1\"]'); if (b) b.click(); }")
     return itens
 
 
