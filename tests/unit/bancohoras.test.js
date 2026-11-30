@@ -72,3 +72,35 @@ test('BANCO-06: resumo do mês para o fechamento (saldo anterior, entrou, saiu, 
   assert.deepStrictEqual({ inicio: m.inicio, entrou: m.entrou, saiu: m.saiu, venceu: m.venceu, fim: m.fim }, { inicio: -1200, entrou: 720, saiu: 0, venceu: 0, fim: -480 });
   assert.strictEqual(BH.sinal(-480), '−8h00');
 });
+
+test('BANCO-ZERO-01 / BANCO-IMP-01: zerar a partir de uma data (o antes não conta) e importar o saldo trazido de antes', () => {
+  const base = { ...eq, bancoHoras: { desde: '2026-11', prazo: 6, lanc: [{ id: 'x', nome: 'ANA', data: '2026-11-10', min: 300, motivo: 'antigo' }] },
+    escalaAjustes: { '2026-11': { '2026-11-12': { ANA: { tipo: 'folga', banco: true } } }, '2026-12': { '2026-12-10': { ANA: { tipo: 'folga', banco: true } } } } };
+  const feriados = fer([{ data: '2026-11-20', nome: 'Consciência', horas: { ANA: 480 } }, { data: '2026-12-08', nome: 'N. Sra.', horas: { ANA: 360 } }]);
+  const antes = BH.calcular(base, { ate: '2026-12-31', feriadosDoMes: feriados }).pessoas.get('ANA').saldo;
+  assert.strictEqual(antes, 300 - 440 + 960 - 440 + 720);
+  // zerado em 01/12: só conta o de dezembro em diante (folga de 10/12 e feriado de 08/12)
+  const z = { ...base, bancoHoras: { ...base.bancoHoras, zero: { data: '2026-12-01' } } };
+  assert.strictEqual(BH.zeroDe(z), '2026-12-01');
+  assert.strictEqual(BH.calcular(z, { ate: '2026-12-31', feriadosDoMes: feriados }).pessoas.get('ANA').saldo, 720 - 440);
+  // saldo trazido de antes, na data do zero: entra no saldo e no extrato como "Saldo trazido de antes"
+  const imp = { ...z, bancoHoras: { ...z.bancoHoras, lanc: [...z.bancoHoras.lanc, { id: 'i', nome: 'ANA', data: '2026-12-01', min: -600, imp: true, motivo: 'planilha' }] } };
+  const p = BH.calcular(imp, { ate: '2026-12-31', feriadosDoMes: feriados }).pessoas.get('ANA');
+  assert.strictEqual(p.saldo, -600 + 720 - 440);
+  assert.match(p.ext.find((m) => m.imp).txt, /^Saldo trazido de antes · planilha/);
+  // a hora devida trazida (sem crédito depois para compensar) vence no prazo a partir da data da importação
+  assert.strictEqual(BH.calcular(imp, { ate: '2027-06-02', feriadosDoMes: fer([]) }).pessoas.get('ANA').ext.some((m) => m.tipo === 'venceu'), true);
+});
+
+test('BANCO-ZERO-01 / BANCO-IMP-01 (servidor): zerar e importar só admin e franqueado da loja, auditados', () => {
+  const srv = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'server.js'), 'utf8');
+  assert.match(srv, /const soGestorBanco = \(req, res\) => \{ if \(req\.perfil !== 'admin' && req\.perfil !== 'franqueado'\)/);
+  for (const rota of ['zerar', 'importar']) {
+    const i = srv.indexOf(`app.post('/api/banco-horas/${rota}'`);
+    assert.ok(i > 0, rota);
+    const corpo = srv.slice(i, srv.indexOf('\napp.', i + 10));
+    assert.match(corpo, /lojaBanco\(req, res\)/, `${rota}: confere a loja e o X-Painel`);
+    assert.match(corpo, /soGestorBanco\(req, res\)/, `${rota}: só admin e franqueado`);
+    assert.match(corpo, /C\.auditar\(/, `${rota}: auditado`);
+  }
+});

@@ -153,13 +153,42 @@
     if (hr && /^javascript:/i.test(hr)) { try { el.ownerDocument.defaultView.eval(decodeURIComponent(hr.replace(/^javascript:/i, ''))); return; } catch { /* cai no clique */ } }
     clicar(el);
   }
+  /**
+   * Botão de envio do site (ASP.NET: <input type="submit" id="…btnConfirmarVenda">): na loja real (30/11/2026) o clique do
+   * favorito não fez o site reagir e a janela ficou aberta. Envia o formulário com esse botão (como o Enter faria), mesmo que a
+   * janela tenha sido levada para fora do <form> (põe o atributo form) — o site recebe o nome do botão e faz o que o clique faria.
+   */
+  function enviarForm(el) {
+    const d = el.ownerDocument;
+    let f = el.form;
+    if (!f) { f = d.forms[0]; if (!f) return clicar(el); if (!f.id) f.id = 'tscForm'; el.setAttribute('form', f.id); }
+    if (typeof f.requestSubmit === 'function') f.requestSubmit(el); else el.click();
+  }
+  /** 3ª tentativa: o "postback" do ASP.NET direto pelo nome do botão (o mesmo que o site chama por dentro) */
+  function postback(el) {
+    const w = el.ownerDocument.defaultView;
+    const nome = el.getAttribute && (el.getAttribute('name') || '');
+    if (nome && typeof w.__doPostBack === 'function') { w.__doPostBack(nome, ''); return; }
+    enviarForm(el);
+  }
+  const ENVIO = (el) => el && /^(INPUT|BUTTON)$/.test(el.tagName) && /^(submit|image)$/i.test(el.type || (el.tagName === 'BUTTON' ? 'submit' : ''));
+  /** aceitar a venda conjunta: 1º o clique; 2º o envio do formulário com o botão (ou o link dele); 3º o postback do site */
+  function aceitarConjunta(el, n) {
+    if (n <= 1) return clicar(el);
+    if (n === 2) return ENVIO(el) ? enviarForm(el) : seguirLink(el);
+    return ENVIO(el) ? postback(el) : clicar(el);
+  }
   /** o que havia na página quando o site não confirmou: ajuda a descobrir por que (sem dado de cliente; só janelas e botões) */
   function diagnostico(d) {
     try {
       const w = d.defaultView;
       const jan = [...d.querySelectorAll('.modal,[role=dialog],.ui-dialog')].map((m) => `${m.id || String(m.className).split(' ')[0] || m.tagName}=${w.getComputedStyle(m).display}`).slice(0, 6).join(' ');
-      const bot = [...d.querySelectorAll('*')].filter((e) => !e.children.length && /colocar\s+todos/i.test(e.tagName === 'INPUT' ? e.value || '' : e.textContent || '')).map((e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}`).slice(0, 3).join(' ');
-      return `janelas: ${jan || 'nenhuma'} | botão "Colocar Todos": ${bot || 'não achei'} | texto "Venda Conjunta": ${/venda\s+conjunta/i.test(d.body ? d.body.textContent : '') ? 'sim' : 'não'}`.slice(0, 190);
+      const bots = [...d.querySelectorAll('*')].filter((e) => !e.children.length && /colocar\s+todos/i.test(e.tagName === 'INPUT' ? e.value || '' : e.textContent || ''));
+      const bot = bots.map((e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id.replace(/^ctl00_ContentPlaceHolder1_/, '') : ''}`).slice(0, 3).join(' ');
+      const inp = bots.find((e) => e.tagName === 'INPUT' || e.tagName === 'BUTTON');
+      // do botão de envio: tipo, se está dentro do formulário, se está desligado e se o site tem o postback
+      const det = inp ? ` (${inp.type || '?'}${inp.form ? '' : ', fora do form'}${inp.disabled ? ', desligado' : ''}${typeof w.__doPostBack === 'function' ? ', postback' : ''})` : '';
+      return `janelas: ${jan || 'nenhuma'} | botão "Colocar Todos": ${bot || 'não achei'}${det} | texto "Venda Conjunta": ${/venda\s+conjunta/i.test(d.body ? d.body.textContent : '') ? 'sim' : 'não'}`.slice(0, 230);
     } catch { return ''; }
   }
   const ajustar = (qtd, c) => { let q = Math.max(qtd, c.min || 0); q = Math.round(Math.ceil(q / c.mult - 1e-9) * c.mult * 1000) / 1000; if (c.max && q > c.max) q = Math.floor(c.max / c.mult + 1e-9) * c.mult; return q; };
@@ -223,13 +252,17 @@
       for (let k = 0; k < 50 && depois === antes && !aviso; k++) {
         await Promise.race([recarregou, espera(500)]);
         // venda conjunta (mug + infusor): aceita "Colocar Todos no Carrinho" e continua esperando o carrinho mudar.
-        // Se a janela continuar aberta depois do clique, tenta mais uma vez seguindo o link do botão
-        const vc = aceitou < 2 ? vendaConjunta(doc()) : null;
+        // Se a janela continuar aberta depois do clique, tenta de novo enviando o formulário com o botão e, por último, pelo
+        // postback do site (loja real, 30/11/2026: o clique não bastou no <input type="submit"> do ASP.NET)
+        const vc = aceitou < 3 ? vendaConjunta(doc()) : null;
         if (vc) {
           if (!junto) junto = vc.itens;
           aceitou++;
-          const de = agir(() => (aceitou === 1 ? clicar(vc.botao) : seguirLink(vc.botao))).catch(() => null);
+          const de = agir(() => aceitarConjunta(vc.botao, aceitou)).catch(() => null);
           await Promise.race([de, espera(1500)]);
+          // antes de tentar de outro jeito, dá tempo ao site (o pedido pode estar a caminho): até 6 s esperando o carrinho
+          // mudar ou a janela fechar — duas tentativas juntas poderiam pôr o produto duas vezes
+          for (let w = 0; w < 9 && topoCarrinho(doc()) === antes && vendaConjunta(doc()); w++) await espera(500);
           depois = topoCarrinho(doc());
           continue;
         }

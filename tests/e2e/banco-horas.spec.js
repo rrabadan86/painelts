@@ -92,3 +92,23 @@ test('ESC-DEVE-01: resumo do mês da escala mostra quanto deveria trabalhar (car
     await expect(res.locator('.esc-dif').first()).toHaveText(/^ ?[+−]?\d+h/);
   }
 });
+
+test('BANCO-ZERO-01 / BANCO-IMP-01: zerar a partir de uma data e importar o saldo de cada pessoa', async ({ page }) => {
+  await abrir(page, '#mapa');
+  await page.getByRole('tab', { name: 'Banco de horas' }).click();
+  await page.locator('[data-bh=zerar]').click();
+  await page.locator('[data-bh=form-zero] .btn.primary').click();
+  const jan = page.locator('.ts-aviso-bg').last();
+  await expect(jan).toContainText('Zerar o banco de horas');
+  await jan.getByRole('button', { name: 'Zerar' }).click();
+  await expect(page.locator('[data-bh=zero-info]')).toContainText('Banco zerado em');
+  await expect(page.locator('.heroi')).toContainText('0h00'); // tudo antes de hoje deixou de contar
+  // depois de zerar, abre a importação: o saldo de uma pessoa entra e aparece no extrato
+  const campo = page.locator('[data-bh=form-imp] .bh-imp-h').first();
+  await campo.fill('-3:30');
+  await page.fill('#bh-imp-motivo', 'Planilha antiga');
+  await page.locator('[data-bh=form-imp] .btn.primary').click();
+  await expect(page.locator('.heroi')).toContainText('−3h30');
+  await page.locator('main table.t tbody tr, main .lmob-it').filter({ hasText: '−3h30' }).first().click();
+  await expect(page.locator('.bh-ext')).toContainText('Saldo trazido de antes · Planilha antiga');
+});

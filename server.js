@@ -497,6 +497,8 @@ app.use('/api/demo', (req, res, next) => {
 app.put('/api/demo/banco-horas/regras', (req, res) => res.json({ ok: true, demo: true }));
 app.post('/api/demo/banco-horas/lanc', (req, res) => res.json({ ok: true, demo: true, id: 'demo' + Date.now().toString(36) }));
 app.post('/api/demo/banco-horas/lanc/apagar', (req, res) => res.json({ ok: true, demo: true }));
+app.post('/api/demo/banco-horas/zerar', (req, res) => res.json({ ok: true, demo: true }));
+app.post('/api/demo/banco-horas/importar', (req, res) => res.json({ ok: true, demo: true, ids: ((req.body && req.body.saldos) || []).map((_, k) => 'demo' + k + Date.now().toString(36)) }));
 app.get('/api/demo/novidades', (req, res) => {
   // apresentação: a janela não abre sozinha (nada é guardado); pelo menu, mostra as novidades de quem vê tudo
   const NOV = require('./src/novidades');
@@ -3670,6 +3672,49 @@ app.post('/api/banco-horas/lanc', express.json({ limit: '10kb' }), (req, res) =>
   C.auditar(req.user, 'lançou no banco de horas', loja.id, { loja: loja.id, pessoa: nome, data: b.data, min });
   packCache.clear();
   res.json({ ok: true, id });
+});
+// BANCO-ZERO-01 / BANCO-IMP-01 (pedido do dono, 30/11/2026): zerar o banco a partir de uma data e importar o saldo que cada
+// pessoa trazia — só admin e franqueado da loja (mexe no saldo de todos), auditados
+const soGestorBanco = (req, res) => { if (req.perfil !== 'admin' && req.perfil !== 'franqueado') { res.status(403).json({ erro: 'Só o administrador e o franqueado zeram ou importam o banco de horas.' }); return false; } return true; };
+app.post('/api/banco-horas/zerar', express.json({ limit: '2kb' }), (req, res) => {
+  const loja = lojaBanco(req, res); if (!loja) return;
+  if (!soGestorBanco(req, res)) return;
+  const data = req.body && req.body.data;
+  const hoje = C.diaSP(Date.now());
+  if (data !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(data || '') || data > hoje)) return res.status(400).json({ erro: 'Escolha uma data até hoje.' });
+  const por = (C.usuario(req.user) || {}).nome || req.user;
+  C.alterar((cfg) => { const l = cfg.lojas.find((x) => x.id === loja.id); l.bancoHoras = { ...(l.bancoHoras || {}), zero: data ? { data, por: String(por).slice(0, 40), em: new Date().toISOString() } : null }; });
+  C.auditar(req.user, data ? 'zerou o banco de horas' : 'desfez o zero do banco de horas', loja.id, { loja: loja.id, data: data || null });
+  packCache.clear();
+  res.json({ ok: true });
+});
+app.post('/api/banco-horas/importar', express.json({ limit: '20kb' }), (req, res) => {
+  const loja = lojaBanco(req, res); if (!loja) return;
+  if (!soGestorBanco(req, res)) return;
+  const b = req.body || {};
+  const hoje = C.diaSP(Date.now());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.data || '') || b.data > hoje) return res.status(400).json({ erro: 'Escolha uma data até hoje.' });
+  const zero = (((C.get().lojas.find((x) => x.id === loja.id) || {}).bancoHoras || {}).zero || {}).data;
+  if (zero && b.data < zero) return res.status(400).json({ erro: 'A data precisa ser a partir do zero do banco: antes dele nada conta.' });
+  const saldos = Array.isArray(b.saldos) ? b.saldos.slice(0, 100) : [];
+  const limpos = [];
+  for (const x of saldos) {
+    const nome = String((x && x.nome) || '').trim().toUpperCase().slice(0, 60), min = Number(x && x.min);
+    if (!nome || !Number.isInteger(min) || !min || Math.abs(min) > 999 * 60) return res.status(400).json({ erro: `Confira o saldo de ${nome || 'uma pessoa'} (até 999h).` });
+    limpos.push({ nome, min });
+  }
+  if (!limpos.length) return res.status(400).json({ erro: 'Digite o saldo de pelo menos uma pessoa.' });
+  const motivo = String(b.motivo || '').replace(/[\r\n]/g, ' ').trim().slice(0, 120);
+  const por = String((C.usuario(req.user) || {}).nome || req.user).slice(0, 40);
+  const ids = limpos.map(() => crypto.randomBytes(6).toString('hex'));
+  C.alterar((cfg) => {
+    const l = cfg.lojas.find((x) => x.id === loja.id);
+    l.bancoHoras = l.bancoHoras || {};
+    l.bancoHoras.lanc = [...(l.bancoHoras.lanc || []), ...limpos.map((x, k) => ({ id: ids[k], nome: x.nome, data: b.data, min: x.min, motivo, imp: true, por, em: new Date().toISOString() }))].slice(-2000);
+  });
+  C.auditar(req.user, 'importou saldos do banco de horas', loja.id, { loja: loja.id, data: b.data, pessoas: limpos.length, total: limpos.reduce((s, x) => s + x.min, 0) });
+  packCache.clear();
+  res.json({ ok: true, ids });
 });
 app.post('/api/banco-horas/lanc/apagar', express.json({ limit: '5kb' }), (req, res) => {
   const loja = lojaBanco(req, res); if (!loja) return;

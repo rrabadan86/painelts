@@ -44,7 +44,7 @@ test('Escala: abertura às 09:40 tem gente desde 09:40 (antes começava 10:00) e
 });
 
 // Intervalo configurável por faixa de jornada: acima de 8h e até 8h
-test('Escala: intervalo da jornada acima de 8h e o da jornada de até 8h são configurados à parte', async ({ page }) => {
+test('Escala: intervalo da jornada acima de 7h e o da jornada de até 7h são configurados à parte', async ({ page }) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS._escala && TS._intervalo && TS.editorOperacao);
   const r = await page.evaluate(() => {
     const { intervaloMin, abaixoClt } = TS._intervalo;
@@ -60,23 +60,23 @@ test('Escala: intervalo da jornada acima de 8h e o da jornada de até 8h são co
     const labels = [...box.querySelectorAll('label span')].map((x) => x.textContent);
     const info = box.querySelector('.op-int-info');
     return {
-      acima: intervaloMin({ intervalo: 90, intervaloAte8: 30 }, 528), ate8: intervaloMin({ intervalo: 90, intervaloAte8: 30 }, 440),
+      acima: intervaloMin({ intervalo: 90, intervaloAte8: 30 }, 528), ate8: intervaloMin({ intervalo: 90, intervaloAte8: 30 }, 400), acima7h20: intervaloMin({ intervalo: 90, intervaloAte8: 30 }, 440),
       semCampo7h: intervaloMin({ intervalo: 60 }, 440), semCampo5h: intervaloMin({ intervalo: 60 }, 300), curta: intervaloMin({ intervalo: 60, intervaloAte8: 30 }, 200),
       clt: [abaixoClt(440, 30), abaixoClt(440, 60), abaixoClt(300, 15), abaixoClt(300, 10)],
-      // blocos de 10 min: 6x1 44h = 7h20 exatas + 30 min de intervalo → 7h50; 5x2 44h = 8h48 (8h50 em blocos de 10 min) + 60 → 9h50
+      // blocos de 10 min: 6x1 44h = 7h20 exatas, acima de 7h → 60 min de intervalo (ESC-INT-7H-01) → 8h20; 5x2 44h = 8h48 (8h50 em blocos de 10 min) + 60 → 9h50
       seisPorUm: duracoes({ ...base, escala: '6x1', intervaloAte8: 30 }), cincoPorDois: duracoes({ ...base, escala: '5x2', intervaloAte8: 30 }),
       labels, info: info && info.textContent, infoNeg: info && info.classList.contains('neg'),
     };
   });
-  expect(r.acima).toBe(90); expect(r.ate8).toBe(30); expect(r.curta).toBe(0);
+  expect(r.acima).toBe(90); expect(r.ate8).toBe(30); expect(r.acima7h20).toBe(90); expect(r.curta).toBe(0); // ESC-INT-7H-01: acima de 7h, o intervalo cheio
   expect(r.semCampo7h).toBe(60); expect(r.semCampo5h).toBe(30); // sem o campo novo: igual a antes
   expect(r.clt).toEqual([true, false, false, true]);
-  expect(r.seisPorUm).toEqual([470]);
+  expect(r.seisPorUm).toEqual([500]);
   expect(r.cincoPorDois).toEqual([590]);
-  expect(r.labels).toContain('Intervalo — jornada acima de 8h (min)');
-  expect(r.labels).toContain('Intervalo — jornada de até 8h (min)');
-  expect(r.info).toMatch(/7h20 por dia → intervalo de 30 min/);
-  expect(r.infoNeg).toBe(true); // 30 min numa jornada acima de 6h fica abaixo da CLT: avisa
+  expect(r.labels).toContain('Intervalo — jornada acima de 7h (min)');
+  expect(r.labels).toContain('Intervalo — jornada de até 7h (min)');
+  expect(r.info).toMatch(/7h20 por dia → intervalo de 60 min/);
+  expect(r.infoNeg).toBe(false); // acima de 7h já vai o intervalo de 1h: dentro da CLT
 });
 
 // Ajuste manual: atalhos de um toque (abre/meio/fecha) com a jornada certa, relógio de 10 em 10 min e resumo na hora

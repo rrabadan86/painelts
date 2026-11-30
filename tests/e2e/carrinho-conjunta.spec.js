@@ -21,10 +21,11 @@ async function rodar(page, html, acao) {
     await new Promise((r) => { fr.onload = r; });
     const d = fr.contentDocument;
     const num = (s) => { const m = /-?[\d.]*\d(?:,\d+)?/.exec(String(s || '')); return m ? +m[0].replace(/\./g, '').replace(',', '.') : null; };
-    const f = new Function('num', `${trecho}; return { vendaConjunta, clicar, seguirLink, diagnostico };`)(num);
+    const f = new Function('num', `${trecho}; return { vendaConjunta, clicar, seguirLink, diagnostico, aceitarConjunta };`)(num);
     const vc = f.vendaConjunta(d);
     if (vc && acao === 'clicar') f.clicar(vc.botao);
     if (vc && acao === 'link') f.seguirLink(vc.botao);
+    if (vc && /^tentativa\d$/.test(acao)) f.aceitarConjunta(vc.botao, +acao.slice(-1));
     await new Promise((r) => setTimeout(r, 50));
     return { achou: !!vc, tag: vc ? vc.botao.tagName : null, itens: vc ? vc.itens : null, aceito: d.defaultView.aceito || 0, diag: f.diagnostico(d) };
   }, { html, trecho, acao });
@@ -129,4 +130,21 @@ test('aviso de estoque: bloco sem botão de fechar não esconde a página e não
   expect(r.fav, 'o mesmo bloco não volta a contar no produto seguinte').toBeNull();
   const conj = await avisos(page, janela('<a href="#">Colocar Todos no Carrinho</a>'), 0);
   expect(conj.antes).toBeNull();
+});
+
+// loja real (30/11/2026): diagnóstico "vendaConjuntaModal=block | botão: input#…ucVendaConjunta_btnConfirmarVenda" — o
+// <input type="submit"> do ASP.NET numa janela levada para fora do <form>: o clique por script não envia nada e a janela fica
+// aberta. A 2ª tentativa envia o formulário com o botão; a 3ª chama o postback do site pelo nome do botão.
+test('venda conjunta: botão de envio do ASP.NET fora do formulário — o clique não basta, o envio com o botão e o postback aceitam', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  const pagina = (postback) => `<body><form id="aspnetForm" onsubmit="window.aceito=(window.aceito||0)+((event.submitter&&event.submitter.name)==='ctl00$ContentPlaceHolder1$ucVendaConjunta$btnConfirmarVenda'?1:0);return false"></form>
+    ${postback ? '<script>window.__doPostBack=function(t){if(t===\'ctl00$ContentPlaceHolder1$ucVendaConjunta$btnConfirmarVenda\')window.aceito=(window.aceito||0)+1;}</script>' : ''}
+    <div id="vendaConjuntaModal" class="modal fade in" style="display:block"><div class="modal-body"><h4>Venda Conjunta</h4>${TABELA}<p><input type="submit" id="ctl00_ContentPlaceHolder1_ucVendaConjunta_btnConfirmarVenda" name="ctl00$ContentPlaceHolder1$ucVendaConjunta$btnConfirmarVenda" value="Colocar Todos no Carrinho"></p></div></div></body>`;
+  const um = await rodar(page, pagina(false), 'tentativa1');
+  expect(um.achou).toBe(true);
+  expect(um.aceito, 'o clique sozinho não envia (o caso da loja)').toBe(0);
+  expect(um.diag).toContain('vendaConjuntaModal=block');
+  expect(um.diag).toContain('input#ucVendaConjunta_btnConfirmarVenda (submit, fora do form)');
+  expect((await rodar(page, pagina(false), 'tentativa2')).aceito, '2ª: envia o formulário com o botão').toBe(1);
+  expect((await rodar(page, pagina(true), 'tentativa3')).aceito, '3ª: postback do site pelo nome do botão').toBe(1);
 });
