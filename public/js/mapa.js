@@ -1042,10 +1042,25 @@
     sel.addEventListener('change', () => { state.escMesYm = sel.value; TS.render(); });
     // ajustes manuais do mês (cópia de trabalho até salvar)
     const chaveAj = `${(cfg && cfg.id) || 'loja'}|${ym}`;
-    if (!state.escAj || state.escAj.chave !== chaveAj) state.escAj = { chave: chaveAj, dados: JSON.parse(JSON.stringify(((cfg && cfg.escalaAjustes) || {})[ym] || {})), sujo: false, sel: null };
+    // semana inteira na virada do mês (ESC-VIZ-01, mockup aprovado pelo dono em 30/11/2026): os dias do mês vizinho que
+    // caem nas semanas deste mês aparecem mais claros, com a escala daquele mês (mesma sequência do rodízio, pela data) e
+    // os ajustes salvos dele; dá para ajustar ali mesmo — o "Salvar ajustes" grava também no mês vizinho
+    const ymMais = (m, d) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + d, 1)).toISOString().slice(0, 7);
+    const ymAnt = ymMais(ym, -1), ymProx = ymMais(ym, 1);
+    const copiaAj = (m) => JSON.parse(JSON.stringify(((cfg && cfg.escalaAjustes) || {})[m] || {}));
+    if (!state.escAj || state.escAj.chave !== chaveAj) state.escAj = { chave: chaveAj, dados: copiaAj(ym), viz: { [ymAnt]: copiaAj(ymAnt), [ymProx]: copiaAj(ymProx) }, vizSujo: {}, sujo: false, sel: null };
     const AJ = state.escAj;
+    AJ.viz ||= {}; AJ.vizSujo ||= {};
+    for (const m of [ymAnt, ymProx]) if (!AJ.viz[m]) AJ.viz[m] = copiaAj(m);
+    /** onde fica o ajuste de um dia: o mês da tela ou o mês vizinho */
+    const ajDoDia = (iso) => (iso.slice(0, 7) === ym ? AJ.dados : AJ.viz[iso.slice(0, 7)]);
     const pode = TS.demo || TS.eu?.pode?.configurar || (TS.eu?.perfil === 'gerente' && (TS.eu.telas || []).includes('mapa')); // apresentação: ajusta na tela, não salva
     const E = escalaDoMes({ op, cfg, semanas, L, ym, need, ajustes: AJ.dados });
+    const VIZ = { [ymAnt]: escalaDoMes({ op, cfg, semanas, L, ym: ymAnt, need, ajustes: AJ.viz[ymAnt] }), [ymProx]: escalaDoMes({ op, cfg, semanas, L, ym: ymProx, need, ajustes: AJ.viz[ymProx] }) };
+    /** a escala do mês do dia (a da tela ou a do vizinho) */
+    const eDe = (iso) => (iso.slice(0, 7) === ym ? E : VIZ[iso.slice(0, 7)] || null);
+    const celDe = (i, iso) => { const X = eDe(iso); const k = X ? X.dias.indexOf(iso) : -1; return k >= 0 ? X.cel[i][k] : null; };
+    const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
     const nAj = Object.values(AJ.dados).reduce((s, o) => s + Object.keys(o).length, 0);
     const DS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
     const curto = (m) => (m % 60 ? hhmm(m) : `${Math.floor(m / 60)}h`);
@@ -1085,11 +1100,11 @@
     const bhAtivo = (iso) => !!(BHx && cfg && iso.slice(0, 7) >= BHx.regras(cfg).desde);
     const bhAcerto = (iso, i) => BHx.acertoDe(cfg, iso, E.pessoas[i].nome);
     const celula = (i, iso, paraPdf) => {
-      const k = E.dias.indexOf(iso);
-      if (k < 0) return h('td', { class: 'fora' });
-      const c = E.cel[i][k];
+      const c = celDe(i, iso);
+      if (!c) return h('td', { class: 'fora' });
+      const viz = iso.slice(0, 7) !== ym; // dia do mês vizinho: mais claro, não entra nos totais (ESC-VIZ-01)
       const sel = !paraPdf && AJ.sel && AJ.sel.iso === iso && AJ.sel.i === i;
-      const extra = (c.aj ? ' aj' : '') + (c.recalc ? ' recalc' : '') + (sel ? ' sel' : '') + (paraPdf ? '' : ' clicavel');
+      const extra = (c.aj ? ' aj' : '') + (c.recalc ? ' recalc' : '') + (sel ? ' sel' : '') + (paraPdf ? '' : ' clicavel') + (viz ? ' viz' : '');
       const clique = paraPdf || c.tipo === 'ferias' || c.tipo === 'fechado' ? null : () => { AJ.sel = { iso, i }; TS.render(); };
       const marca = c.aj ? (paraPdf ? '*' : ' •') : '';
       if (c.tipo === 'trab') {
@@ -1106,12 +1121,13 @@
         h('thead', null,
           h('tr', null, h('th', { class: 'l sem-nome' }, `Semana ${n}`, h('small', null, ` ${dentro[0].slice(8)}/${dentro[0].slice(5, 7)} a ${dentro[dentro.length - 1].slice(8)}/${dentro[dentro.length - 1].slice(5, 7)}`)),
             datas.map((d, j) => {
-              const fer = E.feriados.get(d);
+              const fer = (eDe(d) || E).feriados.get(d);
               // feriado: mostra o horário que a escala usou e de onde veio (o horário próprio da data, na tela Feriados, vale mais que o padrão)
               const hfx = fer && TS.horarioFeriado ? TS.horarioFeriado({ ...(cfg || {}), operacao: op }, d) : null;
               const hTxtF = hfx ? (hfx.fechado ? 'fechada' : `${hfx.abre}–${hfx.fecha}`) : '';
               const origF = hfx ? { data: 'horário próprio desta data (tela Feriados)', feriados: 'padrão de feriados (Horário e equipe)', semana: 'horário normal do dia' }[hfx.origem] : '';
-              return h('th', { class: (dowDe(d) === 0 ? 'dom' : '') + (fer ? ' fer' : '') + (E.dias.includes(d) ? '' : ' fora'), title: fer ? `${fer.nome}${hfx ? ` · loja ${hTxtF} (${origF})` : ''}` : '' }, h('span', null, DSN[dowDe(d)]), h('b', null, `${d.slice(8)}/${d.slice(5, 7)}`),
+              const vizD = !E.dias.includes(d);
+              return h('th', { class: (dowDe(d) === 0 ? 'dom' : '') + (fer ? ' fer' : '') + (vizD ? ' viz' : ''), title: (vizD ? `Dia de ${TS.MESES_LONGOS[+d.slice(5, 7) - 1].toLowerCase()}: mostrado para ver a semana inteira; não entra nas horas deste mês. ` : '') + (fer ? `${fer.nome}${hfx ? ` · loja ${hTxtF} (${origF})` : ''}` : '') }, vizD ? h('small', { class: 'viz-mes' }, MES_CURTO[+d.slice(5, 7) - 1]) : null, h('span', null, DSN[dowDe(d)]), h('b', null, `${d.slice(8)}/${d.slice(5, 7)}`),
                 fer ? h('small', null, fer.nome) : null, hfx ? h('small', { class: 'fer-hor' + (hfx.origem === 'data' ? ' proprio' : '') }, hfx.origem === 'data' ? `${hTxtF} ✎` : hTxtF) : null);
             }),
             h('th', { class: 'tot' }, 'Total', paraPdf ? null : TS.dica('Horas da pessoa na semana, da entrada à saída (com o intervalo).')), h('th', { class: 'tot' }, 'Líquida', paraPdf ? null : TS.dica('Horas da pessoa na semana sem o intervalo de almoço.')))),
@@ -1121,9 +1137,10 @@
           return h('tr', null, h('th', { class: 'l' }, p.nome), datas.map((d) => celula(i, d, paraPdf)), h('td', { class: 'tot' }, hTxt(tb)), h('td', { class: 'tot liq' }, hTxt(tl)));
         })),
         h('tfoot', null, h('tr', null, h('th', { class: 'l' }, 'Na loja'), datas.map((d) => {
-          const k = E.dias.indexOf(d);
+          const X = eDe(d), k = X ? X.dias.indexOf(d) : -1;
           if (k < 0) return h('td', { class: 'fora' });
-          const nP = E.cel.filter((row) => row[k].tipo === 'trab').length;
+          const nP = X.cel.filter((row) => row[k].tipo === 'trab').length;
+          if (X !== E) return h('td', { class: 'viz' }, X.cel.every((row) => row[k].tipo === 'fechado') ? '—' : `${nP} pessoa${nP === 1 ? '' : 's'}`);
           const fechado = lojaFechada(d);
           const min = minimoAberto(d);
           return h('td', { class: !fechado && min && nP < min ? 'neg' : '' }, fechado ? '—' : `${nP} pessoa${nP === 1 ? '' : 's'}`);
@@ -1154,36 +1171,37 @@
     // do mês uma linha por pessoa. O PDF e o computador continuam com a tabela.
     const tabelaMob = (ed) => {
       const hojeIso = TS.dayToIso ? TS.dayToIso(TS.todayDay()) : '';
-      let dia = state.escDia && E.dias.includes(state.escDia) ? state.escDia : AJ.sel && E.dias.includes(AJ.sel.iso) ? AJ.sel.iso : E.dias.includes(hojeIso) ? hojeIso : E.dias[0];
+      const naTela = (d) => !!d && (E.dias.includes(d) || (!!eDe(d) && semanasMes.some((ds) => ds.includes(d)))); // dia do mês ou do vizinho na mesma semana (ESC-VIZ-01)
+      let dia = naTela(state.escDia) ? state.escDia : AJ.sel && naTela(AJ.sel.iso) ? AJ.sel.iso : E.dias.includes(hojeIso) ? hojeIso : E.dias[0];
       const ns = Math.max(0, semanasMes.findIndex((ds) => ds.includes(dia)));
       const datas = semanasMes[ns] || [];
       const ir = (d) => { state.escDia = d; AJ.sel = null; TS.render(); };
-      const k0 = E.dias.indexOf(dia);
-      const naLoja = (d) => { const k = E.dias.indexOf(d); return k < 0 ? null : E.cel.every((row) => row[k].tipo === 'fechado') ? -1 : E.cel.filter((row) => row[k].tipo === 'trab').length; };
+      const X0 = eDe(dia) || E, k0 = X0.dias.indexOf(dia), viz0 = X0 !== E;
+      const naLoja = (d) => { const X = eDe(d), k = X ? X.dias.indexOf(d) : -1; return k < 0 ? null : X.cel.every((row) => row[k].tipo === 'fechado') ? -1 : X.cel.filter((row) => row[k].tipo === 'trab').length; };
       const dentro = datas.filter((d) => E.dias.includes(d));
       const nav = h('div', { class: 'escm-sem' },
         h('button', { type: 'button', class: 'escm-seta', 'aria-label': 'Semana anterior', disabled: ns === 0 || null, onclick: () => { const ds = semanasMes[ns - 1]; ir(ds.filter((d) => E.dias.includes(d)).pop()); } }, '‹'),
         h('b', null, `Semana ${ns + 1} · ${dentro[0].slice(8)} a ${dentro[dentro.length - 1].slice(8)}/${dentro[dentro.length - 1].slice(5, 7)}`),
         h('button', { type: 'button', class: 'escm-seta', 'aria-label': 'Próxima semana', disabled: ns === semanasMes.length - 1 || null, onclick: () => { const ds = semanasMes[ns + 1]; ir(ds.find((d) => E.dias.includes(d))); } }, '›'));
       const dias = h('div', { class: 'escm-dias', role: 'group', 'aria-label': 'Dia' }, datas.map((d) => {
-        const n = naLoja(d), fer = E.feriados.get(d), min = minimoDia(d);
-        return h('button', { type: 'button', class: 'escm-dia' + (d === dia ? ' on' : '') + (fer ? ' fer' : '') + (n != null && n >= 0 && min && n < min ? ' falta' : ''), disabled: n == null || null, 'aria-pressed': String(d === dia), title: fer ? fer.nome : '', onclick: () => ir(d) },
+        const n = naLoja(d), fer = (eDe(d) || E).feriados.get(d), min = minimoDia(d);
+        return h('button', { type: 'button', class: 'escm-dia' + (d === dia ? ' on' : '') + (fer ? ' fer' : '') + (E.dias.includes(d) ? '' : ' viz') + (n != null && n >= 0 && min && n < min ? ' falta' : ''), disabled: n == null || null, 'aria-pressed': String(d === dia), title: fer ? fer.nome : '', onclick: () => ir(d) },
           h('span', null, DSN[dowDe(d)]), h('b', null, d.slice(8)), h('small', null, n == null ? '' : n < 0 ? 'fechado' : `${n} pess.`));
       }));
-      const n0 = naLoja(dia), fer0 = E.feriados.get(dia), min0 = minimoDia(dia);
+      const n0 = naLoja(dia), fer0 = X0.feriados.get(dia), min0 = minimoDia(dia);
       const NOMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
       const hfx0 = fer0 && TS.horarioFeriado ? TS.horarioFeriado({ ...(cfg || {}), operacao: op }, dia) : null;
-      const tit = h('div', { class: 'escm-tit' }, h('b', null, `${NOMES[dowDe(dia)]}, ${dia.slice(8)}/${dia.slice(5, 7)}`, fer0 ? h('small', { class: 'escm-fer' }, ` · ${fer0.nome}${hfx0 ? ` · loja ${hfx0.fechado ? 'fechada' : `${hfx0.abre}–${hfx0.fecha}`}` : ''}`) : null),
+      const tit = h('div', { class: 'escm-tit' + (viz0 ? ' viz' : '') }, h('b', null, `${NOMES[dowDe(dia)]}, ${dia.slice(8)}/${dia.slice(5, 7)}`, viz0 ? h('small', { class: 'viz-mes' }, ` · escala de ${TS.MESES_LONGOS[+dia.slice(5, 7) - 1].toLowerCase()} (não entra nas horas deste mês)`) : null, fer0 ? h('small', { class: 'escm-fer' }, ` · ${fer0.nome}${hfx0 ? ` · loja ${hfx0.fechado ? 'fechada' : `${hfx0.abre}–${hfx0.fecha}`}` : ''}`) : null),
         h('span', { class: n0 >= 0 && min0 && n0 < min0 ? 'neg' : 'muted' }, n0 < 0 ? 'loja fechada' : `${n0} ${n0 === 1 ? 'pessoa' : 'pessoas'} na loja${min0 && n0 < min0 ? ` · mínimo ${min0}` : ''}`));
       const linhas = E.pessoas.map((p, i) => {
-        const c = E.cel[i][k0];
+        const c = X0.cel[i][k0];
         const abre = c.tipo === 'ferias' || c.tipo === 'fechado' ? null : () => { state.escDia = dia; AJ.sel = AJ.sel && AJ.sel.iso === dia && AJ.sel.i === i ? null : { iso: dia, i }; TS.render(); };
         const marca = c.aj ? ' •' : '';
         const dir = c.tipo === 'trab' ? h('span', { class: 'escm-h' }, `${hhmm(c.ini)}–${hhmm(c.fim)}${marca}`)
           : h('span', { class: 'escm-h ' + c.tipo }, (c.tipo === 'ferias' ? 'Férias' : c.tipo === 'fechado' ? 'Fechado' : c.banco ? 'Folga (banco)' : 'Folga') + marca);
         const sub = c.tipo === 'trab' ? [c.pausa ? `intervalo ${hhmm(c.pausa[0])}–${hhmm(c.pausa[1])}` : 'sem intervalo', `${hLiq(liquido(c))} líquidas`] : [/rodízio|após/.test(c.motivo || '') ? 'folga do rodízio' : /^(folga|férias|fechado)$/i.test(String(c.motivo || '').trim()) ? '' : c.motivo || ''];
         const selec = AJ.sel && AJ.sel.iso === dia && AJ.sel.i === i;
-        return h('div', { class: 'lmob-it escm-p' + (selec ? ' sel' : '') + (abre ? ' clicavel' : ''), role: abre ? 'button' : null, tabindex: abre ? 0 : null, onclick: abre, onkeydown: abre ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abre(); } } : null },
+        return h('div', { class: 'lmob-it escm-p' + (selec ? ' sel' : '') + (abre ? ' clicavel' : '') + (viz0 ? ' viz' : ''), role: abre ? 'button' : null, tabindex: abre ? 0 : null, onclick: abre, onkeydown: abre ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abre(); } } : null },
           h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, TS.msgWpp ? TS.msgWpp.nomeProprio(p.nome) : p.nome), dir),
           sub.filter(Boolean).length ? h('div', { class: 'lmob-l2' }, sub.filter(Boolean).map((t) => h('span', null, t))) : null,
           selec && ed ? h('div', { class: 'escm-ed', onclick: (e) => e.stopPropagation() }, ed) : null);
@@ -1221,20 +1239,23 @@
     };
     // editor do dia selecionado
     const editor = (() => {
-      if (!AJ.sel || !E.dias.includes(AJ.sel.iso) || !E.pessoas[AJ.sel.i]) return null;
+      const EX = AJ.sel ? eDe(AJ.sel.iso) : null; // o dia pode ser do mês vizinho (ESC-VIZ-01): a escala e os ajustes são os de lá
+      if (!AJ.sel || !EX || !EX.dias.includes(AJ.sel.iso) || !EX.pessoas[AJ.sel.i]) return null;
       const { iso, i } = AJ.sel;
-      const k = E.dias.indexOf(iso);
-      const p = E.pessoas[i], N = p.nome.trim().toUpperCase();
-      const atual = E.cel[i][k];
-      const ajAtual = (AJ.dados[iso] || {})[N];
+      const k = EX.dias.indexOf(iso);
+      const vizM = iso.slice(0, 7) !== ym;
+      const AJD = ajDoDia(iso);
+      const p = EX.pessoas[i], N = p.nome.trim().toUpperCase();
+      const atual = EX.cel[i][k];
+      const ajAtual = (AJD[iso] || {})[N];
       const modo = h('select', { class: 'f-input' }, h('option', { value: 'auto', selected: !ajAtual || null }, 'Automático (sem ajuste)'), h('option', { value: 'folga', selected: (ajAtual?.tipo === 'folga' && !ajAtual.banco) || null }, 'Folga'),
         TS.bancoHoras ? h('option', { value: 'banco', selected: (ajAtual?.tipo === 'folga' && ajAtual.banco) || null }, 'Folga pelo banco de horas') : null,
         h('option', { value: 'trab', selected: ajAtual?.tipo === 'trab' || null }, 'Trabalha'), h('option', { value: 'troca' }, 'Trocar o dia com…'));
       const ini = h('input', { class: 'f-input', type: 'time', value: ajAtual?.ini || (atual.tipo === 'trab' ? hhmm(atual.ini) : '10:00') });
       const fim = h('input', { class: 'f-input', type: 'time', value: ajAtual?.fim || (atual.tipo === 'trab' ? hhmm(atual.fim) : '18:00') });
-      const com = h('select', { class: 'f-input' }, E.pessoas.map((q, j) => (j === i ? null : h('option', { value: j }, `${q.nome} (${E.cel[j][k].tipo === 'trab' ? `${hhmm(E.cel[j][k].ini)}–${hhmm(E.cel[j][k].fim)}` : E.cel[j][k].motivo || 'folga'})`))).filter(Boolean));
+      const com = h('select', { class: 'f-input' }, EX.pessoas.map((q, j) => (j === i ? null : h('option', { value: j }, `${q.nome} (${EX.cel[j][k].tipo === 'trab' ? `${hhmm(EX.cel[j][k].ini)}–${hhmm(EX.cel[j][k].fim)}` : EX.cel[j][k].motivo || 'folga'})`))).filter(Boolean));
       // horário da loja nesse dia (feriado tem o seu) e jornada padrão: atalhos e conferência na hora
-      const hfSel = E.feriados.has(iso) && TS.horarioFeriado ? TS.horarioFeriado({ ...(cfg || {}), operacao: op }, iso) : null;
+      const hfSel = EX.feriados.has(iso) && TS.horarioFeriado ? TS.horarioFeriado({ ...(cfg || {}), operacao: op }, iso) : null;
       const fSel = hfSel && !hfSel.fechado ? hfSel : op.funcionamento[DIAS[wdDe(iso)]];
       const abreM = fSel && !fSel.fechado ? hm(fSel.abre) : null, fechaM = fSel && !fSel.fechado ? hm(fSel.fecha) : null;
       const eq = op.equipe, trabPad = Math.round(((eq.cargaSemanal * 60) / diasDaEscala(eq.escala)) / B) * B;
@@ -1284,27 +1305,29 @@
         else if (modo.value === 'folga') novos[N] = { tipo: 'folga' };
         else if (modo.value === 'banco') novos[N] = { tipo: 'folga', banco: true }; // desconta a jornada no banco de horas (BANCO-03)
         else if (modo.value === 'trab') { if (!ini.value || !fim.value || ini.value >= fim.value) { erro.textContent = 'A entrada precisa ser antes da saída.'; return; } novos[N] = { tipo: 'trab', ini: ini.value, fim: fim.value }; }
-        else { const j = +com.value; const outra = E.pessoas[j].nome.trim().toUpperCase(); novos[N] = comoAjuste(E.cel[j][k]); novos[outra] = comoAjuste(atual); }
+        else { const j = +com.value; const outra = EX.pessoas[j].nome.trim().toUpperCase(); novos[N] = comoAjuste(EX.cel[j][k]); novos[outra] = comoAjuste(atual); }
         const repete = modo.value !== 'auto' && modo.value !== 'banco' && vale.value === 'repete';
         // repete: este dia e os próximos do mesmo dia da semana no mês (feriados e férias ficam de fora); pontual: só este dia
-        const dias = repete ? [iso, ...E.dias.filter((x) => x > iso && new Date(x + 'T12:00:00Z').getUTCDay() === wdSel0 && !E.feriados.has(x))] : [iso];
+        // no mês vizinho, só o dia que aparece aqui (o "repete" fica marcado e vale ao replicar a partir de lá)
+        const dias = repete && !vizM ? [iso, ...EX.dias.filter((x) => x > iso && new Date(x + 'T12:00:00Z').getUTCDay() === wdSel0 && !EX.feriados.has(x))] : [iso];
         let n = 0;
         for (const dd of dias) {
-          const k2 = E.dias.indexOf(dd);
-          const alvo = (AJ.dados[dd] ||= {});
+          const k2 = EX.dias.indexOf(dd);
+          const alvo = (AJD[dd] ||= {});
           for (const [nome, aj] of Object.entries(novos)) {
             if (aj == null) { delete alvo[nome]; continue; }
-            const j = E.pessoas.findIndex((q) => q.nome.trim().toUpperCase() === nome);
-            if (dd !== iso && j >= 0 && E.cel[j][k2].tipo === 'ferias') continue; // férias prevalecem
+            const j = EX.pessoas.findIndex((q) => q.nome.trim().toUpperCase() === nome);
+            if (dd !== iso && j >= 0 && EX.cel[j][k2].tipo === 'ferias') continue; // férias prevalecem
             alvo[nome] = repete ? { ...aj, repete: true } : { ...aj }; n++;
           }
-          if (!Object.keys(alvo).length) delete AJ.dados[dd];
+          if (!Object.keys(alvo).length) delete AJD[dd];
         }
-        AJ.sujo = true; AJ.sel = null; AJ.msg = repete ? `Ajuste aplicado em ${dias.length} ${DSP0[wdSel0]} deste mês; ao replicar, vai também para os próximos meses.` : ''; TS.render();
+        if (vizM) AJ.vizSujo[iso.slice(0, 7)] = true;
+        AJ.sujo = true; AJ.sel = null; AJ.msg = vizM ? `Ajuste de ${iso.slice(8)}/${iso.slice(5, 7)} feito aqui e guardado na escala de ${TS.MESES_LONGOS[+iso.slice(5, 7) - 1].toLowerCase()} ao salvar.` : repete ? `Ajuste aplicado em ${dias.length} ${DSP0[wdSel0]} deste mês; ao replicar, vai também para os próximos meses.` : ''; TS.render();
       };
       const DSN = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
       return h('div', { class: 'aj-editor' },
-        h('div', { class: 'aj-tit' }, `${p.nome} · ${iso.slice(8)}/${iso.slice(5, 7)} (${DSN[new Date(iso + 'T12:00:00Z').getUTCDay()]})`, h('small', null, ` — hoje: ${atual.tipo === 'trab' ? `${hhmm(atual.ini)}–${hhmm(atual.fim)}` : atual.motivo || 'folga'}`)),
+        h('div', { class: 'aj-tit' }, `${p.nome} · ${iso.slice(8)}/${iso.slice(5, 7)} (${DSN[new Date(iso + 'T12:00:00Z').getUTCDay()]})`, vizM ? h('small', { class: 'viz-mes' }, ` · escala de ${TS.MESES_LONGOS[+iso.slice(5, 7) - 1].toLowerCase()}`) : null, h('small', null, ` — hoje: ${atual.tipo === 'trab' ? `${hhmm(atual.ini)}–${hhmm(atual.fim)}` : atual.motivo || 'folga'}`)),
         h('div', { class: 'aj-linha' }, modo), blocoHora, blocoTroca, blocoVale,
         h('div', { class: 'aj-linha' }, h('button', { type: 'button', class: 'btn primary', onclick: aplicar }, 'Aplicar'), h('button', { type: 'button', class: 'btn', onclick: () => { AJ.sel = null; TS.render(); } }, 'Cancelar'), erro),
         h('small', { class: 'muted' }, 'O painel trava a sua escolha e refaz os turnos das outras pessoas nesse dia para manter a loja coberta.'));
@@ -1313,10 +1336,15 @@
       if (TS.demo) { AJ.msg = 'Na apresentação nada é salvo: os ajustes ficam só nesta tela.'; TS.render(); return; }
       btn.disabled = true;
       try {
-        const r = await fetch(`/api/escala-ajustes?loja=${encodeURIComponent(cfg.id)}&ym=${ym}`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Painel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ajustes: AJ.dados }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.erro || 'Falha ao salvar.');
-        cfg.escalaAjustes = { ...(cfg.escalaAjustes || {}), [ym]: JSON.parse(JSON.stringify(AJ.dados)) };
+        // o mês da tela e os meses vizinhos que tiveram dia ajustado aqui (ESC-VIZ-01), cada um na sua rota
+        const meses = [[ym, AJ.dados], ...Object.keys(AJ.vizSujo).filter((m) => AJ.vizSujo[m]).map((m) => [m, AJ.viz[m]])];
+        for (const [m, dados] of meses) {
+          const r = await fetch(`/api/escala-ajustes?loja=${encodeURIComponent(cfg.id)}&ym=${m}`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Painel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ajustes: dados }) });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.erro || 'Falha ao salvar.');
+          cfg.escalaAjustes = { ...(cfg.escalaAjustes || {}), [m]: JSON.parse(JSON.stringify(dados)) };
+          if (m !== ym) AJ.vizSujo[m] = false;
+        }
         AJ.sujo = false; AJ.msg = ''; TS.render();
       } catch (e) { btn.textContent = e.message; btn.disabled = false; }
     };
@@ -1354,7 +1382,7 @@
       TS.render();
     } }, `‹ Trazer de ${nomeMes(ant)}`) : null;
     const barraAj = h('div', { class: 'aj-barra' },
-      h('span', { class: 'muted' }, nAj ? `${nAj} ajuste(s) manual(is) neste mês${AJ.sujo ? ' — não salvos' : ''}.${AJ.msg ? ' ' + AJ.msg : ''}` : 'Toque num dia de uma pessoa para ajustar (folga, horário ou troca).'),
+      h('span', { class: 'muted' }, nAj || AJ.msg ? `${nAj ? `${nAj} ajuste(s) manual(is) neste mês${AJ.sujo ? ' — não salvos' : ''}.` : AJ.sujo ? 'Ajustes não salvos.' : ''}${AJ.msg ? ' ' + AJ.msg : ''}`.trim() : 'Toque num dia de uma pessoa para ajustar (folga, horário ou troca). Os dias mais claros são do mês vizinho e também podem ser ajustados.'),
       pode && AJ.sujo ? (() => { const b = h('button', { type: 'button', class: 'btn primary' }, 'Salvar ajustes'); b.addEventListener('click', () => salvarAj(b)); return b; })() : null,
       nAj ? h('button', { type: 'button', class: 'btn ghost-danger', onclick: () => { AJ.dados = {}; AJ.sujo = true; AJ.sel = null; TS.render(); } }, 'Desfazer ajustes do mês') : null,
       TS.demo && AJ.sujo ? h('span', { class: 'muted' }, '(na apresentação os ajustes não são salvos)') : null);

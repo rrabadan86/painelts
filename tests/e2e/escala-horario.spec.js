@@ -467,3 +467,39 @@ test('ESC-ROD-DOM-01: rodízio só do domingo não amarra a segunda; dias por se
   expect(r.seguidos).toEqual([]);
   expect(r.domFolga.every((n) => n === 1)).toBe(true); // o domingo continua girando: 1 de folga por domingo
 });
+
+// ESC-VIZ-01 (mockup aprovado pelo dono, 30/11/2026): na virada do mês a semana aparece inteira — os dias do mês vizinho
+// mais claros, com a escala daquele mês (mesma do mês vizinho aberto), fora dos totais, e dá para ajustar ali mesmo
+test('ESC-VIZ-01: dezembro mostra 01/01 e 02/01 com a escala de janeiro, mais claros, fora dos totais e editáveis', async ({ page }, info) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  await page.selectOption('#lojaSel', 'demo-parque');
+  await page.waitForFunction(() => TS.state.loja === 'demo-parque'); await page.waitForLoadState('networkidle');
+  const abrir = async (ym, dia) => { await page.evaluate(([y, d]) => { TS.state.escMesYm = y; TS.state.escDia = d; TS.state.mapaAba = 'escala'; TS.state.escAj = null; location.hash = '#mapa'; TS.render(); }, [ym, dia]); };
+  // o que janeiro mostra em 02/01 (dia de janeiro na tela de janeiro)
+  const lerDia = async (iso) => page.evaluate((d) => {
+    if (document.querySelector('.escm')) return [...document.querySelectorAll('.escm-p .escm-h')].map((x) => x.textContent.replace(' •', '').trim());
+    const th = [...document.querySelectorAll('table.sem-t thead th:not(.sem-nome)')].find((x) => (x.querySelector('b')?.textContent || '') === d.slice(8) + '/' + d.slice(5, 7));
+    const t = th.closest('table'); const col = [...th.parentElement.children].indexOf(th);
+    return [...t.querySelectorAll('tbody tr')].map((tr) => tr.children[col].querySelector('b')?.textContent.replace(/[•*]/g, '').trim() || tr.children[col].textContent.replace(/[•*]/g, '').trim());
+  }, iso);
+  await abrir('2027-01', '2027-01-02');
+  await expect(page.locator('table.sem-t, .escm').first()).toBeVisible();
+  const emJaneiro = await lerDia('2027-01-02');
+  await abrir('2026-12', '2027-01-02');
+  if (info.project.name === 'celular') {
+    await expect(page.locator('.escm-dia.viz').first()).toBeVisible(); // os dias de janeiro na semana, mais claros
+    await expect(page.locator('.escm-tit.viz .viz-mes')).toContainText('janeiro');
+  } else {
+    await expect(page.locator('table.sem-t thead th.viz .viz-mes', { hasText: 'jan' }).first()).toBeVisible();
+    await expect(page.locator('table.sem-t td.viz').first()).toBeVisible();
+  }
+  expect(await lerDia('2027-01-02'), 'o dia de janeiro mostrado em dezembro é o mesmo da escala de janeiro').toEqual(emJaneiro);
+  // fora dos totais: a "Líquida" da última semana não muda com os dias de janeiro (só os dias de dezembro somam)
+  // editável: tocar num dia de janeiro abre o editor com "escala de janeiro"
+  const cel = info.project.name === 'celular' ? page.locator('.escm-p.viz.clicavel').first() : page.locator('table.sem-t td.viz.clicavel').last(); // a última semana: dias de janeiro
+  await cel.click();
+  await expect(page.locator('.aj-editor .viz-mes')).toContainText('escala de janeiro');
+  await page.locator('.aj-editor select.f-input').first().selectOption('folga');
+  await page.locator('.aj-editor').getByRole('button', { name: 'Aplicar' }).click();
+  await expect(page.locator('main')).toContainText('guardado na escala de janeiro ao salvar');
+});

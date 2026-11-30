@@ -801,6 +801,16 @@ body.tabs-2l .tabs a { padding: 7px 14px; }
 .sem-t td.ferias { background: #F6DCD3; color: #8E321C; font-weight: 600; }
 .sem-t td.fechado { background: repeating-linear-gradient(45deg, #F1EDE3, #F1EDE3 4px, #E6E0D2 4px, #E6E0D2 8px); color: var(--muted); }
 .sem-t td.fora { background: transparent; }
+/* semana inteira na virada do mês (ESC-VIZ-01): o dia do mês vizinho aparece mais claro, com borda tracejada, e não entra nos totais */
+.sem-t td.viz { opacity: .5; outline: 1px dashed var(--line); outline-offset: -3px; }
+.sem-t td.viz.sel, .sem-t td.viz:hover { opacity: .85; }
+.sem-t thead th.viz b, .sem-t thead th.viz span { opacity: .5; }
+.sem-t .viz-mes, .aj-tit .viz-mes, .escm-tit .viz-mes { display: block; font-size: 10px; font-weight: 600; color: var(--muted); text-transform: lowercase; }
+.aj-tit .viz-mes, .escm-tit .viz-mes { display: inline; font-size: 12px; }
+.sem-t tfoot td.viz { opacity: .5; }
+.escm-dia.viz { opacity: .55; border-style: dashed; }
+.escm-p.viz { opacity: .6; }
+.escm-p.viz.sel { opacity: 1; }
 .sem-t td.tot { font-weight: 700; color: var(--dark); background: transparent; }
 .sem-t td.tot.liq { color: var(--green); }
 .sem-t tfoot td { font-size: 11px; color: var(--muted); font-weight: 600; padding: 2px; }
