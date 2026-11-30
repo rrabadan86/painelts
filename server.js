@@ -1781,7 +1781,7 @@ async function anexosNf(loja, d) {
 }
 const devEnviando = new Set();
 /** manda o e-mail da devolução pelo Gmail da loja (ou o servidor geral), com a NF-e (PDF e XML), a planilha e as fotos */
-async function enviarDevolucao(loja, d, forcarReenvio = false) {
+async function enviarDevolucao(loja, d, forcarReenvio = false, por = null) {
   if (!d) return d;
   const chaveLock = `${loja.id}:${d.id}`;
   if (devEnviando.has(chaveLock)) return DEV.ler(loja.id, d.id) || d;
@@ -1789,6 +1789,7 @@ async function enviarDevolucao(loja, d, forcarReenvio = false) {
   try {
     const fresco = DEV.ler(loja.id, d.id) || d;
     if (!forcarReenvio && fresco.email && fresco.email.estado === 'enviado') return fresco;
+    const reenvio = !!(fresco.email && fresco.email.estado === 'enviado');
     d = fresco;
     const para = DEV.destinatarios(loja.id);
     if (!para.length) return DEV.atualizar(loja.id, d.id, (x) => { x.email = { estado: 'sem_destinatarios' }; });
@@ -1803,9 +1804,17 @@ async function enviarDevolucao(loja, d, forcarReenvio = false) {
       d = DEV.ler(loja.id, d.id) || d; // acharNfDevolucao pode ter guardado o número da nota
       d.itens.forEach((it, n) => { for (let k = 0; k < it.fotos; k++) anexos.push({ filename: `NF${d.nota.nf}-${it.cod}-foto${k + 1}.jpg`, path: DEV.arqFoto(loja.id, d.id, n, k) }); });
       await NOTIF.enviarEmail(para.join(', '), DEV.montarAssunto(loja.id, d, nome), DEV.textoEmail(d, nome), null, smtp, anexos);
-      return DEV.atualizar(loja.id, d.id, (x) => { x.email = { estado: 'enviado', em: new Date().toISOString(), para, comNota: !!(x.nfe && x.nfe.chave && x.nfe.situacao !== 'cancelada') }; });
+      const comNota = !!(d.nfe && d.nfe.chave && d.nfe.situacao !== 'cancelada');
+      // DEV-EMAIL-LOG-01: o envio fica no log do servidor e no Histórico de alterações (sem os endereços no log)
+      const nDest = para.length;
+      console.log(`[devolução] ${loja.id}: e-mail da devolução da NF ${d.nota.nf} enviado a ${nDest} destinatário(s)${comNota ? ` com a NF-e nº ${d.nfe.numero ?? '?'}` : ' sem a NF-e'}${reenvio ? ' (reenvio)' : ''}`);
+      C.auditar(por || 'sistema', reenvio ? 'reenviou o e-mail da devolução ao fornecedor' : 'enviou o e-mail da devolução ao fornecedor', loja.id, { loja: loja.id, nf: d.nota.nf, destinatarios: para.length, comNota, nfe: comNota ? d.nfe.numero ?? null : null, anexos: anexos.length });
+      return DEV.atualizar(loja.id, d.id, (x) => { x.email = { estado: 'enviado', em: new Date().toISOString(), para, comNota }; });
     } catch (e) {
-      return DEV.atualizar(loja.id, d.id, (x) => { x.email = { estado: 'erro', erro: String(e.message || e).slice(0, 300), em: new Date().toISOString() }; });
+      const erro = String(e.message || e).slice(0, 300);
+      console.error(`[devolução] ${loja.id}: e-mail da devolução da NF ${d.nota && d.nota.nf} NÃO foi enviado: ${erro}`);
+      C.auditar(por || 'sistema', 'o e-mail da devolução ao fornecedor não foi enviado', loja.id, { loja: loja.id, nf: d.nota && d.nota.nf, erro });
+      return DEV.atualizar(loja.id, d.id, (x) => { x.email = { estado: 'erro', erro, em: new Date().toISOString() }; });
     }
   } finally {
     devEnviando.delete(chaveLock);
@@ -1826,14 +1835,25 @@ async function nfeDevolucao(loja, d, por, simular, emitir) {
   C.auditar(por, emitir ? 'mandou EMITIR a NF-e de devolução (concluir e transmitir à SEFAZ)' : simular ? 'pediu teste da NF-e de devolução (sem salvar)' : 'pediu a NF-e de devolução no AppNext', loja.id, { loja: loja.id, nf: d.nota.nf, total: emitir ? d.nfe && d.nfe.total : undefined });
   return DEV.ler(loja.id, d.id);
 }
+/** resultado do robô da NF-e de devolução: vai para a auditoria uma vez, quando sai da fila (NFE-03); emitida (autorizada pela
+ *  SEFAZ) → pede na hora ao coletor o XML do dia (DEV-XML-01, como a venda faz): a nota vinculada e o e-mail saem em minutos,
+ *  sem esperar a coleta dos horários */
+function conferirDevolucao(loja, d) {
+  const antes = d && d.nfe && d.nfe.estado, x = DEV.conferirNfe(loja.id, d);
+  if (antes === 'na_fila' && x && x.nfe && x.nfe.estado !== 'na_fila') {
+    C.auditar('robô', `NF-e de devolução: resultado do robô (${x.nfe.estado})`, loja.id, { loja: loja.id, id: x.id, nf: x.nota && x.nota.nf, erro: x.nfe.erro || null, total: x.nfe.total ?? null });
+    if (x.nfe.estado === 'ok' && x.nfe.emitida && COL.ativo()) {
+      const hoje = C.hojeBR();
+      COL.historico(loja.id, [{ de: hoje, ate: hoje }], 'sistema', 'xml')
+        .then((r) => { const ok = !!(r && r.status === 200); DEV.atualizar(loja.id, x.id, (y) => { if (y.nfe) y.nfe.xml = ok ? 'pedido' : 'proxima'; }); const sit = ok ? 'pedido ao coletor' : 'na próxima coleta (coletor ocupado)'; console.log(`[devolução] ${loja.id}: NF-e de devolução autorizada — XML do dia ${sit}`); })
+        .catch(() => { DEV.atualizar(loja.id, x.id, (y) => { if (y.nfe) y.nfe.xml = 'proxima'; }); });
+    }
+  }
+  return x;
+}
 app.get('/api/devolucoes', async (req, res) => {
   const loja = lojaDev(req, res); if (!loja) return;
-  // o resultado do robô (teste, emitida, erro) vai para a auditoria uma vez, quando sai da fila (NFE-03)
-  const conferir = (d) => {
-    const antes = d.nfe && d.nfe.estado, x = DEV.conferirNfe(loja.id, d);
-    if (antes === 'na_fila' && x && x.nfe && x.nfe.estado !== 'na_fila') C.auditar('robô', `NF-e de devolução: resultado do robô (${x.nfe.estado})`, loja.id, { loja: loja.id, id: x.id, nf: x.nota && x.nota.nf, erro: x.nfe.erro || null, total: x.nfe.total ?? null });
-    return x;
-  };
+  const conferir = (d) => conferirDevolucao(loja, d);
   let ds = DEV.lista(loja.id).slice(0, 50).map((d) => sincronizarNfDevolucao(loja, conferir(d)));
   // pedido perdido (o coletor reiniciou com ele na fila): vira erro
   if (ds.some((d) => d.nfe && d.nfe.estado === 'na_fila') && COL.ativo()) {
@@ -1862,13 +1882,13 @@ setInterval(async () => {
     for (const loja of C.get().lojas) {
       try {
         for (const d of DEV.lista(loja.id).slice(0, 30)) {
-          const s = sincronizarNfDevolucao(loja, d);
+          const s = sincronizarNfDevolucao(loja, conferirDevolucao(loja, d)); // o resultado do robô também com a tela fechada
           if (s.email && s.email.estado === 'aguardando_nf' && s.nfe && s.nfe.estado === 'ok' && acharNfDevolucao(loja, s)) await enviarDevolucao(loja, DEV.ler(loja.id, s.id));
         }
       } catch (e) { console.error(`[devolução] ${loja.id}:`, e.message); }
     }
   } finally { devCiclo = false; }
-}, 10 * 60e3).unref();
+}, 2 * 60e3).unref(); // a cada 2 min: o e-mail sai logo depois que o XML chega (DEV-XML-01)
 app.get('/api/devolucoes/:id/planilha', async (req, res) => {
   const loja = lojaDev(req, res); if (!loja) return;
   const d = DEV.ler(loja.id, String(req.params.id));
@@ -1933,7 +1953,7 @@ app.post('/api/devolucoes/:id/reenviar', express.json({ limit: '1kb' }), async (
   const d = DEV.ler(loja.id, String(req.params.id));
   if (!d) return res.status(404).json({ erro: 'Devolução não encontrada.' });
   C.auditar(req.user, 'reenviou o e-mail da devolução à franquia', loja.id, { loja: loja.id, id: d.id, nf: d.nota && d.nota.nf });
-  res.json({ ok: true, devolucao: await enviarDevolucao(loja, d, true) });
+  res.json({ ok: true, devolucao: await enviarDevolucao(loja, d, true, req.user) });
 });
 app.delete('/api/devolucoes/:id', (req, res) => {
   const loja = lojaDev(req, res); if (!loja) return;

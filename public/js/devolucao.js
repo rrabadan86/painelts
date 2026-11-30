@@ -103,7 +103,9 @@
         h('span', null, h('b', null, `Devolução de ${quando(d.em)}`), h('small', { class: 'muted' }, ` por ${d.por} · ${d.itens.length} ${d.itens.length === 1 ? 'item' : 'itens'} · `),
           h('a', { href: TS.api(`devolucoes/${d.id}/planilha?loja=${encodeURIComponent(loja)}`) }, 'planilha')),
         excluir),
-      h('div', null, h('span', { class: 'dev-st ' + (e.estado === 'enviado' ? 'ok' : e.estado === 'aguardando_nf' ? 'fila' : 'erro') }, (e.estado === 'enviado' && e.comNota ? 'e-mail enviado com a NF-e' : EMAIL_TXT[e.estado] || e.estado)), e.erro ? h('small', { class: 'neg' }, ' ' + e.erro) : null, ' ', reenviar),
+      h('div', null, h('span', { class: 'dev-st ' + (e.estado === 'enviado' ? 'ok' : e.estado === 'aguardando_nf' ? 'fila' : 'erro') }, (e.estado === 'enviado' && e.comNota ? 'e-mail enviado com a NF-e' : EMAIL_TXT[e.estado] || e.estado) + (e.estado === 'enviado' && e.em ? ` em ${quando(e.em)}` : ''),
+        // para quem foi (DEV-EMAIL-LOG-01): o ⓘ mostra os destinatários e se foi com a NF-e
+        e.estado === 'enviado' && Array.isArray(e.para) && e.para.length ? TS.dica(`Enviado em ${quando(e.em)} para: ${e.para.join(', ')}. ${e.comNota ? 'Com a planilha, as fotos e o PDF e o XML da NF-e.' : 'Com a planilha e as fotos (sem a NF-e).'} O envio também fica no Histórico de alterações.`) : null), e.erro ? h('small', { class: 'neg' }, ' ' + e.erro) : null, ' ', reenviar),
       h('div', { class: 'dev-nfe-linha' },
         h('span', { class: 'dev-st ' + (ehCanc ? 'canc' : nf.estado === 'ok' || nf.estado === 'teste' ? 'ok' : nf.estado === 'erro' || nf.estado === 'concluida' ? 'erro' : 'fila') }, (nf.estado === 'na_fila' ? '⏳ ' : '') + nfeTxt),
         podeEmitir ? h('button', { type: 'button', class: 'btn primary dev-emitir', onclick: emitirNfe, title: 'O robô monta, confere item a item e o valor, conclui e transmite à SEFAZ: a nota sai com número e o e-mail à franquia vai sozinho' }, 'Emitir NF-e') : null,
