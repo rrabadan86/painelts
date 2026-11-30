@@ -353,7 +353,10 @@
     }));
     return TS.card('Grupos de clientes (RFM)', 'Recência, frequência e valor (12 meses) comparados entre os clientes da loja · coluna "30 dias": quanto o grupo mudou no último mês · clique para ver a lista',
       TS.ehCelular() ? mob() : h('div', { class: 'table-wrap free' }, h('table', { class: 't rfm-t' },
-        h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Grupo'), h('th', null, 'Clientes'), h('th', null, '30 dias'), h('th', null, 'Gasto 12 meses'))),
+        h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Grupo', TS.dica('O grupo do cliente pela última compra (recência), quantas vezes comprou (frequência) e quanto gastou (valor) nos últimos 12 meses, comparado com os outros clientes da loja. Clique na linha para ver a lista.')),
+          h('th', null, 'Clientes', TS.dica('Quantos clientes estão no grupo hoje e que parte da base eles são.')),
+          h('th', null, '30 dias', TS.dica('Quanto o grupo mudou desde 30 dias atrás: + entrou gente, − saiu. Verde é bom (grupos bons crescendo ou de risco diminuindo); vermelho pede atenção.')),
+          h('th', null, 'Gasto 12 meses', TS.dica('Quanto os clientes do grupo gastaram na loja nos últimos 12 meses e que parte do gasto de todos os clientes isso é.')))),
         h('tbody', null, linhas))),
       movs.length ? h('div', { class: 'rfm-mov' }, h('b', null, 'Atenção: '), movs.map(([k, n]) => { const [a, b] = k.split('>'); return `${fmt.int(n)} ${n === 1 ? 'cliente passou' : 'clientes passaram'} de ${TS.RFM.por[a].nome} para ${TS.RFM.por[b].nome}`; }).join(' · '), '.') : null);
   }
@@ -379,7 +382,9 @@
         return h('td', { class: 'safra-cel', style: { background: cor(p), color: p > 0.35 ? '#fff' : null }, title: `${fmt.int(x.v[k])} de ${fmt.int(x.el[k])} voltaram em até ${d} dias` }, fmt.pct(p, 0)); })); });
     return TS.card('Retenção por safra', 'Clientes pelo mês da 1ª compra: quantos % voltaram a comprar em até 30, 60, 90, 180 e 365 dias · mostra se a loja está segurando os clientes novos',
       h('div', { class: 'table-wrap free' }, h('table', { class: 't safra-t' },
-        h('thead', null, h('tr', null, h('th', { class: 'l' }, '1ª compra'), h('th', null, 'Novos'), ...KS.map((k) => h('th', null, JAN[k] < 365 ? `${JAN[k]} d` : '1 ano')))),
+        h('thead', null, h('tr', null, h('th', { class: 'l' }, '1ª compra', TS.dica('O mês em que o cliente comprou pela primeira vez (com CPF na nota).')),
+          h('th', null, 'Novos', TS.dica('Quantos clientes fizeram a primeira compra naquele mês.')),
+          ...KS.map((k) => h('th', null, JAN[k] < 365 ? `${JAN[k]} d` : '1 ano', TS.dica(`Dos clientes novos do mês que já tiveram ${JAN[k] < 365 ? JAN[k] + ' dias' : '1 ano'} para voltar, quantos % compraram de novo nesse prazo. "·" = ainda não deu tempo para a maioria.`))))),
         h('tbody', null, linhas))));
   }
   const chipRfm = (c) => (c.rfm ? h('span', { class: 'cli-tag rfm-' + c.rfm.g, title: `${RFM[c.rfm.g].dica} Notas R${c.rfm.r} F${c.rfm.f} V${c.rfm.m} (1 a 5). O que fazer: ${RFM[c.rfm.g].acao}` }, RFM[c.rfm.g].nome) : null);
@@ -1649,16 +1654,16 @@
     const celVolta = (rc) => (!rc ? '—' : rc.pouco ? h('span', { class: 'muted', title: `Só ${fmt.int(rc.elegiveis)} ${rc.elegiveis === 1 ? 'cliente novo' : 'clientes novos'} com ${RC.PRAZO} dias completos (mínimo ${RC.MIN}): pouco para virar %.` }, 'poucos dados') : fmt.pct(rc.pct, 0));
     const tab = TS.table({
       cols: [
-        { key: 'nome', label: 'Vendedora', align: 'l' },
-        { key: 'cupons', label: 'Cupons', fmt: fmt.int },
-        { key: 'cpf', label: 'Com CPF', fmt: fmt.int },
-        { key: 'pct', label: '% com CPF', fmt: (v) => fmt.pct(v, 0) },
+        { key: 'nome', label: 'Vendedora', align: 'l', title: 'Quem atendeu, pelo vendedor da venda no AppNext.' },
+        { key: 'cupons', label: 'Cupons', fmt: fmt.int, title: 'Atendimentos (cupons) dela no período.' },
+        { key: 'cpf', label: 'Com CPF', fmt: fmt.int, title: 'Dos cupons dela, quantos saíram com o CPF do cliente na nota.' },
+        { key: 'pct', label: '% com CPF', fmt: (v) => fmt.pct(v, 0), title: 'Com CPF ÷ cupons. Quanto maior, mais clientes a loja conhece para chamar de volta.' },
         { key: 'novos', label: 'Clientes novos', fmt: fmt.int, title: 'Clientes cuja primeira compra com CPF (dentro do histórico do painel) foi no período e foi atendida por ela.' },
         { key: 'voltaram', label: 'Voltaram', title: `Dos clientes novos dela que já tiveram ${RC.PRAZO} dias inteiros para voltar, quantos compraram de novo nesse prazo (com qualquer vendedora). Ex.: "3 de 12" = 12 com o prazo completo, 3 voltaram.`, fmt: (v, r) => (r.rc ? `${fmt.int(r.rc.voltaram)} de ${fmt.int(r.rc.elegiveis)}` : '—') },
         { key: 'pctVolta', label: '% voltaram', title: `Voltaram ÷ clientes novos com ${RC.PRAZO} dias completos. O cliente novo do fim do período ainda não teve tempo de voltar e fica de fora. Com menos de ${RC.MIN} clientes de prazo completo aparece "poucos dados": o % mudaria a cada compra e não serve para comparar vendedoras.`, fmt: (v, r) => celVolta(r.rc) },
         ...(comFixe ? [
-          { key: 'semFixe', label: 'Sem FIXE', fmt: fmt.int },
-          { key: 'pctSemFixe', label: '% sem FIXE', fmt: (v) => (v == null ? '—' : fmt.pct(v, 0)) },
+          { key: 'semFixe', label: 'Sem FIXE', fmt: fmt.int, title: 'Cupons dela de clientes do FIXE, com o CPF na nota, mas sem lançamento no FIXE naquele dia (o cliente deixou de ganhar os pontos).' },
+          { key: 'pctSemFixe', label: '% sem FIXE', fmt: (v) => (v == null ? '—' : fmt.pct(v, 0)), title: 'Sem FIXE ÷ cupons dela de clientes do FIXE. Quanto menor, melhor.' },
         ] : []),
       ],
       rows, sortKey: 'pct', cls: 'est-t-larga', // cabeçalho que quebra a linha: cabe a 1100 px (LARG-01)

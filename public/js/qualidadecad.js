@@ -151,7 +151,7 @@
     const abrir = (row) => { state.qcSel = state.qcSel === row.k ? null : row.k; state.qcAba = 'todos'; TS.render(); };
     const tabela = TS.table({
       cols: [
-        { key: 'nome', label: 'Problema', align: 'l', sticky: true, wrap: true, render: (x) => h('div', { 'data-qc': x.k }, h('b', null, x.nome), h('small', { class: 'muted', style: { display: 'block' } }, x.dica)) },
+        { key: 'nome', label: 'Problema', align: 'l', title: 'O que está faltando ou errado no cadastro dos clientes, com a explicação embaixo.', sticky: true, wrap: true, render: (x) => h('div', { 'data-qc': x.k }, h('b', null, x.nome), h('small', { class: 'muted', style: { display: 'block' } }, x.dica)) },
         { key: 'n', label: 'Clientes', fmt: (v) => fmt.int(v), title: 'Quantos clientes do cadastro têm este problema.' },
         { key: 'pct', label: '% da base', render: (x) => pc(x.n), title: 'Sobre todos os clientes do cadastro da loja.' },
         { key: 'ver', label: '', align: 'l', render: (x) => (x.n ? h('span', { class: 'link-btn' }, sel === x.k ? 'Fechar' : 'Ver lista ›') : h('span', { class: 'muted' }, '—')) },

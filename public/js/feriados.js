@@ -272,7 +272,7 @@
         return h('td', { 'data-l': `${f.data.slice(8)}/${f.data.slice(5, 7)}` }, inp, dica, selo);
       }), h('td', { class: 'b', 'data-l': 'Total' }, horasTxt(tot(nome))))));
       card.append(h('div', { class: 'table-wrap free' }, h('table', { class: 't feriados-t' },
-        h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Pessoa'), lista.map((f) => h('th', { title: f.nome }, `${f.data.slice(8)}/${f.data.slice(5, 7)}`)), h('th', null, 'Total')),
+        h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Pessoa', TS.dica('Quem trabalhou nos feriados do mês. Quem vendeu no feriado entra sozinho com as horas do horário da loja naquele dia; o que for digitado passa a valer.')), lista.map((f) => h('th', { title: f.nome }, `${f.data.slice(8)}/${f.data.slice(5, 7)}`)), h('th', null, 'Total', TS.dica('Horas trabalhadas pela pessoa nos feriados do mês (sem o dobro).'))),
           h('tr', { class: 'linha-horario' }, h('td', { class: 'l' }, 'Loja abre'), lista.map((f) => h('td', { 'data-l': `${f.data.slice(8)}/${f.data.slice(5, 7)}` }, celulaHorario(f.data))), h('td')),
           comBanco ? h('tr', { class: 'linha-acerto' }, h('td', { class: 'l' }, 'Acerto', TS.dica(`Banco de horas: as horas do feriado entram em dobro no saldo da pessoa (6h = +12h). Pagar: seguem para o fechamento, também em dobro (6h = 12h a pagar). O padrão (${regrasBH.padrao === 'banco' ? 'banco' : 'pagar'}) está em Movimento e escala → Equipe e regras; tocar no selo da pessoa troca só para ela.`)),
             lista.map((f) => {

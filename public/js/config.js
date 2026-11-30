@@ -146,12 +146,12 @@
     // na tabela o nome do item já está no cabeçalho da coluna: a célula leva só o ponto colorido e a data
     const cel = (k) => (r) => { if (!r._info[k]) return h('span', { class: 'muted' }, '—'); const c = r._info[k].cloneNode(true); c.querySelector('b')?.remove(); return c; };
     const cols = [
-      { key: 'nome', label: 'Loja', align: 'l', sticky: true, wrap: true, render: (r) => h('div', null, h('b', null, r.nome), h('small', { class: 'muted cfg-loja-sub2' }, `${r.id}${r.appnext ? ' · ' + r.appnext : ''}`)) },
+      { key: 'nome', label: 'Loja', align: 'l', sticky: true, wrap: true, title: 'Nome da loja; embaixo, o código dela no painel e no AppNext. Toque para abrir a configuração.', render: (r) => h('div', null, h('b', null, r.nome), h('small', { class: 'muted cfg-loja-sub2' }, `${r.id}${r.appnext ? ' · ' + r.appnext : ''}`)) },
       { key: 'vendas', label: 'Vendas', align: 'l', title: 'Período das vendas no painel. Verde = em dia; amarelo = sem vendas novas há mais de 2 dias; cinza = sem dados.', render: cel('Vendas'), sortVal: (r) => (r.base && r.base.ultimaVenda) || '' },
       { key: 'xml', label: 'XML', align: 'l', title: 'Notas com CPF/CNPJ (XML dos cupons) importadas. Amarelo = mais de 7 dias atrás das vendas.', render: cel('XML'), sortVal: (r) => (r.xml && r.xml.ate) || '' },
       { key: 'estoque', label: 'Estoque', align: 'l', title: 'Última planilha de estoque e custos do AppNext. Amarelo = mais de 2 dias.', render: cel('Estoque'), sortVal: (r) => (r.estoque && r.estoque.em) || '' },
       est.lojas.some((l) => { const fx = l.fixe || {}; return fx.url || fx.ultimo || fx.logs; }) ? { key: 'fixe', label: 'FIXE', align: 'l', title: 'Cadastro de clientes e pontos (FIXE): última importação.', render: cel('FIXE'), sortVal: () => 0 } : null,
-      { key: 'sit', label: 'Situação', align: 'l', render: (r) => h('span', { class: 'badge ' + r._sit[0] }, r._sit[1]), sortVal: (r) => ORD_SIT[r._sit[0]] ?? 9 },
+      { key: 'sit', label: 'Situação', align: 'l', title: 'Como está a atualização dos dados da loja: em dia, coletando agora, na fila, sem dados, última coleta com falha ou sem vendas novas há mais de 2 dias. As com problema aparecem primeiro.', render: (r) => h('span', { class: 'badge ' + r._sit[0] }, r._sit[1]), sortVal: (r) => ORD_SIT[r._sit[0]] ?? 9 },
       { key: 'acoes', label: '', align: 'l', render: (r) => h('button', { type: 'button', class: 'btn cfg-abrir', onclick: (e) => { e.stopPropagation(); abrir(r); } }, 'Abrir ›'), sortVal: () => 0 },
     ].filter(Boolean);
     const tab = TS.table({ cols, rows: linhas, sortKey: 'sit', sortDir: 'asc', search: 'Buscar loja…', searchKeys: ['nome', 'id', 'appnext'], cls: 'cfg-lojas-t', onRowClick: abrir,
@@ -1384,7 +1384,7 @@
       return state.cfgEdit === u.nome ? [tr, h('tr', { class: 'cfg-edit-row' }, h('td', { colspan: 6 }, formUsuario(u)))] : [tr];
     }).flat();
     const tabela = h('div', { class: 'table-wrap free' }, h('table', { class: 't cfg-t' },
-      h('thead', null, h('tr', null, ['Usuário', 'Perfil', 'Lojas', 'Último acesso', 'Situação', ''].map((t, i) => h('th', { class: i < 5 ? 'l' : '' }, t)))),
+      h('thead', null, h('tr', null, [['Usuário', 'O nome que a pessoa usa para entrar no painel.'], ['Perfil', 'O perfil decide o que a pessoa vê (veja a legenda embaixo da tabela). No gerente, quantas telas estão liberadas.'], ['Lojas', 'As lojas que a pessoa vê no painel.'], ['Último acesso', 'A última vez que a pessoa entrou no painel.'], ['Situação', 'Ativo, desativado ou com o acesso por prazo (a data em que termina). 🔑 = ainda não criou a própria senha.'], ['', '']].map(([t, d], i) => h('th', { class: i < 5 ? 'l' : '' }, t, TS.dica(d))))),
       h('tbody', null, linhas.length ? linhas : h('tr', null, h('td', { colspan: 6, class: 'l muted' }, est.usuarios.length ? 'Nenhum usuário com esses filtros.' : 'Nenhum usuário.')))));
     const perfis = h('div', { class: 'cfg-perfis' }, Object.entries(PERFIL_DESC).filter(([p]) => est.perfil === 'admin' || ['gerente', 'vendedor'].includes(p)).map(([p, d]) => h('div', null, h('span', { class: 'badge p-' + p }, PERFIL_NOME[p]), ' ', d)));
     // cartão com título e "+ Novo usuário" no cabeçalho (o Imprimir/Expandir entra no mesmo cabeçalho); filtros e legenda dentro
@@ -1804,7 +1804,7 @@
 
   function tabelaDestinos(canal, lista, chave, lojasTxt, recarregar) {
     return h('div', { class: 'table-wrap free', style: { marginTop: '12px' } }, h('table', { class: 't cfg-t' },
-      h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Quem'), h('th', { class: 'l' }, 'Lojas'), h('th', null, ''))),
+      h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Quem', TS.dica('Quem recebe o resumo diário' + (canal === 'email' ? ' (o e-mail embaixo do nome).' : '.'))), h('th', { class: 'l' }, 'Lojas', TS.dica('De quais lojas a pessoa recebe o resumo.')), h('th', null, ''))),
       h('tbody', null, lista.map((d) => h('tr', null, h('td', { class: 'l' }, h('b', null, d.nome || d[chave]), canal === 'email' ? h('div', { class: 'muted' }, d.email) : null), h('td', { class: 'l' }, lojasTxt(d.lojas)),
         h('td', null, h('div', { class: 'cfg-inline', style: { justifyContent: 'flex-end' } },
           acao('Testar resumo', async () => { await api('POST', '/notif/teste', { canal, id: d[chave] }); return 'Resumo de teste enviado.'; }),
@@ -1871,12 +1871,12 @@
       h('span', { class: 'muted' }, `${rows.length} de ${todas.length} alteração(ões)`));
     const tab = TS.table({
       cols: [
-        { key: 'em', label: 'Quando', align: 'l', fmt: (v) => dt(v) },
-        { key: 'por', label: 'Quem', align: 'l' },
-        { key: 'acao', label: 'O quê', align: 'l' },
-        { key: 'loja', label: 'Loja', align: 'l' },
-        { key: 'onde', label: 'Onde', align: 'l' },
-        { key: 'det', label: 'Detalhes', align: 'l', wrap: true },
+        { key: 'em', label: 'Quando', align: 'l', fmt: (v) => dt(v), title: 'Dia e hora da alteração.' },
+        { key: 'por', label: 'Quem', align: 'l', title: 'O usuário do painel que fez a alteração.' },
+        { key: 'acao', label: 'O quê', align: 'l', title: 'A ação feita (salvou, enviou, emitiu, apagou…).' },
+        { key: 'loja', label: 'Loja', align: 'l', title: 'A loja em que a alteração foi feita.' },
+        { key: 'onde', label: 'Onde', align: 'l', title: 'A parte do painel em que a alteração foi feita.' },
+        { key: 'det', label: 'Detalhes', align: 'l', wrap: true, title: 'O que mudou, quando o painel guarda o detalhe da alteração.' },
       ],
       rows,
       sortKey: 'em', sortDir: 'desc', maxHeight: '620px', search: 'Buscar…', searchKeys: ['por', 'acao', 'loja', 'onde', 'det'], empty: algum ? 'Nenhuma alteração com esses filtros.' : 'Nenhuma alteração registrada ainda.',

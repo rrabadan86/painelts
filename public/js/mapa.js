@@ -1114,7 +1114,7 @@
               return h('th', { class: (dowDe(d) === 0 ? 'dom' : '') + (fer ? ' fer' : '') + (E.dias.includes(d) ? '' : ' fora'), title: fer ? `${fer.nome}${hfx ? ` · loja ${hTxtF} (${origF})` : ''}` : '' }, h('span', null, DSN[dowDe(d)]), h('b', null, `${d.slice(8)}/${d.slice(5, 7)}`),
                 fer ? h('small', null, fer.nome) : null, hfx ? h('small', { class: 'fer-hor' + (hfx.origem === 'data' ? ' proprio' : '') }, hfx.origem === 'data' ? `${hTxtF} ✎` : hTxtF) : null);
             }),
-            h('th', { class: 'tot' }, 'Total'), h('th', { class: 'tot' }, 'Líquida'))),
+            h('th', { class: 'tot' }, 'Total', paraPdf ? null : TS.dica('Horas da pessoa na semana, da entrada à saída (com o intervalo).')), h('th', { class: 'tot' }, 'Líquida', paraPdf ? null : TS.dica('Horas da pessoa na semana sem o intervalo de almoço.')))),
         h('tbody', null, E.pessoas.map((p, i) => {
           let tb = 0, tl = 0;
           datas.forEach((d) => { const k = E.dias.indexOf(d); if (k >= 0) { tb += bruto(E.cel[i][k]); tl += liquido(E.cel[i][k]); } });
@@ -1139,8 +1139,8 @@
     const liqDe = (i) => E.cel[i].reduce((s, c) => s + liquido(c), 0);
     const bancoR = BHx && cfg ? BHx.daLoja(cfg) : null;
     const saldoDe = (p) => { const x = bancoR && bancoR.pessoas.get(TS.vendedorDaPessoa(p).toUpperCase()); return x ? x.saldo : 0; };
-    const resumoMes = (paraPdf) => h('table', { class: 'sem-t resumo' + (paraPdf ? ' pdf' : '') },
-      h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Resumo do mês'), h('th', null, 'Dias trabalhados'), h('th', null, 'Folgas'), h('th', null, 'Férias'), h('th', { class: 'tot', title: `Carga semanal (${op.equipe.cargaSemanal}h) ÷ 7 × dias do mês, sem férias e feriados com a loja fechada.` }, 'Deveria trabalhar'), h('th', { class: 'tot' }, 'Horas totais'), h('th', { class: 'tot', title: 'Horas trabalhadas sem o intervalo; embaixo, a diferença para o que deveria trabalhar.' }, 'Horas líquidas'), bancoR ? h('th', { class: 'tot', title: 'Saldo de hoje no banco de horas (aba Banco de horas): + a loja deve à pessoa; − a pessoa deve horas.' }, 'Saldo do banco') : null)),
+    const resumoMes = (paraPdf, D = (t) => (paraPdf ? null : TS.dica(t))) => h('table', { class: 'sem-t resumo' + (paraPdf ? ' pdf' : '') },
+      h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Resumo do mês', D('O total do mês de cada pessoa da escala.')), h('th', null, 'Dias trabalhados', D('Dias do mês em que a pessoa está escalada para trabalhar.')), h('th', null, 'Folgas', D('Dias de folga no mês (inclui a folga pelo banco de horas); não conta férias nem dia com a loja fechada.')), h('th', null, 'Férias', D('Dias de férias da pessoa dentro do mês.')), h('th', { class: 'tot' }, 'Deveria trabalhar', D(`Carga semanal (${op.equipe.cargaSemanal}h) ÷ 7 × dias do mês, sem férias e feriados com a loja fechada.`)), h('th', { class: 'tot' }, 'Horas totais', D('Horas escaladas no mês, da entrada à saída (com o intervalo).')), h('th', { class: 'tot' }, 'Horas líquidas', D('Horas trabalhadas sem o intervalo; embaixo, a diferença para o que deveria trabalhar.')), bancoR ? h('th', { class: 'tot' }, 'Saldo do banco', D('Saldo de hoje no banco de horas (aba Banco de horas): + a loja deve à pessoa; − a pessoa deve horas.')) : null)),
       h('tbody', null, E.pessoas.map((p, i) => {
         const row = E.cel[i];
         return h('tr', null, h('th', { class: 'l' }, p.nome), h('td', null, String(row.filter((c) => c.tipo === 'trab').length)), h('td', null, String(row.filter((c) => c.tipo === 'folga').length)),
