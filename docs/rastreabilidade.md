@@ -251,6 +251,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | BANCO-08 | Aba Movimento e escala → Banco de horas: herói (saldo da equipe · folga ou pagar · feriados no mês), saldo por pessoa (TS.table + linha no celular), extrato ao tocar, "+ Lançamento"; regras no cartão "Banco de horas" de Equipe e regras | `bancohoras.js` (`tela`, `cartaoRegras`); `mapa.js` | `banco-horas.spec` BANCO-08 | ✅ |
 | BANCO-09 | Cartão de feriados (Comissionamento): linha "Acerto" por feriado e selo por pessoa ("banco +12h00" / "pagar 12h00", os dois em dobro, tocar troca só para ela); total do dia separa banco e pagar; aviso no Início do crédito que passou do prazo ou chega ao prazo em 30 dias | `feriados.js`; `bancohoras.js` (`avisos`); `inicio.js` | `banco-horas.spec` BANCO-09; `etapa5-escala-clientes.test.js` | ✅ |
 | BANCO-10 | E-mail e PDF do fechamento: feriado "→ banco"/"→ pagar", "Feriados a pagar (em dobro)", "Banco de horas" (saldo e o de antes), "Horas de feriado a pagar" no total; PDF com colunas Acerto/Vale (×2) e o quadro do mês; PDF da escala com B/P no feriado, "Folga (banco)" e o saldo de cada pessoa (coluna do resumo, ESC-DEVE-01) | `contabilidade.js`; `extras.js` (`paginasFechamento`); `mapa.js` (`saldoBanco`) | `banco-horas.spec` BANCO-10; `cobertura-contas.test.js` BANCO-10 (páginas do PDF do fechamento: resumo, Acerto e Vale ×2, quadro do banco) | 🟡 — o PDF da escala (`mapa.js`) ainda sem teste |
+| BANCO-ZERO-01 | Zerar o banco a partir de uma data (pedido do dono, 30/11/2026): tudo antes dela deixa de contar no saldo (feriados, folgas e lançamentos ficam guardados); dá para desfazer; só admin e franqueado, auditado | `public/js/bancohoras.js` (`zeroDe`, `movimentos`, `formZerar`); `server.js` `POST /api/banco-horas/zerar` | `bancohoras.test.js` BANCO-ZERO-01; `banco-horas.spec.js` BANCO-ZERO-01 | ✅ |
+| BANCO-IMP-01 | Importar o saldo que cada pessoa trazia de antes, numa data (a do zero, por padrão): lançamento "Saldo trazido de antes" (`imp: true`) por pessoa, que dá para apagar no extrato; a hora devida trazida vence no prazo a partir dessa data; só admin e franqueado, auditado | `public/js/bancohoras.js` (`formImportar`); `server.js` `POST /api/banco-horas/importar` | `bancohoras.test.js` BANCO-IMP-01; `banco-horas.spec.js` BANCO-IMP-01 | ✅ |
 | ESC-DEVE-01 | Resumo do mês da escala (pedido do dono, 26/11/2026): coluna "Deveria trabalhar" = carga semanal ÷ 7 × dias do mês, sem férias e feriados com a loja fechada; embaixo das horas líquidas, a diferença; coluna "Saldo do banco" (saldo de hoje); no celular, "líquidas de Xh", diferença e banco; no PDF da escala o saldo fica só nessa coluna | `mapa.js` (`deveria`, `resumoMes`, `tabelaMob`) | `banco-horas.spec` "ESC-DEVE-01" | ✅ |
 
 ## 8. Equipe, metas e comissão (EQP)
@@ -894,7 +896,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | NF-e, devolução e notas de entrada (NFE) | 57 | 53 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
-| Escala, horários, feriados e férias (ESC) | 46 | 45 | 1 | 0 |
+| Escala, horários, feriados e férias (ESC) | 48 | 47 | 1 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 84 | 78 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
@@ -904,7 +906,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **578** | **560 (97%)** | **18 (3%)** | **0 (0%)** |
+| **Total** | **580** | **562 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

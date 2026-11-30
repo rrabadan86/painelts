@@ -9,6 +9,9 @@
  *   - hora DEVIDA pela pessoa que passa do prazo some (vence) — decisão do dono;
  *   - hora A CRÉDITO da pessoa não vence: passou do prazo, vira aviso "dê a folga ou pague".
  * Só entram feriados a partir de `desde` (o banco começa zerado). Movimento com data depois de `ate` (hoje) ainda não conta.
+ * Zerar (BANCO-ZERO-01, pedido do dono 30/11/2026): `bancoHoras.zero = { data }` — tudo antes dessa data sai do saldo
+ * (feriados, folgas e lançamentos ficam guardados, só não contam); o banco recomeça do zero nesse dia.
+ * Saldo trazido de antes (BANCO-IMP-01): lançamento com `imp: true` na data escolhida (normalmente a do zero), um por pessoa.
  */
 'use strict';
 (function () {
@@ -29,6 +32,8 @@
       desde: /^\d{4}-\d{2}$/.test(b.desde || '') ? b.desde : DESDE_PADRAO,
     };
   }
+  /** a data em que o banco foi zerado ('' = nunca): movimento antes dela não conta */
+  const zeroDe = (cfg) => { const z = cfg && cfg.bancoHoras && cfg.bancoHoras.zero; return z && /^\d{4}-\d{2}-\d{2}$/.test(z.data || '') ? z.data : ''; };
   /** acerto de uma pessoa num feriado: o da pessoa > o do dia > o padrão; antes de `desde`, sempre "pagar" (como era) */
   function acertoDe(cfg, data, nome) {
     const r = regras(cfg);
@@ -61,9 +66,9 @@
    * feriadosDoMes(ym) → [{ data, nome, horas: { NOME: min } }] (no navegador: TS.horasFeriados; no teste: o que o teste passa)
    */
   function movimentos(cfg, { ate, feriadosDoMes }) {
-    const r = regras(cfg), jorn = jornadaMin(cfg);
+    const r = regras(cfg), jorn = jornadaMin(cfg), zero = zeroDe(cfg);
     const porNome = new Map();
-    const add = (nome, m) => { const n = chave(cfg, nome); if (!porNome.has(n)) porNome.set(n, []); porNome.get(n).push(m); };
+    const add = (nome, m) => { if (zero && m.data < zero) return; const n = chave(cfg, nome); if (!porNome.has(n)) porNome.set(n, []); porNome.get(n).push(m); };
     if (feriadosDoMes) for (const ym of meses(r.desde, ate.slice(0, 7))) {
       for (const f of feriadosDoMes(ym) || []) {
         if (f.data > ate) continue;
@@ -82,7 +87,7 @@
     }
     for (const l of ((cfg && cfg.bancoHoras && cfg.bancoHoras.lanc) || [])) {
       if (!l || !l.data || l.data > ate || !l.min) continue;
-      add(l.nome, { data: l.data, tipo: 'lanc', min: l.min, id: l.id, txt: `${l.motivo || 'Lançamento'}${l.por ? ' · por ' + l.por : ''}` });
+      add(l.nome, { data: l.data, tipo: 'lanc', min: l.min, id: l.id, imp: !!l.imp, txt: `${l.imp ? 'Saldo trazido de antes' : l.motivo || 'Lançamento'}${l.imp && l.motivo ? ' · ' + l.motivo : ''}${l.por ? ' · por ' + l.por : ''}` });
     }
     return porNome;
   }
@@ -141,7 +146,7 @@
     return { inicio, entrou, saiu, venceu, fim: inicio + entrou + saiu + venceu, movs: no };
   }
 
-  const API = { chave, regras, acertoDe, jornadaMin, movimentos, conta, calcular, resumoMes, maisMeses, hTxt, sinal, PRAZOS, DESDE_PADRAO };
+  const API = { zeroDe, chave, regras, acertoDe, jornadaMin, movimentos, conta, calcular, resumoMes, maisMeses, hTxt, sinal, PRAZOS, DESDE_PADRAO };
   /** no navegador: a loja com os feriados da tela (TS.horasFeriados) e hoje de Brasília */
   API.daLoja = function (cfg, ate) {
     const hoje = ate || (TS.hojeSP ? TS.hojeSP() : new Date().toISOString().slice(0, 10));
@@ -209,8 +214,19 @@
         h('div', { class: 'lmob-l2' }, `entrou ${r.entrou ? sinal(r.entrou) : '—'} · saiu ${r.saiu ? sinal(r.saiu) : '—'}${r.p.creditoAtrasado.length ? ' · passou do prazo: folga ou pagar' : ''}`)),
     });
     const lanc = pode ? formLanc(cfg, nomes, hoje) : null;
-    root.append(TS.cardSec('Saldo por pessoa', { sub: 'Toque no nome para ver o extrato.', ferramentas: pode ? h('button', { type: 'button', class: 'btn primary', 'data-bh': 'novo', onclick: () => { state.bhNovo = !state.bhNovo; TS.render(); } }, '+ Lançamento') : null },
-      state.bhNovo && lanc ? lanc : null, tabela));
+    const gestor = !!(TS.demo || (TS.eu && ['admin', 'franqueado'].includes(TS.eu.perfil))); // zerar e importar: só admin e franqueado
+    const zero = zeroDe(cfg), zInfo = (cfg.bancoHoras && cfg.bancoHoras.zero) || {};
+    if (zero) root.append(h('p', { class: 'muted bh-zero', 'data-bh': 'zero-info' }, `Banco zerado em ${dm(zero)}/${zero.slice(0, 4)}${zInfo.por ? ` por ${zInfo.por}` : ''}: o que veio antes não conta no saldo (fica guardado).`,
+      gestor ? h('button', { type: 'button', class: 'link-btn', style: { marginLeft: '8px' }, onclick: async () => {
+        const ok = await TS.perguntar('Desfazer o zero do banco?', { texto: 'O saldo volta a contar tudo desde o começo do banco.', ok: 'Desfazer' });
+        if (ok == null) return;
+        try { await enviar('zerar', cfg, 'POST', { data: null }); cfg.bancoHoras = { ...(cfg.bancoHoras || {}), zero: null }; TS.render(); } catch (e) { TS.naoSalvo(e); }
+      } }, 'desfazer') : null));
+    root.append(TS.cardSec('Saldo por pessoa', { sub: 'Toque no nome para ver o extrato.', ferramentas: pode ? h('div', { class: 'bh-acoes' },
+      h('button', { type: 'button', class: 'btn primary', 'data-bh': 'novo', onclick: () => { state.bhNovo = !state.bhNovo; state.bhZero = state.bhImp = false; TS.render(); } }, '+ Lançamento'),
+      gestor ? h('button', { type: 'button', class: 'btn', 'data-bh': 'zerar', onclick: () => { state.bhZero = !state.bhZero; state.bhNovo = state.bhImp = false; TS.render(); } }, 'Zerar a partir de…') : null,
+      gestor ? h('button', { type: 'button', class: 'btn', 'data-bh': 'importar', onclick: () => { state.bhImp = !state.bhImp; state.bhNovo = state.bhZero = false; TS.render(); } }, 'Importar saldos de antes') : null) : null },
+      state.bhNovo && lanc ? lanc : null, state.bhZero && gestor ? formZerar(cfg, hoje) : null, state.bhImp && gestor ? formImportar(cfg, nomes, hoje) : null, tabela));
     if (sel) root.append(extrato(cfg, sel, R.regras, pode));
     root.append(h('p', { class: 'muted bh-como' }, `Como funciona: feriado no banco entra em dobro; "Folga pelo banco" na escala (toque no dia da pessoa) desconta a jornada de ${hTxt(jornadaMin(cfg))}; lançamentos com o motivo valem para o resto (saiu mais cedo, ficou depois). Compensa do mais antigo para o mais novo. Hora devida vence em ${R.regras.prazo} meses e some; crédito não vence. Regras em Equipe e regras.`));
   };
@@ -227,6 +243,65 @@
         } }, 'apagar') : null),
         h('span', { class: 'v ' + (m.min > 0 ? 'pos' : 'neg') }, sinal(m.min)), h('span', { class: 's' }, 'saldo ' + sinal(m.saldo)))))
         : h('p', { class: 'muted' }, 'Nenhum movimento ainda.'));
+  }
+  /** BANCO-ZERO-01: zera o banco a partir de uma data (o passado fica guardado, só não conta) */
+  function formZerar(cfg, hoje) {
+    const { h, state } = TS;
+    const data = h('input', { class: 'f-input', type: 'date', id: 'bh-zero-data', value: hoje, max: hoje });
+    const bt = h('button', { type: 'button', class: 'btn primary' }, 'Zerar o banco');
+    bt.addEventListener('click', async () => {
+      if (!data.value || data.value > hoje) return TS.naoSalvo('Escolha uma data até hoje.', data);
+      const ok = await TS.perguntar(`Zerar o banco de horas em ${dm(data.value)}/${data.value.slice(0, 4)}?`, { texto: 'O saldo de todas as pessoas recomeça do zero nesse dia: feriados, folgas e lançamentos de antes deixam de contar (ficam guardados, e dá para desfazer). Depois, se quiser, importe o saldo que cada pessoa tinha.', ok: 'Zerar' });
+      if (ok == null) return;
+      bt.disabled = true;
+      try {
+        await enviar('zerar', cfg, 'POST', { data: data.value });
+        cfg.bancoHoras = { ...(cfg.bancoHoras || {}), zero: { data: data.value, por: (TS.eu && TS.eu.nome) || '' } };
+        state.bhZero = false; state.bhImp = true; TS.render();
+      } catch (e) { bt.disabled = false; TS.naoSalvo(e); }
+    });
+    return h('div', { class: 'bh-form', 'data-bh': 'form-zero' }, h('label', null, 'A partir de', data), bt,
+      h('small', { class: 'muted', style: { flexBasis: '100%' } }, 'O banco recomeça do zero nesse dia para toda a equipe. Nada é apagado: o que veio antes só deixa de contar no saldo.'));
+  }
+  /** BANCO-IMP-01: o saldo que cada pessoa tinha (de outra planilha ou sistema), lançado numa data — normalmente a do zero */
+  function formImportar(cfg, nomes, hoje) {
+    const { h, state } = TS;
+    const zero = zeroDe(cfg);
+    const data = h('input', { class: 'f-input', type: 'date', id: 'bh-imp-data', value: zero || hoje, max: hoje });
+    const campos = nomes.map((n) => ({ n, el: h('input', { class: 'f-input bh-imp-h', placeholder: '+12:00 ou −3:30', 'aria-label': `Saldo de ${nomeBonito(n)}`, 'data-nome': n, style: { width: '120px' } }) }));
+    const motivo = h('input', { class: 'f-input', id: 'bh-imp-motivo', maxlength: 120, placeholder: 'Planilha do banco de horas até out/2026' });
+    const bt = h('button', { type: 'button', class: 'btn primary' }, 'Importar saldos');
+    const ler = (t) => {
+      const v = String(t || '').trim().replace(/[−–]/g, '-').replace(',', '.').replace(/\s/g, '');
+      if (!v) return null;
+      const neg = v.startsWith('-'), x = v.replace(/^[+-]/, '');
+      const mm = /^(\d{1,3})(?:[:h](\d{1,2}))?$/.exec(x);
+      const min = mm ? +mm[1] * 60 + +(mm[2] || 0) : /^\d+(\.\d+)?$/.test(x) ? Math.round(parseFloat(x) * 60) : NaN;
+      return Number.isFinite(min) ? (neg ? -min : min) : NaN;
+    };
+    bt.addEventListener('click', async () => {
+      if (!data.value || data.value > hoje) return TS.naoSalvo('Escolha uma data até hoje.', data);
+      if (zero && data.value < zero) return TS.naoSalvo(`A data precisa ser a partir do zero do banco (${dm(zero)}/${zero.slice(0, 4)}): antes dele nada conta.`, data);
+      const saldos = [];
+      for (const c of campos) {
+        const min = ler(c.el.value);
+        if (min === null || min === 0) continue;
+        if (Number.isNaN(min) || Math.abs(min) > 999 * 60) return TS.naoSalvo(`Confira o saldo de ${nomeBonito(c.n)} (ex.: +12:00, −3:30 ou 1,5).`, c.el);
+        saldos.push({ nome: c.n, min });
+      }
+      if (!saldos.length) return TS.naoSalvo('Digite o saldo de pelo menos uma pessoa.', campos[0] && campos[0].el);
+      bt.disabled = true;
+      try {
+        const j = await enviar('importar', cfg, 'POST', { data: data.value, saldos, motivo: motivo.value.trim() });
+        const por = (TS.eu && TS.eu.nome) || '';
+        cfg.bancoHoras = { ...(cfg.bancoHoras || {}), lanc: [...((cfg.bancoHoras && cfg.bancoHoras.lanc) || []), ...saldos.map((x, k) => ({ id: (j.ids && j.ids[k]) || 'imp' + k, nome: x.nome, data: data.value, min: x.min, motivo: motivo.value.trim(), imp: true, por }))] };
+        state.bhImp = false; TS.render();
+      } catch (e) { bt.disabled = false; TS.naoSalvo(e); }
+    });
+    return h('div', { class: 'bh-form bh-imp', 'data-bh': 'form-imp' },
+      h('small', { class: 'muted', style: { flexBasis: '100%' } }, 'O saldo de cada pessoa no dia escolhido: + a loja deve à pessoa, − a pessoa deve horas. Deixe em branco quem não tem saldo. Cada saldo vira uma linha "Saldo trazido de antes" no extrato (dá para apagar).'),
+      h('label', null, 'Data', data), h('label', { class: 'bh-mot' }, 'De onde vem (opcional)', motivo),
+      h('div', { class: 'bh-imp-lista', style: { flexBasis: '100%' } }, campos.map((c) => h('label', null, nomeBonito(c.n), c.el))), bt);
   }
   function formLanc(cfg, nomes, hoje) {
     const { h, state } = TS;
