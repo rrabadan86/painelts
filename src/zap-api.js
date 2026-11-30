@@ -54,6 +54,7 @@ async function situacao(lojaId, ehGestor) {
 }
 /** o horário de funcionamento da loja por dia (só abre/fecha, para a tela mostrar) — null quando não está cadastrado */
 function horarioDaLoja(loja) {
+  loja = require('../public/js/vigencia').cfgDoDia(loja, C.diaSP(Date.now())); // o horário que vale hoje (ESC-VIG-01)
   if (!ZF.temFuncionamento(loja)) return null;
   const f = loja.operacao.funcionamento;
   // o horário de ENVIO de cada dia (abertura até 30 min antes de fechar), pela mesma função do robô

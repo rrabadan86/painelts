@@ -21,7 +21,7 @@
   /** ESC-19: a chave de cada pessoa no banco é o nome nas vendas (o "Vendedor no AppNext" da escala ou o próprio nome):
    *  o feriado (Comissionamento, pelo nome nas vendas), a folga pelo banco (escala, pelo nome da escala) e o lançamento caem
    *  na mesma pessoa. A regra é uma só, `TS.nomeNasVendas` (core.js); sem ela (teste sem core.js), o nome como veio. */
-  const chave = (cfg, nome) => (TS.nomeNasVendas ? TS.nomeNasVendas(cfg && cfg.operacao && cfg.operacao.equipe, nome) : String(nome).trim().toUpperCase()); // o mês da decisão: o feriado de 20/11 já pode ir para o banco (ou ser marcado "pagar")
+  const chave = (cfg, nome) => (TS.nomeNasVendas ? TS.nomeNasVendas(cfg && cfg.operacao && (TS.equipeTodas ? TS.equipeTodas(cfg.operacao) : cfg.operacao.equipe), nome) : String(nome).trim().toUpperCase()); // o mês da decisão: o feriado de 20/11 já pode ir para o banco (ou ser marcado "pagar")
 
   /** regras da loja: { padrao: 'banco'|'pagar', prazo: 6|12, desde: 'AAAA-MM' } */
   function regras(cfg) {
@@ -45,8 +45,9 @@
     return p === 'banco' || p === 'pagar' ? p : x && (x.d === 'banco' || x.d === 'pagar') ? x.d : r.padrao;
   }
   /** jornada do dia em minutos (carga semanal ÷ dias da escala, em blocos de 10 min — a mesma da escala) */
-  function jornadaMin(cfg) {
-    const e = (cfg && cfg.operacao && cfg.operacao.equipe) || {};
+  function jornadaMin(cfg, iso) {
+    const op = cfg && cfg.operacao;
+    const e = (op && (iso && TS.opDoMes ? TS.opDoMes(op, iso.slice(0, 7)) : op).equipe) || {}; // as regras do mês do dia (ESC-VIG-01)
     const dias = { '6x1': 6, '5x2': 5, '4x3': 4 }[e.escala] || 5;
     return Math.round(((+e.cargaSemanal || 44) * 60) / dias / 10) * 10;
   }
@@ -66,7 +67,7 @@
    * feriadosDoMes(ym) → [{ data, nome, horas: { NOME: min } }] (no navegador: TS.horasFeriados; no teste: o que o teste passa)
    */
   function movimentos(cfg, { ate, feriadosDoMes }) {
-    const r = regras(cfg), jorn = jornadaMin(cfg), zero = zeroDe(cfg);
+    const r = regras(cfg), zero = zeroDe(cfg);
     const porNome = new Map();
     const add = (nome, m) => { if (zero && m.data < zero) return; const n = chave(cfg, nome); if (!porNome.has(n)) porNome.set(n, []); porNome.get(n).push(m); };
     if (feriadosDoMes) for (const ym of meses(r.desde, ate.slice(0, 7))) {
@@ -81,7 +82,7 @@
     for (const [ym, dias] of Object.entries((cfg && cfg.escalaAjustes) || {})) {
       for (const [iso, pp] of Object.entries(dias || {})) {
         if (iso > ate) continue;
-        for (const [nome, a] of Object.entries(pp || {})) if (a && a.tipo === 'folga' && a.banco) add(nome, { data: iso, tipo: 'folga', min: -jorn, txt: 'Folga pelo banco · jornada do dia' });
+        for (const [nome, a] of Object.entries(pp || {})) if (a && a.tipo === 'folga' && a.banco) add(nome, { data: iso, tipo: 'folga', min: -jornadaMin(cfg, iso), txt: 'Folga pelo banco · jornada do dia' });
       }
       void ym;
     }

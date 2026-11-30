@@ -59,3 +59,35 @@ test('ESC-INI-01: pessoa com data de entrada aparece só a partir dela na Escala
     await expect(page.locator('.mes-leg')).toContainText('antes de entrar na escala');
   }
 });
+
+// ESC-VIG-07 (pedido do dono, 30/11/2026): "a partir de janeiro o horário muda" — novas regras a partir de um mês, sem mexer
+// nos meses de antes; a Escala do mês daquele mês usa as regras novas (nada é gravado na apresentação).
+test('ESC-VIG-07: novas regras a partir de um mês mudam a escala só daquele mês em diante', async ({ page }) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  await page.selectOption('#lojaSel', 'demo-parque');
+  await page.waitForFunction(() => TS.state.loja === 'demo-parque' && TS.db && (TS.db.metas || []).some((m) => m.id === 'demo-parque'));
+  await page.evaluate(() => { TS.state.mapaOp = null; TS.state.opVig = {}; TS.state.mapaAba = 'equipe'; location.hash = '#mapa'; TS.render(); });
+  const { prox, atual } = await page.evaluate(() => { const h = TS.hojeSP(); const d = new Date(Date.UTC(+h.slice(0, 4), +h.slice(5, 7), 1)); return { prox: d.toISOString().slice(0, 7), atual: h.slice(0, 7) }; });
+  await page.locator('input[data-vig-mes]').fill(prox);
+  await page.locator('button[data-vig-criar]').click();
+  await expect(page.locator('.op-vig .seg')).toContainText('A partir de');
+  await expect(page.locator('.op-vig-txt')).toContainText('As de antes não mudam');
+  // segunda abre 1h mais tarde nas regras novas
+  const seg = page.locator('table.op-horas tbody tr').first().locator('input[type=time]').first();
+  const antes = await seg.inputValue();
+  const novo = `${String(+antes.slice(0, 2) + 1).padStart(2, '0')}${antes.slice(2)}`;
+  await seg.evaluate((el, v) => { el.value = v; el.dispatchEvent(new Event('change')); }, novo);
+  const r = await page.evaluate(() => { const o = TS.state.mapaOp.op; return { base: o.funcionamento.seg.abre, vig: o.vigencias[0].funcionamento.seg.abre }; });
+  expect(r).toEqual({ base: antes, vig: novo });
+  // escala do mês das regras novas: diz que usa as regras a partir dele; o mês atual não
+  await page.evaluate(() => { TS.state.mapaAba = 'escala'; TS.render(); });
+  await expect(page.locator('.card', { hasText: 'Escala do mês' }).first()).toContainText('Usa as regras a partir de');
+  await page.evaluate((m) => { TS.state.escMesYm = m; TS.render(); }, atual);
+  await expect(page.locator('.card', { hasText: 'Escala do mês' }).first()).not.toContainText('Usa as regras a partir de');
+  // excluir as regras novas volta tudo ao de antes
+  await page.evaluate(() => { TS.state.mapaAba = 'equipe'; TS.render(); });
+  await page.locator('button[data-vig-excluir]').click();
+  await page.locator('.ts-aviso-bg').last().getByRole('button', { name: 'Excluir' }).click();
+  await expect(page.locator('button[data-vig-excluir]')).toHaveCount(0);
+  expect(await page.evaluate(() => TS.state.mapaOp.op.vigencias)).toBeUndefined();
+});

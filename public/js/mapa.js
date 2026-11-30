@@ -2,6 +2,9 @@
 'use strict';
 (function () {
   const { h, fmt, state } = TS;
+  // regras do mês (ESC-VIG-01, public/js/vigencia.js); sem ele carregado (teste antigo), as regras de sempre
+  const opDoMes = (o, ym) => (TS.opDoMes ? TS.opDoMes(o, ym) : o);
+  const vigs = (o) => (TS.vigencias ? TS.vigencias(o) : []);
   const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sab', 'dom'];
   const DIAS_NOME = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
   const DIAS_CURTO = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -608,6 +611,64 @@
 
   const DICA_INICIO = 'Dia em que a pessoa começou na loja. Antes dele ela não aparece na escala (dias com "—"), não conta em "Deveria trabalhar", na diferença do mês, no banco de horas nem na meta de hoje. Vazio = está desde sempre (todos os meses).';
   /** editor de horário e equipe. opts.vendedores = [{ nome, ultima }] da loja (Configurações manda a lista do servidor; sem ela, as vendas carregadas) */
+  /** necessidade e escala-modelo de um conjunto de regras (ESC-VIG-01: um por regras que valem em algum mês) */
+  function planoDe(o, p80) {
+    const need = necessidade(p80, o);
+    if (ehRodizio(o.equipe)) { const rr = montarRodizio(need, o, pessoasDe(o.equipe)); return { op: o, need, semanas: rr.semanas, L: rr.L }; }
+    return { op: o, need, semanas: [{ turnosP: montarEscala(need, o, o.equipe.funcionarios).pessoas, motivos: null }], L: 1 };
+  }
+  const ymTxt = (ym) => `${TS.MESES_LONGOS[+ym.slice(5, 7) - 1].slice(0, 3).toLowerCase()}/${ym.slice(0, 4)}`;
+  const ymMenos1 = (ym) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+  /** as regras em edição (ESC-VIG-01): as de base (o próprio op) ou uma vigência "a partir de…" (o objeto dela, para editar no lugar) */
+  function regrasSel(opRaiz, chave) {
+    const d = (state.opVig || {})[chave || ''] || '';
+    return (d && (opRaiz.vigencias || []).find((v) => v && v.desde === d)) || opRaiz;
+  }
+  /** editor com as regras por data de início (ESC-VIG-01, pedido do dono de 30/11/2026): escolhe as regras atuais ou as
+   *  "a partir de…", cria novas (cópia das que valem naquele mês) e exclui; o editor de horário e equipe mexe nas escolhidas */
+  TS.editorVigencias = function (opRaiz, aoMudar, opts) {
+    const chave = (opts && opts.chave) || '';
+    const box = h('div', { class: 'op-vig-box' });
+    const pintar = () => {
+      opRaiz.vigencias = (opRaiz.vigencias || []).filter(Boolean).sort((a, b) => (a.desde < b.desde ? -1 : 1));
+      if (!opRaiz.vigencias.length) delete opRaiz.vigencias;
+      const vs = opRaiz.vigencias || [];
+      const sel = regrasSel(opRaiz, chave);
+      const selD = sel === opRaiz ? '' : sel.desde;
+      const escolher = (d) => { (state.opVig ||= {})[chave] = d; if (d && opts && opts.aoEscolher) opts.aoEscolher(d); pintar(); aoMudar && aoMudar(); };
+      const itens = [[vs.length ? `Até ${ymTxt(ymMenos1(vs[0].desde))}` : 'Regras atuais', '', vs.length ? 'As regras que valem hoje e nos meses que já passaram.' : 'As regras de todos os meses.'],
+        ...vs.map((v, k) => [`A partir de ${ymTxt(v.desde)}`, v.desde, `Valem de ${ymTxt(v.desde)}${vs[k + 1] ? ` até ${ymTxt(ymMenos1(vs[k + 1].desde))}` : ' em diante'}. Os meses de antes não mudam.`])];
+      const hoje = TS.hojeSP ? TS.hojeSP().slice(0, 7) : '';
+      const mes = h('input', { class: 'f-input', type: 'month', min: hoje || null, 'aria-label': 'Mês em que as novas regras começam', 'data-vig-mes': '' });
+      const criar = h('button', { type: 'button', class: 'btn', 'data-vig-criar': '' }, '+ Novas regras a partir deste mês');
+      const msg = h('small', { class: 'warn-t', hidden: true });
+      criar.addEventListener('click', () => {
+        const d = mes.value;
+        if (!/^\d{4}-\d{2}$/.test(d)) { msg.hidden = false; msg.textContent = 'Escolha o mês em que as novas regras começam.'; return; }
+        if (hoje && d < hoje) { msg.hidden = false; msg.textContent = 'As novas regras começam no mês atual ou depois: os meses que já passaram não mudam.'; return; }
+        if (vs.some((v) => v.desde === d)) { msg.hidden = false; msg.textContent = `Já existem regras a partir de ${ymTxt(d)}: escolha-as acima.`; return; }
+        const base = opDoMes(opRaiz, d);
+        (opRaiz.vigencias ||= []).push({ desde: d, funcionamento: JSON.parse(JSON.stringify(base.funcionamento)), equipe: JSON.parse(JSON.stringify(base.equipe)) });
+        escolher(d);
+      });
+      const excluir = selD ? h('button', { type: 'button', class: 'btn ghost-danger', 'data-vig-excluir': '', onclick: async () => {
+        const ok = TS.perguntar ? await TS.perguntar(`Excluir as regras a partir de ${ymTxt(selD)}?`, { texto: 'Esses meses voltam a usar as regras de antes. Só vale depois de salvar.', ok: 'Excluir' }) : true;
+        if (ok == null || ok === false) return;
+        opRaiz.vigencias = (opRaiz.vigencias || []).filter((v) => v.desde !== selD);
+        escolher('');
+      } }, 'Excluir estas regras') : null;
+      box.replaceChildren(...[
+        h('div', { class: 'op-vig' },
+          h('div', { class: 'f-label' }, 'Regras ', TS.dica('Mudou o horário ou a equipe a partir de um mês? Crie "novas regras a partir de…": elas valem daquele mês em diante e os meses de antes continuam com as regras antigas (a escala passada não muda). A Escala do mês usa as regras de cada mês; o robô do WhatsApp, a meta de hoje e os feriados também.')),
+          h('div', { class: 'op-vig-l' }, TS.seg(itens, selD, (v) => escolher(v)), excluir),
+          h('div', { class: 'op-vig-novo' }, mes, criar, msg),
+          selD ? h('p', { class: 'muted op-vig-txt' }, `Você está mexendo nas regras a partir de ${ymTxt(selD)}. As de antes não mudam.`) : vs.length ? h('p', { class: 'muted op-vig-txt' }, `Você está mexendo nas regras até ${ymTxt(ymMenos1(vs[0].desde))}, que valem hoje e nos meses que já passaram.`) : null),
+        TS.editorOperacao(sel, aoMudar, opts)].filter(Boolean));
+    };
+    pintar();
+    return box;
+  };
+
   TS.editorOperacao = function (op, aoMudar, opts) {
     const box = h('div', { class: 'op-editor' });
     const linhas = DIAS.map((d, i) => {
@@ -768,7 +829,10 @@
     const g = grade(lista, de, ate, met, ehFeriado);
     const opInfo = operacaoDaLoja();
     if (opInfo && (!state.mapaOp || state.mapaOp.id !== opInfo.id)) state.mapaOp = opInfo;
-    const op = state.mapaOp && opInfo ? state.mapaOp.op : null;
+    const opRaiz = state.mapaOp && opInfo ? state.mapaOp.op : null;
+    // ESC-VIG-01: Movimento, Equipe e regras mostram as regras escolhidas no editor (as atuais ou as "a partir de…");
+    // a Escala do mês usa as regras que valem em cada mês (porMes)
+    const op = opRaiz ? regrasSel(opRaiz, opInfo.id) : null;
 
     if (semHora / total > 0.05) M.append(h('div', { class: 'notice' }, `O mapa usa só as vendas que já têm hora: de ${fmt.date(TS.dayToIso(de))} a ${fmt.date(TS.dayToIso(ate))} (${fmt.int(lista.length)} cupons). As vendas mais antigas vieram sem hora`,
       TS.eu?.pode?.configurar ? h('span', null, ' — para incluí-las, use "Importar histórico" em ', h('a', { href: '#config' }, 'Configurações'), '.') : '.'));
@@ -806,6 +870,8 @@
       return;
     }
     const need = necessidade(g.p80, op);
+    const planos = new Map();
+    const porMes = (ym) => { const o = opDoMes(opRaiz, ym); const k = o.vigente || ''; if (!planos.has(k)) planos.set(k, planoDe(o, g.p80)); return planos.get(k); };
     const ideal = equipeIdeal(need, op);
     const rodizio = ehRodizio(op.equipe);
     const esc = rodizio ? null : montarEscala(need, op, op.equipe.funcionarios);
@@ -869,11 +935,11 @@
 
     const cfgLoja = (db.metas || []).find((m) => m.id === opInfo.id) || null;
     // venda por hora trabalhada e ficha da equipe (public/js/equipe.js): usa as horas desta mesma escala
-    const rendimento = (semanas, L) => { if (aba === 'rendimento' && TS.equipe) TS.equipe.render(cx.rendimento, { salva: opInfo.salva, pessoas: () => pessoasDe(op.equipe).map(TS.vendedorDaPessoa), turnos: (deIso, ateIso) => turnosDoPeriodo({ op, cfg: cfgLoja, semanas, L, need, deIso, ateIso }) }); };
+    const rendimento = (semanas, L) => { if (aba === 'rendimento' && TS.equipe) TS.equipe.render(cx.rendimento, { salva: opInfo.salva, pessoas: () => pessoasDe(op.equipe).map(TS.vendedorDaPessoa), turnos: (deIso, ateIso) => turnosDoPeriodo({ op, cfg: cfgLoja, semanas, L, need, deIso, ateIso, porMes }) }); };
     if (rodizio) {
       Q.append(h('div', { class: 'mt' }, cartaoRodizio(need, op, horas, ideal)));
       const rr = montarRodizio(need, op, pessoasDe(op.equipe));
-      ES.append(h('div', { class: 'mt' }, cartaoMes({ op, cfg: cfgLoja, semanas: rr.semanas, L: rr.L, need, lojaNome: opInfo.nome })));
+      ES.append(h('div', { class: 'mt' }, cartaoMes({ op, cfg: cfgLoja, semanas: rr.semanas, L: rr.L, need, lojaNome: opInfo.nome, porMes })));
       rendimento(rr.semanas, rr.L);
       return;
     }
@@ -902,7 +968,7 @@
       h('div', { class: 'f-label', style: { marginTop: '16px' } }, 'Cobertura da escala'),
       h('div', { class: 'table-wrap free mapa-wrap' }, cobertura),
       h('div', { class: 'mapa-leg' }, h('span', { class: 'ok' }, 'na medida'), h('span', { class: 'sobra' }, 'sobra gente'), h('span', { class: 'falta' }, 'falta gente no pico'), h('span', { class: 'vazio' }, 'loja sozinha')))));
-    ES.append(h('div', { class: 'mt' }, cartaoMes({ op, cfg: cfgLoja, semanas: [{ turnosP: esc.pessoas, motivos: null }], L: 1, need, lojaNome: opInfo.nome })));
+    ES.append(h('div', { class: 'mt' }, cartaoMes({ op, cfg: cfgLoja, semanas: [{ turnosP: esc.pessoas, motivos: null }], L: 1, need, lojaNome: opInfo.nome, porMes })));
     rendimento([{ turnosP: esc.pessoas, motivos: null }], 1);
   };
 
@@ -1020,10 +1086,11 @@
   }
 
   /** turnos de trabalho da escala entre duas datas (regras atuais + ajustes salvos de cada mês): [{ nome (nas vendas), escala (nome na escala), iso, ini, fim, pausa }] */
-  function turnosDoPeriodo({ op, cfg, semanas, L, need, deIso, ateIso }) {
+  function turnosDoPeriodo({ op, cfg, semanas, L, need, deIso, ateIso, porMes }) {
     const out = [];
     for (let ym = deIso.slice(0, 7); ym <= ateIso.slice(0, 7); ym = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 1)).toISOString().slice(0, 7)) {
-      const E = escalaDoMes({ op, cfg, semanas, L, ym, need, ajustes: ((cfg && cfg.escalaAjustes) || {})[ym] || {} });
+      const P = porMes ? porMes(ym) : { op, semanas, L, need }; // as regras que valem no mês (ESC-VIG-01)
+      const E = escalaDoMes({ op: P.op, cfg, semanas: P.semanas, L: P.L, ym, need: P.need, ajustes: ((cfg && cfg.escalaAjustes) || {})[ym] || {} });
       E.dias.forEach((iso, k) => {
         if (iso < deIso || iso > ateIso) return;
         E.pessoas.forEach((p, i) => { const c = E.cel[i][k]; if (c.tipo === 'trab') out.push({ nome: TS.vendedorDaPessoa(p), escala: p.nome, iso, ini: c.ini, fim: c.fim, pausa: c.pausa || null }); }); // nome = como nas vendas (ESC-19)
@@ -1052,20 +1119,22 @@
       let prim = Infinity, ult = -Infinity;
       for (const c of lista) { if (c.day < prim) prim = c.day; if (c.day > ult) ult = c.day; }
       const de = noPeriodo ? Math.max(state.f.de ?? db.minDay, db.minDay, prim) : prim, ate = noPeriodo ? Math.min(state.f.ate ?? db.maxDay, db.maxDay, ult) : ult;
-      const need = necessidade(grade(lista, de, ate, state.mapaMetrica || 'cupons', ehFeriado).p80, op);
-      const pessoas = pessoasDe(e);
-      let semanas, L = 1;
-      if (ehRodizio(e)) { const rr = montarRodizio(need, op, pessoas); semanas = rr.semanas; L = rr.L; }
-      else semanas = [{ turnosP: montarEscala(need, op, e.funcionarios).pessoas, motivos: null }];
-      return { pessoas: pessoas.map(TS.vendedorDaPessoa), turnos: turnosDoPeriodo({ op, cfg, semanas, L, need, deIso, ateIso }) };
+      const p80 = grade(lista, de, ate, state.mapaMetrica || 'cupons', ehFeriado).p80;
+      const planos = new Map();
+      const porMes = (ym) => { const o = opDoMes(op, ym); const k = o.vigente || ''; if (!planos.has(k)) planos.set(k, planoDe(o, p80)); return planos.get(k); }; // ESC-VIG-01
+      const vistos = new Set(); // as pessoas de todas as regras (as de cada mês podem mudar), sem repetir
+      const pessoas = [op, ...vigs(op)].flatMap((o) => pessoasDe(o.equipe)).filter((p) => { const k = p.nome.trim().toUpperCase(); if (vistos.has(k)) return false; vistos.add(k); return true; });
+      return { pessoas: pessoas.map(TS.vendedorDaPessoa), turnos: turnosDoPeriodo({ op, cfg, deIso, ateIso, porMes }) };
     } catch (err) { console.error('[escala]', err); return null; }
   };
 
-  function cartaoMes({ op, cfg, semanas, L, need, lojaNome }) {
+  function cartaoMes({ op, cfg, semanas, L, need, lojaNome, porMes }) {
     const hoje = new Date();
     const meses = [];
     for (let k = -1; k <= 3; k++) { const d = new Date(Date.UTC(hoje.getFullYear(), hoje.getMonth() + k, 1)); meses.push(d.toISOString().slice(0, 7)); }
     const ym = meses.includes(state.escMesYm) ? state.escMesYm : meses[1];
+    if (porMes) ({ op, semanas, L, need } = porMes(ym)); // as regras que valem neste mês (ESC-VIG-01)
+    const P = (m) => (porMes ? porMes(m) : { op, semanas, L, need });
     const sel = h('select', { class: 'f-input mes-sel' }, meses.map((m) => h('option', { value: m, selected: m === ym || null }, `${TS.MESES_LONGOS[+m.slice(5, 7) - 1]} de ${m.slice(0, 4)}`)));
     sel.addEventListener('change', () => { state.escMesYm = sel.value; TS.render(); });
     // ajustes manuais do mês (cópia de trabalho até salvar)
@@ -1084,7 +1153,7 @@
     const ajDoDia = (iso) => (iso.slice(0, 7) === ym ? AJ.dados : AJ.viz[iso.slice(0, 7)]);
     const pode = TS.demo || TS.eu?.pode?.configurar || (TS.eu?.perfil === 'gerente' && (TS.eu.telas || []).includes('mapa')); // apresentação: ajusta na tela, não salva
     const E = escalaDoMes({ op, cfg, semanas, L, ym, need, ajustes: AJ.dados });
-    const VIZ = { [ymAnt]: escalaDoMes({ op, cfg, semanas, L, ym: ymAnt, need, ajustes: AJ.viz[ymAnt] }), [ymProx]: escalaDoMes({ op, cfg, semanas, L, ym: ymProx, need, ajustes: AJ.viz[ymProx] }) };
+    const VIZ = { [ymAnt]: escalaDoMes({ ...P(ymAnt), cfg, ym: ymAnt, ajustes: AJ.viz[ymAnt] }), [ymProx]: escalaDoMes({ ...P(ymProx), cfg, ym: ymProx, ajustes: AJ.viz[ymProx] }) };
     /** a escala do mês do dia (a da tela ou a do vizinho) */
     const eDe = (iso) => (iso.slice(0, 7) === ym ? E : VIZ[iso.slice(0, 7)] || null);
     const celDe = (i, iso) => { const X = eDe(iso); const k = X ? X.dias.indexOf(iso) : -1; return k >= 0 ? X.cel[i][k] : null; };
@@ -1474,7 +1543,7 @@
       bt.addEventListener('click', () => lancar(bt));
       return h('div', { class: 'esc-dif-banco' }, bt, h('small', { class: 'muted' }, acabou ? ' A diferença de cada pessoa (coluna Horas líquidas) entra no banco de horas.' : ` ${rotMes} ainda não acabou: dá para lançar pela escala de hoje e lançar de novo se ela mudar.`));
     })();
-    return TS.cardWithTools('Escala do mês', `Dia a dia, com feriados e férias. ${L > 1 ? `Rodízio de ${L} semanas contado a partir ${semanaSeg(op.equipe) ? 'da segunda' : 'do domingo'} ${TS.fmt.date(inicioDe(op.equipe, op.equipe.inicioRodizio || INICIO_PADRAO))}.` : 'A semana-modelo se repete todas as semanas.'}`,
+    return TS.cardWithTools('Escala do mês', `Dia a dia, com feriados e férias.${op.vigente ? ` Usa as regras a partir de ${ymTxt(op.vigente)}.` : ''} ${L > 1 ? `Rodízio de ${L} semanas contado a partir ${semanaSeg(op.equipe) ? 'da segunda' : 'do domingo'} ${TS.fmt.date(inicioDe(op.equipe, op.equipe.inicioRodizio || INICIO_PADRAO))}.` : 'A semana-modelo se repete todas as semanas.'}`,
       h('div', { class: 'table-tools mes-tools' }, h('div', { class: 'mes-tools-esq' }, sel, btnTrazer, btnReplicar), h('button', { type: 'button', class: 'btn primary', onclick: imprimir }, '⎙ Exportar PDF')),
       alertas.length ? h('div', { class: 'notice' }, h('b', null, 'Atenção: '), alertas.slice(0, 6).join(' · '), alertas.length > 6 ? ` e mais ${alertas.length - 6}` : '') : null,
       barraAj, TS.ehCelular() ? null : editor,
@@ -1544,7 +1613,7 @@
   function cartaoAjustes(opInfo) {
     const op = state.mapaOp.op;
     const pode = TS.eu?.pode?.configurar && !TS.demo;
-    const ed = TS.editorOperacao(op, () => TS.render());
+    const ed = TS.editorVigencias(op, () => TS.render(), { chave: opInfo.id, aoEscolher: (d) => { state.escMesYm = d; } }); // ESC-VIG-01
     const acoes = h('div', { class: 'cfg-acoes' });
     if (pode) {
       const b = h('button', { type: 'button', class: 'btn primary' }, 'Salvar na loja');

@@ -16,7 +16,8 @@
   const ferCache = new Map();
   /** a loja abre neste dia? Horário de funcionamento do dia da semana e feriado marcado como fechado. Sem cadastro: abre. */
   TS.lojaAberta = function (cfg, iso) {
-    const func = cfg && cfg.operacao && cfg.operacao.funcionamento;
+    const opD = cfg && cfg.operacao && (TS.opDoMes ? TS.opDoMes(cfg.operacao, iso.slice(0, 7)) : cfg.operacao); // regras do mês (ESC-VIG-01)
+    const func = opD && opD.funcionamento;
     const f = func && func[DIAS_OP[new Date(iso + 'T12:00:00Z').getUTCDay()]];
     if (f && f.fechado) return false;
     if (!cfg || !TS.feriadosDoMes || !TS.horarioFeriado) return true;

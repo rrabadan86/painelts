@@ -20,6 +20,7 @@ const path = require('path');
 const C = require('./config');
 const CAMP = require('./campanhas');
 const M = require('../public/js/msgwpp');
+const VIG = require('../public/js/vigencia'); // regras de horário com data de início (ESC-VIG-01)
 
 // horario: 'loja' (padrão, decisão do dono) = envia no horário de funcionamento da loja, dia a dia; 'proprio' = das/as/dias abaixo
 // esperaConversa (decisão do dono, 23/11/2026): dias sem mensagem do robô para quem está conversando com a loja (0 desliga)
@@ -175,6 +176,7 @@ function temFuncionamento(loja) {
 }
 function janelaDoDia(loja, cfg, iso, sem) {
   cfg = cfg || PADRAO;
+  if (iso) loja = VIG.cfgDoDia(loja, iso); // o horário que vale no mês do dia (ESC-VIG-01)
   if (cfg.horario !== 'proprio' && temFuncionamento(loja)) {
     const esp = loja.feriadosHorario && loja.feriadosHorario[iso];
     if (esp && typeof esp === 'object') {
@@ -369,7 +371,7 @@ function proxima(lojaId, agora = Date.now()) {
   if (!loja) return { marcar: [], motivo: 'desligado' };
   const cfg = cfgDe(loja), r = relogio(agora);
   return decidir({
-    janela: janelaDoDia(loja, cfg, r.dia, r.sem), horarioLoja: cfg.horario !== 'proprio' && temFuncionamento(loja),
+    janela: janelaDoDia(loja, cfg, r.dia, r.sem), horarioLoja: cfg.horario !== 'proprio' && temFuncionamento(VIG.cfgDoDia(loja, r.dia)),
     cfg, estado: lerEstado(lojaId), campanhas: CAMP.ler(lojaId), contatos: lerContatos(lojaId), preparo: lerPreparo(lojaId),
     naoquer: lerJson(lojaId, 'naoquer'), enviados: lerJson(lojaId, 'enviados'), semwpp: lerJson(lojaId, 'semwpp'), intervalo: loja.wppIntervalo || 21, agora,
     conversas: cfg.esperaConversa > 0 ? conversasDe(lojaId, agora) : {},

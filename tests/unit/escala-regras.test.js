@@ -48,6 +48,7 @@ function painel(hoje = '2026-09-10T15:00:00Z') {
     Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(__hoje); } static now() { return __hoje; } };`, ctx);
   const run = (f) => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
   run('core.js');
+  run('vigencia.js');
   vm.runInContext(PECAS, ctx);
   run('feriados.js');
   run('mapa.js');
@@ -623,4 +624,15 @@ test('ESC-INI-01: o servidor aceita data válida ou vazio em pessoas[i].inicio e
   assert.strictEqual(val(op('2026-09-16'), []), null);
   assert.match(val(op('16/09/2026'), []), /Data de entrada na escala de BIA inválida/);
   assert.match(val(op(20260916), []), /Data de entrada na escala de BIA inválida/);
+});
+
+// ======================= ESC-VIG-06: escala do mês com as regras de cada mês =======================
+test('ESC-VIG-06: a escala usa as regras que valem em cada mês — agosto com o horário de antes, setembro com o novo (meta por horas também)', () => {
+  const TS = painel();
+  const novo = { ...func(), seg: H('12:00', '18:00') };
+  TS.carregar(vendasCalmas(), loja({ funcionamento: func(), equipe: equipe3(), vigencias: [{ desde: '2026-09', funcionamento: novo, equipe: equipe3() }] }));
+  const r = js(TS.escalaTurnos('2026-08-01', '2026-09-30'));
+  const seg = (iso) => r.turnos.filter((t) => t.iso === iso);
+  assert.ok(seg('2026-08-31').some((t) => t.ini < 12 * 60), 'segunda 31/08: a loja abre às 10h (regras de antes)');
+  assert.ok(seg('2026-09-07').length > 0 && seg('2026-09-07').every((t) => t.ini >= 12 * 60), 'segunda 07/09: ninguém antes das 12h (regras de setembro)');
 });
