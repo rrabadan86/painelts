@@ -57,6 +57,9 @@ test('o favorito e o robô aceitam a venda conjunta em "Colocar Todos no Carrinh
   assert.match(fav, /const vc = aceitou < 3 \? vendaConjunta\(doc\(\)\) : null/, 'no máximo três tentativas por produto (clique, envio com o botão, postback)');
   assert.match(fav, /for \(let w = 0; w < 9 && topoCarrinho\(doc\(\)\) === antes && vendaConjunta\(doc\(\)\); w\+\+\) await espera\(500\);/, 'espera o site antes de tentar de outro jeito (não põe duas vezes)');
   assert.match(robo, /page\.locator\('\[data-tsc-todos="1"\]'\)\.last\.click\(timeout=5000\)/, 'o robô dá o clique de verdade do navegador');
+  // loja real (versão 166): depois que o quadro recarregava, as 50 voltas passavam sem esperar e o favorito desistia antes da janela
+  assert.match(fav, /await \(k === 0 \? Promise\.race\(\[recarregou, espera\(500\)\]\) : espera\(500\)\);/, 'cada volta espera 500 ms, mesmo depois do recarregamento');
+  assert.match(fav, /const vc2 = aceitou < 3 \? vendaConjunta\(doc\(\)\) : null;/, 'a janela que aparece tarde também é aceita');
   assert.match(fav, /function diagnostico\(d\)/, 'quando o site não confirma, diz o que havia na página');
   assert.match(robo, /def venda_conjunta\(page\)/);
   assert.match(robo, /junto = venda_conjunta\(page\)/);

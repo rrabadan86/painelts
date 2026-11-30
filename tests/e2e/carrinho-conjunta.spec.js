@@ -161,3 +161,19 @@ test('venda conjunta: o botão do site vale pelo id (…ucVendaConjunta_btnConfi
   expect(r.itens).toEqual([{ cod: '79161', nome: 'Infusor Mug Royal Horse', qtd: 2, preco: 33 }]);
   expect(r.diag).toContain('texto "Colocar Todos no Carrinho »"');
 });
+
+// loja real (versão 166, 30/11/2026): texto exato, janela aberta, e o favorito ainda não tentava — um bloco por fora da janela
+// tinha display:none e o botão era descartado. Agora a checagem vai só até a janela; o diagnóstico diz se o favorito achou e
+// onde o botão estava escondido
+test('venda conjunta: janela aberta dentro de um bloco escondido ainda vale; o diagnóstico diz o que estava escondido', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  const html = `<body><form id="aspnetForm"><div id="upConteudo" style="display:none"><div id="vendaConjuntaModal" class="modal fade in" style="display:block"><div class="modal-body"><h4>Venda Conjunta</h4>${TABELA}<p><input type="submit" id="ctl00_ContentPlaceHolder1_ucVendaConjunta_btnConfirmarVenda" value="Colocar Todos no Carrinho" onclick="window.aceito=(window.aceito||0)+1;return false"></p></div></div></div></form></body>`;
+  const r = await rodar(page, html, 'clicar');
+  expect(r.achou).toBe(true);
+  expect(r.aceito).toBe(1);
+  expect(r.diag).toContain('favorito achou: sim');
+  expect(r.diag).toContain('escondido em div#upConteudo');
+  // janela fechada continua não contando
+  const fechada = await rodar(page, html.replace('id="vendaConjuntaModal" class="modal fade in" style="display:block"', 'id="vendaConjuntaModal" class="modal fade" style="display:none"'), 'clicar');
+  expect(fechada.achou).toBe(false);
+});

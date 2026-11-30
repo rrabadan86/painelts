@@ -126,12 +126,22 @@
     if (parece(atual)) return atual;
     return (anteriores || []).find((x) => esq(x) === n) || (anteriores || []).find(parece) || atual;
   }
+  /** fechado = ele ou um pai com display:none, só até a janela (.modal/dialog) em que está; fora de janela, até o topo */
+  function fechadoAteJanela(w, e) {
+    for (let x = e; x && x.nodeType === 1; x = x.parentElement) {
+      if (w.getComputedStyle(x).display === 'none') return true;
+      if (x.matches && x.matches('.modal, [role=dialog], .ui-dialog')) return false;
+    }
+    return false;
+  }
   function vendaConjunta(d) {
     const w = d.defaultView;
     const txt = (e) => String(e.tagName === 'INPUT' ? e.value || '' : e.textContent || '').replace(/\s+/g, ' ').trim();
     // janela fechada = ele ou um pai com display:none. Não exige tamanho nem "visível": o quadro de trabalho é invisível e,
     // no site de verdade, a checagem por tamanho deixava a janela passar sem ser aceita
-    const fechado = (e) => { for (let x = e; x && x.nodeType === 1; x = x.parentElement) if (w.getComputedStyle(x).display === 'none') return true; return false; };
+    // loja real (versão 166, 30/11/2026): o botão estava na janela aberta (vendaConjuntaModal=block) e mesmo assim era descartado —
+    // um bloco por fora da janela tinha display:none. Agora só conta o que está do botão até a janela (inclusive)
+    const fechado = (e) => fechadoAteJanela(w, e);
     const achados = [...d.querySelectorAll('a,button,input,span,div,label,td')].filter((b) => RE_TODOS.test(txt(b)) && !fechado(b));
     // loja real (30/11/2026): o diagnóstico achava o botão e esta busca não (o texto dele não era exatamente o esperado) —
     // o botão do site tem id fixo (…ucVendaConjunta_btnConfirmarVenda): vale também por ele
@@ -191,8 +201,12 @@
       const bot = bots.map((e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id.replace(/^ctl00_ContentPlaceHolder1_/, '') : ''}`).slice(0, 3).join(' ');
       const inp = bots.find((e) => e.tagName === 'INPUT' || e.tagName === 'BUTTON');
       // do botão de envio: tipo, se está dentro do formulário, se está desligado e se o site tem o postback
-      const det = inp ? ` (${inp.type || '?'}${inp.form ? '' : ', fora do form'}${inp.disabled ? ', desligado' : ''}${typeof w.__doPostBack === 'function' ? ', postback' : ''}, texto "${String(inp.value || inp.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)}")` : '';
-      return `janelas: ${jan || 'nenhuma'} | botão "Colocar Todos": ${bot || 'não achei'}${det} | texto "Venda Conjunta": ${/venda\s+conjunta/i.test(d.body ? d.body.textContent : '') ? 'sim' : 'não'}`.slice(0, 280);
+      // o primeiro bloco escondido acima do botão (o motivo de ele ser descartado, se houver)
+      let esc = '';
+      for (let x = inp && inp.parentElement; x && x.nodeType === 1; x = x.parentElement) if (w.getComputedStyle(x).display === 'none') { esc = `${x.tagName.toLowerCase()}${x.id ? '#' + x.id.replace(/^ctl00_ContentPlaceHolder1_/, '') : x.className ? '.' + String(x.className).split(' ')[0] : ''}`; break; }
+      const det = inp ? ` (${inp.type || '?'}${esc ? `, escondido em ${esc}` : ''}${inp.form ? '' : ', fora do form'}${inp.disabled ? ', desligado' : ''}${typeof w.__doPostBack === 'function' ? ', postback' : ''}, texto "${String(inp.value || inp.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40)}")` : '';
+      const achou = (() => { try { return vendaConjunta(d) ? 'sim' : 'não'; } catch { return 'erro'; } })();
+      return `favorito achou: ${achou} | janelas: ${jan || 'nenhuma'} | botão "Colocar Todos": ${bot || 'não achei'}${det} | texto "Venda Conjunta": ${/venda\s+conjunta/i.test(d.body ? d.body.textContent : '') ? 'sim' : 'não'}`.slice(0, 340);
     } catch { return ''; }
   }
   const ajustar = (qtd, c) => { let q = Math.max(qtd, c.min || 0); q = Math.round(Math.ceil(q / c.mult - 1e-9) * c.mult * 1000) / 1000; if (c.max && q > c.max) q = Math.floor(c.max / c.mult + 1e-9) * c.mult; return q; };
@@ -254,7 +268,9 @@
       const recarregou = agir(() => botao.click()).catch(() => null);
       let depois = antes, aviso = null, junto = null, aceitou = 0;
       for (let k = 0; k < 50 && depois === antes && !aviso; k++) {
-        await Promise.race([recarregou, espera(500)]);
+        // depois que o quadro recarrega, o "recarregou" já está resolvido: sem a espera de 500 ms as 50 voltas passavam em
+        // milésimos, antes de a janela "Venda Conjunta" aparecer (loja real, versão 166, 30/11/2026: nem tentava aceitar)
+        await (k === 0 ? Promise.race([recarregou, espera(500)]) : espera(500));
         // venda conjunta (mug + infusor): aceita "Colocar Todos no Carrinho" e continua esperando o carrinho mudar.
         // Se a janela continuar aberta depois do clique, tenta de novo enviando o formulário com o botão e, por último, pelo
         // postback do site (loja real, 30/11/2026: o clique não bastou no <input type="submit"> do ASP.NET)
@@ -276,6 +292,9 @@
       // o carrinho não mudou e nada apareceu: o aviso do site às vezes chega bem depois — espera mais um pouco só por ele
       for (let k = 0; k < 16 && depois === antes && !aviso; k++) {
         await espera(500);
+        // a janela "Venda Conjunta" pode aparecer tarde: aceita aqui também (o mesmo limite de tentativas)
+        const vc2 = aceitou < 3 ? vendaConjunta(doc()) : null;
+        if (vc2) { if (!junto) junto = vc2.itens; aceitou++; await Promise.race([agir(() => aceitarConjunta(vc2.botao, aceitou)).catch(() => null), espera(1500)]); for (let w = 0; w < 9 && topoCarrinho(doc()) === antes && vendaConjunta(doc()); w++) await espera(500); }
         depois = topoCarrinho(doc());
         if (depois === antes) aviso = avisoDe(it.nome);
       }
