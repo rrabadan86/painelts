@@ -1290,8 +1290,8 @@
       });
       const tabDet = TS.table({
         cols: [
-          { key: 'cupom', label: 'Cupom', align: 'l', fmt: (v) => String(v) },
-          { key: 'data', label: 'Data', align: 'l', fmt: fmt.date },
+          // data e cupom na mesma célula: com as 9 colunas a lista rolava de lado no computador (PASSADA-2/LARG-01)
+          { key: 'data', label: 'Data · cupom', align: 'l', render: (r) => h('span', null, fmt.date(r.data), h('small', { class: 'est-tam' }, `cupom ${r.cupom}`)), sortVal: (r) => `${r.data} ${String(r.cupom).padStart(12, '0')}` },
           temCli ? { key: 'doc', label: 'CPF/CNPJ', align: 'l', render: (r) => docCupom(r.cl), sortVal: (r) => r.doc } : null,
           { key: 'produto', label: 'Produto', align: 'l', wrap: true },
           { key: 'qtd', label: 'Qtd', fmt: fmt.int },
@@ -1300,14 +1300,14 @@
           { key: 'vendedor', label: 'Vendedor', align: 'l' },
           { key: 'vt', label: 'Valor', fmt: fmt.brl },
         ].filter(Boolean),
-        rows: det, sortKey: 'data', pageSize: 50, maxHeight: 'free', search: 'Buscar produto, vendedor, CPF…', searchKeys: ['produto', 'vendedor', 'grupo', 'cat', 'doc'],
-        total: { cupom: `${fmt.int(nCup)} cupons`, vt: M.vt, qtd: nItens }, // os mesmos números de cima (sem as linhas que não contam)
+        rows: det, sortKey: 'data', pageSize: 50, maxHeight: 'free', search: 'Buscar produto, vendedor, CPF…', searchKeys: ['produto', 'vendedor', 'grupo', 'cat', 'doc', 'cupom'],
+        total: { data: `${fmt.int(nCup)} cupons`, vt: M.vt, qtd: nItens }, // os mesmos números de cima (sem as linhas que não contam)
         // celular (LMOB-03): produto e valor em cima; quantidade, grupo, cupom, data, vendedora e cliente embaixo
         linhaMob: (r) => h('div', null,
           h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, r.produto), h('span', { class: 'lmob-val' }, fmt.brl(r.vt || 0))),
           h('div', { class: 'lmob-l2' }, h('span', null, `${fmt.int(r.qtd)} × ${r.grupo || r.cat || ''}`), h('span', null, `cupom ${r.cupom} · ${fmt.date(r.data)}`), h('span', null, TS.msgWpp.nomeProprio(r.vendedor) || r.vendedor),
             temCli && r.cl ? docCupom(r.cl) : null)),
-        totalMob: (t) => h('div', { class: 'lmob-total lmob-l1' }, h('span', null, `${t.cupom} · ${fmt.int(t.qtd)} itens`), h('span', { class: 'lmob-val' }, fmt.brl(t.vt || 0))),
+        totalMob: (t) => h('div', { class: 'lmob-total lmob-l1' }, h('span', null, `${t.data} · ${fmt.int(t.qtd)} itens`), h('span', { class: 'lmob-val' }, fmt.brl(t.vt || 0))),
       });
       root.append(TS.cardWithTools('Cupons do período', 'Todos os itens vendidos' + subCli, h('div', { class: 'table-tools' }, tabDet.searchBox, segCup), tabDet));
     } else {

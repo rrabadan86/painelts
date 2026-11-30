@@ -257,16 +257,17 @@ test('NFE-05: sem coletor ligado, as rotas da NF-e respondem erro e nada fica "n
   assert.strictEqual(r.status, 400, 'extrato também');
 });
 
-test('NFE-05: devolução sem coletor fica com erro ("o coletor não está ligado"), nunca "na fila"', async () => {
+test('NFE-05: devolução sem coletor responde erro de verdade (400 "o coletor não está ligado"), nunca "ok" nem "na fila"', async () => {
   // a devolução é gravada pelo módulo na pasta do servidor 2 (o módulo deste processo grava na do servidor 1: copiamos)
   const d = novaDevolucao(9005);
   const de = path.join(tmp, 'l1', 'devolucoes'), para = path.join(tmp2, 'l1', 'devolucoes');
   fs.cpSync(de, para, { recursive: true });
   const r = await pedir2('dono', `/api/devolucoes/${d.id}/nfe`, corpo('POST', { loja: 'l1', simular: true }));
-  // divergência registrada: a resposta é 200 com o erro dentro (a devolução existe; só a NF-e falhou)
-  const j = await r.json();
-  assert.strictEqual(j.devolucao.nfe.estado, 'erro');
-  assert.match(j.devolucao.nfe.erro, /coletor não está ligado/);
+  assert.strictEqual(r.status, 400, 'erro de verdade, como na NF-e de venda');
+  assert.match((await r.json()).erro, /coletor não está ligado/);
+  for (const b of [{ emitir: true }]) assert.strictEqual((await pedir2('dono', `/api/devolucoes/${d.id}/nfe`, corpo('POST', { loja: 'l1', ...b }))).status, 400, 'emitir também');
+  const lida = JSON.parse(fs.readFileSync(path.join(para, d.id, 'devolucao.json'), 'utf8'));
+  assert.ok(!lida.nfe || lida.nfe.estado !== 'na_fila', 'nada fica "na fila"');
   assert.ok(!fs.existsSync(path.join(tmp2, 'l1', 'nfe', 'envio', d.id + '.json')), 'nenhum pedido para o robô');
 });
 

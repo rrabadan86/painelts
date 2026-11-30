@@ -472,6 +472,85 @@ def homologar(page, saida_id):
     return r
 
 
+def conferir_devolucao(pedido, r):
+    """NFE-06: confere o que ficou na saída de devolução (itens, quantidades, valor dos produtos e total) — função pura,
+    sem tocar na página; devolve (erros, valor dos produtos). Com erro, o robô para sem salvar."""
+    erros = []
+    if r["invalida"]:
+        erros.append("o AppNext acusou campo obrigatório faltando (" + ", ".join(r["invalida"]) + ")")
+    if r.get("idsFaltando"):
+        erros.append("campos fiscais sem Guid válido (" + ", ".join(r["idsFaltando"][:8]) + ")")
+    esp = {str(i["codigo"]).upper(): float(i["qtd"]) for i in pedido["itens"]}
+    if len(r["itens"]) != len(esp):
+        erros.append(f"a nota ficou com {len(r['itens'])} itens e a devolução tem {len(esp)}")
+    for i in r["itens"]:
+        q = esp.get(i["codigo"].upper())
+        ok = q is not None and abs(i["qtd"] - q) < 0.0005
+        log(f"   {'✓' if ok else '✗'} {i['codigo']} {i['nome'][:40]}: {i['qtd']:g} × R$ {i['preco']:.2f} = R$ {i['total']:.2f}")
+        if not ok:
+            erros.append(f"item {i['codigo']} com quantidade diferente")
+    # produtos da nota = soma de quantidade × valor unitário; o total pode ser maior pelos impostos por fora (IPI, ST)
+    soma = round(sum(i["qtd"] * i["preco"] for i in r["itens"]), 2)
+    prod = r.get("produtos") or 0
+    log(f"   produtos: R$ {prod:.2f} (soma dos itens: R$ {soma:.2f}) · total da nota com impostos: R$ {r['total']:.2f}")
+    if abs(prod - soma) > 0.05:
+        erros.append(f"o valor dos produtos da nota (R$ {prod:.2f}) não bate com a soma dos itens (R$ {soma:.2f}): o AppNext não recalculou")
+    elif not (soma - 0.05 <= r["total"] <= soma * 1.6 + 0.05):
+        erros.append(f"o total da nota (R$ {r['total']:.2f}) está fora do esperado para R$ {soma:.2f} em produtos")
+    return erros, prod
+
+
+def conferir_emissao_devolucao(pedido, r, prod):
+    """NFE-DEV-02: antes de concluir, o total do teste (quando houve) ou o valor dos produtos confirmado no painel tem de
+    bater; senão RuntimeError e nada é salvo. Função pura."""
+    emitir = bool(pedido.get("emitir"))
+    if emitir and pedido.get("totalTeste") is not None and abs(r["total"] - float(pedido["totalTeste"])) > 0.011:
+        raise RuntimeError(f"o total da nota mudou desde o teste (R$ {float(pedido['totalTeste']):.2f} → R$ {r['total']:.2f}): nada foi salvo; teste de novo")
+    # emitir direto (NFE-DEV-02): o valor dos produtos no AppNext tem de bater com o que a pessoa confirmou no painel
+    # (quantidade × valor unitário da nota de entrada), até 1 centavo por item; senão para sem salvar
+    if emitir and pedido.get("totalTeste") is None:
+        esperado = pedido.get("produtosEsperados")
+        if esperado is None:
+            raise RuntimeError("sem o valor esperado dos produtos nem um teste: nada foi salvo; teste antes")
+        if abs(prod - float(esperado)) > 0.01 * max(1, len(r["itens"])) + 0.001:
+            raise RuntimeError(f"o valor dos produtos no AppNext (R$ {prod:.2f}) não bate com o confirmado no painel (R$ {float(esperado):.2f}): nada foi salvo")
+        log(f"   ✓ valor dos produtos confere com o confirmado no painel (R$ {float(esperado):.2f})")
+    return emitir
+
+
+def conferir_venda(pedido, r):
+    """NFE-06: confere a NF-e de venda preenchida (produtos, quantidades, preços, estoque e total) — função pura; devolve
+    a lista de erros. Com erro, o robô para sem salvar."""
+    erros = []
+    if r["invalida"]:
+        erros.append("o AppNext acusou campo obrigatório faltando")
+    if len(r["itens"]) != len(pedido["itens"]):
+        erros.append(f"a nota ficou com {len(r['itens'])} produtos e o painel mandou {len(pedido['itens'])}")
+    for esp, lido in zip(pedido["itens"], r["itens"]):
+        ok = lido["produtoId"] == esp["produtoId"] and abs(lido["qtd"] - esp["qtd"]) < 0.0005 and (esp.get("preco") is None or abs(lido["preco"] - esp["preco"]) < 0.005)
+        log(f"   {'✓' if ok else '✗'} {lido['codigo']} {lido['nome'][:40]}: {lido['qtd']:g} × R$ {lido['preco']:.2f}")
+        if not ok:
+            erros.append(f"produto {esp.get('codigo')} diferente do pedido")
+    # estoque: o AppNext só recusa na hora de concluir ("não possui estoque suficiente"); o teste já avisa antes
+    CAMPO_ESTOQUE = re.compile(r"^(estoque|estoqueatual|saldo|saldoestoque|saldoatual|quantidadeestoque|qtdestoque)$", re.I)
+    sem_campo = True
+    for lido in r["itens"]:
+        cands = lido.get("estoque") or []
+        if cands:
+            sem_campo = False
+            log(f"   estoque no AppNext · {lido['codigo']}: " + ", ".join(f"{k}={v:g}" for k, v in cands))
+        certo = next((v for k, v in cands if CAMPO_ESTOQUE.match(k)), None)
+        if certo is not None and certo + 1e-9 < lido["qtd"]:
+            erros.append(f"sem estoque no AppNext: {lido['codigo']} {lido['nome'][:40]} tem {certo:g} e a nota pede {lido['qtd']:g}")
+    if sem_campo:
+        log("   (o AppNext não informou o estoque dos produtos nesta tela: a falta só aparece ao concluir)")
+    esperado = pedido.get("total")
+    log(f"   total da nota: R$ {r['total']:.2f}" + (f" · painel: R$ {esperado:.2f}" if esperado is not None else ""))
+    if esperado is not None and abs(r["total"] - esperado) > 0.01 * max(1, len(r["itens"])):
+        erros.append(f"total R$ {r['total']:.2f} diferente do painel (R$ {esperado:.2f})")
+    return erros
+
+
 def devolucao(page, pedido, t0):
     step("2) Entrada da nota → Devolução (o AppNext preenche fornecedor, chave e itens)")
     if not re.match(r"^[0-9a-f-]{36}$", str(pedido.get("entradaId", ""))):
@@ -509,28 +588,7 @@ def devolucao(page, pedido, t0):
     if r.get("trocados"):
         log("   campos de id corrigidos: " + ", ".join(r["trocados"][:20]))
     step("4) Conferindo")
-    erros = []
-    if r["invalida"]:
-        erros.append("o AppNext acusou campo obrigatório faltando (" + ", ".join(r["invalida"]) + ")")
-    if r.get("idsFaltando"):
-        erros.append("campos fiscais sem Guid válido (" + ", ".join(r["idsFaltando"][:8]) + ")")
-    esp = {str(i["codigo"]).upper(): float(i["qtd"]) for i in pedido["itens"]}
-    if len(r["itens"]) != len(esp):
-        erros.append(f"a nota ficou com {len(r['itens'])} itens e a devolução tem {len(esp)}")
-    for i in r["itens"]:
-        q = esp.get(i["codigo"].upper())
-        ok = q is not None and abs(i["qtd"] - q) < 0.0005
-        log(f"   {'✓' if ok else '✗'} {i['codigo']} {i['nome'][:40]}: {i['qtd']:g} × R$ {i['preco']:.2f} = R$ {i['total']:.2f}")
-        if not ok:
-            erros.append(f"item {i['codigo']} com quantidade diferente")
-    # produtos da nota = soma de quantidade × valor unitário; o total pode ser maior pelos impostos por fora (IPI, ST)
-    soma = round(sum(i["qtd"] * i["preco"] for i in r["itens"]), 2)
-    prod = r.get("produtos") or 0
-    log(f"   produtos: R$ {prod:.2f} (soma dos itens: R$ {soma:.2f}) · total da nota com impostos: R$ {r['total']:.2f}")
-    if abs(prod - soma) > 0.05:
-        erros.append(f"o valor dos produtos da nota (R$ {prod:.2f}) não bate com a soma dos itens (R$ {soma:.2f}): o AppNext não recalculou")
-    elif not (soma - 0.05 <= r["total"] <= soma * 1.6 + 0.05):
-        erros.append(f"o total da nota (R$ {r['total']:.2f}) está fora do esperado para R$ {soma:.2f} em produtos")
+    erros, prod = conferir_devolucao(pedido, r)
     if erros:
         raise RuntimeError("conferência falhou, nada foi salvo: " + "; ".join(erros[:6]))
     log("   ✓ tudo confere")
@@ -538,18 +596,7 @@ def devolucao(page, pedido, t0):
         log("   TESTE: parei antes de salvar (nada foi salvo no AppNext)")
         gravar({"ok": True, "simulado": True, "nota": r})
         return 0
-    emitir = bool(pedido.get("emitir"))
-    if emitir and pedido.get("totalTeste") is not None and abs(r["total"] - float(pedido["totalTeste"])) > 0.011:
-        raise RuntimeError(f"o total da nota mudou desde o teste (R$ {float(pedido['totalTeste']):.2f} → R$ {r['total']:.2f}): nada foi salvo; teste de novo")
-    # emitir direto (NFE-DEV-02): o valor dos produtos no AppNext tem de bater com o que a pessoa confirmou no painel
-    # (quantidade × valor unitário da nota de entrada), até 1 centavo por item; senão para sem salvar
-    if emitir and pedido.get("totalTeste") is None:
-        esperado = pedido.get("produtosEsperados")
-        if esperado is None:
-            raise RuntimeError("sem o valor esperado dos produtos nem um teste: nada foi salvo; teste antes")
-        if abs(prod - float(esperado)) > 0.01 * max(1, len(r["itens"])) + 0.001:
-            raise RuntimeError(f"o valor dos produtos no AppNext (R$ {prod:.2f}) não bate com o confirmado no painel (R$ {float(esperado):.2f}): nada foi salvo")
-        log(f"   ✓ valor dos produtos confere com o confirmado no painel (R$ {float(esperado):.2f})")
+    emitir = conferir_emissao_devolucao(pedido, r, prod)
     step("5) Concluir a saída de devolução (depois: homologar)" if emitir else "5) Salvar SEM concluir (a loja confere, conclui e transmite no AppNext)")
     # na 1ª etapa da tela, formCadastrar grava com revisado = falso (não concluída); na 2ª, conclui
     resp = {}
@@ -811,33 +858,7 @@ def main():
             r = page.evaluate(PREENCHER, pedido)
             log(f"   parceiro: {r['parceiro']} · consumidor final: {'sim' if r['consumidorFinal'] else 'não'} · vendedor: {r['vendedor']} · pagamento: {r['pagamento']}")
             step("4) Conferindo o que ficou na nota")
-            erros = []
-            if r["invalida"]:
-                erros.append("o AppNext acusou campo obrigatório faltando")
-            if len(r["itens"]) != len(pedido["itens"]):
-                erros.append(f"a nota ficou com {len(r['itens'])} produtos e o painel mandou {len(pedido['itens'])}")
-            for esp, lido in zip(pedido["itens"], r["itens"]):
-                ok = lido["produtoId"] == esp["produtoId"] and abs(lido["qtd"] - esp["qtd"]) < 0.0005 and (esp.get("preco") is None or abs(lido["preco"] - esp["preco"]) < 0.005)
-                log(f"   {'✓' if ok else '✗'} {lido['codigo']} {lido['nome'][:40]}: {lido['qtd']:g} × R$ {lido['preco']:.2f}")
-                if not ok:
-                    erros.append(f"produto {esp.get('codigo')} diferente do pedido")
-            # estoque: o AppNext só recusa na hora de concluir ("não possui estoque suficiente"); o teste já avisa antes
-            CAMPO_ESTOQUE = re.compile(r"^(estoque|estoqueatual|saldo|saldoestoque|saldoatual|quantidadeestoque|qtdestoque)$", re.I)
-            sem_campo = True
-            for lido in r["itens"]:
-                cands = lido.get("estoque") or []
-                if cands:
-                    sem_campo = False
-                    log(f"   estoque no AppNext · {lido['codigo']}: " + ", ".join(f"{k}={v:g}" for k, v in cands))
-                certo = next((v for k, v in cands if CAMPO_ESTOQUE.match(k)), None)
-                if certo is not None and certo + 1e-9 < lido["qtd"]:
-                    erros.append(f"sem estoque no AppNext: {lido['codigo']} {lido['nome'][:40]} tem {certo:g} e a nota pede {lido['qtd']:g}")
-            if sem_campo:
-                log("   (o AppNext não informou o estoque dos produtos nesta tela: a falta só aparece ao concluir)")
-            esperado = pedido.get("total")
-            log(f"   total da nota: R$ {r['total']:.2f}" + (f" · painel: R$ {esperado:.2f}" if esperado is not None else ""))
-            if esperado is not None and abs(r["total"] - esperado) > 0.01 * max(1, len(r["itens"])):
-                erros.append(f"total R$ {r['total']:.2f} diferente do painel (R$ {esperado:.2f})")
+            erros = conferir_venda(pedido, r)
             if erros:
                 raise RuntimeError("conferência falhou, nada foi salvo: " + "; ".join(erros[:6]))
             log("   ✓ tudo confere")
