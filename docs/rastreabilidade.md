@@ -114,6 +114,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | NFE-DEV-01 | Devolução: sem "gravar sem concluir" (o AppNext não deixa concluir a saída que o robô grava assim, só cancelar — visto pelo dono na loja de Torres, 29/11/2026); só "Testar a NF-e" e "Emitir NF-e" (conclui e transmite, a nota sai com número); rascunho antigo aparece como travado e pode ser pedido de novo depois de cancelado no AppNext | `server.js` `/api/devolucoes/:id/nfe`; `public/js/devolucao.js` | `seguranca-perfis.test.js` | ✅ |
 | NFE-DEV-02 | Devolução emite direto (decisão do dono, 30/11/2026): "Emitir NF-e" com a confirmação dos itens e do valor dos produtos pela nota (qtd × valor unitário, `produtosEsperados`); o robô confere esse valor no AppNext (1 centavo por item) antes de concluir e homologar, ou para sem salvar; item sem valor unitário exige teste; "Testar" opcional | `src/devolucao.js` `valorProdutos`/`pedirNfe`; `coletor/nextsoft_nfe.py` `devolucao()`; `public/js/devolucao.js` | `devolucao.test.js`; `etapa5-nfe-franquia.test.js` | ✅ |
 | NFE-DEV-03 | Registrar a devolução não chama o robô (na loja real, 30/11/2026, salvar o formulário ainda pedia "gravar sem concluir" e deixava a saída Nº 0 no AppNext); a NF-e só sai por "Emitir NF-e" ou "só testar"; o servidor (`nfeDevolucao`) e o robô (`devolucao()`) recusam pedido sem teste nem emitir | `server.js` `POST /api/devolucoes`, `nfeDevolucao`; `coletor/nextsoft_nfe.py` `devolucao()` | `cobertura-nfe-coletor.test.js` NFE-DEV-03 | ✅ |
+| NFE-DEV-04 | Devolução sem o id da saída na resposta do AppNext (loja real, 30/11/2026: Nº 153 concluída e o robô parou): procura a saída concluída do mesmo fornecedor (id do parceiro), mesmo total, concluída nos últimos 30 min (data sem fuso = Brasília) e homologa só se houver exatamente uma | `coletor/nextsoft_nfe.py` `devolucao()`, `achar_saida_concluida` | `cobertura-nfe-coletor.test.js` NFE-DEV-04 | ✅ |
 | NFE-04 | Pedido repetido para a mesma nota devolve 409 | `server.js`; `coletor.py` | `seguranca-perfis.test` NFE-04 (o painel); `etapa5-nfe-franquia.test.js`; `cobertura-nfe-coletor.test.js` NFE-04 (o coletor.py de verdade: repetido, outra nota da mesma loja e "rodando" → 409; sem token → 401) | ✅ |
 | NFE-05 | Sem coletor ligado: erro, nunca fingir que mandou | `server.js` | `etapa5-nfe-franquia.test.js` NFE-05 (venda e devolução sem coletor → 400, nada na fila) | ✅ — corrigido: a devolução respondia 200 com o erro dentro |
 | NFE-06 | Robô confere itens/preços/total e para sem salvar se não bater | `nextsoft_nfe.py` | `cobertura-nfe-coletor.test.js` NFE-06 (`conferir_devolucao`/`conferir_venda`/`conferir_emissao_devolucao`: item, quantidade, preço, estoque, valor dos produtos e total; o fluxo da devolução com página de mentira não grava com erro); `etapa5-nfe-franquia.test.js` | ✅ |
@@ -887,7 +888,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Perfis e permissões (PERF) | 34 | 34 | 0 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
 | IA (IA) | 16 | 16 | 0 | 0 |
-| NF-e, devolução e notas de entrada (NFE) | 53 | 49 | 4 | 0 |
+| NF-e, devolução e notas de entrada (NFE) | 54 | 50 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 46 | 45 | 1 | 0 |
@@ -900,7 +901,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **574** | **556 (97%)** | **18 (3%)** | **0 (0%)** |
+| **Total** | **575** | **557 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

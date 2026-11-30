@@ -384,7 +384,7 @@ DEVOLVER = "async (p) => {" + JS_BASE.replace("acha('salvarRascunho')", "acha('m
   });
   const t = tela.$refs.tabs; const invalida = ['validarDadosNota', 'validarDadosFornecedor', 'validarProdutos', 'validarTransportadora', 'validarValoresAdicionais'].filter((k) => t[k] && t[k]());
   return { modLog, datas: datas.length ? datas.map((k) => `${k}=${String(S[k]).slice(0, 10)}`) : ['campo não encontrado: ' + Object.keys(S).filter((k) => /^data/i.test(k)).join(', ')], trocados, idsFaltando, invalida, cfop: cfopEscolhido.codigo, regra: (seqsCfop[0] && String(seqsCfop[0].descricao || seqsCfop[0].nome || '')) || '',
-    regras: seqsMotivo.map((q) => ({ id: String(q.id), descricao: String(q.descricao || q.nome || ''), cfop: String(q.cfop.codigo ?? ''), produtos: (q.produtosLoja || []).length })), chaveRef: String(S.chaveAcesso || ''), total: Number(S.valorTotalLiquido), produtos: Number(S.valorTotalProduto), itens: S.itens.map((i) => ({ codigo: String(i.codigo), nome: i.nome || '', qtd: Number(i.quantidade), preco: Number(i.valorUnitario), total: Number(i.valorTotalLiquido) })) };
+    regras: seqsMotivo.map((q) => ({ id: String(q.id), descricao: String(q.descricao || q.nome || ''), cfop: String(q.cfop.codigo ?? ''), produtos: (q.produtosLoja || []).length })), chaveRef: String(S.chaveAcesso || ''), parceiroId: String(S.parceiroId || ''), total: Number(S.valorTotalLiquido), produtos: Number(S.valorTotalProduto), itens: S.itens.map((i) => ({ codigo: String(i.codigo), nome: i.nome || '', qtd: Number(i.quantidade), preco: Number(i.valorUnitario), total: Number(i.valorTotalLiquido) })) };
 }"""
 
 
@@ -407,19 +407,22 @@ def id_da_resposta(resp):
     return m.group(0) if m and m.group(0) != "00000000-0000-0000-0000-000000000000" else None
 
 
-def achar_saida_concluida(page, parceiro_nome, total):
+def achar_saida_concluida(page, parceiro_nome, total, parceiro_id=None, minutos=None):
     """sem o id na resposta: a saída concluída deste parceiro com este total, na lista do AppNext.
     Só devolve se houver EXATAMENTE uma candidata e o nome do parceiro vier: na dúvida (duas saídas iguais, sem parceiro),
     não homologa nada — quem decide é a pessoa, no AppNext (homologar a nota errada transmite à SEFAZ uma nota que ninguém revisou)."""
-    if not str(parceiro_nome or "").strip():
+    if not str(parceiro_nome or "").strip() and not str(parceiro_id or "").strip():
         return None
     page.evaluate("() => { location.hash = '#/estoque/saida-produto'; }")
     for _ in range(30):
         page.wait_for_timeout(1000)
         r = page.evaluate("""(a) => { const r=[...document.querySelectorAll('*')].find(e=>e.__vue__); if(!r) return null; const f=[r.__vue__.$root]; while(f.length){const x=f.shift(); if(x.$options.methods&&x.$options.methods.initDatatable&&Array.isArray(x.saidas)){
-          const cands = x.saidas.filter((s) => /conclu/i.test(String(s.status)) && Math.abs(Number(s.valorTotalNota) - a.total) < 0.011 && (!a.nome || String((s.parceiro && (s.parceiro.nome || s.parceiro.razaoSocial || s.parceiro.nomeFantasia)) || '').toUpperCase().includes(String(a.nome).toUpperCase().slice(0, 12))));
+          const pidDe = (s) => String(s.parceiroId || (s.parceiro && s.parceiro.id) || '');
+          const recente = (s) => { if (!a.min) return true; const d = String(s.dataConclusao || s.dataSaida || ''); const t = Date.parse(/[zZ]|[+-]\\d\\d:?\\d\\d$/.test(d) || !/T\\d/.test(d) ? d : d + '-03:00'); /* data sem fuso = hora de Brasília (o AppNext) */ return Number.isFinite(t) && Date.now() - t < a.min * 60000 && Date.now() - t > -5 * 60000; };
+          const cands = x.saidas.filter((s) => /conclu/i.test(String(s.status)) && Math.abs(Number(s.valorTotalNota) - a.total) < 0.011 && recente(s)
+            && (a.pid ? pidDe(s) === a.pid : String((s.parceiro && (s.parceiro.nome || s.parceiro.razaoSocial || s.parceiro.nomeFantasia)) || '').toUpperCase().includes(String(a.nome).toUpperCase().slice(0, 12))));
           cands.sort((p, q) => String(q.dataSaida).localeCompare(String(p.dataSaida)));
-          return { ok: true, id: cands[0] ? cands[0].id : null, n: cands.length }; } f.push(...(x.$children||[]));} return null; }""", {"nome": parceiro_nome or "", "total": float(total or 0)})
+          return { ok: true, id: cands[0] ? cands[0].id : null, n: cands.length }; } f.push(...(x.$children||[]));} return null; }""", {"nome": parceiro_nome or "", "pid": str(parceiro_id or ""), "min": minutos or 0, "total": float(total or 0)})
         if r and r.get("ok"):
             return r.get("id") if r.get("n") == 1 else None
     return None
@@ -632,7 +635,15 @@ def devolucao(page, pedido, t0):
         gravar({"ok": True, "nota": r})
         return 0
     log("   ✓ o AppNext concluiu a saída de devolução")
-    sid = r["saidaId"]  # sem o id da resposta não procura: homologar a saída errada transmitiria outra nota à SEFAZ
+    sid = r["saidaId"]
+    if not sid:
+        # sem o id na resposta (loja real, 30/11/2026: a saída Nº 153 foi concluída e o robô parou): procura a saída CONCLUÍDA
+        # deste fornecedor (pelo id do parceiro), com este total, concluída nos últimos 30 min — só se houver EXATAMENTE uma
+        # (NFE-DEV-04); na dúvida não homologa nada (homologar a saída errada transmitiria outra nota à SEFAZ)
+        sid = achar_saida_concluida(page, None, r["total"], parceiro_id=r.get("parceiroId"), minutos=30)
+        if sid:
+            log("   ✓ achei a saída concluída agora (única deste fornecedor com este valor nos últimos 30 min)")
+            r["saidaId"] = sid
     if not sid:
         gravar({"ok": False, "concluida": True, "nota": r, "erro": "a devolução foi CONCLUÍDA no AppNext, mas não achei a saída para homologar: homologue lá (Estoque → Saída de Produtos)"})
         return 1

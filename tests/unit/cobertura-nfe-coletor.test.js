@@ -416,3 +416,25 @@ test('NFE-DEV-03: registrar a devolução não pede nada ao robô; sem "emitir" 
   assert.ok(i > 0);
   assert.match(dev.slice(i, i + 400), /if not emitir:\s*\n\s*# [^\n]*\n\s*raise RuntimeError/, 'o robô não grava sem concluir');
 });
+
+// NFE-DEV-04 (loja real, 30/11/2026: a saída Nº 153 foi concluída e o robô parou sem homologar): sem o id na resposta do
+// AppNext, a devolução procura a saída concluída agora — mesmo fornecedor (id do parceiro), mesmo total, nos últimos 30 min —
+// e só homologa se houver exatamente uma
+test('NFE-DEV-04: devolução sem o id na resposta acha a saída concluída (fornecedor, total, 30 min, uma só) e homologa', () => {
+  const py = fs.readFileSync(path.join(__dirname, '..', '..', 'coletor', 'nextsoft_nfe.py'), 'utf8');
+  assert.match(py, /parceiroId: String\(S\.parceiroId \|\| ''\)/, 'o robô guarda o id do fornecedor da devolução');
+  const dev = py.slice(py.indexOf('def devolucao('), py.indexOf('\ndef ', py.indexOf('def devolucao(') + 5));
+  assert.match(dev, /achar_saida_concluida\(page, None, r\["total"\], parceiro_id=r\.get\("parceiroId"\), minutos=30\)/);
+  const fn = py.slice(py.indexOf('def achar_saida_concluida('), py.indexOf('\ndef ', py.indexOf('def achar_saida_concluida(') + 5));
+  assert.match(fn, /r\.get\("n"\) == 1/, 'só com exatamente uma candidata');
+  assert.match(fn, /a\.pid \? pidDe\(s\) === a\.pid/, 'pelo id do fornecedor');
+  assert.match(fn, /'-03:00'/, 'data sem fuso = hora de Brasília');
+  // a conta do "recente" roda no navegador: confere aqui com as datas do AppNext (sem fuso, hora de Brasília)
+  const js = fn.match(/const recente = \(s\) => \{([\s\S]*?)\};\n/)[1].replace(/\\\\/g, '\\');
+  const recente = new Function('a', 's', 'Date', js);
+  const agora = Date.parse('2026-11-30T11:50:00Z'); // 08:50 em Brasília
+  const D = Object.assign((x) => new Date(x), { parse: Date.parse, now: () => agora });
+  assert.strictEqual(recente({ min: 30 }, { dataConclusao: '2026-11-30T08:46:29' }, D), true, '4 min atrás');
+  assert.strictEqual(recente({ min: 30 }, { dataConclusao: '2026-11-30T07:27:00' }, D), false, 'mais de 30 min');
+  assert.strictEqual(recente({ min: 30 }, { dataConclusao: '' }, D), false, 'sem data: não arrisca');
+});
