@@ -399,3 +399,20 @@ print(json.dumps(out))`], { encoding: 'utf8', env: { ...process.env, ...env } })
   const o = JSON.parse(r.stdout.trim().split('\n').pop());
   assert.deepEqual(o, { voltas: 3, avisos: 3, pedido: 'parado', seguinte: ['l2'], trabalho: {}, fila: 0, parado: true, andando: false });
 });
+
+// NFE-DEV-03 (loja real, 30/11/2026): registrar a devolução não chama o robô — ele gravava a saída sem concluir (Nº 0)
+// e o AppNext não deixa concluir nem homologar depois. A nota só sai por "Emitir NF-e" (ou "só testar").
+test('NFE-DEV-03: registrar a devolução não pede nada ao robô; sem "emitir" nem "teste" o painel e o robô recusam', () => {
+  const srv = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  const ini = srv.indexOf("app.post('/api/devolucoes', ");
+  assert.ok(ini > 0, 'rota de registrar a devolução');
+  const rota = srv.slice(ini, srv.indexOf('\napp.', ini + 10));
+  assert.doesNotMatch(rota, /nfeDevolucao\(|COL\.nfe\(|pedirNfe\(/, 'registrar a devolução não chama o robô');
+  const fn = srv.slice(srv.indexOf('async function nfeDevolucao('), srv.indexOf('\n}', srv.indexOf('async function nfeDevolucao(')));
+  assert.match(fn, /if \(!simular && !emitir\) return \{ erroPedido/, 'nfeDevolucao recusa pedido sem teste nem emitir');
+  const py = fs.readFileSync(path.join(__dirname, '..', '..', 'coletor', 'nextsoft_nfe.py'), 'utf8');
+  const dev = py.slice(py.indexOf('def devolucao('), py.indexOf('\ndef ', py.indexOf('def devolucao(') + 5));
+  const i = dev.indexOf('emitir = conferir_emissao_devolucao(');
+  assert.ok(i > 0);
+  assert.match(dev.slice(i, i + 400), /if not emitir:\s*\n\s*# [^\n]*\n\s*raise RuntimeError/, 'o robô não grava sem concluir');
+});
