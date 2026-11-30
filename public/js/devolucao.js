@@ -103,7 +103,9 @@
         h('span', null, h('b', null, `Devolução de ${quando(d.em)}`), h('small', { class: 'muted' }, ` por ${d.por} · ${d.itens.length} ${d.itens.length === 1 ? 'item' : 'itens'} · `),
           h('a', { href: TS.api(`devolucoes/${d.id}/planilha?loja=${encodeURIComponent(loja)}`) }, 'planilha')),
         excluir),
-      h('div', null, h('span', { class: 'dev-st ' + (e.estado === 'enviado' ? 'ok' : e.estado === 'aguardando_nf' ? 'fila' : 'erro') }, (e.estado === 'enviado' && e.comNota ? 'e-mail enviado com a NF-e' : EMAIL_TXT[e.estado] || e.estado)), e.erro ? h('small', { class: 'neg' }, ' ' + e.erro) : null, ' ', reenviar),
+      h('div', null, h('span', { class: 'dev-st ' + (e.estado === 'enviado' ? 'ok' : e.estado === 'aguardando_nf' ? 'fila' : 'erro') }, (e.estado === 'enviado' && e.comNota ? 'e-mail enviado com a NF-e' : EMAIL_TXT[e.estado] || e.estado) + (e.estado === 'enviado' && e.em ? ` em ${quando(e.em)}` : ''),
+        // para quem foi (DEV-EMAIL-LOG-01): o ⓘ mostra os destinatários e se foi com a NF-e
+        e.estado === 'enviado' && Array.isArray(e.para) && e.para.length ? TS.dica(`Enviado em ${quando(e.em)} para: ${e.para.join(', ')}. ${e.comNota ? 'Com a planilha, as fotos e o PDF e o XML da NF-e.' : 'Com a planilha e as fotos (sem a NF-e).'} O envio também fica no Histórico de alterações.`) : null), e.erro ? h('small', { class: 'neg' }, ' ' + e.erro) : null, ' ', reenviar),
       h('div', { class: 'dev-nfe-linha' },
         h('span', { class: 'dev-st ' + (ehCanc ? 'canc' : nf.estado === 'ok' || nf.estado === 'teste' ? 'ok' : nf.estado === 'erro' || nf.estado === 'concluida' ? 'erro' : 'fila') }, (nf.estado === 'na_fila' ? '⏳ ' : '') + nfeTxt),
         podeEmitir ? h('button', { type: 'button', class: 'btn primary dev-emitir', onclick: emitirNfe, title: 'O robô monta, confere item a item e o valor, conclui e transmite à SEFAZ: a nota sai com número e o e-mail à franquia vai sozinho' }, 'Emitir NF-e') : null,
@@ -146,16 +148,25 @@
         const valBox = h('div', { class: 'dev-det', style: { margin: 0 }, hidden: !(x.val > 0) }, obsVal);
         const obs = h('input', { class: 'f-input', placeholder: 'O que aconteceu com os danificados? (ex.: caixa amassada, vencido)', value: x.obs, maxlength: 200 });
         obs.addEventListener('input', () => { x.obs = obs.value; });
+        // DEV-FOTO-01 (S25 do dono, 30/11/2026): o seletor de várias fotos do Android novo só mostra a galeria; a câmera abre
+        // por um campo próprio com `capture` (uma foto por vez). No computador os dois abrem o seletor de arquivos.
+        const cheio = x.fotos.length >= 3;
         const arq = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-        const btFoto = h('button', { type: 'button', class: 'btn', disabled: x.fotos.length >= 3 || null }, `📷 Foto (${x.fotos.length}/3)`);
+        const cam = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+        const btCam = h('button', { type: 'button', class: 'btn dev-bt-cam', disabled: cheio || null }, `📷 Tirar foto (${x.fotos.length}/3)`);
+        const btFoto = h('button', { type: 'button', class: 'btn dev-bt-gal', disabled: cheio || null }, '🖼 Da galeria');
+        btCam.addEventListener('click', () => cam.click());
         btFoto.addEventListener('click', () => arq.click());
-        arq.addEventListener('change', async () => {
-          for (const f of [...arq.files].slice(0, 3 - x.fotos.length)) { try { x.fotos.push(await reduzir(f)); } catch (e) { alert(e.message); } }
+        const juntar = async (campo) => {
+          for (const f of [...campo.files].slice(0, 3 - x.fotos.length)) { try { x.fotos.push(await reduzir(f)); } catch (e) { alert(e.message); } }
+          campo.value = '';
           pintarDet();
-        });
+        };
+        arq.addEventListener('change', () => juntar(arq));
+        cam.addEventListener('change', () => juntar(cam));
         const fotos = h('div', { class: 'dev-fotos' }, ...x.fotos.map((f, k) => h('div', { class: 'dev-foto' }, h('img', { src: f, alt: `Foto ${k + 1}` }),
           h('button', { type: 'button', class: 'dev-foto-x', title: 'Tirar a foto', onclick: () => { x.fotos.splice(k, 1); pintarDet(); } }, '✕'))));
-        const danBox = h('div', { class: 'dev-det', style: { margin: 0 }, hidden: !(x.dan > 0) }, obs, h('div', { class: 'dev-linha' }, btFoto, arq, h('small', { class: 'muted' }, 'fotos dos danificados: até 3 · pelo menos 1')), fotos);
+        const danBox = h('div', { class: 'dev-det', style: { margin: 0 }, hidden: !(x.dan > 0) }, obs, h('div', { class: 'dev-linha' }, btCam, btFoto, cam, arq, h('small', { class: 'muted' }, 'fotos dos danificados: até 3 · pelo menos 1')), fotos);
         det.replaceChildren(h('div', { class: 'dev-linha' }, h('label', null, 'Danificados ', num('dan')), h('label', null, 'Não chegaram ', num('fal')),
           h('label', { title: 'Chegou com validade menor que o prazo mínimo (chá a granel: 6 meses; envasados e alimentação: 30 dias da chegada).' }, 'Validade curta ', num('val')),
           h('small', { class: 'muted' }, `de ${fmt.n2(i.qtd).replace(/,00$/, '')} na nota`)), danBox, valBox);

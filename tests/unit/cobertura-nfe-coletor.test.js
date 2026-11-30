@@ -438,3 +438,24 @@ test('NFE-DEV-04: devolução sem o id na resposta acha a saída concluída (for
   assert.strictEqual(recente({ min: 30 }, { dataConclusao: '2026-11-30T07:27:00' }, D), false, 'mais de 30 min');
   assert.strictEqual(recente({ min: 30 }, { dataConclusao: '' }, D), false, 'sem data: não arrisca');
 });
+
+// DEV-XML-01 e DEV-EMAIL-LOG-01 (pedido do dono, 30/11/2026): NF-e de devolução autorizada → o painel pede na hora ao coletor
+// o XML do dia (como a venda), também com a tela fechada (rotina de 2 min); o envio do e-mail (e a falha) vai para o log do
+// servidor (sem os endereços) e para o Histórico de alterações; a tela mostra quando e, no ⓘ, para quem
+test('DEV-XML-01 / DEV-EMAIL-LOG-01: XML pedido na hora da autorização; envio do e-mail no log, na auditoria e na tela', () => {
+  const srv = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  const fn = srv.slice(srv.indexOf('function conferirDevolucao('), srv.indexOf('\napp.get(\'/api/devolucoes\''));
+  assert.match(fn, /x\.nfe\.estado === 'ok' && x\.nfe\.emitida && COL\.ativo\(\)/);
+  assert.match(fn, /COL\.historico\(loja\.id, \[\{ de: hoje, ate: hoje \}\], 'sistema', 'xml'\)/);
+  assert.match(srv, /sincronizarNfDevolucao\(loja, conferirDevolucao\(loja, d\)\)/, 'a rotina também confere o resultado do robô');
+  assert.match(srv, /\}, 2 \* 60e3\)\.unref\(\); \/\/ a cada 2 min/, 'rotina das devoluções a cada 2 min');
+  const env = srv.slice(srv.indexOf('async function enviarDevolucao('), srv.indexOf('async function nfeDevolucao('));
+  assert.match(env, /console\.log\(`\[devolução\] \$\{loja\.id\}: e-mail da devolução da NF \$\{d\.nota\.nf\} enviado a \$\{nDest\} destinatário/, 'log com a quantidade, sem os endereços');
+  assert.doesNotMatch(env.match(/console\.log\([^\n]*/)[0], /para\.join|\$\{para\}/, 'o log não leva os endereços');
+  assert.match(env, /C\.auditar\(por \|\| 'sistema', reenvio \? 'reenviou o e-mail da devolução ao fornecedor' : 'enviou o e-mail da devolução ao fornecedor'/);
+  assert.match(env, /destinatarios: para\.length/, 'auditoria só com a quantidade');
+  assert.match(env, /C\.auditar\(por \|\| 'sistema', 'o e-mail da devolução ao fornecedor não foi enviado'/);
+  const tela = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'devolucao.js'), 'utf8');
+  assert.match(tela, /` em \$\{quando\(e\.em\)\}`/, 'a etiqueta diz quando');
+  assert.match(tela, /TS\.dica\(`Enviado em \$\{quando\(e\.em\)\} para: \$\{e\.para\.join\(', '\)\}/, 'o ⓘ diz para quem');
+});
