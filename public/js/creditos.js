@@ -317,7 +317,7 @@
         { key: 'situacao', label: 'Situação', title: 'Recebido certo, veio a menos ou a mais, atrasado (o royalty do mês seguinte já passou sem o desconto), aguardando o royalty ou mês em andamento.', align: 'l', render: (m) => { const [t, cls] = PST[m.situacao] || [m.situacao, '']; return h('span', { class: 'cf-st ' + cls }, t); } },
         { key: 'acao', label: '', align: 'r', render: (m) => (m.situacao === 'mes_aberto' ? null : h('span', { onclick: (e) => e.stopPropagation() }, h('button', { type: 'button', class: 'cf-b' + (m.situacao === 'atrasado' || m.situacao === 'aguardando' ? ' cf-b-ok' : ''), onclick: () => lancarRoyalty(fid, acaoRoy, m.mes) }, '+ Lançar'))) },
       ],
-      rows: fid.meses, sortKey: 'mes', pageSize: 12, cls: 'est-t', onRowClick: (m) => verMes(m, acaoRoy, fid, loja),
+      rows: fid.meses, sortKey: 'mes', pageSize: 12, cls: 'est-t cf-fid', onRowClick: (m) => verMes(m, acaoRoy, fid, loja),
     }) : null;
     return h('div', { class: 'card mt cfr-p2' },
       h('div', { class: 'card-head cfr-topo' }, h('div', null, h('div', { class: 'card-title' }, 'Prêmios de fidelidade · desconto nos royalties'),

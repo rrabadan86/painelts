@@ -1044,6 +1044,7 @@ body.com-camada { overflow: hidden; }
 .t.est-t { width: 100%; font-size: 12.5px; }
 .t.est-t th, .t.est-t td { padding: 7px 8px; }
 .t.est-t td.wrap { min-width: 210px; white-space: normal; }
+.t.cf-fid th { white-space: normal; } /* Prêmios de fidelidade: com o ⓘ, os nomes das colunas quebram em duas linhas em vez de a tabela rolar de lado (LARG-01) */
 .t.est-t td:not(.l) { white-space: nowrap; }
 /* Estoque (revisão de 22/11): sem rolagem para o lado — o cabeçalho quebra a linha e o nome tem largura contida */
 #est-tabela .t.est-t th { white-space: normal; vertical-align: bottom; max-width: 104px; }
