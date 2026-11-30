@@ -148,16 +148,25 @@
         const valBox = h('div', { class: 'dev-det', style: { margin: 0 }, hidden: !(x.val > 0) }, obsVal);
         const obs = h('input', { class: 'f-input', placeholder: 'O que aconteceu com os danificados? (ex.: caixa amassada, vencido)', value: x.obs, maxlength: 200 });
         obs.addEventListener('input', () => { x.obs = obs.value; });
+        // DEV-FOTO-01 (S25 do dono, 30/11/2026): o seletor de várias fotos do Android novo só mostra a galeria; a câmera abre
+        // por um campo próprio com `capture` (uma foto por vez). No computador os dois abrem o seletor de arquivos.
+        const cheio = x.fotos.length >= 3;
         const arq = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-        const btFoto = h('button', { type: 'button', class: 'btn', disabled: x.fotos.length >= 3 || null }, `📷 Foto (${x.fotos.length}/3)`);
+        const cam = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+        const btCam = h('button', { type: 'button', class: 'btn dev-bt-cam', disabled: cheio || null }, `📷 Tirar foto (${x.fotos.length}/3)`);
+        const btFoto = h('button', { type: 'button', class: 'btn dev-bt-gal', disabled: cheio || null }, '🖼 Da galeria');
+        btCam.addEventListener('click', () => cam.click());
         btFoto.addEventListener('click', () => arq.click());
-        arq.addEventListener('change', async () => {
-          for (const f of [...arq.files].slice(0, 3 - x.fotos.length)) { try { x.fotos.push(await reduzir(f)); } catch (e) { alert(e.message); } }
+        const juntar = async (campo) => {
+          for (const f of [...campo.files].slice(0, 3 - x.fotos.length)) { try { x.fotos.push(await reduzir(f)); } catch (e) { alert(e.message); } }
+          campo.value = '';
           pintarDet();
-        });
+        };
+        arq.addEventListener('change', () => juntar(arq));
+        cam.addEventListener('change', () => juntar(cam));
         const fotos = h('div', { class: 'dev-fotos' }, ...x.fotos.map((f, k) => h('div', { class: 'dev-foto' }, h('img', { src: f, alt: `Foto ${k + 1}` }),
           h('button', { type: 'button', class: 'dev-foto-x', title: 'Tirar a foto', onclick: () => { x.fotos.splice(k, 1); pintarDet(); } }, '✕'))));
-        const danBox = h('div', { class: 'dev-det', style: { margin: 0 }, hidden: !(x.dan > 0) }, obs, h('div', { class: 'dev-linha' }, btFoto, arq, h('small', { class: 'muted' }, 'fotos dos danificados: até 3 · pelo menos 1')), fotos);
+        const danBox = h('div', { class: 'dev-det', style: { margin: 0 }, hidden: !(x.dan > 0) }, obs, h('div', { class: 'dev-linha' }, btCam, btFoto, cam, arq, h('small', { class: 'muted' }, 'fotos dos danificados: até 3 · pelo menos 1')), fotos);
         det.replaceChildren(h('div', { class: 'dev-linha' }, h('label', null, 'Danificados ', num('dan')), h('label', null, 'Não chegaram ', num('fal')),
           h('label', { title: 'Chegou com validade menor que o prazo mínimo (chá a granel: 6 meses; envasados e alimentação: 30 dias da chegada).' }, 'Validade curta ', num('val')),
           h('small', { class: 'muted' }, `de ${fmt.n2(i.qtd).replace(/,00$/, '')} na nota`)), danBox, valBox);

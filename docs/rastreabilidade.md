@@ -117,6 +117,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | NFE-DEV-04 | Devolução sem o id da saída na resposta do AppNext (loja real, 30/11/2026: Nº 153 concluída e o robô parou): procura a saída concluída do mesmo fornecedor (id do parceiro), mesmo total, concluída nos últimos 30 min (data sem fuso = Brasília) e homologa só se houver exatamente uma | `coletor/nextsoft_nfe.py` `devolucao()`, `achar_saida_concluida` | `cobertura-nfe-coletor.test.js` NFE-DEV-04 | ✅ |
 | DEV-XML-01 | NF-e de devolução autorizada: o painel pede na hora ao coletor o XML do dia (como a venda), também com a tela fechada (rotina de 2 min); a nota vinculada e o e-mail saem em minutos, sem esperar a coleta dos horários | `server.js` `conferirDevolucao`, rotina das devoluções | `cobertura-nfe-coletor.test.js` DEV-XML-01 | ✅ |
 | DEV-EMAIL-LOG-01 | Envio do e-mail da devolução (e falha) no log do servidor (só a quantidade de destinatários) e no Histórico de alterações; a etiqueta mostra quando e o ⓘ para quem | `server.js` `enviarDevolucao`; `public/js/devolucao.js` | `cobertura-nfe-coletor.test.js` DEV-EMAIL-LOG-01 | ✅ |
+| DEV-FOTO-01 | Devolução: foto do danificado por "📷 Tirar foto" (abre a câmera, `capture="environment"`, uma por vez) ou "🖼 Da galeria" (várias) — no Android novo o seletor de várias fotos só mostrava a galeria | `public/js/devolucao.js` | `devolucao-foto.spec.js` DEV-FOTO-01 | ✅ |
 | NFE-04 | Pedido repetido para a mesma nota devolve 409 | `server.js`; `coletor.py` | `seguranca-perfis.test` NFE-04 (o painel); `etapa5-nfe-franquia.test.js`; `cobertura-nfe-coletor.test.js` NFE-04 (o coletor.py de verdade: repetido, outra nota da mesma loja e "rodando" → 409; sem token → 401) | ✅ |
 | NFE-05 | Sem coletor ligado: erro, nunca fingir que mandou | `server.js` | `etapa5-nfe-franquia.test.js` NFE-05 (venda e devolução sem coletor → 400, nada na fila) | ✅ — corrigido: a devolução respondia 200 com o erro dentro |
 | NFE-06 | Robô confere itens/preços/total e para sem salvar se não bater | `nextsoft_nfe.py` | `cobertura-nfe-coletor.test.js` NFE-06 (`conferir_devolucao`/`conferir_venda`/`conferir_emissao_devolucao`: item, quantidade, preço, estoque, valor dos produtos e total; o fluxo da devolução com página de mentira não grava com erro); `etapa5-nfe-franquia.test.js` | ✅ |
@@ -890,7 +891,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Perfis e permissões (PERF) | 34 | 34 | 0 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
 | IA (IA) | 16 | 16 | 0 | 0 |
-| NF-e, devolução e notas de entrada (NFE) | 56 | 52 | 4 | 0 |
+| NF-e, devolução e notas de entrada (NFE) | 57 | 53 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 46 | 45 | 1 | 0 |
@@ -903,7 +904,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **577** | **559 (97%)** | **18 (3%)** | **0 (0%)** |
+| **Total** | **578** | **560 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
