@@ -1989,6 +1989,9 @@ body.com-camada .ped-barra { display: none; }
 .est-lucro-ctl { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; margin-bottom: 8px; }
 .est-lucro-ctl .est-cl-meses { margin: 0; }
 .est-vis { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* APP-10: no celular, com letra mais larga, as abas de colunas empurravam a linha 7 px para fora da borda */
+.est-vis { min-width: 0; max-width: 100%; }
+.est-vis > * { min-width: 0; max-width: 100%; }
 .est-cl-res { display: flex; flex-direction: column; gap: 2px; }
 .est-cl-res .est-tam { white-space: nowrap; }
 .est-t-lucro td.sticky-col, .est-t-lucro th.sticky-col { max-width: 210px; min-width: 160px; }
@@ -4066,7 +4069,8 @@ body.em-homolog .topbar { box-shadow: inset 0 -4px 0 var(--gold); }
 .clm-filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
 .clm-dica { margin-top: 8px; font-size: 12.5px; color: var(--gold-t); background: var(--gold-l); border-radius: 10px; padding: 7px 10px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .clm-dica .link-btn { color: var(--gold-t); font-weight: 700; white-space: nowrap; text-decoration: none; }
-.clm-barra { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 2px 8px; }
+.clm-barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 2px 8px; } /* wrap (APP-10): com letra mais larga, o ⤓ saía da borda */
+.clm-barra > .clm-dir { margin-left: auto; }
 .clm-n { font-weight: 700; font-size: 16px; color: var(--dark); }
 .clm-dir { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .clm-ord { border: 0; background: none; font: inherit; font-size: 13px; color: var(--ink); font-weight: 600; max-width: 170px; padding: 4px 0; }
