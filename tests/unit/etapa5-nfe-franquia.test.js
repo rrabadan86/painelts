@@ -222,13 +222,16 @@ test('NFE-03: devolução — pedido do teste auditado; o resultado do robô e o
   assert.ok(aud().some((a) => /reenvi/.test(a.acao)), 'reenvio auditado');
 });
 
-test('NFE-01: devolução só é emitida depois de um teste com o total, há menos de 2 horas', async () => {
+test('NFE-01/NFE-DEV-02: devolução emite direto (o robô confere o valor dos produtos da nota); com teste recente, confere também o total do teste', async () => {
+  // direto, sem teste: o robô recebe o valor dos produtos pela nota (1 × R$ 10) e nenhum total de teste
+  const d0 = novaDevolucao(9014);
+  assert.strictEqual(await status('dono', `/api/devolucoes/${d0.id}/nfe`, corpo('POST', { loja: 'l1', emitir: true })), 200);
+  const a0 = JSON.parse(fs.readFileSync(path.join(envio(), d0.id + '.json'), 'utf8'));
+  assert.deepEqual([a0.emitir, a0.totalTeste, a0.produtosEsperados], [true, null, 10]);
   const d = novaDevolucao(9004);
-  const r = await pedir('dono', `/api/devolucoes/${d.id}/nfe`, corpo('POST', { loja: 'l1', emitir: true }));
-  assert.strictEqual(r.status, 400);
-  assert.match((await r.json()).erro, /teste antes/);
   DEV.atualizar('l1', d.id, (x) => { x.nfe = { estado: 'teste', em: new Date(Date.now() - 3 * 3600e3).toISOString(), fim: new Date(Date.now() - 3 * 3600e3).toISOString(), total: 10 }; });
-  assert.strictEqual(await status('dono', `/api/devolucoes/${d.id}/nfe`, corpo('POST', { loja: 'l1', emitir: true })), 400, 'teste de 3 h atrás não vale');
+  assert.strictEqual(await status('dono', `/api/devolucoes/${d.id}/nfe`, corpo('POST', { loja: 'l1', emitir: true })), 200, 'teste velho não impede: vale a conferência do valor dos produtos');
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(envio(), d.id + '.json'), 'utf8')).totalTeste, null, 'teste de 3 h atrás não manda total');
   DEV.atualizar('l1', d.id, (x) => { x.nfe = { estado: 'teste', em: new Date().toISOString(), fim: new Date().toISOString(), total: 10 }; });
   assert.strictEqual(await status('dono', `/api/devolucoes/${d.id}/nfe`, corpo('POST', { loja: 'l1', emitir: true })), 200);
   const arq = JSON.parse(fs.readFileSync(path.join(envio(), d.id + '.json'), 'utf8'));

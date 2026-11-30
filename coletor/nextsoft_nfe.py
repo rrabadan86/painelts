@@ -541,6 +541,15 @@ def devolucao(page, pedido, t0):
     emitir = bool(pedido.get("emitir"))
     if emitir and pedido.get("totalTeste") is not None and abs(r["total"] - float(pedido["totalTeste"])) > 0.011:
         raise RuntimeError(f"o total da nota mudou desde o teste (R$ {float(pedido['totalTeste']):.2f} → R$ {r['total']:.2f}): nada foi salvo; teste de novo")
+    # emitir direto (NFE-DEV-02): o valor dos produtos no AppNext tem de bater com o que a pessoa confirmou no painel
+    # (quantidade × valor unitário da nota de entrada), até 1 centavo por item; senão para sem salvar
+    if emitir and pedido.get("totalTeste") is None:
+        esperado = pedido.get("produtosEsperados")
+        if esperado is None:
+            raise RuntimeError("sem o valor esperado dos produtos nem um teste: nada foi salvo; teste antes")
+        if abs(prod - float(esperado)) > 0.01 * max(1, len(r["itens"])) + 0.001:
+            raise RuntimeError(f"o valor dos produtos no AppNext (R$ {prod:.2f}) não bate com o confirmado no painel (R$ {float(esperado):.2f}): nada foi salvo")
+        log(f"   ✓ valor dos produtos confere com o confirmado no painel (R$ {float(esperado):.2f})")
     step("5) Concluir a saída de devolução (depois: homologar)" if emitir else "5) Salvar SEM concluir (a loja confere, conclui e transmite no AppNext)")
     # na 1ª etapa da tela, formCadastrar grava com revisado = falso (não concluída); na 2ª, conclui
     resp = {}

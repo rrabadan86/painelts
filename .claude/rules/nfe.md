@@ -22,6 +22,7 @@ paths:
 
 - `src/nfe.js`: NF-e de venda como pedido para o robô (`dados/<loja>/nfe/envio/<id>.json` → `<id>.resultado.json`) e histórico em `rascunhos.json`.
 - **Devolução sem "gravar sem concluir"** (NFE-DEV-01, visto pelo dono em 29/11/2026): o AppNext não deixa concluir nem homologar a saída de devolução que o robô grava sem concluir (fica Nº 0, "Em andamento", e só dá para cancelar). Na devolução só existem "Testar a NF-e" e "Emitir NF-e" (o robô conclui e homologa na mesma ida); o servidor recusa pedido sem `simular` nem `emitir`. Rascunho antigo aparece como travado e pode ser pedido de novo depois de cancelado lá.
+- **Devolução emite direto** (NFE-DEV-02, decisão do dono 30/11/2026): um botão só, "Emitir NF-e". A confirmação mostra os itens (código, nome, qtd × valor unitário) e o valor dos produtos pela nota; o pedido leva `produtosEsperados` (`valorProdutos` em `src/devolucao.js`) e o robô confere o valor dos produtos no AppNext (1 centavo por item) antes de concluir e homologar — se não bater, para sem salvar. Item sem valor unitário: precisa de "Testar" antes (que continua opcional, como link). Teste recente (2 h) também manda `totalTeste`. O e-mail de devolução (planilha, fotos, DANFE e XML) sai sozinho quando a nota é autorizada e o XML chega.
 - `src/devolucao.js`: devolução ao fornecedor a partir da nota de entrada (itens danificados/faltando/**validade curta**, fotos, planilha, e-mail, NF-e).
 - **Motivo "validade curta" (decisão do dono, 23/11/2026):** item que chegou com validade menor que a chegada + o prazo do tipo (`VALIDADE_MIN` em `src/lotes.js`: chá a granel 6 meses, pela validade do PACOTE; envasados e alimentação 30 dias) entra na devolução como tipo `validade` (`qtdValidade`, `obsValidade`, sem foto; seção própria na planilha e no e-mail). O aviso da linha da nota ("Incluir na devolução") **só preenche** o formulário de devolução que já existe desta nota (`TS.devolucao.incluir`) — nunca cria fluxo paralelo; enviar, gravar e emitir a NF-e seguem a revisão de sempre. A NF-e soma as quantidades por código, qualquer que seja o motivo.
 - `src/nfsaida.js`: lista as NF-e (modelo 55) a partir dos XMLs que o coletor guarda; NFC-e (65) ficam em Vendas → Cupons.
@@ -39,7 +40,8 @@ paths:
 - Perda (inventário) **não** tem nota no painel; fica para depois, conforme o contador do dono responder (CFOP 5.927 no Simples Nacional).
 
 ## Regras que não mudam
-- O robô conclui e homologa NF-e (venda e devolução) **só depois da revisão** (teste conferido no painel, total igual ao do teste),
+- O robô conclui e homologa NF-e **só depois da revisão**: na venda, teste conferido no painel e total igual ao do teste;
+  na devolução, a confirmação dos itens e do valor da nota, conferidos pelo robô no AppNext antes de concluir (NFE-DEV-02);
   e só para admin, franqueado e gerentes com a tela Notas fiscais. Confira no servidor, não só na tela.
 - Toda ação (teste, rascunho, emitir) vai para `C.auditar`. Pedido repetido para a mesma nota (robô já na fila ou nota já gravada) devolve 409.
 - Sem coletor ligado na VPS (`COL.ativo()`), as rotas respondem erro em vez de fingir que mandaram.

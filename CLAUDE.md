@@ -70,7 +70,7 @@ Hooks (`.claude/settings.json`): bloqueiam commit/push de segredos, limpam os re
 
 **AppNext, FIXE e NF-e** (detalhes em `coletor.md` e `nfe.md`)
 - AppNext: só grava em fluxos aprovados pelo dono (clique no painel + confirmação, conferido item a item, auditado). Explorando: só olhar, nunca Concluir, Homologar ou Salvar.
-- O robô conclui e homologa NF-e (venda e devolução) só depois da revisão, para admin, franqueado e gerentes com Notas fiscais.
+- O robô conclui e homologa NF-e só depois da revisão, para admin, franqueado e gerentes com Notas fiscais: na venda, teste conferido (total igual); na devolução, a confirmação dos itens e do valor da nota, que o robô confere no AppNext antes de concluir (decisão do dono, 30/11/2026; NFE-DEV-02, `nfe.md`).
 - FIXE: só observar.
 - Sistema de Pedidos: o favorito e o robô só colocam no carrinho (inclusive aceitar a "Venda Conjunta" em "Colocar Todos no Carrinho"); **nunca finalizam o pedido**. Carrinho salvo do painel (`pedido/rascunho.json`, 5 dias, um por loja) é só do painel: não mexe no site. Montar o carrinho não é fazer o pedido: o registro (`pedido/carrinho.json`) fica "falta confirmar" até a pessoa clicar em Confirmar ou Excluir (excluir devolve as ⭐ sugestões que tinham ido para "aguardando entrega"; sem carrinho para excluir, "Não fiz este pedido" no quadro das sugestões faz o mesmo).
 - Pergunte antes de abrir o AppNext no Chrome. Ele guarda a sessão por aba: cada aba nova pede login ao dono.
