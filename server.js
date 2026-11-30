@@ -1919,6 +1919,8 @@ app.post('/api/devolucoes/:id/nfe', express.json({ limit: '1kb' }), async (req, 
   const b = req.body || {};
   // "gravar sem concluir" não existe mais na devolução: só Testar (sem salvar) e Emitir (concluir e transmitir)
   if (!b.simular && !b.emitir) return res.status(400).json({ erro: 'Use "Testar" e depois "Emitir NF-e": o AppNext não deixa concluir a saída de devolução gravada sem concluir.' });
+  // sem coletor: erro de verdade, nunca "ok" com o erro dentro (NFE-05)
+  if (!COL.ativo()) return res.status(400).json({ erro: 'O coletor não está ligado nesta VPS.' });
   const r = await nfeDevolucao(loja, d, req.user, !!b.simular, !!b.emitir);
   if (r && r.erroPedido) return res.status(400).json({ erro: r.erroPedido });
   res.json({ ok: true, devolucao: r });
