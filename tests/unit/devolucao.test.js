@@ -164,16 +164,25 @@ test('devolução: exclusão limpa registro/fila, NF-e cancelada libera saldo e 
 
 
 
-test('devolução: emitir só depois de um teste com total (até 2 horas)', () => {
+test('NFE-DEV-02: devolução emite direto — o robô recebe o valor dos produtos pela nota (qtd × valor unitário); com teste recente, também o total do teste', () => {
+  // sem valor unitário em algum item: precisa de teste antes
+  const notaSemVu = { ...nota, id: '11111111-2222-3333-4444-666666666666', itens: [{ cod: '406', nome: 'Top Tea', un: 'UN', qtd: 10 }] };
+  const d0 = DEV.criar('le', notaSemVu, { itens: [{ cod: '406', tipo: 'faltou', qtd: 1 }] }, 'g').ok;
+  assert.match(DEV.pedirNfe('le', d0, false, true).erro, /teste/);
   const nota2 = { ...nota, id: '11111111-2222-3333-4444-555555555555' };
   const d = DEV.criar('le', nota2, { itens: [{ cod: '406', tipo: 'faltou', qtd: 1 }] }, 'g').ok;
-  assert.match(DEV.pedirNfe('le', d, false, true).erro, /teste/);
+  assert.equal(DEV.valorProdutos(d), 12.5);
+  // direto, sem teste: vai para o robô com produtosEsperados e sem totalTeste
+  assert.ok(DEV.pedirNfe('le', d, false, true).ok);
+  const dir0 = path.join(tmp, 'le', 'nfe', 'envio');
+  const p0 = JSON.parse(fs.readFileSync(path.join(dir0, d.id + '.json'), 'utf8'));
+  assert.deepEqual([p0.emitir, p0.simular, p0.totalTeste, p0.produtosEsperados], [true, false, null, 12.5]);
   DEV.atualizar('le', d.id, (x) => { x.nfe = { estado: 'teste', total: 12.5, em: new Date().toISOString(), fim: new Date().toISOString() }; });
   const r = DEV.pedirNfe('le', DEV.ler('le', d.id), false, true).ok;
   assert.deepEqual([r.nfe.estado, r.nfe.emitir], ['na_fila', true]);
   const dir = path.join(tmp, 'le', 'nfe', 'envio');
   const pedido = JSON.parse(fs.readFileSync(path.join(dir, d.id + '.json'), 'utf8'));
-  assert.deepEqual([pedido.emitir, pedido.simular, pedido.totalTeste], [true, false, 12.5]);
+  assert.deepEqual([pedido.emitir, pedido.simular, pedido.totalTeste, pedido.produtosEsperados], [true, false, 12.5, 12.5]);
   fs.writeFileSync(path.join(dir, d.id + '.resultado.json'), JSON.stringify({ ok: true, emitida: true, em: new Date(Date.now() + 1000).toISOString(), nota: { total: 12.5 }, nfe: { numero: 75, chave: 'x', protocolo: 'p' } }));
   const c = DEV.conferirNfe('le', DEV.ler('le', d.id));
   assert.deepEqual([c.nfe.estado, c.nfe.emitida.numero], ['ok', 75]);

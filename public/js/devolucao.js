@@ -86,9 +86,16 @@
       : nf.estado === 'na_fila' && nf.emitir ? 'NF-e: o robô está emitindo (concluir e transmitir)…'
       : nf.estado === 'teste' && nf.total != null ? `NF-e: teste ok, total no AppNext ${fmt.brl(nf.total)} (nada foi salvo)` : (NFE_TXT[nf.estado] || nf.estado);
     // emitir direto: depois de um teste que deu certo há menos de 2 horas
-    const podeEmitir = nf.estado === 'teste' && nf.total != null && Date.now() - Date.parse(nf.fim || nf.em) < 2 * 3600e3;
+    // emitir direto (decisão do dono, 30/11/2026; NFE-DEV-02): sem teste obrigatório — a pessoa confirma os itens e o valor dos
+    // produtos pela nota de entrada, e o robô só conclui se o AppNext der o mesmo valor
+    const testeVale = nf.estado === 'teste' && nf.total != null && Date.now() - Date.parse(nf.fim || nf.em) < 2 * 3600e3;
+    const vuOk = d.itens.every((i) => i.vu != null);
+    const esperado = vuOk ? Math.round(d.itens.reduce((t, i) => t + (+i.qtd || 0) * +i.vu, 0) * 100) / 100 : null;
+    const podeEmitir = podePedir && (testeVale || esperado != null);
     const emitirNfe = async () => {
-      if (!confirm(`EMITIR a NF-e de devolução no AppNext?\n\nNF de entrada ${d.nota.nf} · ${d.nota.fornecedor || ''}\nTotal calculado pelo AppNext: ${fmt.brl(nf.total)}\n\nO robô preenche de novo, confere se o total continua o mesmo, CONCLUI e HOMOLOGA (transmite à SEFAZ). Depois de autorizada, a nota só pode ser cancelada em até 24 horas. O e-mail ao fornecedor sai com a NF-e assim que o XML chegar ao painel.`)) return;
+      const linhas = d.itens.map((i) => `• ${i.cod} · ${i.nome} · ${i.qtd} ${i.un || 'un'}${i.vu != null ? ' × ' + fmt.brl(i.vu) : ''}`).join('\n');
+      const valor = testeVale ? `Total calculado pelo AppNext no teste: ${fmt.brl(nf.total)}` : `Valor dos produtos pela nota de entrada: ${fmt.brl(esperado)}`;
+      if (!confirm(`EMITIR a NF-e de devolução no AppNext?\n\nNF de entrada ${d.nota.nf} · ${d.nota.fornecedor || ''}\n${linhas}\n\n${valor}\n\nO robô monta a devolução, confere item a item e o valor${testeVale ? ' (o total tem de ser o mesmo do teste)' : ' (o AppNext tem de dar o mesmo valor dos produtos)'}, e só então CONCLUI e HOMOLOGA (transmite à SEFAZ): a nota sai com número. Se algo não bater, para sem salvar nada. Depois de autorizada, a nota só pode ser cancelada em até 24 horas. O e-mail à franquia sai sozinho com a planilha, as fotos e a NF-e (PDF e XML).`)) return;
       try { const r = await api('POST', `devolucoes/${d.id}/nfe`, { loja, emitir: true }); el.replaceWith(itemFeito(r.devolucao, loja, aoMudar)); if (aoMudar) aoMudar(); } catch (er) { alert(er.message); }
     };
     const el = h('div', { class: 'dev-feita' },
@@ -99,10 +106,10 @@
       h('div', null, h('span', { class: 'dev-st ' + (e.estado === 'enviado' ? 'ok' : e.estado === 'aguardando_nf' ? 'fila' : 'erro') }, (e.estado === 'enviado' && e.comNota ? 'e-mail enviado com a NF-e' : EMAIL_TXT[e.estado] || e.estado)), e.erro ? h('small', { class: 'neg' }, ' ' + e.erro) : null, ' ', reenviar),
       h('div', { class: 'dev-nfe-linha' },
         h('span', { class: 'dev-st ' + (ehCanc ? 'canc' : nf.estado === 'ok' || nf.estado === 'teste' ? 'ok' : nf.estado === 'erro' || nf.estado === 'concluida' ? 'erro' : 'fila') }, (nf.estado === 'na_fila' ? '⏳ ' : '') + nfeTxt),
-        podeEmitir ? h('button', { type: 'button', class: 'btn primary dev-emitir', onclick: emitirNfe, title: 'Concluir e transmitir à SEFAZ' }, 'Emitir NF-e') : null,
+        podeEmitir ? h('button', { type: 'button', class: 'btn primary dev-emitir', onclick: emitirNfe, title: 'O robô monta, confere item a item e o valor, conclui e transmite à SEFAZ: a nota sai com número e o e-mail à franquia vai sozinho' }, 'Emitir NF-e') : null,
         nf.chave ? h('button', { type: 'button', class: 'btn prc-ver dev-ver-nfe', onclick: () => TS.abrirNFe && TS.abrirNFe(nf.chave, loja, { sobrepor: true }) }, `↪ NF-e de saída nº ${nf.numero ?? '—'}${ehCanc ? ' (cancelada)' : ''} · ver detalhes`) : null,
         nf.cfop ? h('small', { class: 'muted' }, ` · CFOP ${nf.cfop}`) : null, nf.erro ? h('small', { class: 'neg' }, ' ' + nf.erro) : null,
-        podePedir ? h('span', null, ' ', h('button', { type: 'button', class: 'btn', onclick: pedirNfe(true), title: 'O robô preenche e confere, sem salvar nada, e mostra o total do AppNext. Depois aparece "Emitir NF-e", que conclui e transmite à SEFAZ (a nota já sai com número).' }, nf.estado === 'teste' ? 'Testar de novo' : 'Testar a NF-e')) : null),
+        podePedir ? h('span', null, ' ', h('button', { type: 'button', class: 'link-btn', onclick: pedirNfe(true), title: 'Opcional: o robô preenche e confere sem salvar nada e mostra o total do AppNext (com impostos) antes de emitir.' }, nf.estado === 'teste' ? 'testar de novo' : 'só testar (opcional)')) : null),
       nf.estado === 'na_fila' && nf.robo && nf.robo.aoVivo ? h('pre', { class: 'inv-log' }, nf.robo.aoVivo.slice(-8).join('\n')) : null,
       (nf.estado === 'erro' || nf.estado === 'concluida') && nf.log && nf.log.length ? h('details', null, h('summary', null, 'log do robô'), h('pre', { class: 'inv-log' }, nf.log.join('\n'))) : null);
     reenviar.addEventListener('click', async () => { if (e.estado === 'aguardando_nf' && !confirm('Mandar o e-mail agora, SEM a NF-e de devolução (só a planilha e as fotos)?')) return; reenviar.disabled = true; try { const r = await api('POST', `devolucoes/${d.id}/reenviar`, { loja }); el.replaceWith(itemFeito(r.devolucao, loja, aoMudar)); if (aoMudar) aoMudar(); } catch (er) { alert(er.message); reenviar.disabled = false; } });

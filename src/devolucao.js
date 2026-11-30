@@ -206,20 +206,30 @@ function textoEmail(d, nomeLoja) {
     `Em anexo: ${d.nfe && d.nfe.numero ? 'a NF-e de devolução (PDF e XML), ' : ''}a planilha da devolução e as fotos dos itens danificados.`, '', `${nomeLoja}`].join('\n');
 }
 
-// ---------- NF-e de devolução: o robô grava a saída de devolução no AppNext SEM concluir ----------
+/** valor dos produtos da devolução pela nota de entrada: Σ quantidade × valor unitário da nota (null se faltar o valor de algum item) */
+function valorProdutos(d) {
+  let t = 0;
+  for (const i of d.itens || []) { if (i.vu == null || !Number.isFinite(+i.vu)) return null; t += (+i.qtd || 0) * +i.vu; }
+  return Math.round(t * 100) / 100;
+}
+
+// ---------- NF-e de devolução: o robô testa (sem salvar) ou emite (conclui e homologa) a saída de devolução no AppNext ----------
 const envioNfe = (id) => path.join(C.pastaLoja(id), 'nfe', 'envio');
 function pedirNfe(id, d, simular, emitir) {
   if (!/^[0-9a-f-]{36}$/.test(String(d.nota.id || ''))) return { erro: 'Esta nota não tem o id do AppNext (atualize as notas de entrada).' };
-  // emitir (concluir e transmitir) só depois de um teste conferido há pouco: o robô confere se o total continua o mesmo
-  let totalTeste = null;
+  // emitir (concluir e transmitir) direto (decisão do dono, 30/11/2026; NFE-DEV-02): a pessoa confirma na tela os itens e o
+  // valor dos produtos pela própria nota de entrada; o robô só conclui se o valor dos produtos no AppNext bater com esse
+  // (até 1 centavo por item). Com um teste conferido há menos de 2 h, vale também o total do teste.
+  let totalTeste = null, produtosEsperados = null;
   if (emitir) {
-    if (!(d.nfe && d.nfe.estado === 'teste' && d.nfe.total != null && Date.now() - Date.parse(d.nfe.fim || d.nfe.em) < 2 * 3600e3)) return { erro: 'Para emitir, teste antes ("testar sem salvar") e confira o total: o teste vale por 2 horas.' };
-    totalTeste = d.nfe.total;
+    produtosEsperados = valorProdutos(d);
+    if (d.nfe && d.nfe.estado === 'teste' && d.nfe.total != null && Date.now() - Date.parse(d.nfe.fim || d.nfe.em) < 2 * 3600e3) totalTeste = d.nfe.total;
+    if (produtosEsperados == null && totalTeste == null) return { erro: 'Esta nota não tem o valor unitário de algum item: teste antes ("Testar a NF-e") e confira o total.' };
     simular = false;
   }
   fs.mkdirSync(envioNfe(id), { recursive: true });
   try { fs.unlinkSync(path.join(envioNfe(id), d.id + '.resultado.json')); } catch { /* ok */ }
-  C.gravarAtomico(path.join(envioNfe(id), d.id + '.json'), JSON.stringify({ cfop: require('./nfecfop').daLoja(id).devolucao || undefined, entradaId: d.nota.id, itens: [...d.itens.reduce((m, i) => m.set(i.cod, Math.round(((m.get(i.cod) || 0) + i.qtd) * 1000) / 1000), new Map())].map(([codigo, qtd]) => ({ codigo, qtd })), simular: !!simular, emitir: !!emitir, totalTeste }), 0o640);
+  C.gravarAtomico(path.join(envioNfe(id), d.id + '.json'), JSON.stringify({ cfop: require('./nfecfop').daLoja(id).devolucao || undefined, entradaId: d.nota.id, itens: [...d.itens.reduce((m, i) => m.set(i.cod, Math.round(((m.get(i.cod) || 0) + i.qtd) * 1000) / 1000), new Map())].map(([codigo, qtd]) => ({ codigo, qtd })), simular: !!simular, emitir: !!emitir, totalTeste, produtosEsperados }), 0o640);
   return { ok: atualizar(id, d.id, (x) => { x.nfe = { estado: 'na_fila', em: new Date().toISOString(), simular: !!simular, emitir: !!emitir }; }) };
 }
 /** resultado do robô para a NF-e de devolução */
@@ -238,4 +248,4 @@ function conferirNfe(id, d) {
 }
 function erroNfe(id, did, erro) { return atualizar(id, did, (x) => { x.nfe = { ...(x.nfe || {}), estado: 'erro', erro, fim: new Date().toISOString() }; }); }
 
-module.exports = { contaComoDevolvido, ASSUNTO_PADRAO, assunto, salvarAssunto, montarAssunto, pedirNfe, conferirNfe, erroNfe, destinatarios, salvarDestinatarios, criar, ler, atualizar, excluir, lista, arqFoto, planilha, textoEmail, pastaDev };
+module.exports = { valorProdutos, contaComoDevolvido, ASSUNTO_PADRAO, assunto, salvarAssunto, montarAssunto, pedirNfe, conferirNfe, erroNfe, destinatarios, salvarDestinatarios, criar, ler, atualizar, excluir, lista, arqFoto, planilha, textoEmail, pastaDev };
