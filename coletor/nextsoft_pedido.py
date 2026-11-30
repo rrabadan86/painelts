@@ -104,7 +104,8 @@ def venda_conjunta(page):
     Devolve a lista [{cod, nome, qtd, preco}] (pode ser vazia) ou None quando a janela não está na tela."""
     itens = page.evaluate("""() => {
       // janela fechada = ele ou um pai com display:none (não exige tamanho: no site de verdade a checagem por tamanho falhava)
-      const fechado = (e) => { for (let x = e; x && x.nodeType === 1; x = x.parentElement) if (getComputedStyle(x).display === 'none') return true; return false; };
+      // fechado = ele ou um pai com display:none, só até a janela em que está (um bloco escondido por fora da janela não conta)
+      const fechado = (e) => { for (let x = e; x && x.nodeType === 1; x = x.parentElement) { if (getComputedStyle(x).display === 'none') return true; if (x.matches && x.matches('.modal, [role=dialog], .ui-dialog')) return false; } return false; };
       const txt = (e) => String(e.tagName === 'INPUT' ? e.value || '' : e.textContent || '').replace(/\\s+/g, ' ').trim();
       const achados = [...document.querySelectorAll('a,button,input,span,div,label,td')].filter((x) => /^colocar\\s+todos\\s+no\\s+carrinho$/i.test(txt(x)) && !fechado(x));
       // o botão do site tem id fixo (…ucVendaConjunta_btnConfirmarVenda): vale também por ele (o texto pode não ser exato)
