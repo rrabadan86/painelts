@@ -46,7 +46,7 @@ test('Faturamento do mês: o mesmo número no Resumo, no Início e no Resultado'
   // a coluna da variação diz com o que compara (o mês inteiro do ano anterior)
   const cab = page.locator('.dre-t thead th.dre-var').first();
   if (await page.evaluate(() => TS.ehCelular())) await expect(cab).toHaveAttribute('title', /inteiro|INTEIRO/); // celular (LMOB-05): a variação vai embaixo do valor; o cabeçalho diz com o que compara
-  else await expect(cab).toHaveText(/^(Projeção × \w{3}\/\d{2} inteiro|Variação)$/);
+  else await expect(cab).toHaveText(/^(Projeção × \w{3}\/\d{2} inteiro|Variação)i?$/); // o "i" é o ⓘ da coluna
   await semRolagemLateral(page);
 });
 

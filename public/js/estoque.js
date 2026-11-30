@@ -413,8 +413,10 @@
         P && A.lucroDia ? h('p', { class: 'muted', style: { fontSize: '12.5px' } }, P.lucroDia >= A.lucroDia * 1.03 ? `Depois da promoção o lucro por dia seguiu ${fmt.pct(P.lucroDia / A.lucroDia - 1, 0)} acima de antes: a campanha deixou efeito.` : P.lucroDia <= A.lucroDia * 0.97 ? `Depois da promoção o lucro por dia ficou ${fmt.pct(1 - P.lucroDia / A.lucroDia, 0)} abaixo de antes: parte da venda foi só antecipada.` : 'Depois da promoção o lucro por dia voltou ao nível de antes.') : null,
         linhas.length ? h('div', { class: 'mt' }, h('div', { class: 'f-label' }, 'Produtos que mais mudaram o lucro bruto por dia'), TS.table({ linhaMob: { nome: 'produto', val: 'dif', l2: ['antes', 'durante'] }, // celular em linhas (LMOB-04)
         
-          cols: [{ key: 'produto', label: 'Produto', align: 'l', wrap: true }, { key: 'antes', label: 'Antes /dia', fmt: fmt.brl }, { key: 'durante', label: 'Durante /dia', fmt: fmt.brl },
-            { key: 'dif', label: 'Diferença', fmt: (v) => (v > 0 ? '+' : '') + fmt.brl(v), cls: (r) => (r.dif > 0 ? 'pos' : 'neg') }],
+          cols: [{ key: 'produto', label: 'Produto', align: 'l', wrap: true, title: 'Os 15 produtos cujo lucro bruto por dia mais mudou com a promoção.' },
+            { key: 'antes', label: 'Antes /dia', fmt: fmt.brl, title: 'Lucro bruto por dia do produto nos dias antes da promoção: (venda − Simples − custo) ÷ dias.' },
+            { key: 'durante', label: 'Durante /dia', fmt: fmt.brl, title: 'Lucro bruto por dia do produto durante a promoção: (venda − Simples − custo) ÷ dias da promoção.' },
+            { key: 'dif', label: 'Diferença', fmt: (v) => (v > 0 ? '+' : '') + fmt.brl(v), cls: (r) => (r.dif > 0 ? 'pos' : 'neg'), title: 'Durante − antes, por dia. Positivo: a promoção deixou mais lucro neste produto; negativo: o desconto custou mais do que a venda a mais trouxe.' }],
           rows: linhas, sortKey: 'dif', maxHeight: '360px', cls: 'est-t',
         })) : null].filter(Boolean));
     }).catch(() => card.remove());
@@ -848,11 +850,11 @@
           cols: [
             { key: 'nome', label: 'Produto', align: 'l', sticky: true, wrap: true, title: 'Clique no produto para ver o histórico de compras: cada nota, a quantidade e como o custo variou (no chá a granel, as compras do chá em kg).',
               render: (r) => h('span', null, TS.histCompras ? h('button', { type: 'button', class: 'nf-hist-btn', title: 'Ver o histórico de compras deste produto', onclick: (e) => { e.stopPropagation(); abrirCompras(r); } }, r.nome) : r.nome, h('small', { class: 'est-tam' }, `cód. ${r.cod}${r.grupoTxt ? ' · ' + r.grupoTxt : ''}`)) },
-            { key: 'preco', label: 'Preço de tabela', fmt: fmt.brl },
+            { key: 'preco', label: 'Preço de tabela', fmt: fmt.brl, title: 'Preço de venda cadastrado no AppNext, sem desconto (chá a granel: o pacote).' },
             { key: 'custo', label: 'Custo', title: 'Custo atual do AppNext (chá a granel: gramas × custo do kg + saco kraft e etiquetas)', fmt: (v) => (v == null ? '—' : fmt.brl(v)) },
-            { key: 'margem', label: 'Margem bruta', fmt: (v) => (v == null ? '—' : fmt.pct(v)), cls: (r) => (r.margem != null && r.margem < 0.3 ? 'miss' : '') },
+            { key: 'margem', label: 'Margem bruta', title: '(Preço de tabela − custo atual) ÷ preço de tabela. Em vermelho abaixo de 30%.', fmt: (v) => (v == null ? '—' : fmt.pct(v)), cls: (r) => (r.margem != null && r.margem < 0.3 ? 'miss' : '') },
             { key: 'mSf', label: '% con\u00ADtrib.', title: `Margem bruta − deduções variáveis médias do período. Em vermelho abaixo da mínima da loja (${fmt.pct(margemMin, 0)})`, fmt: (v) => (v == null ? '—' : fmt.pct(v)), cls: (r) => (r.abaixo ? 'miss' : '') },
-            { key: 'vendido', label: 'Vendido no período', fmt: (v) => (v ? fmt.int(v) : '—') },
+            { key: 'vendido', label: 'Vendido no período', title: 'Quantos foram vendidos no período dos filtros (— = não vendeu).', fmt: (v) => (v ? fmt.int(v) : '—') },
             { key: 'mReal', label: 'Praticada', title: 'Margem bruta do que vendeu no período (com os descontos)', fmt: (v) => (v == null ? '—' : fmt.pct(v)) },
             { key: 'desconto', label: 'Desconto', title: 'Margem de tabela − praticada, em pontos: o quanto os descontos tiraram da margem', render: (r) => (r.desconto == null ? '—' : Math.abs(r.desconto) < 0.005 ? h('span', { class: 'muted' }, '0') : h('span', { class: r.desconto > 0.02 ? 'neg' : 'muted' }, `${r.desconto > 0 ? '−' : '+'}${fmt.n1(Math.abs(r.desconto) * 100)} pts`)), sortVal: (r) => r.desconto },
           ],
@@ -879,15 +881,15 @@
       return TS.card(`Margem de contribuição abaixo de ${fmt.pct(margemMin, 0)}`, `${fmt.int(baixos.length)} produto(s) no período. Margem de contribuição = o que o produto deixa depois do custo e das deduções variáveis, antes do aluguel e outros fixos. Abaixo do mínimo ele ajuda pouco a pagar os fixos; negativa, ele custa dinheiro à loja. Motivo = o que mais pesa no preço desse produto comparado com a média da loja.`, TS.table({ linhaMob: { nome: 'produto', val: 'margemContrib', l2: ['pv', 'pc', 'vt', 'margem'], l3: ['motivo'] }, // celular em linhas (LMOB-04)
         
         cols: [
-          TS.grupoProd.coluna({ key: 'produto', label: 'Produto', align: 'l', sticky: true, wrap: true, render: (r) => (r.granel ? h('span', null, r.produto, h('small', { class: 'est-tam' }, r.tamanhos)) : r.produto) }, grpDe),
+          TS.grupoProd.coluna({ key: 'produto', label: 'Produto', align: 'l', sticky: true, wrap: true, title: 'Produto com margem de contribuição abaixo da mínima da loja no período e, embaixo, o grupo (no chá a granel, os tamanhos vendidos).', render: (r) => (r.granel ? h('span', null, r.produto, h('small', { class: 'est-tam' }, r.tamanhos)) : r.produto) }, grpDe),
           { key: 'pv', label: 'Preço de venda', title: 'Preço médio vendido no período (chá a granel: por kg; o resto: por unidade)', render: (r) => h('span', null, fmt.brl(r.pv), h('small', { class: 'est-tam' }, r.granel ? 'por kg' : 'por un.')), sortVal: (r) => r.pv },
           { key: 'pc', label: 'Preço de custo', title: 'Custo médio no período (chá a granel: por kg, com saco e etiquetas; o resto: por unidade)', render: (r) => h('span', null, fmt.brl(r.pc), h('small', { class: 'est-tam' }, r.granel ? 'por kg' : 'por un.')), sortVal: (r) => r.pc },
-          { key: 'vt', label: 'Faturamento', fmt: fmt.brl },
-          { key: 'margem', label: 'Margem bruta', fmt: (v) => fmt.pct(v) },
-          { key: 'contrib', label: 'Contri\u00ADbuição', fmt: fmt.brl, cls: (r) => (r.contrib < 0 ? 'miss' : '') },
+          { key: 'vt', label: 'Faturamento', title: 'Valor vendido do produto no período (sem taxa de serviço).', fmt: fmt.brl },
+          { key: 'margem', label: 'Margem bruta', title: 'Lucro bruto (venda − Simples − custo) ÷ faturamento.', fmt: (v) => fmt.pct(v) },
+          { key: 'contrib', label: 'Contri\u00ADbuição', title: 'Margem de contribuição em reais: lucro bruto − despesas variáveis (comissão, royalties, maquininha e custos em %).', fmt: fmt.brl, cls: (r) => (r.contrib < 0 ? 'miss' : '') },
           { key: 'margemContrib', label: '% con\u00ADtrib.', title: 'Clique para ver toda a conta', fmt: (v) => fmt.pct(v), render: (r) => h('button', { type: 'button', class: 'est-conta neg', title: 'Clique para ver toda a conta', onclick: (e) => abrirLiq(e, r) }, fmt.pct(r.margemContrib)), sortVal: (r) => r.margemContrib },
           { key: 'margemLiq', label: 'Margem com fixos', title: 'Com os custos fixos rateados (informativa)', fmt: (v) => fmt.pct(v) },
-          { key: 'motivo', label: 'Principal motivo', align: 'l', wrap: true },
+          { key: 'motivo', label: 'Principal motivo', align: 'l', wrap: true, title: 'A parte do preço que mais passa da média da loja (custo, embalagem, comissão, royalties, Simples, maquininha, custos em %) ou o desconto, quando ele pesa mais.' },
         ],
         rows: baixos, sortKey: 'margemContrib', sortDir: 'asc', maxHeight: '360px', cls: 'est-t est-t-larga',
       }));
@@ -917,10 +919,10 @@
       return TS.card('Qual pacote oferecer', 'Margem de contribuição (lucro bruto − despesas variáveis) a cada 100 g de chá vendido, em cada tamanho de pacote. Ajuda a equipe a saber quando vale oferecer o pacote maior (ex.: um de 100g em vez de dois de 50g).', TS.table({ linhaMob: { nome: 'produto', val: 'melhor', l2: ['dica'] }, // celular em linhas (LMOB-04)
         
         cols: [
-          { key: 'produto', label: 'Chá', align: 'l', sticky: true, wrap: true },
+          { key: 'produto', label: 'Chá', align: 'l', sticky: true, wrap: true, title: 'Chá a granel vendido em mais de um tamanho de pacote no período.' },
           ...usados.map((g) => ({ key: 'g' + g, label: rotG(g), title: `Margem de contribuição por 100 g de chá vendido em pacotes de ${rotG(g)}`, fmt: (v) => (v == null ? '—' : fmt.brl(v)), cls: (r) => (r.melhor === rotG(g) ? 'hit' : '') })),
           { key: 'melhor', label: 'Mais rentável', align: 'l', title: 'Tamanho que deixa mais margem de contribuição por grama' },
-          { key: 'dica', label: 'Diferença', align: 'l', wrap: true },
+          { key: 'dica', label: 'Diferença', align: 'l', wrap: true, title: 'Quanto de margem de contribuição a mais cada 100 g deixam no tamanho mais rentável, comparado com o menos rentável.' },
         ],
         rows: linhas, sortKey: null, maxHeight: '420px', search: 'Buscar chá…', searchKeys: ['produto'], produto: 'produto', cls: 'est-t',
       }));
@@ -1219,7 +1221,7 @@
     // colunas por visão: a tabela completa tem 16 colunas; "Resumo" e "Margens" cabem na tela sem rolar para o lado
     const COLS = [
 
-        { key: 'produto', label: 'Produto', align: 'l', sticky: true, wrap: true, render: (r) => h('span', null, (r.granel && r.porTam ? h('button', { type: 'button', class: 'est-prod-btn', title: 'Ver lucro e margem de cada tamanho de pacote', onclick: (e) => abrirTamanhos(e, r) }, h('span', { class: 'est-seta', 'aria-hidden': 'true' }, '▸'), h('span', null, h('span', { class: 'est-prod-nome' }, r.produto), h('small', { class: 'est-tam' }, r.tamanhos, h('span', { class: 'est-ver' }, ' · ver por pacote')))) : r.granel ? h('span', null, r.produto, h('small', { class: 'est-tam' }, r.tamanhos)) : r.produto), (TS.telasEstoque || []).includes('pedido') ? h('a', { href: '#pedido', class: 'est-ir', title: 'Abrir o Pedido já buscando este produto', onclick: (e) => { e.preventDefault(); TS.irParaPedido(r.produto); } }, 'no pedido ›') : null) },
+        { key: 'produto', label: 'Produto', align: 'l', sticky: true, wrap: true, title: 'Produto vendido no período e, embaixo, o grupo. No chá a granel, ▸ abre o lucro e a margem de cada tamanho de pacote.', render: (r) => h('span', null, (r.granel && r.porTam ? h('button', { type: 'button', class: 'est-prod-btn', title: 'Ver lucro e margem de cada tamanho de pacote', onclick: (e) => abrirTamanhos(e, r) }, h('span', { class: 'est-seta', 'aria-hidden': 'true' }, '▸'), h('span', null, h('span', { class: 'est-prod-nome' }, r.produto), h('small', { class: 'est-tam' }, r.tamanhos, h('span', { class: 'est-ver' }, ' · ver por pacote')))) : r.granel ? h('span', null, r.produto, h('small', { class: 'est-tam' }, r.tamanhos)) : r.produto), (TS.telasEstoque || []).includes('pedido') ? h('a', { href: '#pedido', class: 'est-ir', title: 'Abrir o Pedido já buscando este produto', onclick: (e) => { e.preventDefault(); TS.irParaPedido(r.produto); } }, 'no pedido ›') : null) },
         { key: 'abc', label: 'ABC', title: 'Curva ABC pelo lucro: A = produtos que somam 80% do lucro do período; B = os próximos 15%; C = o resto', cls: (r) => (r.abc === 'A' ? 'hit' : '') },
         { key: 'classe', label: 'No período', align: 'l', title: 'Classe só com as vendas do filtro de período (a do gráfico acima), pela mesma conta da oficial. Mostra o momento: uma promoção pode puxar um produto para cima aqui', render: (r) => tagCl(r.classe), sortVal: (r) => ORD_CL[r.classe] || 0 },
         { key: 'oficial', label: 'Oficial', align: 'l', title: `Classe oficial: a mediana do que saiu por mês nos últimos ${CO.meses} meses fechados × a margem. Um mês de promoção pesa pouco. Não muda com o filtro e é a que o Pedido usa. ${COMO_CLASSE} ${podeTravar ? 'Escolha uma classe para travar à mão (🔒); "Automática" volta para a conta.' : '🔒 = travada à mão.'}`, render: (r) => celOficial(r), sortVal: (r) => ORD_CL[r.oficial] || 0 },
@@ -1269,7 +1271,7 @@
     if (abaR === 'vendedoras') corpo.append(h('div', { class: 'mt' }, TS.card('Lucro por vendedora', 'Quem vende mais nem sempre é quem deixa mais lucro.', TS.table({ linhaMob: { nome: 'vendedor', val: 'lucro', l2: ['fat', 'margem', 'margemContrib', 'lucroLiq', 'cobre'] }, // celular em linhas (LMOB-04)
         
       cols: [
-        { key: 'vendedor', label: 'Vendedora', align: 'l', sticky: true },
+        { key: 'vendedor', label: 'Vendedora', align: 'l', sticky: true, title: 'Quem está como vendedor das vendas na planilha do AppNext.' },
         { key: 'fat', label: 'Faturamento', title: 'Tudo que a vendedora vendeu no período (sem taxa de serviço)', fmt: fmt.brl },
         { key: 'lucro', label: 'Lucro bruto', title: 'Faturamento − Simples − custo, só das vendas que têm custo', fmt: fmt.brl },
         { key: 'margem', label: 'Margem bruta', title: 'Lucro bruto ÷ faturamento das vendas com custo', fmt: (v) => fmt.pct(v) },
@@ -1334,7 +1336,7 @@
         top.length ? TS.table({ linhaMob: { nome: 'kit', val: 'margemKitCon', l2: ['juntos', 'lift', 'precoKit', 'soma'] }, // celular em linhas (LMOB-04)
         
           cols: [
-            { key: 'kit', label: 'Kit', align: 'l', wrap: true, sticky: true },
+            { key: 'kit', label: 'Kit', align: 'l', wrap: true, sticky: true, title: 'Dois produtos que saem juntos no mesmo cupom com frequência: candidatos a kit.' },
             { key: 'juntos', label: 'Juntos', fmt: fmt.int, title: 'Em quantos cupons os dois saíram juntos no período' },
             { key: 'confA', label: 'Quem leva o 1º leva o 2º', fmt: (v) => fmt.pct(v, 0), title: 'De quem comprou o primeiro produto, quantos também levaram o segundo' },
             { key: 'lift', label: 'Afinidade', fmt: (v) => `${fmt.n1(v)}×`, title: 'Quantas vezes mais eles saem juntos do que sairiam por acaso. Acima de 2× é uma ligação forte' },

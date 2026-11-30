@@ -913,6 +913,7 @@ body.com-camada { overflow: hidden; }
 .t.t-compacta th:nth-child(3), .t.t-compacta td:nth-child(3) { width: 15%; }
 .t.t-compacta th:nth-child(4), .t.t-compacta td:nth-child(4) { width: 33%; padding-right: 10px; }
 .t.t-compacta th .arrow { margin-left: 2px; }
+.t.t-compacta th { white-space: normal; overflow-wrap: anywhere; } /* o ⓘ das colunas cabe na largura fixa (LARG-01) */
 .card-cheio .t.t-compacta { table-layout: auto; font-size: 13px; }
 .cfg-form input.f-input::placeholder { color: var(--muted); font-style: italic; }
 .cfg-dest-lista { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 6px; }
@@ -2453,6 +2454,7 @@ details.vl-ajuda summary { cursor: pointer; font-weight: 600; }
 .rfm-mov { margin-top: 10px; font-size: 13px; background: #FFF7E6; border: 1px solid #F1D9A8; border-radius: 8px; padding: 8px 10px; }
 .safra-t td.safra-cel { font-weight: 600; text-align: center; }
 .safra-t td.safra-vazio { text-align: center; }
+.safra-t th { white-space: normal; padding-left: 6px; padding-right: 6px; } /* o ⓘ de cada janela não pode alargar a tabela (LARG-01) */
 /* Clientes → Hoje */
 .hj-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
 .hj-conta { font-size: 13px; color: var(--muted); }

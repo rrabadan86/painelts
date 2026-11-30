@@ -197,7 +197,7 @@
     const tab = TS.table({ linhaMob: { nome: 'nomeTxt', val: 'preco', valRot: 'Site', l2: ['nosso', 'sit', 'doDia', 'ultMud'], l3: ['nossoTxt'] }, // celular em linhas (LMOB-04)
         
       cols: [
-        { key: 'nomeTxt', label: 'Produto no site', align: 'l', sticky: true, wrap: true, render: (r) => h('span', null,
+        { key: 'nomeTxt', label: 'Produto no site', align: 'l', sticky: true, wrap: true, title: 'Produto como está no site da Tea Shop, com a variante (tamanho) embaixo. Clique para abrir no site; "esgotado no site" = sem estoque lá.', render: (r) => h('span', null,
           h('a', { href: r.url, target: '_blank', rel: 'noopener', class: 'site-link', title: 'Abrir no site (nova aba)', onclick: (e) => { if (r.url === '#') e.preventDefault(); } }, r.produto, ' ↗'),
           r.variante ? h('small', { class: 'est-tam' }, r.variante) : null, !r.disponivel ? h('small', { class: 'est-tam neg' }, 'esgotado no site') : null) },
         { key: 'nossoTxt', label: 'Nas vendas', align: 'l', wrap: true, title: 'Produto das vendas que casou com o do site: pelo código (SKU) ou pelo nome e tamanho', render: (r) => (r.nos ? h('span', null, r.nos.nome, h('small', { class: 'est-tam' }, `${r.nos.cod ? 'cód. ' + r.nos.cod + ' · ' : ''}${r.como === 'sku' ? 'pelo código' : 'pelo nome'} · ${r.nos.ult != null ? 'última venda ' + fmt.date(TS.dayToIso(r.nos.ult)) : 'sem venda'}`)) : h('span', { class: 'muted' }, '—')) },

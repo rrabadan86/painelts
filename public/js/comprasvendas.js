@@ -360,7 +360,7 @@
     const tab = TS.table({ linhaMob: { nome: 'ym', val: 'pct', l2: ['vendas', 'compras', 'folga'], l3: ['cmv', 'saldo'] }, // celular em linhas (LMOB-04)
         
       cols: [
-        { key: 'ym', label: 'Mês', align: 'l', sticky: true, wrap: true, render: (x) => h('span', null, h('b', null, TS.ymLabel(x.ym)), ' ',
+        { key: 'ym', label: 'Mês', title: 'Mês das vendas e das compras e a etiqueta: dentro ou acima do teto de compras. Mês em andamento conta só até hoje.', align: 'l', sticky: true, wrap: true, render: (x) => h('span', null, h('b', null, TS.ymLabel(x.ym)), ' ',
           x.acima === true ? h('span', { class: 'badge ' + (x.parcial ? 'warn' : 'erro') }, x.parcial ? 'até agora acima do teto' : 'acima do teto') : x.acima === false ? h('span', { class: 'badge ok' }, x.parcial ? 'até agora dentro do teto' : 'dentro do teto') : h('span', { class: 'badge cinza' }, x.compras == null ? 'sem notas' : 'sem vendas'),
           x.parcial ? h('small', { class: 'muted cv-det' }, `em andamento · ${x.decorridos || 0} de ${x.diasMes} dias`) : x.comprasParcial ? h('small', { class: 'muted cv-det' }, `notas só a partir de ${fmt.date(R.desde)}`) : null) },
         { key: 'vendas', label: 'Vendas', title: 'Faturamento da loja no mês (com Espaço Gourmet, sem taxa de serviço, entrega e itens a R$ 0,01), igual ao Resultado. No mês em andamento: o vendido até agora e, embaixo, a previsão no ritmo atual.',
