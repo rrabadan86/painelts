@@ -112,3 +112,24 @@ test('BANCO-ZERO-01 / BANCO-IMP-01: zerar a partir de uma data e importar o sald
   await page.locator('main table.t tbody tr, main .lmob-it').filter({ hasText: '−3h30' }).first().click();
   await expect(page.locator('.bh-ext')).toContainText('Saldo trazido de antes · Planilha antiga');
 });
+
+test('BANCO-DIF-01: escala — "Lançar a diferença final do mês no banco" só depois do mês, uma vez, com desfazer', async ({ page }) => {
+  await abrir(page, '#mapa');
+  const mes = async (ym) => { await page.evaluate((y) => { TS.state.escMesYm = y; TS.state.mapaAba = 'escala'; TS.state.escAj = null; TS.render(); }, ym); };
+  // mês que ainda não acabou: o botão aparece travado
+  await mes(await page.evaluate(() => TS.hojeSP().slice(0, 7)));
+  await expect(page.locator('[data-dif=lancar]')).toBeDisabled();
+  // mês que já acabou: lança com confirmação, depois mostra "lançada" com desfazer
+  await mes(await page.evaluate(() => { const d = new Date(TS.hojeSP() + 'T12:00:00Z'); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); }));
+  const bt = page.locator('[data-dif=lancar]');
+  await expect(bt).toBeEnabled();
+  await bt.click();
+  const jan = page.locator('.ts-aviso-bg').last();
+  await expect(jan).toContainText('Lançar a diferença de');
+  await jan.getByRole('button', { name: 'Lançar' }).click();
+  await expect(page.locator('[data-dif=lancada]')).toContainText('lançada no banco de horas');
+  // desfazer tira os lançamentos e o botão volta
+  await page.locator('[data-dif=lancada] .link-btn').click();
+  await page.locator('.ts-aviso-bg').last().getByRole('button', { name: 'Desfazer' }).click();
+  await expect(page.locator('[data-dif=lancar]')).toBeEnabled();
+});
