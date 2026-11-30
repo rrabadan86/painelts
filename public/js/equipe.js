@@ -361,7 +361,8 @@
         const r = res.lojasNoPeriodo <= 1 ? res.rows.find((x) => String(x.vendedor).trim() === nome) : null;
         if (r && r.metaInd > 0) pctMeta = r.total / r.metaInd;
       } catch { /* sem regra de meta */ }
-      const parcial = d1 === db.maxDay && TS.dayToIso(d1) !== new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10);
+      // em andamento: o mês chega até o último dia com venda e ainda não acabou (no último dia do mês, com venda hoje, continua em andamento)
+      const parcial = d1 === db.maxDay && (TS.dayToIso(d1) !== new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10) || TS.hojeSP().slice(0, 7) === ym);
       rows.push({ ym, parcial, ...I, rph, horas, pctMeta });
     }
     const cheios = rows.filter((r) => !r.parcial);
