@@ -350,7 +350,8 @@
     return Array.from({ length: e.funcionarios || 1 }, (_, i) => {
       const p = (e.pessoas && e.pessoas[i]) || {};
       const vend = typeof p.vendedor === 'string' ? p.vendedor.trim().toUpperCase() : ''; // ESC-19: vendedor no AppNext ('' = mesmo nome)
-      return { nome: p.nome || (e.nomes && e.nomes[i]) || `Pessoa ${i + 1}`, folga: p.folga || 'auto', folga2: p.folga2 || 'auto', turno: p.turno === 'manha' || p.turno === 'noite' ? p.turno : 'tanto', ...(vend ? { vendedor: vend } : {}) };
+      const ini = typeof p.inicio === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.inicio) ? p.inicio : ''; // ESC-INI-01: na escala desde ('' = sempre)
+      return { nome: p.nome || (e.nomes && e.nomes[i]) || `Pessoa ${i + 1}`, folga: p.folga || 'auto', folga2: p.folga2 || 'auto', turno: p.turno === 'manha' || p.turno === 'noite' ? p.turno : 'tanto', ...(vend ? { vendedor: vend } : {}), ...(ini ? { inicio: ini } : {}) };
     });
   }
   /** quanto um turno combina com a preferência (0 a 1): manhã = começar cedo, noite = terminar no fechamento */
@@ -605,6 +606,7 @@
   const DIAS_ATIVO_VEND = 90; // o mesmo "ativo" das regras de comissão (venda nos últimos 90 dias)
   const DICA_VEND_APPNEXT = 'O vendedor desta pessoa no AppNext (como aparece nas vendas). Use quando o nome na escala é diferente (ex.: "Gabi" na escala e GABRIELLY no AppNext): as férias, a meta de hoje pelas horas, o rendimento da equipe e o banco de horas passam a achar a pessoa por ele. "— mesmo nome —" = o nome da escala já é o do AppNext. A lista traz quem vendeu nos últimos 90 dias.';
 
+  const DICA_INICIO = 'Dia em que a pessoa começou na loja. Antes dele ela não aparece na escala (dias com "—"), não conta em "Deveria trabalhar", na diferença do mês, no banco de horas nem na meta de hoje. Vazio = está desde sempre (todos os meses).';
   /** editor de horário e equipe. opts.vendedores = [{ nome, ultima }] da loja (Configurações manda a lista do servidor; sem ela, as vendas carregadas) */
   TS.editorOperacao = function (op, aoMudar, opts) {
     const box = h('div', { class: 'op-editor' });
@@ -686,10 +688,12 @@
       f2.addEventListener('change', () => { p.folga2 = f2.value; salvarPessoas(); aoMudar && aoMudar(); });
       const tu = h('select', { class: 'f-input' }, [['tanto', 'Tanto faz'], ['manha', 'Manhã'], ['noite', 'Noite']].map(([v, t]) => h('option', { value: v, selected: p.turno === v || null }, t)));
       tu.addEventListener('change', () => { p.turno = tu.value; salvarPessoas(); aoMudar && aoMudar(); });
-      return h('tr', null, h('td', { 'data-l': 'Nome' }, nome, nota), h('td', { 'data-l': 'Vendedor no AppNext', class: 'op-vend' }, vd, h('span', { class: 'so-mob' }, TS.dica(DICA_VEND_APPNEXT))), h('td', { 'data-l': 'Prefere trabalhar' }, tu), h('td', { class: 'so-rodizio', 'data-l': 'Folga fixa' }, f1), h('td', { class: 'so-rodizio so-5x2', 'data-l': '2ª folga' }, f2));
+      const ini = h('input', { class: 'f-input op-ini', type: 'date', value: p.inicio || '', 'data-inicio': '', 'aria-label': `Na escala desde (${p.nome})` });
+      TS.aoConfirmar(ini, () => { if (ini.value) p.inicio = ini.value; else delete p.inicio; salvarPessoas(); aoMudar && aoMudar(); });
+      return h('tr', null, h('td', { 'data-l': 'Nome' }, nome, nota), h('td', { 'data-l': 'Vendedor no AppNext', class: 'op-vend' }, vd, h('span', { class: 'so-mob' }, TS.dica(DICA_VEND_APPNEXT))), h('td', { 'data-l': 'Prefere trabalhar' }, tu), h('td', { 'data-l': 'Na escala desde' }, ini), h('td', { class: 'so-rodizio', 'data-l': 'Folga fixa' }, f1), h('td', { class: 'so-rodizio so-5x2', 'data-l': '2ª folga' }, f2));
     });
     const tabP = h('table', { class: 'op-pessoas' + (ehRodizio(e) ? ' rodizio' : '') + (diasDaEscala(e.escala) <= 5 ? ' e5x2' : '') },
-      h('thead', null, h('tr', null, h('th', null, 'Nome'), h('th', null, 'Vendedor no AppNext ', TS.dica(DICA_VEND_APPNEXT)), h('th', { title: 'Manhã = abre a loja · Noite = fecha a loja. A escala respeita ao máximo, sem deixar a loja descoberta.' }, 'Prefere trabalhar'), h('th', { class: 'so-rodizio' }, 'Folga fixa (quando trabalha no domingo)'), h('th', { class: 'so-rodizio so-5x2', title: 'Na 5x2 e na 4x3. Na 4x3 a 3ª folga é escolhida pelo painel (o dia de menor movimento).' }, '2ª folga (5x2 e 4x3)'))), h('tbody', null, linhasP));
+      h('thead', null, h('tr', null, h('th', null, 'Nome'), h('th', null, 'Vendedor no AppNext ', TS.dica(DICA_VEND_APPNEXT)), h('th', { title: 'Manhã = abre a loja · Noite = fecha a loja. A escala respeita ao máximo, sem deixar a loja descoberta.' }, 'Prefere trabalhar'), h('th', null, 'Na escala desde ', TS.dica(DICA_INICIO)), h('th', { class: 'so-rodizio' }, 'Folga fixa (quando trabalha no domingo)'), h('th', { class: 'so-rodizio so-5x2', title: 'Na 5x2 e na 4x3. Na 4x3 a 3ª folga é escolhida pelo painel (o dia de menor movimento).' }, '2ª folga (5x2 e 4x3)'))), h('tbody', null, linhasP));
     const campo = (rot, el, dica) => h('label', { class: 'cfg-campo' }, h('span', null, rot), el, dica ? h('small', null, dica) : null);
     box.append(
       h('div', { class: 'f-label' }, 'Horário de funcionamento'),
@@ -929,6 +933,8 @@
       const sem = semanas[w];
       const i = pessoas.indexOf(p);
       const fer = feriados.get(iso);
+      // ESC-INI-01 (pedido do dono, 30/11/2026): antes da data em que entrou na escala, a pessoa não aparece trabalhando nem conta
+      if (p.inicio && iso < p.inicio) return { tipo: 'antes', motivo: `Entra na escala em ${iso.slice(0, 7) === p.inicio.slice(0, 7) ? p.inicio.slice(8) + '/' + p.inicio.slice(5, 7) : p.inicio.slice(8) + '/' + p.inicio.slice(5, 7) + '/' + p.inicio.slice(0, 4)}`, semana: w };
       const emFerias = ferias.some((f) => String(f.vendedor).trim().toUpperCase() === TS.vendedorDaPessoa(p).toUpperCase() && f.de <= iso && f.ate >= iso); // ESC-19
       if (emFerias) return { tipo: 'ferias', motivo: 'Férias', semana: w };
       if (fer) {
@@ -969,7 +975,7 @@
           const a = aj[p.nome.trim().toUpperCase()];
           if (!a) return;
           // férias e loja fechada valem mais que o ajuste salvo (B-03): o ajuste fica guardado, mas não vira turno
-          if (cel[i][k].tipo === 'ferias' || cel[i][k].tipo === 'fechado') return;
+          if (cel[i][k].tipo === 'ferias' || cel[i][k].tipo === 'fechado' || cel[i][k].tipo === 'antes') return;
           if (a.tipo === 'folga') cel[i][k] = { tipo: 'folga', motivo: a.banco ? 'Folga (banco)' : 'Folga (ajuste)', aj: true, banco: !!a.banco, feriado: fer && fer.nome };
           else {
             const ini = hm(a.ini), fim = hm(a.fim);
@@ -1127,14 +1133,14 @@
       const viz = iso.slice(0, 7) !== ym; // dia do mês vizinho: mais claro, não entra nos totais (ESC-VIZ-01)
       const sel = !paraPdf && AJ.sel && AJ.sel.iso === iso && AJ.sel.i === i;
       const extra = (c.aj ? ' aj' : '') + (c.recalc ? ' recalc' : '') + (sel ? ' sel' : '') + (paraPdf ? '' : ' clicavel') + (viz ? ' viz' : '');
-      const clique = paraPdf || c.tipo === 'ferias' || c.tipo === 'fechado' ? null : () => { AJ.sel = { iso, i }; TS.render(); };
+      const clique = paraPdf || c.tipo === 'ferias' || c.tipo === 'fechado' || c.tipo === 'antes' ? null : () => { AJ.sel = { iso, i }; TS.render(); };
       const marca = c.aj ? (paraPdf ? '*' : ' •') : '';
       if (c.tipo === 'trab') {
         return h('td', { class: 'trab' + (c.feriado ? ' fer' : '') + extra, onclick: clique, title: `${c.feriado ? c.feriado + ' · ' : ''}${c.aj ? 'ajuste manual' : c.recalc ? 'recalculado por causa de um ajuste' : ''}` },
           h('b', null, `${hhmm(c.ini)}–${hhmm(c.fim)}${marca}`), c.feriado && bhAtivo(iso) ? h('small', { class: 'bh-fer' }, bhAcerto(iso, i) === 'banco' ? 'feriado → banco (B)' : 'feriado → pagar (P)') : null, c.pausa ? h('small', null, `int. ${hhmm(c.pausa[0])}–${hhmm(c.pausa[1])}`) : null,
           h('small', { class: 'liq-dia' }, `${hLiq((c.fim - c.ini) - (c.pausa ? c.pausa[1] - c.pausa[0] : 0))} líquidas`)); // horas trabalhadas no dia, sem o intervalo
       }
-      const txt = c.tipo === 'ferias' ? 'Férias' : c.tipo === 'fechado' ? 'Fechado' : c.banco ? 'Folga (banco)' : /rodízio|após/.test(c.motivo || '') ? 'Folga (rodízio)' : 'Folga';
+      const txt = c.tipo === 'antes' ? '—' : c.tipo === 'ferias' ? 'Férias' : c.tipo === 'fechado' ? 'Fechado' : c.banco ? 'Folga (banco)' : /rodízio|após/.test(c.motivo || '') ? 'Folga (rodízio)' : 'Folga';
       return h('td', { class: c.tipo + (c.banco ? ' bh-folga' : '') + (/rodízio|após/.test(c.motivo || '') ? ' rod' : '') + extra, onclick: clique, title: (c.motivo || '') + (c.feriado ? ` · ${c.feriado}` : '') }, txt + marca);
     };
     const blocoSemana = (datas, n, paraPdf) => {
@@ -1172,7 +1178,7 @@
     // sem os dias de férias e os feriados com a loja fechada (descanso pago); a diferença para as líquidas vai embaixo
     const sinalH = (m) => (m > 0 ? '+' : m < 0 ? '−' : '') + hTxt(Math.abs(m));
     const deveria = (i) => {
-      const nDias = E.dias.filter((d, k) => E.cel[i][k].tipo !== 'ferias' && !(E.cel[i][k].tipo === 'fechado' && E.feriados.has(d))).length;
+      const nDias = E.dias.filter((d, k) => E.cel[i][k].tipo !== 'ferias' && E.cel[i][k].tipo !== 'antes' && !(E.cel[i][k].tipo === 'fechado' && E.feriados.has(d))).length;
       return Math.round((op.equipe.cargaSemanal * 60 * nDias) / 7 / 10) * 10;
     };
     const liqDe = (i) => E.cel[i].reduce((s, c) => s + liquido(c), 0);
@@ -1217,10 +1223,10 @@
         h('span', { class: n0 >= 0 && min0 && n0 < min0 ? 'neg' : 'muted' }, n0 < 0 ? 'loja fechada' : `${n0} ${n0 === 1 ? 'pessoa' : 'pessoas'} na loja${min0 && n0 < min0 ? ` · mínimo ${min0}` : ''}`));
       const linhas = E.pessoas.map((p, i) => {
         const c = X0.cel[i][k0];
-        const abre = c.tipo === 'ferias' || c.tipo === 'fechado' ? null : () => { state.escDia = dia; AJ.sel = AJ.sel && AJ.sel.iso === dia && AJ.sel.i === i ? null : { iso: dia, i }; TS.render(); };
+        const abre = c.tipo === 'ferias' || c.tipo === 'fechado' || c.tipo === 'antes' ? null : () => { state.escDia = dia; AJ.sel = AJ.sel && AJ.sel.iso === dia && AJ.sel.i === i ? null : { iso: dia, i }; TS.render(); };
         const marca = c.aj ? ' •' : '';
         const dir = c.tipo === 'trab' ? h('span', { class: 'escm-h' }, `${hhmm(c.ini)}–${hhmm(c.fim)}${marca}`)
-          : h('span', { class: 'escm-h ' + c.tipo }, (c.tipo === 'ferias' ? 'Férias' : c.tipo === 'fechado' ? 'Fechado' : c.banco ? 'Folga (banco)' : 'Folga') + marca);
+          : h('span', { class: 'escm-h ' + c.tipo }, (c.tipo === 'antes' ? 'Ainda não entrou' : c.tipo === 'ferias' ? 'Férias' : c.tipo === 'fechado' ? 'Fechado' : c.banco ? 'Folga (banco)' : 'Folga') + marca);
         const sub = c.tipo === 'trab' ? [c.pausa ? `intervalo ${hhmm(c.pausa[0])}–${hhmm(c.pausa[1])}` : 'sem intervalo', `${hLiq(liquido(c))} líquidas`] : [/rodízio|após/.test(c.motivo || '') ? 'folga do rodízio' : /^(folga|férias|fechado)$/i.test(String(c.motivo || '').trim()) ? '' : c.motivo || ''];
         const selec = AJ.sel && AJ.sel.iso === dia && AJ.sel.i === i;
         return h('div', { class: 'lmob-it escm-p' + (selec ? ' sel' : '') + (abre ? ' clicavel' : '') + (viz0 ? ' viz' : ''), role: abre ? 'button' : null, tabindex: abre ? 0 : null, onclick: abre, onkeydown: abre ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abre(); } } : null },
@@ -1237,11 +1243,11 @@
       return h('div', { class: 'escm' }, nav, dias, tit, h('div', { class: 'lmob escm-lista' }, linhas), h('div', { class: 'escm-tit' }, h('b', null, 'Resumo do mês')), resumo);
     };
     // na tela: só as cores numa linha e o resto em "Como ler ▸"; no PDF/impressão a legenda sai inteira
-    const legenda = (paraPdf) => (!paraPdf ? h('div', { class: 'mes-leg' }, h('span', { class: 'l-trab' }, 'trabalho'), h('span', { class: 'l-folga' }, 'folga'), h('span', { class: 'l-rod' }, 'folga do rodízio'), h('span', { class: 'l-ferias' }, 'férias'), h('span', { class: 'l-fer' }, 'feriado'),
+    const legenda = (paraPdf) => (!paraPdf ? h('div', { class: 'mes-leg' }, h('span', { class: 'l-trab' }, 'trabalho'), h('span', { class: 'l-folga' }, 'folga'), h('span', { class: 'l-rod' }, 'folga do rodízio'), h('span', { class: 'l-ferias' }, 'férias'), h('span', { class: 'l-fer' }, 'feriado'), E.cel.some((r) => r.some((c) => c.tipo === 'antes')) ? h('span', null, '— = antes de entrar na escala') : null,
       h('details', { class: 'est-como' }, h('summary', null, 'Como ler ▸'),
         h('p', null, 'Cada dia mostra entrada–saída (int. = intervalo). Folga do rodízio = domingo e segunda. • ou * = ajuste manual. Total = horas com o intervalo; Líquida (e "líquidas" em cada dia) = sem o intervalo. ✎ = horário próprio do feriado (tela Feriados).')))
       : h('div', { class: 'mes-leg' }, h('span', { class: 'l-trab' }, 'entrada–saída (int. = intervalo)'), h('span', { class: 'l-folga' }, 'folga'), h('span', { class: 'l-rod' }, 'folga do rodízio (domingo e segunda)'),
-      h('span', { class: 'l-ferias' }, 'férias'), h('span', { class: 'l-fer' }, 'feriado'), h('span', null, '• ou * = ajuste manual'), h('span', null, 'Total = com intervalo · Líquida (e "líquidas" em cada dia) = sem intervalo'), h('span', { class: 'fer-hor proprio' }, '✎ = horário próprio do feriado (tela Feriados)')));
+      h('span', { class: 'l-ferias' }, 'férias'), h('span', { class: 'l-fer' }, 'feriado'), E.cel.some((r) => r.some((c) => c.tipo === 'antes')) ? h('span', null, '— = antes de entrar na escala') : null, h('span', null, '• ou * = ajuste manual'), h('span', null, 'Total = com intervalo · Líquida (e "líquidas" em cada dia) = sem intervalo'), h('span', { class: 'fer-hor proprio' }, '✎ = horário próprio do feriado (tela Feriados)')));
     const ferMes = [...E.feriados.values()];
     const imprimir = () => {
       document.getElementById('impressao')?.remove();
@@ -1339,7 +1345,7 @@
           for (const [nome, aj] of Object.entries(novos)) {
             if (aj == null) { delete alvo[nome]; continue; }
             const j = EX.pessoas.findIndex((q) => q.nome.trim().toUpperCase() === nome);
-            if (dd !== iso && j >= 0 && EX.cel[j][k2].tipo === 'ferias') continue; // férias prevalecem
+            if (dd !== iso && j >= 0 && (EX.cel[j][k2].tipo === 'ferias' || EX.cel[j][k2].tipo === 'antes')) continue; // férias e antes de entrar prevalecem
             alvo[nome] = repete ? { ...aj, repete: true } : { ...aj }; n++;
           }
           if (!Object.keys(alvo).length) delete AJD[dd];

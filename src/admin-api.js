@@ -105,6 +105,7 @@ function validarOperacao(o, vendedores, salva) {
       if (!dia(p.folga || 'auto') || !dia(p.folga2 || 'auto')) return `Folga fixa de ${p.nome || 'uma pessoa'} inválida.`;
       if (p.turno != null && !['tanto', 'manha', 'noite'].includes(p.turno)) return `Preferência de turno de ${p.nome || 'uma pessoa'} inválida.`;
       if (p.folga === 'dom' || p.folga2 === 'dom') return 'O domingo segue o rodízio: escolha outro dia fixo.';
+      if (p.inicio != null && p.inicio !== '' && !(typeof p.inicio === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.inicio) && !isNaN(Date.parse(p.inicio + 'T12:00:00Z')))) return `Data de entrada na escala de ${p.nome || 'uma pessoa'} inválida.`; // ESC-INI-01
     }
     // ESC-19: "Vendedor no AppNext" — vazio (= mesmo nome) ou um vendedor da loja, nunca texto livre
     const up = (x) => String(x == null ? '' : x).trim().toUpperCase();

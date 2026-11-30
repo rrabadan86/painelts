@@ -230,6 +230,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ESC-18 | Horário do feriado: data > padrão de feriados > dia da semana | `TS.horarioFeriado` | `esc` "horário do feriado no cabeçalho"; `feriados-regras.test.js` | ✅ |
 | FER-FECHA-01 | 25/12, 01/01 e 01/05 a loja não abre (decisão do dono, 30/11/2026): vale mais que o padrão de feriados e o horário do dia; só o horário definido para a própria data (tela Feriados) muda — escala, meta e dias abertos seguem | `public/js/feriados.js` (`TS.DIAS_FECHADOS`, `TS.horarioFeriado` origem `fixo`); servidor pelo mesmo arquivo (`src/indicadores.js`) | `feriados-regras.test.js` FER-FECHA-01 | ✅ |
 | ESC-19 | Férias aparecem na escala e travam o dia; a pessoa da escala liga às vendas pelo "Vendedor no AppNext" escolhido em Equipe e regras (ou pelo nome): férias, meta de hoje por horas, rendimento e banco de horas | `TS.vendedorDaPessoa`/`TS.nomeNasVendas` (core.js); `escalaDoMes`, `turnosDoPeriodo`, `TS.editorOperacao`, `bancohoras.js`; `validarOperacao` (src/admin-api.js) | `etapa5-escala-clientes.test.js`; `escala-regras.test.js`; `escala-vendedor.spec.js` | ✅ — corrigido, ver B-06 |
+| ESC-INI-01 | "Na escala desde" por pessoa (Equipe e regras): antes da data a pessoa aparece com "—" na Escala do mês, sem turno nem ajuste, fora de "Deveria trabalhar", da diferença do mês (banco) e da meta de hoje; vazio = todos os meses; o servidor aceita só data válida | `pessoasDe`, `escalaDoMes` (tipo `antes`), `TS.editorOperacao` (public/js/mapa.js); `validarOperacao` (src/admin-api.js) | `escala-regras.test.js`; `escala-vendedor.spec.js` | ✅ |
 | ESC-20 | Feriado: fechado = Fechado; com horário = turno cortado; <1h = folga | `escalaDoMes` | `escala-regras.test.js` | ✅ |
 | ESC-21 | Ajuste manual trava a escolha e refaz as colegas; salva com permissão e auditoria | `mapa.js`; `/api/escala-ajustes` | `esc` "atalhos Abre/Meio/Fecha"; `etapa5-escala-clientes.test.js` | ✅ — corrigido, ver M-11 |
 | ESC-22 | Repetir ajustes nos mesmos dias da semana (sem feriados; férias tiradas no editor e no replicar) | `ajustesQueRepetem`; `mapa.js` | `escala-regras.test.js` (2 testes) | ✅ |
@@ -899,7 +900,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | NF-e, devolução e notas de entrada (NFE) | 59 | 55 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
-| Escala, horários, feriados e férias (ESC) | 49 | 48 | 1 | 0 |
+| Escala, horários, feriados e férias (ESC) | 50 | 49 | 1 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 84 | 78 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
@@ -909,7 +910,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **583** | **565 (97%)** | **18 (3%)** | **0 (0%)** |
+| **Total** | **584** | **566 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

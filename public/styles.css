@@ -677,6 +677,9 @@ body.tabs-2l .tabs a { padding: 7px 14px; }
 .op-pessoas td { padding: 3px 6px; }
 .op-pessoas .f-input { height: 34px; min-width: 150px; }
 .op-pessoas .so-rodizio { display: none; }
+.op-pessoas .f-input.op-ini { min-width: 140px; width: 140px; }
+.mes-t td.antes, .sem-t td.antes { background: #FBFAF7; color: #B9B2A5; }
+.escm-h.antes { color: var(--muted); }
 .op-pessoas .op-vend-nota { display: block; max-width: 260px; margin-top: 2px; font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
 .op-pessoas .op-vend-nota[hidden] { display: none; }
 .op-pessoas td.op-vend .so-mob { display: none; }
@@ -4290,7 +4293,7 @@ body.em-homolog .topbar { box-shadow: inset 0 -4px 0 var(--gold); }
   .op-pessoas td { padding: 0; min-width: 0; }
   .op-pessoas td:first-child { grid-column: 1 / -1; }
   .op-pessoas td::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
-  .op-pessoas .f-input { min-width: 0; width: 100%; }
+  .op-pessoas .f-input, .op-pessoas .f-input.op-ini { min-width: 0; width: 100%; }
   .op-pessoas td.op-vend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; grid-column: 1 / -1; }
   .op-pessoas td.op-vend::before { flex-basis: 100%; }
   .op-pessoas td.op-vend .f-input { flex: 1 1 0; }
