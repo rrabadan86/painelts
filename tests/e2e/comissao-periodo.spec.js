@@ -31,8 +31,10 @@ test('COM-PER-01: "Hoje" no Comissionamento usa a meta de hoje (a mesma do Iníc
   await expect(page.locator('[data-aviso="periodo-parcial"]')).toContainText('A comissão, o total a pagar e a tabela abaixo são do mês');
   await expect(page.locator('.heroi-col', { hasText: 'Total a pagar' }).locator('.heroi-num')).toHaveText(aPagarMes);
   // "Semana atual" também é período parcial (a menos que a semana comece no dia 1)
-  const inicioMes = await page.evaluate(() => { TS.aplicarPreset('semana'); TS.render(); return TS.dayToIso(TS.state.f.de).slice(8) === '01'; });
-  if (!inicioMes) await expect(page.locator('.heroi-col', { hasText: 'Vendas da meta na semana' })).toContainText('Meta da semana');
+  // (a semana que passa para o outro mês, como 30/11 a 06/12, pede para escolher um mês — COM-PER: a comissão é de um mês só)
+  const sem = await page.evaluate(() => { TS.aplicarPreset('semana'); TS.render(); return { inicioMes: TS.dayToIso(TS.state.f.de).slice(8) === '01', umMes: !!TS.periodoUmMes() }; });
+  if (!sem.umMes) await expect(page.locator('.notice[data-aviso="escolha-um-mes"]')).toContainText('Escolha um mês');
+  else if (!sem.inicioMes) await expect(page.locator('.heroi-col', { hasText: 'Vendas da meta na semana' })).toContainText('Meta da semana');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'rolagem para o lado').toBeLessThanOrEqual(1);
   expect(erros).toEqual([]);
 });

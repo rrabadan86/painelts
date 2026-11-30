@@ -133,11 +133,11 @@
     const abrir = (id) => { state.orcAberto = id; TS.render(); };
     const tab = TS.table({
       cols: [
-        { key: 'numero', label: 'Nº', render: (o) => h('b', null, `#${o.numero}`), sortVal: (o) => o.numero },
-        { key: 'cli', label: 'Cliente', align: 'l', wrap: true, render: (o) => h('span', null, o.cli, h('small', { class: 'est-tam' }, `${fmt.date(o.criadoEm.slice(0, 10))}${o.titulo ? ' · ' + o.titulo : ''}`)) },
-        { key: 'valor', label: 'Total', fmt: fmt.brl },
-        { key: 'mBruta', label: 'Margem bruta', fmt: pct },
-        { key: 'mLiq', label: 'Margem líquida', render: (o) => h('span', { class: o.mLiq < 0 ? 'neg' : '' }, pct(o.mLiq)), sortVal: (o) => o.mLiq ?? -9 },
+        { key: 'numero', label: 'Nº', title: 'Número do orçamento na loja (sequencial). Clique na linha para abrir.', render: (o) => h('b', null, `#${o.numero}`), sortVal: (o) => o.numero },
+        { key: 'cli', label: 'Cliente', align: 'l', wrap: true, title: 'Empresa (ou o contato) do orçamento e, embaixo, a data em que foi criado e o título.', render: (o) => h('span', null, o.cli, h('small', { class: 'est-tam' }, `${fmt.date(o.criadoEm.slice(0, 10))}${o.titulo ? ' · ' + o.titulo : ''}`)) },
+        { key: 'valor', label: 'Total', title: 'Valor para o cliente: produtos com os descontos + frete.', fmt: fmt.brl },
+        { key: 'mBruta', label: 'Margem bruta', title: '(Produtos com desconto − custo dos produtos e extras) ÷ produtos com desconto.', fmt: pct },
+        { key: 'mLiq', label: 'Margem líquida', title: 'O que sobra depois de royalties, Simples, maquininha (no cartão), comissão e custos da loja, dividido pelo total. Em vermelho quando dá prejuízo.', render: (o) => h('span', { class: o.mLiq < 0 ? 'neg' : '' }, pct(o.mLiq)), sortVal: (o) => o.mLiq ?? -9 },
         { key: 'situacao', label: 'Situação', align: 'l', title: 'Situação do orçamento. No aprovado, embaixo: "🔒 reservado" (os produtos dele que existem no estoque estão separados para a encomenda), "entregue" ou "reserva liberada" (o cliente desistiu da entrega).',
           render: (o) => { const [t, cls] = SIT[o.situacao] || [o.situacao, '']; const rv = RES_ETQ[o.reserva]; return h('span', null, h('span', { class: 'cf-st ' + cls }, t), o.motivoPerda ? h('small', { class: 'muted' }, ' · ' + o.motivoPerda) : null, rv ? h('small', { class: 'orc-res-etq' }, h('span', { class: 'badge ' + rv[1], title: rv[2] }, rv[0])) : null); } },
       ],

@@ -781,8 +781,8 @@
         { key: 'sit', label: 'Situação', align: 'l', title: 'Situação do produto e, embaixo, o estoque de agora e quantos dias ele dura no ritmo de venda.', render: (r) => { const [t, c] = SITU(r); return h('span', null, h('span', { class: 'badge ' + c }, t), h('small', { class: 'est-tam ped-est' }, `${qtdTxt(r.qtd, r.it)} ${r.reserva ? 'livre' : 'em estoque'} · dura ${r.dias == null ? '—' : r.dias > 365 ? '+1 ano' : `${fmt.int(r.dias)} dias`}`), resEl(r)); }, sortVal: (r) => (r.qtd <= 0 ? 3 : r.urgente ? 2 : 1) },
         { key: 'pedir', label: 'Pedir', title: 'Quantidade do pedido: altere à vontade (0 tira do pedido). O total e a proporção se atualizam. Embaixo, quanto precisa, arredondado ao múltiplo do site (chá a granel em quilo inteiro); passe o mouse para ver a conta.', render: (r) => h('span', null, campoQtd(r), juntoEl(r), h('small', { class: 'est-tam ped-precisa' }, 'precisa ', precisaEl(r))), sortVal: (r) => r.pedir },
         { key: 'preco', label: 'Preço · Margem bruta', title: 'Preço no Sistema de Pedidos (FRANQUIAS); sem catálogo, o custo do AppNext. Embaixo, a margem bruta pelo preço de tabela (sem desconto) com o custo de hoje: (preço − custo) ÷ preço. Chá a granel: a média entre o pacote de 50 g e o de 100 g (custo = chá + saco e etiqueta); passe o mouse para ver cada pacote. — = sem preço de tabela ou sem custo.', render: (r) => h('span', null, precoEl(r), h('small', { class: 'est-tam' }, 'margem ', margemEl(r))), sortVal: (r) => r.preco },
-{ key: 'total', label: 'Total', render: (r) => { const s = h('span', { class: 'ped-tot' }, r.pedir > 0 ? fmt.brl(r.pedir * (r.preco || 0)) : '—'); r._tot = s; return s; }, sortVal: (r) => r.pedir * (r.preco || 0) },
-        { key: 'motivo', label: 'Obs.', align: 'l', wrap: true, render: (r) => obs(r) },
+{ key: 'total', label: 'Total', title: 'Quantidade a pedir × preço do Sistema de Pedidos. Muda na hora quando você mexe na quantidade.', render: (r) => { const s = h('span', { class: 'ped-tot' }, r.pedir > 0 ? fmt.brl(r.pedir * (r.preco || 0)) : '—'); r._tot = s; return s; }, sortVal: (r) => r.pedir * (r.preco || 0) },
+        { key: 'motivo', label: 'Obs.', align: 'l', wrap: true, title: 'Por que o produto está assim no pedido: sugerido pelo painel, alterado ou adicionado por você, pedido obrigatório (não vai no carrinho), indisponível ou fora do catálogo do site.', render: (r) => obs(r) },
       ];
     const col = (k) => cols.find((c) => c.key === k);
     const tab = TS.table({
@@ -1496,10 +1496,10 @@
         cols: [
           { key: 'nome', label: 'Produto', align: 'l', wrap: true, title: 'Produto que foi para o carrinho. "+ junto" é o que o site exigiu colocar junto (venda conjunta, ex.: o infusor da mug): o favorito aceitou e ele também está no carrinho.',
             render: (r) => h('span', null, r.nome, (r.junto || []).map((j) => h('small', { class: 'est-tam ped-junto' }, `+ junto: ${j.nome}${j.qtd ? ` (${fmt.n2(j.qtd).replace(/,00$/, '')}${j.preco ? ` × ${fmt.brl(j.preco)}` : ''})` : ''}`))) },
-          { key: 'status', label: 'Resultado', align: 'l', render: (r) => { const s = ST[r.status] || [r.status, '']; return h('span', null, h('span', { class: 'badge ' + s[1], title: r.erro || null }, s[0]), r.erro && (r.status === 'sem_estoque' || r.status === 'recusado') ? h('small', { class: 'est-tam' }, r.erro) : null); } },
-          { key: 'pedido', label: 'Pedido', fmt: fmt.n2 },
-          { key: 'qtd', label: 'No carrinho', fmt: (v, r) => (v && r.status === 'ok' ? fmt.n2(v) : '—') },
-          { key: 'preco', label: 'Preço', fmt: (v) => (v ? fmt.brl(v) : '—') },
+          { key: 'status', label: 'Resultado', align: 'l', title: 'O que o site respondeu ao colocar o produto no carrinho: No carrinho, Fora de estoque, O site recusou, Indisponível ou Não achou. Montar o carrinho não faz o pedido.', render: (r) => { const s = ST[r.status] || [r.status, '']; return h('span', null, h('span', { class: 'badge ' + s[1], title: r.erro || null }, s[0]), r.erro && (r.status === 'sem_estoque' || r.status === 'recusado') ? h('small', { class: 'est-tam' }, r.erro) : null); } },
+          { key: 'pedido', label: 'Pedido', fmt: fmt.n2, title: 'Quantidade que o painel mandou colocar no carrinho.' },
+          { key: 'qtd', label: 'No carrinho', title: 'Quantidade que o site confirmou no carrinho (— quando o produto não entrou).', fmt: (v, r) => (v && r.status === 'ok' ? fmt.n2(v) : '—') },
+          { key: 'preco', label: 'Preço', title: 'Preço unitário que o Sistema de Pedidos mostrou para a loja.', fmt: (v) => (v ? fmt.brl(v) : '—') },
         ],
         rows: c.itens, sortKey: 'status', sortDir: 'asc', maxHeight: '360px', cls: 'est-t',
       }));

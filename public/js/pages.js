@@ -498,8 +498,8 @@
 
     function paint() {
       tbl.textContent = '';
-      const trh = h('tr', null, h('th', { class: 'l sticky-col' }, multiLoja ? 'Mês / Ano / Loja / Vendedor' : 'Mês / Ano / Vendedor'));
-      for (const [, lab] of cols) trh.append(h('th', { title: `${lab} e, embaixo, a variação contra o mesmo mês do ano anterior e o valor dele. Mês incompleto (o atual, ou um período que corta o mês) compara só os mesmos dias` }, lab));
+      const trh = h('tr', null, h('th', { class: 'l sticky-col' }, multiLoja ? 'Mês / Ano / Loja / Vendedor' : 'Mês / Ano / Vendedor', TS.dica(`Cada mês do período; abra (+) para ver os anos${multiLoja ? ', as lojas' : ''} e os vendedores. A etiqueta embaixo do mês é o % da meta atingido.`)));
+      for (const [, lab] of cols) trh.append(h('th', null, lab, TS.dica(`${lab} e, embaixo, a variação contra o mesmo mês do ano anterior e o valor dele. Mês incompleto (o atual, ou um período que corta o mês) compara só os mesmos dias.`)));
       tbl.append(h('thead', null, trh));
       const tb = h('tbody');
       for (const m of meses) {
@@ -642,7 +642,7 @@
     };
     const tabVend = TS.table({
       cols: [
-        { key: 'vendedor', label: 'Vendedor', align: 'l', sticky: true, wrap: true },
+        { key: 'vendedor', label: 'Vendedor', align: 'l', sticky: true, wrap: true, title: 'Quem está como vendedor dos cupons na planilha de vendas do AppNext. Venda sem vendedor aparece numa linha própria.' },
         { key: 'vt', label: 'Faturamento', fmt: fatCel, title: 'Faturamento da pessoa no período e, embaixo, a parte dela no total da loja.' },
         { key: 'cupons', label: 'Cupons', fmt: fmt.int, title: 'Atendimentos: cupons únicos da pessoa no período.' },
         { key: 'tkm', label: 'TKM', fmt: fmt.brl, title: 'Ticket médio: faturamento ÷ cupons' },
@@ -702,10 +702,10 @@
     });
     const tabProd = TS.table({
       cols: [
-        TS.grupoProd.coluna({ key: 'produto', label: 'Produto', align: 'l', wrap: true }, (r) => r.grp),
-        { key: 'qtd', label: 'Qtd', fmt: fmt.int },
-        { key: 'kg', label: 'Kg', fmt: kgFmt },
-        { key: 'vt', label: 'Faturamento', fmt: fmt.brl },
+        TS.grupoProd.coluna({ key: 'produto', label: 'Produto', align: 'l', wrap: true, title: 'Produto vendido no período e, embaixo, o grupo dele no AppNext.' }, (r) => r.grp),
+        { key: 'qtd', label: 'Qtd', fmt: fmt.int, title: 'Itens vendidos no período (a mesma conta dos itens do Resumo).' },
+        { key: 'kg', label: 'Kg', fmt: kgFmt, title: 'Quilos de chá vendidos (só os grupos de chá; nos outros produtos fica em branco).' },
+        { key: 'vt', label: 'Faturamento', fmt: fmt.brl, title: 'Valor vendido do produto no período, já com os descontos.' },
       ],
       rows: rowsP, sortKey: 'vt', maxHeight: '300px', search: 'Buscar produto ou grupo…', searchKeys: ['produto', 'grp'], cls: 't-compacta',
       total: { produto: 'Total', qtd: rowsP.reduce((s, r) => s + r.qtd, 0), kg: rowsP.reduce((s, r) => s + r.kg, 0), vt: rowsP.reduce((s, r) => s + r.vt, 0) },
@@ -1043,7 +1043,7 @@
           h('p', { class: 'muted', style: { margin: '6px 0' } }, ehAdm
             ? 'Escolha a classificação de cada produto e clique em "Salvar classificação": chá aromatizado, chá puro ou acessório passam a contar na meta, na comissão e nos royalties (em todas as lojas e em todos os meses, inclusive os já vendidos); "Fica fora" confirma que não conta e o aviso não aparece mais para ele. Vale até alguém mudar aqui.'
             : 'Só o administrador do painel muda a classificação dos produtos.'),
-          prods.size ? h('div', { class: 'table-wrap free' }, h('table', { class: 't fora-t' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Produto'), h('th', { class: 'l' }, 'Grupo no AppNext'), h('th', null, 'Qtd'), h('th', null, 'Vendido'), h('th', { class: 'l' }, 'Classificação'))), h('tbody', null, linhas))) : null,
+          prods.size ? h('div', { class: 'table-wrap free' }, h('table', { class: 't fora-t' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Produto', TS.dica('Produto vendido no mês que não está em chá aromatizado, chá puro nem acessório: por isso não conta na meta, na comissão nem nos royalties.')), h('th', { class: 'l' }, 'Grupo no AppNext', TS.dica('O grupo em que o produto está cadastrado no AppNext.')), h('th', null, 'Qtd', TS.dica('Quantidade vendida no período.')), h('th', null, 'Vendido', TS.dica('Valor vendido do produto no período, já com os descontos.')), h('th', { class: 'l' }, 'Classificação', TS.dica('Onde o produto passa a contar: chá aromatizado, chá puro, acessório ou "Fica fora". Vale para todas as lojas e todos os meses. Só o administrador muda.')))), h('tbody', null, linhas))) : null,
           barra,
           recl.length ? h('div', { style: { marginTop: '10px' } }, h('b', null, `Já reclassificados no painel (${recl.length})`), h('div', { class: 'table-wrap free' }, h('table', { class: 't' }, h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Produto'), h('th', { class: 'l' }, 'Por'), h('th', { class: 'l' }, 'Conta como'))), h('tbody', null, linhasRecl)))) : null);
         if (state.foraAberto) det.open = true;
@@ -1064,7 +1064,7 @@
     const ymMeta = TS.metaPeriodo().ym;
     // mês em andamento: a faixa de cada pessoa ainda pode mudar até o fim do mês
     const fimMes = TS.isoToDay(`${ymMeta}-${String(TS.contas.diasNoMes(ymMeta)).padStart(2, '0')}`);
-    const parcial = ymMeta === TS.dayToIso(db.maxDay).slice(0, 7) && Math.max(db.maxDay, TS.todayDay() - 1) < fimMes;
+    const parcial = ymMeta === TS.dayToIso(db.maxDay).slice(0, 7) && TS.todayDay() <= fimMes;
     const minAt = R().minAtendPremiacao(rg);
     const P = res.piso;
     const dicaPiso = `A meta da loja é dividida entre quem tem pelo menos ${P.dias} ${P.dias === 1 ? 'dia' : 'dias'} com venda no mês (regras da loja em Configurações → Lojas → Regras de comissão).`
@@ -1135,7 +1135,7 @@
       fmt: (v, r) => h('span', null, fmt.brl(v), ...sob(r && r[mk] != null ? `meta ${fmt.brl0(r[mk])}` : null, r && r[ck] != null ? `com. ${fmt.brl(r[ck])}` : null)) });
     const tab = TS.table({
       cols: [
-        { key: 'vendedor', label: 'Vendedor', align: 'l', sticky: true, fmt: (v, r) => (r && r.semVendedor ? h('span', { 'data-sem-vend': '1' }, v, TS.dica('Venda sem vendedor não gera comissão nem premiação, com ou sem rateio (decisão do dono). O valor aparece só para conferir.')) : v) },
+        { key: 'vendedor', label: 'Vendedor', title: 'Quem está como vendedor das vendas na planilha do AppNext no mês. Venda sem vendedor aparece numa linha própria e não gera comissão nem premiação.', align: 'l', sticky: true, fmt: (v, r) => (r && r.semVendedor ? h('span', { 'data-sem-vend': '1' }, v, TS.dica('Venda sem vendedor não gera comissão nem premiação, com ou sem rateio (decisão do dono). O valor aparece só para conferir.')) : v) },
         { key: 'aPagar', label: 'A pagar', cls: () => 'hit',
           title: 'Comissão das três categorias + bônus sobre outros vendedores. Embaixo, o bônus quando a regra da loja tem (o % sobre as vendas da meta dos demais; a faixa usa as vendas da meta da loja contra a meta da loja)',
           fmt: (v, r) => h('span', null, fmt.brl(v), ...sob(r && r.bonus ? `bônus ${fmt.brl(r.bonus)}` : null)) },
@@ -1186,26 +1186,26 @@
     // EG + royalties
     const tabEG = TS.table({
       cols: [
-        { key: 'vendedor', label: 'Vendedor', align: 'l' },
-        { key: 'gorjeta', label: 'Gorjeta a pagar', fmt: fmt.brl },
-        { key: 'fatEG', label: 'Faturamento EG', fmt: fmt.brl },
-        { key: 'tkmEG', label: 'TKM EG', fmt: fmt.brl },
-        { key: 'pmaEG', label: 'PMA', fmt: fmt.brl },
-        { key: 'ipaEG', label: 'IPA', fmt: fmt.n2 },
+        { key: 'vendedor', label: 'Vendedor', title: 'Quem vendeu no Espaço Gourmet ou recebe parte da gorjeta. Quem está em "Não entram no rateio" não recebe gorjeta.', align: 'l' },
+        { key: 'gorjeta', label: 'Gorjeta a pagar', title: 'A parte da taxa de serviço (10% do Espaço Gourmet) da pessoa, pela regra da loja: proporcional ao que ela vendeu no EG ou igual entre quem vendeu no período, vezes o % repassado à equipe.', fmt: fmt.brl },
+        { key: 'fatEG', label: 'Faturamento EG', title: 'O que a pessoa vendeu no Espaço Gourmet no período, sem a taxa de serviço.', fmt: fmt.brl },
+        { key: 'tkmEG', label: 'TKM EG', title: 'Ticket médio no Espaço Gourmet: faturamento EG ÷ cupons com item do EG.', fmt: fmt.brl },
+        { key: 'pmaEG', label: 'PMA', title: 'Preço médio por item no Espaço Gourmet: faturamento EG ÷ itens do EG.', fmt: fmt.brl },
+        { key: 'ipaEG', label: 'IPA', title: 'Itens por atendimento no Espaço Gourmet: itens do EG ÷ cupons com item do EG.', fmt: fmt.n2 },
       ],
       rows: eg.rows, total: eg.total, sortKey: 'fatEG', maxHeight: '320px', cls: 'eq-eg-t',
     });
     const roy = R().royalties(base);
     const tabRoy = TS.table({
       cols: [
-        { key: 'loja', label: 'Loja', align: 'l' },
-        { key: 'total', label: 'Vendas loja', fmt: fmt.brl },
+        { key: 'loja', label: 'Loja', title: 'Loja das vendas. Com várias lojas no filtro, uma linha por loja (cada uma com o % de royalties das regras dela).', align: 'l' },
+        { key: 'total', label: 'Vendas loja', title: 'Base dos royalties da loja: chás (aromatizado e puro) + acessórios no período, sem o Espaço Gourmet.', fmt: fmt.brl },
         // 2ª passada: o marketing vai embaixo do royalty (cabia só rolando para o lado no cartão de meia largura)
         { key: 'royLoja', label: 'Royalties', title: 'Em cima, o royalty da loja (percentual definido nas regras da loja). Embaixo, o fundo de marketing',
           fmt: (v, r) => h('span', null, fmt.brl(v), h('small', { class: 'eq-sob' }, `MKT\u00a0${fmt.brl(r && r.royMkt)}`)) },
         { key: 'fatEG', label: 'Espaço Gourmet', title: 'Em cima, o faturamento do Espaço Gourmet. Embaixo, o royalty e o marketing dele',
           fmt: (v, r) => h('span', null, fmt.brl(v), h('small', { class: 'eq-sob' }, `roy.\u00a0${fmt.brl(r && r.royEG)} · MKT\u00a0${fmt.brl(r && r.royEGMkt)}`)) },
-        { key: 'royTotal', label: 'Total', fmt: fmt.brl },
+        { key: 'royTotal', label: 'Total', title: 'Royalty da loja + marketing da loja + royalty e marketing do Espaço Gourmet: o total que vai para a franquia.', fmt: fmt.brl },
       ],
       rows: roy, sortKey: 'total', maxHeight: 'free', cls: 'eq-roy-t',
     });
@@ -1291,14 +1291,14 @@
       const tabDet = TS.table({
         cols: [
           // data e cupom na mesma célula: com as 9 colunas a lista rolava de lado no computador (PASSADA-2/LARG-01)
-          { key: 'data', label: 'Data · cupom', align: 'l', render: (r) => h('span', null, fmt.date(r.data), h('small', { class: 'est-tam' }, `cupom ${r.cupom}`)), sortVal: (r) => `${r.data} ${String(r.cupom).padStart(12, '0')}` },
-          temCli ? { key: 'doc', label: 'CPF/CNPJ', align: 'l', render: (r) => docCupom(r.cl), sortVal: (r) => r.doc } : null,
-          { key: 'produto', label: 'Produto', align: 'l', wrap: true },
-          { key: 'qtd', label: 'Qtd', fmt: fmt.int },
-          { key: 'grupo', label: 'Grupo', align: 'l' },
-          { key: 'cat', label: 'Categoria', align: 'l', wrap: true },
-          { key: 'vendedor', label: 'Vendedor', align: 'l' },
-          { key: 'vt', label: 'Valor', fmt: fmt.brl },
+          { key: 'data', label: 'Data · cupom', align: 'l', title: 'Dia da venda e, embaixo, o número do cupom fiscal (NFC-e) emitido no caixa.', render: (r) => h('span', null, fmt.date(r.data), h('small', { class: 'est-tam' }, `cupom ${r.cupom}`)), sortVal: (r) => `${r.data} ${String(r.cupom).padStart(12, '0')}` },
+          temCli ? { key: 'doc', label: 'CPF/CNPJ', align: 'l', title: 'CPF ou CNPJ informado na nota e o cliente do cadastro com esse documento. Vazio = venda sem CPF.', render: (r) => docCupom(r.cl), sortVal: (r) => r.doc } : null,
+          { key: 'produto', label: 'Produto', align: 'l', wrap: true, title: 'Item vendido, como está no AppNext. "não conta" = taxa, item a R$ 0,01 ou consumível sem controle: aparece, mas fica fora dos totais.' },
+          { key: 'qtd', label: 'Qtd', fmt: fmt.int, title: 'Quantidade do item no cupom (no chá a granel, os pacotes vendidos).' },
+          { key: 'grupo', label: 'Grupo', align: 'l', title: 'Grupo do produto no AppNext, como sai nas vendas (o mesmo do filtro Grupo).' },
+          { key: 'cat', label: 'Categoria', align: 'l', wrap: true, title: 'Categoria do produto no AppNext (o mesmo do filtro Categoria).' },
+          { key: 'vendedor', label: 'Vendedor', align: 'l', title: 'Quem está como vendedor do cupom na planilha de vendas do AppNext.' },
+          { key: 'vt', label: 'Valor', fmt: fmt.brl, title: 'Valor do item já com o desconto, como entra no faturamento.' },
         ].filter(Boolean),
         rows: det, sortKey: 'data', pageSize: 50, maxHeight: 'free', search: 'Buscar produto, vendedor, CPF…', searchKeys: ['produto', 'vendedor', 'grupo', 'cat', 'doc', 'cupom'],
         total: { data: `${fmt.int(nCup)} cupons`, vt: M.vt, qtd: nItens }, // os mesmos números de cima (sem as linhas que não contam)
@@ -1371,7 +1371,8 @@
     const mob = (esq, dir) => h('span', { class: 'cup-mob' }, h('span', { class: 'cup-mob-l' }, ...esq.filter(Boolean).flatMap((x, k) => (k ? [' · ', x] : [x]))), dir != null ? h('b', { class: 'cup-mob-v' }, dir) : null);
     function paint() {
       tbl.textContent = '';
-      tbl.append(h('thead', null, h('tr', null, h('th', { class: 'l sticky-col' }, 'Dia / Cupom / Produto'), h('th', { class: 'l' }, 'Hora'), cliDe ? h('th', { class: 'l' }, 'CPF/CNPJ') : null, h('th', { class: 'l' }, 'Vendedor'), h('th', { class: 'l' }, 'Grupo'), h('th', null, 'Cupons'), h('th', null, 'Itens'), h('th', null, 'Valor'))));
+      const d = TS.dica;
+      tbl.append(h('thead', null, h('tr', null, h('th', { class: 'l sticky-col' }, 'Dia / Cupom / Produto', d('Abra o dia (+) para ver os cupons dele e o cupom para ver os itens vendidos.')), h('th', { class: 'l' }, 'Hora', d('Hora em que o cupom foi emitido no caixa.')), cliDe ? h('th', { class: 'l' }, 'CPF/CNPJ', d('CPF ou CNPJ informado na nota e o cliente do cadastro com esse documento. Vazio = venda sem CPF.')) : null, h('th', { class: 'l' }, 'Vendedor', d('Quem está como vendedor do cupom na planilha de vendas do AppNext.')), h('th', { class: 'l' }, 'Grupo', d('Grupo do produto no AppNext, como sai nas vendas.')), h('th', null, 'Cupons', d('Cupons do dia (atendimentos). Cupom só com itens que não contam fica fora.')), h('th', null, 'Itens', d('Itens vendidos, pela mesma conta do Resumo (sem as linhas marcadas "não conta").')), h('th', null, 'Valor', d('Valor vendido já com os descontos: a mesma conta do faturamento do Resumo.')))));
       const tb = h('tbody');
       let mostrados = 0, totC = 0, totI = 0, totV = 0;
       const lista = q ? ordem.filter((dia) => [...dia.cupons.values()].some((c) => c.itens.some(casa))) : ordem;
@@ -1487,7 +1488,7 @@
         kVar && r[kVar] != null ? ' · ' : null, `antes ${fm(r[kAntes])}`));
     const tab = TS.table({
       cols: [
-        { key: 'vendedor', label: 'Vendedor', align: 'l', sticky: true, wrap: true },
+        { key: 'vendedor', label: 'Vendedor', align: 'l', sticky: true, wrap: true, title: 'Quem está como vendedor dos cupons na planilha de vendas do AppNext. Venda sem vendedor aparece numa linha própria.' },
         { key: 'vt', label: 'Faturamento', fmt: comAntes(fmt.brl, 'vtP', 'dVt', true), title: `Faturamento no período e, embaixo, a variação da média por dia contra os ${N} dias anteriores e o faturamento "antes".` },
         { key: 'cup', label: 'Cupons', fmt: comAntes(fmt.int, 'cupP'), title: `Cupons no período e, embaixo, os dos ${N} dias anteriores.` },
         { key: 'tkm', label: 'TKM', fmt: comAntes(fmt.brl, 'tkmP', 'dTkm'), title: 'Ticket médio (faturamento ÷ cupons) e, embaixo, a variação e o de antes.' },

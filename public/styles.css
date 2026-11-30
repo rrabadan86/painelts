@@ -913,6 +913,7 @@ body.com-camada { overflow: hidden; }
 .t.t-compacta th:nth-child(3), .t.t-compacta td:nth-child(3) { width: 15%; }
 .t.t-compacta th:nth-child(4), .t.t-compacta td:nth-child(4) { width: 33%; padding-right: 10px; }
 .t.t-compacta th .arrow { margin-left: 2px; }
+.t.t-compacta th { white-space: normal; overflow-wrap: anywhere; } /* o ⓘ das colunas cabe na largura fixa (LARG-01) */
 .card-cheio .t.t-compacta { table-layout: auto; font-size: 13px; }
 .cfg-form input.f-input::placeholder { color: var(--muted); font-style: italic; }
 .cfg-dest-lista { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 6px; }
@@ -1043,6 +1044,7 @@ body.com-camada { overflow: hidden; }
 .t.est-t { width: 100%; font-size: 12.5px; }
 .t.est-t th, .t.est-t td { padding: 7px 8px; }
 .t.est-t td.wrap { min-width: 210px; white-space: normal; }
+.t.cf-fid th { white-space: normal; } /* Prêmios de fidelidade: com o ⓘ, os nomes das colunas quebram em duas linhas em vez de a tabela rolar de lado (LARG-01) */
 .t.est-t td:not(.l) { white-space: nowrap; }
 /* Estoque (revisão de 22/11): sem rolagem para o lado — o cabeçalho quebra a linha e o nome tem largura contida */
 #est-tabela .t.est-t th { white-space: normal; vertical-align: bottom; max-width: 104px; }
@@ -2453,6 +2455,7 @@ details.vl-ajuda summary { cursor: pointer; font-weight: 600; }
 .rfm-mov { margin-top: 10px; font-size: 13px; background: #FFF7E6; border: 1px solid #F1D9A8; border-radius: 8px; padding: 8px 10px; }
 .safra-t td.safra-cel { font-weight: 600; text-align: center; }
 .safra-t td.safra-vazio { text-align: center; }
+.safra-t th { white-space: normal; padding-left: 6px; padding-right: 6px; } /* o ⓘ de cada janela não pode alargar a tabela (LARG-01) */
 /* Clientes → Hoje */
 .hj-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
 .hj-conta { font-size: 13px; color: var(--muted); }

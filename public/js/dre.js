@@ -466,14 +466,17 @@
       tr.append(celRot, sub(cV, pV), P ? cP : sub(cA, d == null ? '' : fmt.delta(d), clsD)); return tr;
     };
     const tb = h('table', { class: 't dre-t' + (MOB ? ' dre-mob' : '') });
-    if (MOB) tb.append(h('thead', null, h('tr', null, h('th', { class: 'l' }, ''), h('th', null, P ? `Até hoje (dia ${diaAte})` : TS.ymLabel(sel)),
-      h('th', { class: 'dre-var', title: P ? `Projeção do mês e, embaixo, o % e a variação contra ${rotAnt} INTEIRO (o mês fechado do ano anterior)` : `${a ? rotAnt : 'Ano anterior'} e, embaixo, a variação de ${TS.ymLabel(sel)} contra ele (os dois meses inteiros)` }, P ? 'Projeção do mês' : (a ? rotAnt : 'Ano anterior')))));
+    if (MOB) tb.append(h('thead', null, h('tr', null, h('th', { class: 'l' }, ''), h('th', null, P ? `Até hoje (dia ${diaAte})` : TS.ymLabel(sel), TS.dica(P ? `Do dia 1 até o dia ${diaAte} (o último dia com vendas) e, embaixo, o % sobre a receita líquida.` : `O mês inteiro e, embaixo, o % sobre a receita líquida.`)),
+      (() => { const t = P ? `Projeção do mês e, embaixo, o % e a variação contra ${rotAnt} INTEIRO (o mês fechado do ano anterior)` : `${a ? rotAnt : 'Ano anterior'} e, embaixo, a variação de ${TS.ymLabel(sel)} contra ele (os dois meses inteiros)`; return h('th', { class: 'dre-var', title: t }, P ? 'Projeção do mês' : (a ? rotAnt : 'Ano anterior'), TS.dica(t)); })())));
     else
     tb.append(h('thead', null, h('tr', null, h('th', { class: 'l' }, ''),
-      h('th', null, P ? `Até hoje (dia ${diaAte})` : TS.ymLabel(sel)), h('th', null, '%'),
-      P ? h('th', { class: 'dre-proj' }, 'Projeção do mês') : null, P ? h('th', { class: 'dre-proj' }, '%') : null,
-      h('th', null, a ? `${rotAnt}${P ? ' (mês inteiro)' : ''}` : 'Ano anterior'), h('th', null, '%'),
-      h('th', { class: 'dre-var', title: P ? `Projeção do mês de ${TS.ymLabel(sel)} contra ${rotAnt} INTEIRO (o mês fechado do ano anterior, não só os mesmos dias)` : `${TS.ymLabel(sel)} contra ${rotAnt}, os dois meses inteiros` }, P ? `Projeção × ${rotAnt} inteiro` : 'Variação'))));
+      h('th', null, P ? `Até hoje (dia ${diaAte})` : TS.ymLabel(sel), TS.dica(P ? `O que já aconteceu em ${TS.ymLabel(sel)}, do dia 1 até o dia ${diaAte} (o último dia com vendas).` : `O mês de ${TS.ymLabel(sel)}, do dia 1 ao último dia.`)),
+      h('th', null, '%', TS.dica('Cada linha dividida pela receita líquida da mesma coluna (a receita líquida é 100%).')),
+      P ? h('th', { class: 'dre-proj' }, 'Projeção do mês', TS.dica('Como o mês deve fechar no ritmo de agora: vendas até ontem + cada dia que falta pela média do dia da semana; o que depende das vendas cresce junto, os custos fixos ficam iguais (já são do mês inteiro) e a comissão é refeita com a venda projetada de cada pessoa.')) : null,
+      P ? h('th', { class: 'dre-proj' }, '%', TS.dica('Cada linha da projeção dividida pela receita líquida projetada.')) : null,
+      h('th', null, a ? `${rotAnt}${P ? ' (mês inteiro)' : ''}` : 'Ano anterior', TS.dica(a ? `O mesmo mês do ano anterior (${rotAnt}), do dia 1 ao último dia, com a mesma conta.` : 'Sem vendas da loja no mesmo mês do ano anterior.')),
+      h('th', null, '%', TS.dica('Cada linha do ano anterior dividida pela receita líquida dele.')),
+      h('th', { class: 'dre-var' }, P ? `Projeção × ${rotAnt} inteiro` : 'Variação', TS.dica(P ? `Projeção do mês de ${TS.ymLabel(sel)} contra ${rotAnt} INTEIRO (o mês fechado do ano anterior, não só os mesmos dias).` : `${TS.ymLabel(sel)} contra ${rotAnt}, os dois meses inteiros.`)))));
     const body = h('tbody');
     const alternar = (id) => { if (abertos.has(id)) abertos.delete(id); else abertos.add(id); TS.render(); };
     const abrir = (nome, ym) => janelaFixo(M, meses, nome, ym);

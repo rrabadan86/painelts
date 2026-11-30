@@ -424,8 +424,8 @@
     const selCamp = h('select', { class: 'f-input cp-ne-camp', 'aria-label': 'Campanha' }, h('option', { value: '' }, 'Todas as campanhas'), ...camps.map((n) => h('option', { value: n, selected: f.camp === n || null }, n)));
     selCamp.addEventListener('change', () => { f.camp = selCamp.value; repintar(); });
     const colsNE = [
-        { key: 'nome', label: 'Cliente', align: 'l', wrap: true, sticky: true, render: (x) => h('span', null, h('b', null, x.nome), h('small', { class: 'muted cp-cel' }, x.cel)) },
-        { key: 'camp', label: 'Campanha', align: 'l', wrap: true },
+        { key: 'nome', label: 'Cliente', align: 'l', wrap: true, sticky: true, title: 'Quem estava na lista da campanha e não recebeu a mensagem, com o celular embaixo.', render: (x) => h('span', null, h('b', null, x.nome), h('small', { class: 'muted cp-cel' }, x.cel)) },
+        { key: 'camp', label: 'Campanha', align: 'l', wrap: true, title: 'A campanha em que o cliente estava (a lista atual dela).' },
         { key: 'motivo', label: 'Motivo', align: 'l', wrap: true, title: 'O motivo gravado quando o cliente saiu da fila (pelo robô 🤖 ou por quem enviava à mão).', render: (x) => { const nome = (MOT_NE.find((m) => m[0] === x.mot) || [])[1]; const repete = TS.norm(x.motivo).startsWith(TS.norm(nome || '')) || (x.mot === 'naoquer' && /não quer/i.test(x.motivo)); return h('span', null, TS.etqPrazo(x.mot === 'naoquer' ? 'agora' : x.mot === 'semwpp' || x.mot === 'semcel' ? 'semana' : 'saber', nome), repete ? null : h('small', { class: 'muted cp-cel' }, x.motivo)); } },
         { key: 'em', label: 'Quando', align: 'l', title: 'Dia em que saiu da fila e quem tirou (🤖 = o robô).', render: (x) => (x.em != null ? h('span', null, fmt.date(TS.dayToIso(x.em)), x.por ? h('small', { class: 'muted cp-cel' }, x.por === 'robô' ? '🤖 robô' : x.por) : null) : '—'), sortVal: (x) => x.em ?? -1 },
         { key: 'acao', label: '', align: 'l', render: (x) => h('span', { class: 'cp-ne-acoes' },
@@ -460,7 +460,7 @@
     });
     const tabC = rowsC.length ? TS.table({
       cols: [
-        { key: 'nome', label: 'Campanha', align: 'l', wrap: true, sticky: true, render: (x) => h('span', { class: 'cp-lin' }, h('b', null, x.nome), h('span', { class: 'cp-lin-tags' }, ...etiquetas(x.c)),
+        { key: 'nome', label: 'Campanha', align: 'l', wrap: true, sticky: true, title: 'O nome da campanha, com as etiquetas: se repete (todo dia, semana ou mês), o prazo, se sai pelo robô e se está pausada; embaixo, quando a lista foi feita e por quem. Clique para abrir.', render: (x) => h('span', { class: 'cp-lin' }, h('b', null, x.nome), h('span', { class: 'cp-lin-tags' }, ...etiquetas(x.c)),
           h('small', { class: 'muted' }, `${x.c.recorrente ? 'Lista de ' : 'Criada em '}${fmt.date(x.em)} · por ${x.r.por || x.c.por || '—'}`)), sortVal: (x) => x.nome.toLocaleLowerCase('pt-BR') },
         { key: 'total', label: 'Na lista', fmt: fmt.int, title: 'Clientes da lista atual da campanha (com o grupo de comparação, quando houver).' },
         { key: 'env', label: 'Enviadas', title: 'Mensagens enviadas desta lista (pela fila manual ou pelo robô 🤖). A barra mostra quanto da lista já foi resolvido (enviada ou não quer mensagens).',

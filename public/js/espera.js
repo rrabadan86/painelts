@@ -356,7 +356,7 @@
     if (!m.size) return null;
     return h('div', { class: 'mt' }, h('div', { class: 'f-label' }, 'Conversão por vendedora (avisados e quantos compraram)'), TS.table({
       linhaMob: { nome: 'quem', val: 'pct', l2: ['avisou', 'voltou'] }, // celular em linhas (LMOB-04): as 4 colunas rolavam de lado (APP-10)
-      cols: [{ key: 'quem', label: 'Vendedora', align: 'l' }, { key: 'avisou', label: 'Avisados', fmt: fmt.int }, { key: 'voltou', label: 'Compraram', fmt: fmt.int }, { key: 'pct', label: 'Conversão', fmt: (v) => fmt.pct(v, 0) }],
+      cols: [{ key: 'quem', label: 'Vendedora', align: 'l', title: 'Quem avisou o cliente que o produto chegou.' }, { key: 'avisou', label: 'Avisados', fmt: fmt.int, title: 'Pedidos encerrados em que ela avisou o cliente (comprou ou não comprou; os cancelados ficam de fora).' }, { key: 'voltou', label: 'Compraram', fmt: fmt.int, title: 'Dos avisados por ela, quantos foram marcados como "comprou".' }, { key: 'pct', label: 'Conversão', fmt: (v) => fmt.pct(v, 0), title: 'Compraram ÷ avisados.' }],
       rows: [...m.values()].map((x) => ({ ...x, pct: x.voltou / x.avisou })), sortKey: 'avisou',
     }));
   }

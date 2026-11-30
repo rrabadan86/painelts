@@ -614,14 +614,14 @@
         
       cols: [
         // compacta: entrada + emissão numa coluna, tipo junto do fornecedor; a linha inteira abre a nota
-        { key: 'dia', label: 'Entrada', align: 'l', render: (r) => h('span', null, r.entrada ? quando(r.entrada) : '—', h('small', { class: 'est-tam' }, r.emissao ? 'emissão ' + quando(r.emissao) : '')), sortVal: (r) => r.dia ?? 0 },
-        { key: 'nfTxt', label: 'NF / série', align: 'l', render: (r) => h('a', { href: '#', class: 'prc-nome', onclick: (e) => { e.preventDefault(); e.stopPropagation(); abrirNota(D, r, j, aoMudar); } }, r.nfTxt), sortVal: (r) => +r.nf || 0 },
-        { key: 'fornecedor', label: 'Fornecedor', align: 'l', wrap: true, render: (r) => { const dv = devAtivaDeNota(j, r); return h('span', null, r.fornecedor || '—', h('small', { class: 'est-tam' }, r.motivo ? h('span', { class: 'prc-st ' + (r.compra ? 'prc-st-v' : 'prc-st-n') }, r.motivo) : null,
+        { key: 'dia', label: 'Entrada', title: 'Dia em que a nota foi lançada (entrada no AppNext) e, embaixo, a data de emissão pelo fornecedor.', align: 'l', render: (r) => h('span', null, r.entrada ? quando(r.entrada) : '—', h('small', { class: 'est-tam' }, r.emissao ? 'emissão ' + quando(r.emissao) : '')), sortVal: (r) => r.dia ?? 0 },
+        { key: 'nfTxt', label: 'NF / série', title: 'Número e série da nota fiscal de entrada. Clique para abrir os itens, custos e a devolução da nota.', align: 'l', render: (r) => h('a', { href: '#', class: 'prc-nome', onclick: (e) => { e.preventDefault(); e.stopPropagation(); abrirNota(D, r, j, aoMudar); } }, r.nfTxt), sortVal: (r) => +r.nf || 0 },
+        { key: 'fornecedor', label: 'Fornecedor', title: 'Quem emitiu a nota e, embaixo, o que pede atenção nela (custo que mudou, devolução, lote de chá pendente).', align: 'l', wrap: true, render: (r) => { const dv = devAtivaDeNota(j, r); return h('span', null, r.fornecedor || '—', h('small', { class: 'est-tam' }, r.motivo ? h('span', { class: 'prc-st ' + (r.compra ? 'prc-st-v' : 'prc-st-n') }, r.motivo) : null,
           dv ? h('span', { class: 'prc-st nf-dev', title: dv.dica }, `↩ devolução${dv.total > 1 ? ` (${dv.total})` : ''}`) : null,
           j.lotesPend && j.lotesPend[r.id] ? h('span', { class: 'prc-st vl-pend', title: `${j.lotesPend[r.id]} produto(s) (chá a granel, envasado ou alimentação) sem o nº do lote: abra a nota e preencha` }, `🍃 lote pendente (${j.lotesPend[r.id]})`) : null)); } },
-        { key: 'nItens', label: 'Itens', fmt: fmt.int },
+        { key: 'nItens', label: 'Itens', title: 'Quantos produtos diferentes vieram na nota.', fmt: fmt.int },
         ...(temDescLido ? [{ key: 'desconto', label: 'Desconto', title: 'Desconto da nota (a franquia dá o desconto das devoluções diluído nos produtos)', render: (r) => (r.desconto == null ? h('span', { class: 'muted' }, '—') : r.desconto > 0.005 ? h('b', { class: 'nf-desc' }, fmt.brl(r.desconto)) : h('span', { class: 'muted' }, 'R$ 0,00')), sortVal: (r) => r.desconto ?? -1 }] : []),
-        { key: 'total', label: 'Total da nota', fmt: (v) => (v == null ? '—' : fmt.brl(v)) },
+        { key: 'total', label: 'Total da nota', title: 'Valor total da nota fiscal, como veio no XML (produtos, frete e impostos, menos os descontos).', fmt: (v) => (v == null ? '—' : fmt.brl(v)) },
       ],
       rows, sortKey: 'dia', maxHeight: '520px', search: 'Buscar NF, fornecedor ou produto…', searchKeys: ['nfTxt', 'fornecedor', 'motivo', 'busca'], cls: 'est-t', onRowClick: (r) => abrirNota(D, r, j, aoMudar),
       total: { nfTxt: `${fmt.int(rows.length)} notas`, nItens: rows.reduce((a, r) => a + r.nItens, 0), total: rows.reduce((a, r) => a + (r.total || 0), 0), ...(temDescLido ? { desconto: fmt.brl(rows.reduce((a, r) => a + (r.desconto || 0), 0)) } : {}) },

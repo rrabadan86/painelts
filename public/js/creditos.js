@@ -309,15 +309,15 @@
     const tab = fid.meses.length ? TS.table({ linhaMob: { nome: 'mes', val: 'diferenca', l2: ['custo', 'devido', 'recebido', 'situacao'], l3: ['acao'] }, // celular em linhas (LMOB-04)
         
       cols: [
-        { key: 'mes', label: 'Prêmios de', align: 'l', render: (m) => h('span', null, h('a', { href: '#', class: 'prc-nome', onclick: (e) => { e.preventDefault(); e.stopPropagation(); verMes(m, acaoRoy, fid, loja); } }, h('b', null, mesTxt(m.mes))), h('small', { class: 'est-tam' }, `${fmt.int(m.resgates.length)} resgates`)), sortVal: (m) => m.mes },
-        { key: 'custo', label: 'Custo dos prêmios', render: (m) => h('span', null, fmt.brl(m.custo), m.semCusto ? h('small', { class: 'cf-sobra', title: 'Prêmios sem custo no painel' }, ` +${m.semCusto}?`) : null), sortVal: (m) => m.custo },
-        { key: 'devido', label: `A receber (${fmt.int(fid.pct * 100)}%)`, fmt: fmt.brl },
-        { key: 'recebido', label: 'Recebido nos royalties', render: (m) => (m.lancamentos.length ? h('span', null, fmt.brl(m.recebido), h('small', { class: 'est-tam' }, m.lancamentos.map((l) => `royalty de ${mesTxt(l.ref)}`).join(' + '))) : h('span', { class: 'muted' }, '—')), sortVal: (m) => m.recebido },
-        { key: 'diferenca', label: 'Diferença', render: (m) => (m.situacao === 'ok' ? h('span', { class: 'muted' }, '—') : !m.lancamentos.length ? h('span', { class: 'muted' }, '—') : h('b', { class: m.diferenca > 0 ? 'neg' : 'pos' }, (m.diferenca > 0 ? 'faltam ' : 'a mais ') + fmt.brl(Math.abs(m.diferenca)))), sortVal: (m) => m.diferenca },
-        { key: 'situacao', label: 'Situação', align: 'l', render: (m) => { const [t, cls] = PST[m.situacao] || [m.situacao, '']; return h('span', { class: 'cf-st ' + cls }, t); } },
+        { key: 'mes', label: 'Prêmios de', title: 'Mês em que os prêmios de fidelidade foram resgatados na loja e, embaixo, quantos resgates. Clique para ver cada resgate.', align: 'l', render: (m) => h('span', null, h('a', { href: '#', class: 'prc-nome', onclick: (e) => { e.preventDefault(); e.stopPropagation(); verMes(m, acaoRoy, fid, loja); } }, h('b', null, mesTxt(m.mes))), h('small', { class: 'est-tam' }, `${fmt.int(m.resgates.length)} resgates`)), sortVal: (m) => m.mes },
+        { key: 'custo', label: 'Custo dos prêmios', title: 'Soma do custo dos produtos dados como prêmio no mês (a custo do AppNext). "+N?" = prêmios sem custo no painel.', render: (m) => h('span', null, fmt.brl(m.custo), m.semCusto ? h('small', { class: 'cf-sobra', title: 'Prêmios sem custo no painel' }, ` +${m.semCusto}?`) : null), sortVal: (m) => m.custo },
+        { key: 'devido', label: `A receber (${fmt.int(fid.pct * 100)}%)`, title: 'A parte do custo dos prêmios que a franquia devolve à loja, descontada nos royalties: custo dos prêmios × o % combinado.', fmt: fmt.brl },
+        { key: 'recebido', label: 'Recebido nos royalties', title: 'Quanto já veio de desconto nos royalties por estes prêmios e, embaixo, em qual royalty. Lançado em "+ Lançar".', render: (m) => (m.lancamentos.length ? h('span', null, fmt.brl(m.recebido), h('small', { class: 'est-tam' }, m.lancamentos.map((l) => `royalty de ${mesTxt(l.ref)}`).join(' + '))) : h('span', { class: 'muted' }, '—')), sortVal: (m) => m.recebido },
+        { key: 'diferenca', label: 'Diferença', title: 'Recebido − a receber: "faltam" quando veio a menos, "a mais" quando veio a mais. — quando ainda não há royalty lançado ou está certo.', render: (m) => (m.situacao === 'ok' ? h('span', { class: 'muted' }, '—') : !m.lancamentos.length ? h('span', { class: 'muted' }, '—') : h('b', { class: m.diferenca > 0 ? 'neg' : 'pos' }, (m.diferenca > 0 ? 'faltam ' : 'a mais ') + fmt.brl(Math.abs(m.diferenca)))), sortVal: (m) => m.diferenca },
+        { key: 'situacao', label: 'Situação', title: 'Recebido certo, veio a menos ou a mais, atrasado (o royalty do mês seguinte já passou sem o desconto), aguardando o royalty ou mês em andamento.', align: 'l', render: (m) => { const [t, cls] = PST[m.situacao] || [m.situacao, '']; return h('span', { class: 'cf-st ' + cls }, t); } },
         { key: 'acao', label: '', align: 'r', render: (m) => (m.situacao === 'mes_aberto' ? null : h('span', { onclick: (e) => e.stopPropagation() }, h('button', { type: 'button', class: 'cf-b' + (m.situacao === 'atrasado' || m.situacao === 'aguardando' ? ' cf-b-ok' : ''), onclick: () => lancarRoyalty(fid, acaoRoy, m.mes) }, '+ Lançar'))) },
       ],
-      rows: fid.meses, sortKey: 'mes', pageSize: 12, cls: 'est-t', onRowClick: (m) => verMes(m, acaoRoy, fid, loja),
+      rows: fid.meses, sortKey: 'mes', pageSize: 12, cls: 'est-t cf-fid', onRowClick: (m) => verMes(m, acaoRoy, fid, loja),
     }) : null;
     return h('div', { class: 'card mt cfr-p2' },
       h('div', { class: 'card-head cfr-topo' }, h('div', null, h('div', { class: 'card-title' }, 'Prêmios de fidelidade · desconto nos royalties'),
@@ -469,10 +469,10 @@
     const tab = TS.table({ linhaMob: { nome: 'numero', val: 'valor', l2: ['situacao'], l3: ['acao'] }, // celular em linhas (LMOB-04)
         
       cols: [
-        { key: 'numero', label: 'Devolução', align: 'l', render: (c) => h('span', null, linkNF(h('b', null, `NF-e ${c.numero ?? '—'}`), () => abrirDev(c), 'Abrir a devolução'),
+        { key: 'numero', label: 'Devolução', title: 'NF-e de devolução à franquia e, embaixo, a data, a nota de entrada de origem e o fornecedor. Clique para abrir a devolução.', align: 'l', render: (c) => h('span', null, linkNF(h('b', null, `NF-e ${c.numero ?? '—'}`), () => abrirDev(c), 'Abrir a devolução'),
           h('small', { class: 'est-tam' }, `${dataTxt(c.emissao)}${c.notaOrigem ? ` · da NF ${c.notaOrigem.nf}` : ''}${variosForn && c.fornecedor ? ' · ' + c.fornecedor : ''}${c.xml ? '' : ' · XML ainda não chegou'}`)), sortVal: (c) => c.emissao },
-        { key: 'valor', label: 'Valor', fmt: fmt.brl },
-        { key: 'situacao', label: 'Situação', align: 'l', wrap: true, render: (c) => {
+        { key: 'valor', label: 'Valor', title: 'Valor total da NF-e de devolução: o crédito que a loja tem a receber.', fmt: fmt.brl },
+        { key: 'situacao', label: 'Situação', title: 'Onde o crédito da devolução foi descontado (nota de entrada, royalties ou outro jeito) ou há quantos dias está sem desconto. Atrasado = passou do prazo sem ser compensado.', align: 'l', wrap: true, render: (c) => {
           const [t, cls] = ST[c.situacao] || [c.situacao, ''];
           const comp = c.compensado;
           return h('span', null, h('span', { class: 'cf-st ' + cls }, comp && comp.como === 'cancelado' ? 'Cancelada' : t), ' ',

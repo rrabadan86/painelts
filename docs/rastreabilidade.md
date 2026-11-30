@@ -636,6 +636,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | AJUDA-04 | O "?" da Ajuda usa uma classe só dele (`aj-q`): com a mesma classe do título do editor do dia da escala (`aj-tit`), o título ficava espremido num círculo com "?" (visto pelo dono em 26/11/2026) | `ajuda.js` (`marcarTitulo`); `styles.css` | `banco-horas.spec` "BANCO-03 (tela)" | ✅ |
 | APP-08 | Tabela pagina sozinha (100 por página acima de 150 linhas; 40 cartões no celular acima de 40) | `components.js` | `vendas-regras.test.js` (4 testes) | ✅ — corrigido, ver K-01 |
 | APP-09 | ⓘ tocável nas colunas (computador e celular) | `components.js` | `dicas.spec`; `etapa5-vendas.spec.js`; `cobertura-telas.spec.js` APP-09 (27 telas, clique e toque, o ⓘ do cabeçalho não reordena) | ✅ |
+| COL-DICA-01 | Toda coluna de tabela tem ⓘ (princípio 4 de `visual.md`, pedido do dono 30/11/2026), em todas as abas de cada tela; só coluna que é uma data (dia da escala, mês do Resultado, feriado) fica sem | `title` nas colunas do `TS.table` (`components.js`) e `TS.dica` nos cabeçalhos montados à mão | `colunas-dica.spec.js` | ✅ |
 | APP-10 | Celular: tabela vira cartão, nada passa da borda | `components.js` | `telas.spec`; `voltar.spec`; `cobertura-telas.spec.js` APP-10 (todas as abas, cartões próprios) | ✅ — corrigidos a Conversão por vendedora da Lista de espera, a linha "Colunas:" da Rentabilidade e o ⤓ da Lista de clientes |
 | APP-11 | Nunca escrever "null" na tela | `.filter(Boolean)` | `telas.spec`; `config-sem-null.spec`; `etapa5-vendas.spec.js`; `cobertura-telas.spec.js` APP-11 (todas as abas, inclusive o Pedido no celular) | ✅ — o A-08 não se reproduz em nenhuma aba |
 | APP-12 | Apresentação nunca grava (ver SEG-14/15) | `core.js` | vários; `etapa5-vendas.spec.js` | ✅ |
@@ -895,8 +896,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 83 | 79 | 4 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 50 | 49 | 1 | 0 |
-| **Total** | **570** | **552 (97%)** | **18 (3%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
+| **Total** | **571** | **553 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

@@ -155,7 +155,7 @@
     const janTxt = vis === 'programa' ? 'nos últimos 12 meses' : `na janela de ${JAN} dias`;
     const tab = TS.table({
       cols: [
-        { key: 'ord', label: 'Grupo', align: 'l', sticky: true, wrap: true, render: (r) => h('div', null, h('b', null, r.rot), r.pouco ? h('small', { class: 'muted', style: { display: 'block' } }, pouco(r.clientes)) : null), csv: (r) => r.rot },
+        { key: 'ord', label: 'Grupo', align: 'l', sticky: true, wrap: true, title: 'Os dois grupos de clientes comparados nesta aba (escolha a comparação nas abas acima). Grupo pequeno demais aparece com "poucos dados".', render: (r) => h('div', null, h('b', null, r.rot), r.pouco ? h('small', { class: 'muted', style: { display: 'block' } }, pouco(r.clientes)) : null), csv: (r) => r.rot },
         { key: 'clientes', label: 'Clientes', fmt: fmt.int, title: 'Quantos clientes entram no grupo. Cada cliente conta uma vez.' },
         { key: 'comprasPorCliente', label: 'Compras por cliente', fmt: fmt.n2, title: `Frequência: compras identificadas ${janTxt} ÷ clientes do grupo.` },
         { key: 'ticket', label: 'Ticket médio', fmt: fmt.brl, title: 'Gasto ÷ número de compras do grupo.' },
