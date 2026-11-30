@@ -5,7 +5,7 @@ const { test, expect } = require('./_base');
 
 const TELAS = ['inicio', 'resumo', 'comparativos', 'promocao', 'cupons', 'conferencia', 'hoje', 'clilista', 'clientes', 'campanhas', 'espera', 'comissionamento', 'mapa',
   'rentab', 'precos', 'site', 'estoque', 'validade', 'pedido', 'notas', 'nfsaida', 'creditos', 'orcamento', 'checklist', 'inventario', 'dre', 'config'];
-const DATA = /^((dom|seg|ter|qua|qui|sex|s[áa]b)\s*\d{2}\/\d{2}|\d{2}\/\d{2}|semana \d|[a-zç]{3}\/\d{2})/i;
+const DATA = /^([a-zç]{3}\s*)?((dom|seg|ter|qua|qui|sex|s[áa]b)\s*\d{2}\/\d{2}|\d{2}\/\d{2}|semana \d|[a-zç]{3}\/\d{2})/i; // dia do mês vizinho vem com o mês antes ("jan Sex 01/01", ESC-VIZ-01)
 
 async function pronta(page) {
   await page.waitForFunction(() => !document.querySelector('main .loading .spinner'), null, { timeout: 30000 }).catch(() => {});

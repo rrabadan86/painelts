@@ -51,9 +51,13 @@
    * Horário da loja num feriado: 1º) o definido para aquela data; 2º) o horário padrão de feriados da loja;
    * 3º) o horário normal do dia da semana. origem = 'data' | 'feriados' | 'semana'
    */
+  /** Dias em que a loja não abre (decisão do dono, 30/11/2026; FER-FECHA-01): Natal, Confraternização e Dia do Trabalho.
+   *  Valem mais que o padrão de feriados e o horário do dia; só um horário definido para a própria data (tela Feriados) muda. */
+  TS.DIAS_FECHADOS = ['12-25', '01-01', '05-01'];
   TS.horarioFeriado = function (cfg, data) {
     const esp = cfg && cfg.feriadosHorario && cfg.feriadosHorario[data];
     if (esp) return { ...esp, origem: 'data' };
+    if (TS.DIAS_FECHADOS.includes(String(data).slice(5, 10))) return { abre: null, fecha: null, fechado: true, origem: 'fixo' };
     const func = cfg && cfg.operacao && cfg.operacao.funcionamento;
     const pad = func && func.feriado;
     if (pad && !pad.mesmoDoDia) return { abre: pad.abre, fecha: pad.fecha, fechado: !!pad.fechado, origem: 'feriados' };
@@ -171,7 +175,7 @@
     function celulaHorario(data) {
       const ef = TS.horarioFeriado(cfgVivo(), data);
       const txt = !ef ? 'sem horário cadastrado' : ef.fechado ? 'fechada' : `${ef.abre}–${ef.fecha}`;
-      const origem = !ef ? 'Movimento e escala → Horário e equipe' : ef.origem === 'data' ? 'deste feriado' : ef.origem === 'feriados' ? 'padrão de feriados' : 'dia normal';
+      const origem = !ef ? 'Movimento e escala → Horário e equipe' : ef.origem === 'data' ? 'deste feriado' : ef.origem === 'feriados' ? 'padrão de feriados' : ef.origem === 'fixo' ? 'a loja não abre neste dia (Natal, 1º de janeiro e 1º de maio)' : 'dia normal';
       if (!editavel) return h('div', { class: 'hor-txt' }, txt, h('small', null, origem));
       const modo = horarios[data] ? (horarios[data].fechado ? 'fechado' : 'proprio') : 'padrao';
       const sel = h('select', { class: 'f-input hor-sel' }, h('option', { value: 'padrao', selected: modo === 'padrao' || null }, 'Padrão'), h('option', { value: 'proprio', selected: modo === 'proprio' || null }, 'Outro horário'), h('option', { value: 'fechado', selected: modo === 'fechado' || null }, 'Fechada'));

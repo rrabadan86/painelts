@@ -129,6 +129,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | META-DIA-01 | "Para bater a meta" (Início) e "faltam R$ X/dia nos N dias" (projeção do Resumo, Comissionamento e Minha comissão) = a Meta de hoje: (meta − vendas até ONTEM) ÷ dias de loja aberta com hoje — decisão do dono, 25/11/2026 (opção A). Antes descontava as vendas de hoje e ainda contava hoje como dia que falta (dava R$ 4.681 com a Meta de hoje em R$ 5.063). No Início, embaixo: "hoje: R$ X de R$ Y (faltam Z)" | `public/js/visaodono.js` (`dadosHeroi`: `hojeMeta`, `porDia`); `inicio.js` (coluna "Para bater a meta"); `extras.js` (`TS.projecao` `porDia`) | `visaodono.spec` META-DIA-01 | ✅ |
 | HOJE-MOB-01 | Clientes → Hoje no celular (mockup aprovado pelo dono em 25/11/2026): Motivo e Vendedora em botões com a folha (cada opção com explicação e quantos clientes mostra); cada cliente: nome + WhatsApp numa linha, etiquetas, "quem atende · gosta de · dias sem vir"; a mensagem sai da lista e aparece inteira ao tocar no nome, com "Ver ficha ›"; o WhatsApp passa pelas mesmas travas e o "Desfazer" continua. No computador não muda | `public/js/clientes.js` (`filtrosMob`, `linha` do Hoje); `styles.css` (`.hj-mob`) | `hoje.spec` HOJE-01 (celular) | ✅ |
 | ESC-MOB-01 | Equipe → Movimento e escala → Escala do mês no celular (mockup aprovado pelo dono em 25/11/2026): a semana em 7 botões de dia (pessoas na loja, fechado, feriado e falta de gente marcados; ‹ › troca de semana), o dia escolhido com cada pessoa numa linha (horário · intervalo · horas líquidas, ou folga/férias; tocar abre o ajuste embaixo da própria linha) e o feriado com o horário da loja no título; resumo do mês uma linha por pessoa. Não rola mais de lado (saiu do G-01). PDF e computador continuam com a tabela | `public/js/mapa.js` (`tabelaMob` em `cartaoMes`); `styles.css` (`.escm*`) | `escala-horario.spec` (celular); `telas.spec` LARG-01 | ✅ |
+| ESC-VIZ-01 | Escala do mês: na virada do mês a semana aparece inteira — os dias do mês vizinho mais claros, com a escala daquele mês (mesma sequência do rodízio, ajustes salvos de lá), fora dos totais; ajustáveis ali mesmo e salvos no mês deles (mockup aprovado pelo dono, 30/11/2026) | `public/js/mapa.js` (`cartaoMes`: `eDe`, `celDe`, `ajDoDia`, `AJ.viz`); `styles.css` (`.sem-t td.viz`) | `escala-horario.spec.js` ESC-VIZ-01 | ✅ |
 | SUBMENU-01 | O submenu do grupo (Resumo · Comparativos · …) não mostra barra de rolagem de cima para baixo: a aba ativa desce 1 px sobre a borda e o Windows desenhava a barra (print do dono, 25/11/2026) | `public/styles.css` (`.submenu { overflow-y: hidden }`) | `telas.spec` (sem rolagem lateral) | ✅ (visual) |
 | CAMP-TIRAR-01 | Criar/editar campanha → prévia da lista: 2 colunas (Cliente · Pontos) e o ✕ de tirar o cliente no fim da célula dos pontos, na mesma linha — a 3ª coluna "Tirar" escapava à direita e a lista rolava de lado na coluna estreita (print do dono, 25/11/2026) | `public/js/campanhas.js` (prévia); `styles.css` (`.cp-pts-l`) | `campanha-fora.spec` CAMP-FORA-04 (1366, 1100 e 900 px e celular) | ✅ |
 | FRAN-03 | Configuração guiada (AppNext, Sistema de Pedidos, FIXE e Gmail da loja): abre sozinha uma vez por loja, só para o franqueado e só se faltar acesso; só admin e franqueado, só na loja dele; a resposta traz só sim/não, nunca usuário nem senha | `src/guia.js` (`situacao`, `abreSozinha`); `admin-api.js` (`/guia`, `/lojas/:id/guia/visto`); `public/js/guia.js` | `guia.test`; `franqueado-loja.test` "configuração guiada"; `guia.spec` | ✅ |
@@ -221,6 +222,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ESC-16 | Semana começa no domingo ou na segunda | `semanaSeg`, `inicioDe` | `esc` (2 testes) | ✅ |
 | ESC-17 | "Semana 1" do rodízio a partir da data escolhida | `escalaDoMes` | `escala-regras.test.js` | ✅ |
 | ESC-18 | Horário do feriado: data > padrão de feriados > dia da semana | `TS.horarioFeriado` | `esc` "horário do feriado no cabeçalho"; `feriados-regras.test.js` | ✅ |
+| FER-FECHA-01 | 25/12, 01/01 e 01/05 a loja não abre (decisão do dono, 30/11/2026): vale mais que o padrão de feriados e o horário do dia; só o horário definido para a própria data (tela Feriados) muda — escala, meta e dias abertos seguem | `public/js/feriados.js` (`TS.DIAS_FECHADOS`, `TS.horarioFeriado` origem `fixo`); servidor pelo mesmo arquivo (`src/indicadores.js`) | `feriados-regras.test.js` FER-FECHA-01 | ✅ |
 | ESC-19 | Férias aparecem na escala e travam o dia; a pessoa da escala liga às vendas pelo "Vendedor no AppNext" escolhido em Equipe e regras (ou pelo nome): férias, meta de hoje por horas, rendimento e banco de horas | `TS.vendedorDaPessoa`/`TS.nomeNasVendas` (core.js); `escalaDoMes`, `turnosDoPeriodo`, `TS.editorOperacao`, `bancohoras.js`; `validarOperacao` (src/admin-api.js) | `etapa5-escala-clientes.test.js`; `escala-regras.test.js`; `escala-vendedor.spec.js` | ✅ — corrigido, ver B-06 |
 | ESC-20 | Feriado: fechado = Fechado; com horário = turno cortado; <1h = folga | `escalaDoMes` | `escala-regras.test.js` | ✅ |
 | ESC-21 | Ajuste manual trava a escolha e refaz as colegas; salva com permissão e auditoria | `mapa.js`; `/api/escala-ajustes` | `esc` "atalhos Abre/Meio/Fecha"; `etapa5-escala-clientes.test.js` | ✅ — corrigido, ver M-11 |
@@ -885,10 +887,10 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Perfis e permissões (PERF) | 34 | 34 | 0 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
 | IA (IA) | 16 | 16 | 0 | 0 |
-| NF-e, devolução e notas de entrada (NFE) | 52 | 48 | 4 | 0 |
+| NF-e, devolução e notas de entrada (NFE) | 53 | 49 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
-| Escala, horários, feriados e férias (ESC) | 45 | 44 | 1 | 0 |
+| Escala, horários, feriados e férias (ESC) | 46 | 45 | 1 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 84 | 78 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
@@ -898,7 +900,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **572** | **554 (97%)** | **18 (3%)** | **0 (0%)** |
+| **Total** | **574** | **556 (97%)** | **18 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

@@ -471,7 +471,9 @@ test('ESC-24: horas líquidas = total − intervalo no dia, na semana e no mês 
   const semanas = tabelas.filter((t) => !/resumo/.test(t.attrs.class));
   assert.strictEqual(semanas.length, 5, 'setembro/2026: 5 semanas de domingo a sábado');
   // dia: "Xh líquidas" em cada célula de trabalho
-  const celulas = achar(raiz, (n) => n.tag === 'small' && n.attrs.class === 'liq-dia').map((n) => n.textContent);
+  // (os dias do mês vizinho, mais claros, ficam fora — ESC-VIZ-01)
+  const celulas = achar(raiz, (n) => n.tag === 'td' && /\btrab\b/.test(n.attrs.class || '') && !/\bviz\b/.test(n.attrs.class || '')).flatMap((td) => achar(td, (n) => n.tag === 'small' && n.attrs.class === 'liq-dia')).map((n) => n.textContent);
+  assert.ok(achar(raiz, (n) => n.tag === 'td' && /\bviz\b/.test(n.attrs.class || '')).length > 0, 'ESC-VIZ-01: setembro/2026 mostra os dias de agosto e outubro das semanas da virada');
   assert.strictEqual(celulas.length, turnos.length, 'uma por turno do mês');
   assert.deepStrictEqual(celulas.slice().sort(), turnos.map((t) => `${hTxt(bruto(t) - pausa(t))} líquidas`).sort());
   assert.ok(celulas.includes('4h líquidas'), 'ajuste de 4h: sem intervalo, 4h líquidas');

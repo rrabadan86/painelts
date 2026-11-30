@@ -317,3 +317,15 @@ test('ESC-28: só admin e franqueado da loja salvam o horário e a equipe; o ser
   const r = put({ operacao: ruim });
   assert.equal(r.status, 400); assert.match(r.json.erro, /funcionários/); assert.equal(r.operacao, undefined); assert.equal(r.auditoria.length, 0);
 });
+
+// FER-FECHA-01 (decisão do dono, 30/11/2026): 25/12, 01/01 e 01/05 a loja não abre — vale mais que o padrão de feriados e
+// o horário do dia; só um horário definido para a própria data (tela Feriados) muda
+test('FER-FECHA-01: Natal, 1º de janeiro e 1º de maio a loja fica fechada, salvo horário próprio da data', () => {
+  const op = { funcionamento: { ...SEMANA, feriado: { abre: '12:00', fecha: '18:00', fechado: false, mesmoDoDia: false } }, equipe: {} };
+  for (const d of ['2026-12-25', '2027-01-01', '2027-05-01']) assert.deepEqual(TS.horarioFeriado({ operacao: op }, d), { abre: null, fecha: null, fechado: true, origem: 'fixo' }, d);
+  const mesmo = { operacao: { funcionamento: { ...SEMANA, feriado: { fechado: false, mesmoDoDia: true } } } };
+  assert.equal(TS.horarioFeriado(mesmo, '2026-12-25').fechado, true, 'mesmo com "horário do dia" no padrão');
+  assert.equal(TS.horarioFeriado({ operacao: op }, '2026-12-24').origem, 'feriados', 'véspera segue o padrão');
+  const proprio = { operacao: op, feriadosHorario: { '2026-12-25': { abre: '14:00', fecha: '20:00', fechado: false } } };
+  assert.deepEqual(TS.horarioFeriado(proprio, '2026-12-25'), { abre: '14:00', fecha: '20:00', fechado: false, origem: 'data' }, 'horário próprio da data vale');
+});
