@@ -1811,8 +1811,10 @@ async function enviarDevolucao(loja, d, forcarReenvio = false) {
     devEnviando.delete(chaveLock);
   }
 }
-/** pede ao robô a NF-e de devolução (gravada no AppNext sem concluir) */
+/** pede ao robô a NF-e de devolução: teste (nada é salvo) ou emitir (conclui e homologa) */
 async function nfeDevolucao(loja, d, por, simular, emitir) {
+  // nunca "gravar sem concluir" (NFE-DEV-01/03): só teste ou emitir
+  if (!simular && !emitir) return { erroPedido: 'Use "Emitir NF-e" (ou "só testar"): o AppNext não deixa concluir a saída de devolução gravada sem concluir.' };
   if (!COL.ativo()) return DEV.erroNfe(loja.id, d.id, 'o coletor não está ligado nesta VPS');
   const p = DEV.pedirNfe(loja.id, d, simular, emitir);
   if (p.erro && emitir) return { erroPedido: p.erro };
@@ -1901,9 +1903,10 @@ app.post('/api/devolucoes', express.json({ limit: '12mb' }), async (req, res) =>
   const r = DEV.criar(loja.id, nota, b, req.user);
   if (r.erro) return res.status(400).json({ erro: r.erro });
   C.auditar(req.user, 'registrou devolução ao fornecedor', loja.id, { loja: loja.id, nf: r.ok.nota.nf, itens: r.ok.itens.length });
-  // o e-mail espera a NF-e de devolução ser autorizada (vai com o PDF e o XML); o robô grava a nota agora
-  DEV.atualizar(loja.id, r.ok.id, (x) => { x.email = { estado: 'aguardando_nf' }; });
-  const d = await nfeDevolucao(loja, DEV.ler(loja.id, r.ok.id), req.user, false);
+  // o e-mail espera a NF-e de devolução ser autorizada (vai com o PDF e o XML). O robô NÃO é chamado aqui (NFE-DEV-03,
+  // loja real 30/11/2026): gravar sem concluir deixava a saída Nº 0 no AppNext, que não deixa concluir — a nota sai só
+  // quando a pessoa clica em "Emitir NF-e" (o robô conclui e homologa na mesma ida) ou "só testar"
+  const d = DEV.atualizar(loja.id, r.ok.id, (x) => { x.email = { estado: 'aguardando_nf' }; });
   res.json({ ok: true, devolucao: d });
 });
 app.post('/api/devolucoes/:id/nfe', express.json({ limit: '1kb' }), async (req, res) => {

@@ -597,6 +597,9 @@ def devolucao(page, pedido, t0):
         gravar({"ok": True, "simulado": True, "nota": r})
         return 0
     emitir = conferir_emissao_devolucao(pedido, r, prod)
+    if not emitir:
+        # nunca "gravar sem concluir" (NFE-DEV-01/03): o AppNext não deixa concluir nem homologar essa saída depois
+        raise RuntimeError("pedido sem \"emitir\" nem \"teste\": nada foi salvo (use \"Emitir NF-e\" no painel)")
     step("5) Concluir a saída de devolução (depois: homologar)" if emitir else "5) Salvar SEM concluir (a loja confere, conclui e transmite no AppNext)")
     # na 1ª etapa da tela, formCadastrar grava com revisado = falso (não concluída); na 2ª, conclui
     resp = {}

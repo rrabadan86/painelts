@@ -81,7 +81,7 @@
     // rascunho gravado sem concluir (versões antigas): o AppNext não deixa concluir, só cancelar (dono, 29/11/2026)
     const rascunho = nf.estado === 'ok' && !nf.emitida && !nf.chave && !ehCanc;
     const podePedir = nf.estado === 'erro' || nf.estado === 'teste' || nf.estado === 'pendente' || ehCanc || rascunho;
-    const nfeTxt = ehCanc ? NFE_TXT.cancelada : rascunho ? 'Rascunho no AppNext (Nº 0): o AppNext não deixa concluir. Cancele lá e use “Testar” e depois “Emitir NF-e” aqui' : nf.chave ? `NF-e de devolução nº ${nf.numero ?? '—'} autorizada`
+    const nfeTxt = ehCanc ? NFE_TXT.cancelada : rascunho ? 'Rascunho no AppNext (Nº 0): o AppNext não deixa concluir. Cancele lá (Estoque → Saída de Produtos) e clique em “Emitir NF-e” aqui' : nf.chave ? `NF-e de devolução nº ${nf.numero ?? '—'} autorizada`
       : nf.emitida ? `NF-e de devolução nº ${nf.emitida.numero ?? '—'} autorizada pela SEFAZ (o e-mail sai quando o XML chegar ao painel)`
       : nf.estado === 'na_fila' && nf.emitir ? 'NF-e: o robô está emitindo (concluir e transmitir)…'
       : nf.estado === 'teste' && nf.total != null ? `NF-e: teste ok, total no AppNext ${fmt.brl(nf.total)} (nada foi salvo)` : (NFE_TXT[nf.estado] || nf.estado);
