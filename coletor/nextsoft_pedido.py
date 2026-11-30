@@ -107,6 +107,9 @@ def venda_conjunta(page):
       const fechado = (e) => { for (let x = e; x && x.nodeType === 1; x = x.parentElement) if (getComputedStyle(x).display === 'none') return true; return false; };
       const txt = (e) => String(e.tagName === 'INPUT' ? e.value || '' : e.textContent || '').replace(/\\s+/g, ' ').trim();
       const achados = [...document.querySelectorAll('a,button,input,span,div,label,td')].filter((x) => /^colocar\\s+todos\\s+no\\s+carrinho$/i.test(txt(x)) && !fechado(x));
+      // o botão do site tem id fixo (…ucVendaConjunta_btnConfirmarVenda): vale também por ele (o texto pode não ser exato)
+      const porId = [...document.querySelectorAll('[id$="btnConfirmarVenda"], [id*="VendaConjunta"][id*="Confirmar"]')].filter((x) => !fechado(x) && /^(INPUT|BUTTON|A)$/.test(x.tagName));
+      if (porId.length) achados.push(porId[porId.length - 1]);
       if (!achados.length) return null;
       const el = achados[achados.length - 1];
       const b = el.closest('a,button,input,[onclick]') || el;
