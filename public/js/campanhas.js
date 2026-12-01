@@ -657,7 +657,7 @@
     for (const v of (base && base.variacoes) || []) addVar(v);
     const textosVar = () => variacoes.map((t) => t.value.trim()).filter(Boolean);
     const rec = h('select', { class: 'f-input' }, h('option', { value: '' }, 'Não (lista única)'), h('option', { value: 'diaria', selected: base && base.recorrente === 'diaria' || null }, 'Todo dia'), h('option', { value: 'semanal', selected: base && base.recorrente === 'semanal' || null }, 'Toda semana'), h('option', { value: 'mensal', selected: base && base.recorrente === 'mensal' || null }, 'Todo mês'));
-    const segBox = h('div', { class: 'chips' }, ...SEGS.map(([k, t]) => { const b = h('button', { type: 'button', class: 'chip' + (f.segs.includes(k) ? ' on' : '') }, t); b.addEventListener('click', () => { f.segs = f.segs.includes(k) ? f.segs.filter((x) => x !== k) : [...f.segs, k]; b.classList.toggle('on'); atualizar(); }); return b; }));
+    const segBox = h('div', { class: 'chips' }, ...SEGS.map(([k, t]) => { const b = h('button', { type: 'button', class: 'chip' + (f.segs.includes(k) ? ' on' : ''), title: (TS.DICA_SEG && TS.DICA_SEG[k]) || null }, t); b.addEventListener('click', () => { f.segs = f.segs.includes(k) ? f.segs.filter((x) => x !== k) : [...f.segs, k]; b.classList.toggle('on'); atualizar(); }); return b; }));
     if (!Array.isArray(f.rfm)) f.rfm = []; if (!Array.isArray(f.tipos)) f.tipos = [];
     const chipsDe = (k, opcoes) => h('div', { class: 'chips' }, ...opcoes.map(([v, t, dica]) => { const b = h('button', { type: 'button', class: 'chip' + (f[k].includes(v) ? ' on' : ''), title: dica || null }, t); b.addEventListener('click', () => { f[k] = f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v]; b.classList.toggle('on'); atualizar(); }); return b; }));
     const rfmBox = TS.RFM ? chipsDe('rfm', TS.RFM.GRUPOS.map((g) => [g.id, g.nome, `${g.dica} O que fazer: ${g.acao}`])) : null;
@@ -718,9 +718,9 @@
           { key: 'saldo', label: 'Pontos', title: 'Saldo de pontos no FIXE e, embaixo, quantos vencem primeiro e quando. O ✕ tira o cliente da campanha mesmo atendendo aos critérios (ele não recebe esta mensagem); volta pela lista "Tirados à mão", embaixo.',
             render: (r) => h('div', { class: 'cp-pts-l' }, h('span', null, fmt.int(r.saldo), r.vence !== '—' ? h('small', { class: 'muted cp-cel' }, `vencem ${r.vence}`) : null),
               h('button', { type: 'button', class: 'btn ghost-danger cp-tirar', title: `Tirar ${r.nome} da campanha`, 'aria-label': `Tirar ${r.nome} da campanha`, onclick: (e) => { e.stopPropagation(); tirar(r.cpf); } }, '✕')) }],
-        rows: sel_.slice(0, 300).map(({ c, saldo }) => ({ cpf: c.cpf, nome: c.nome || '—', cel: A().fmtTel(c.celular), saldo, vence: c.fx && c.fx.prox != null ? `${fmt.int(c.fx.proxPts)} em ${d(c.fx.prox)}` : '—', ult: c.ultima, ultima: c.ultima ?? -1 })),
+        rows: sel_.map(({ c, saldo }) => ({ cpf: c.cpf, nome: c.nome || '—', cel: A().fmtTel(c.celular), saldo, vence: c.fx && c.fx.prox != null ? `${fmt.int(c.fx.proxPts)} em ${d(c.fx.prox)}` : '—', ult: c.ultima, ultima: c.ultima ?? -1 })),
         sortKey: 'saldo', cartao: true, onRowClick: (r) => A().abrirClientes([r.cpf]),
-      }) : TS.empty('Nenhum cliente com celular atende a esses critérios.'), sel_.length > 300 ? h('small', { class: 'muted' }, `Mostrando 300 de ${fmt.int(sel_.length)}. A campanha guarda todos.`) : null, listaFora());
+      }) : TS.empty('Nenhum cliente com celular atende a esses critérios.'), listaFora()); // todos os clientes (CAMP-LISTA-01: antes parava em 300; a tabela já tem páginas e busca)
     }, 250);
     msg.addEventListener('input', atualizar);
     comp.addEventListener('change', () => atualizar());
@@ -836,7 +836,8 @@
         linha('Mais atendido por', sel('vendedora', [['', 'qualquer vendedora'], ...vendedoras.map((v) => [v, v])])),
         linha('Compra mais em', sel('lojaPref', [['', 'qualquer loja'], ['nossa', lojaNome], ['so', `Só ${lojaNome.replace(/^Esta loja/, 'nesta loja')} (não compra em outra)`], ['outra', 'outra loja da rede'], ...lojasRede.map((l) => [l, l])]), TS.dica('Loja onde o cliente mais comprou nos últimos 12 meses (esta loja pelas vendas; as outras pelas compras lançadas no FIXE). "Só nesta loja": não tem compra em outra loja da rede nesse período.')),
         linha('Mora em', sel('cidade', [['', 'qualquer cidade'], ...cidOpc.cidades.map(([k, nome]) => [k, `${nome} (${fmt.int(cidOpc.cidadeQtd.get(k) || 0)})`]), ...(cidOpc.semCidade ? [[TS.SEM_CIDADE, `sem cidade no cadastro (${fmt.int(cidOpc.semCidade)})`]] : [])]), TS.dica('Cidade do cadastro do cliente no FIXE (maiúsculas e acentos não importam: "TORRES" e "Torres" são a mesma). Quem não tem cidade cadastrada fica em "sem cidade no cadastro". Para pegar quem compra numa loja, use "Compra mais em", que vem das vendas e não depende do cadastro.'))),
-      bloco('Segmentos', ['segs'], h('small', { class: 'muted' }, 'Entra quem estiver em qualquer um dos marcados. "Hora de repor" + um tipo de chá = a régua de recompra daquele tipo.'), segBox),
+      bloco('Segmentos', ['segs'], h('small', { class: 'muted' }, 'Entra quem estiver em qualquer um dos marcados. "Hora de repor" + um tipo de chá = a régua de recompra daquele tipo. Passe o mouse (ou toque) em cada um para ver a regra.'),
+        segBox, h('small', { class: 'muted cp-seg-dica', 'data-dica': 'primeira' }, '"Uma compra só" é quem comprou uma vez e sumiu há 30 dias ou mais; "Novos do mês" é a primeira compra neste mês. Para a primeira compra de outro período (ex.: quem comprou pela primeira vez em novembro), use em Frequência "Já fez de 1 a 1 compras" e "Comprou entre" as datas.')),
       rfmBox ? bloco('Grupo do cliente (RFM)', ['rfm'], h('small', { class: 'muted' }, 'Pelo comportamento: recência, frequência e valor nos últimos 12 meses. Entra quem estiver em qualquer um dos marcados.'), rfmBox) : null,
       fams.length ? bloco('Tipo de chá que compra', ['tipos'], h('small', { class: 'muted' }, 'Clientes que já compraram chá deste tipo (qualquer um dos marcados).'), tiposBox) : null,
     ].filter(Boolean);

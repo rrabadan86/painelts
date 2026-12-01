@@ -413,6 +413,7 @@
     repor: 'O chá a granel da última compra deve estar acabando: gramas levadas ÷ consumo por dia (pelo histórico da pessoa; sem histórico, ~3 g por dia).',
     novo: 'Primeira compra neste mês.', fiel: '5 compras ou mais nos últimos 12 meses.', vip: 'Os 10% que mais gastaram nos últimos 12 meses.', uma: 'Compraram uma vez só (há 30 dias ou mais) e não voltaram.',
   };
+  TS.DICA_SEG = DICA_SEG; // a mesma regra de cada segmento nos chips das Campanhas
   const lojaIdDe = (c) => {
     if (!c.cupons || !c.cupons.length) return state.loja && state.loja !== 'todas' ? state.loja : TS.db.metas[0] && TS.db.metas[0].id;
     const nomeVenda = TS.db.D.loja[c.cupons[0].lojaId];

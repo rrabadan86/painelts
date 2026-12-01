@@ -75,3 +75,19 @@ test('CID-02: Lista de clientes — "Cidade (cadastro)" com contagem e "Compra m
   await expect(page.getByText('Compra mais em', { exact: true }).first()).toBeVisible();
   expect(erros).toEqual([]);
 });
+
+test('CAMP-LISTA-01: "Quem entra" lista todos os clientes da campanha (antes parava em 300); a regra de cada segmento aparece no chip', async ({ page }) => {
+  const erros = []; page.on('pageerror', (e) => erros.push(e.message));
+  await abrirCampanhas(page);
+  await expect.poll(total(page)).toBeGreaterThan(0);
+  const n = await total(page)();
+  const pager = page.locator('.pager').filter({ hasText: / de / }).first();
+  if (n > 100) await expect(pager).toContainText(`de ${n.toLocaleString('pt-BR')}`); // as páginas da tabela contam todos
+  await expect(page.getByText(/Mostrando 300 de/)).toHaveCount(0);
+  // segmentos: a regra no chip e o caminho para a primeira compra de outro período
+  const b = page.locator('details.cp-bloco').filter({ has: page.locator('summary b', { hasText: /^Segmentos$/ }) });
+  if (!(await b.locator('.chip', { hasText: 'Uma compra só' }).isVisible())) await b.locator('summary').click();
+  await expect(b.locator('.chip', { hasText: 'Uma compra só' })).toHaveAttribute('title', /30 dias ou mais/);
+  await expect(b.locator('[data-dica=primeira]')).toContainText('Já fez de 1 a 1 compras');
+  expect(erros).toEqual([]);
+});
