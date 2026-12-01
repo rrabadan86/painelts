@@ -1293,7 +1293,7 @@
         const conta = TS.contaFat(i);
         return { cupom: db.cupom[i], data: db.iso[i], produto: db.D.descricao[db.desc[i]] + naoConta(i), qtd: db.qtd[i], grupo: db.D.grupoC[db.grupoC[i]], cat: db.D.cat[db.cat[i]], vendedor: db.D.vendedor[db.vend[i]], vt: db.vt[i], desc: conta ? descLinha(i) : 0, un: conta ? unidadeTxt(i) : '', cl, doc: cl ? cl.cpf + ' ' + docTxt(cl.cpf) + ' ' + cl.nome : '' };
       });
-      const valorL = (r) => valorDesc(r.vt || 0, r.desc, { cheioTxt: r.un, semDesc: r.un || null });
+      const valorL = (r) => { const v = valorDesc(r.vt || 0, r.desc, { cheioTxt: r.un, semDesc: r.un || null }); v.classList.add('empilha'); return v; }; // lista com 8 colunas: preço cheio e desconto em linhas (LARG-01)
       const tabDet = TS.table({
         cols: [
           // data e cupom na mesma célula: com as 9 colunas a lista rolava de lado no computador (PASSADA-2/LARG-01)
@@ -1301,8 +1301,8 @@
           temCli ? { key: 'doc', label: 'CPF/CNPJ', align: 'l', title: 'CPF ou CNPJ informado na nota e o cliente do cadastro com esse documento. Vazio = venda sem CPF.', render: (r) => docCupom(r.cl), sortVal: (r) => r.doc } : null,
           { key: 'produto', label: 'Produto', align: 'l', wrap: true, title: 'Item vendido, como está no AppNext. "não conta" = taxa, item a R$ 0,01 ou consumível sem controle: aparece, mas fica fora dos totais.' },
           { key: 'qtd', label: 'Qtd', fmt: fmt.int, title: 'Quantidade do item no cupom (no chá a granel, os pacotes vendidos).' },
-          { key: 'grupo', label: 'Grupo', align: 'l', title: 'Grupo do produto no AppNext, como sai nas vendas (o mesmo do filtro Grupo).' },
-          { key: 'cat', label: 'Categoria', align: 'l', wrap: true, title: 'Categoria do produto no AppNext (o mesmo do filtro Categoria).' },
+          // grupo e categoria na mesma célula: com o valor pago + desconto (CUP-DESC-01) a lista rolava de lado (LARG-01)
+          { key: 'grupo', label: 'Grupo · categoria', align: 'l', wrap: true, title: 'Grupo do produto no AppNext, como sai nas vendas (o mesmo do filtro Grupo) e, embaixo, a categoria (o mesmo do filtro Categoria).', render: (r) => h('span', null, r.grupo || '—', r.cat ? h('small', { class: 'est-tam' }, r.cat) : null) },
           { key: 'vendedor', label: 'Vendedor', align: 'l', title: 'Quem está como vendedor do cupom na planilha de vendas do AppNext.' },
           { key: 'vt', label: 'Valor pago', render: valorL, title: 'Valor do item já com o desconto, como entra no faturamento. Embaixo, o preço de cada unidade e, quando houve desconto, ele riscado e o desconto (R$ e %).' },
         ].filter(Boolean),

@@ -2010,6 +2010,9 @@ body.com-camada .ped-barra { display: none; }
 .cup-det { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .cup-cheio { text-decoration: line-through; }
 .cup-desc { color: var(--bad); font-weight: 600; }
+/* preço cheio e desconto sempre em linhas embaixo do valor: numa linha só a coluna alargava e a tabela rolava de lado (LARG-01) */
+.cup-val .cup-det { display: flex; flex-direction: column; align-items: flex-end; }
+.cup-val .cup-sep { display: none; }
 @media (max-width: 860px) {
   /* celular: preço cheio e desconto em linhas, sem alargar a coluna do valor (o detalhe do cupom ficava espremido) */
   .cup-mob-v .cup-det, .lmob-val .cup-det { display: flex; flex-direction: column; align-items: flex-end; }
