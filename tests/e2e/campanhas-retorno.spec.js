@@ -35,7 +35,7 @@ test('CAMP-TOT-01 Campanhas e Indicadores mostram o mesmo retorno, sem repetir c
   expect(erros).toEqual([]);
 });
 
-test('CAMP-RET-LISTA-01: tocar no faturamento ou no "voltaram" abre quem voltou (cliente, CPF, campanha, data, cupom e valor) e a linha abre a ficha', async ({ page }) => {
+test('CAMP-RET-LISTA-01: tocar no faturamento ou no "voltaram" abre quem voltou, agrupado por cliente (CPF, campanha, total e as compras com data, cupom e valor) e a linha abre a ficha', async ({ page }) => {
   const erros = []; page.on('pageerror', (e) => erros.push(e.message));
   await abrir(page, 'campanhas');
   const heroi = page.locator('.heroi[aria-label="Retorno das campanhas"]');
@@ -55,6 +55,12 @@ test('CAMP-RET-LISTA-01: tocar no faturamento ou no "voltaram" abre quem voltou 
   await expect(jan).toContainText(`${conta.compras} ${conta.compras === 1 ? 'compra' : 'compras'}`);
   await expect(jan).toContainText('CPF');
   if (conta.nome) await expect(jan).toContainText(conta.nome);
+  // agrupado por cliente (pedido do dono): uma linha por pessoa; as compras abrem embaixo sem abrir a ficha
+  await expect(jan.locator('tbody tr, .lmob-it')).toHaveCount(conta.volt);
+  const det = jan.locator('details.cp-volt-det').first();
+  await det.locator('summary').click();
+  await expect(det.locator('.cp-volt-l li').first()).toContainText('cupom');
+  await expect(jan).toBeVisible();
   await semLixo(jan);
   const lado = await page.evaluate(() => { const w = document.querySelector('.cp-voltaram .table-wrap'); return w ? w.scrollWidth - w.clientWidth : 0; });
   expect(lado, 'a tabela não rola para o lado').toBeLessThanOrEqual(2);

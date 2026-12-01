@@ -320,36 +320,54 @@
     return heroi;
   }
   TS.heroiRetornoCamp = heroiRetorno;
-  /** janela "Quem voltou" (CAMP-RET-LISTA-01): uma linha por compra que entrou no faturamento do retorno — cliente, CPF, campanha
-   *  recebida (a do envio que conta a compra), data e cupom da compra e o valor; tocar na linha abre a ficha do cliente.
+  /** janela "Quem voltou" (CAMP-RET-LISTA-01): uma linha por cliente que voltou — CPF, campanhas recebidas, total e as compras
+   *  (data, cupom, valor e a campanha do envio que conta cada uma) abrindo embaixo; tocar na linha abre a ficha do cliente.
    *  Os totais são os do herói (a mesma conta: TS.campRetorno.geral). */
   function janelaVoltaram(r, perTxt) {
     const porCpf = new Map(A().universo().map((c) => [c.cpf, c]));
-    const rows = r.compras.map((k) => { const c = porCpf.get(k.cpf) || (TS.cli.porCPF && TS.cli.porCPF.get(k.cpf)) || null; return { ...k, nome: (c && c.nome) || '—', diaIso: TS.dayToIso(k.day), envIso: TS.dayToIso(k.envio) }; });
+    // agrupado por cliente (pedido do dono, 01/12/2026): uma linha por pessoa, com o total e as compras abrindo embaixo
+    const grupos = new Map();
+    for (const k of r.compras) {
+      let g = grupos.get(k.cpf);
+      if (!g) { const c = porCpf.get(k.cpf) || (TS.cli.porCPF && TS.cli.porCPF.get(k.cpf)) || null; grupos.set(k.cpf, (g = { cpf: k.cpf, nome: (c && c.nome) || '—', compras: [], vt: 0, ultima: -Infinity, camps: new Map() })); }
+      g.compras.push({ ...k, diaIso: TS.dayToIso(k.day), envIso: TS.dayToIso(k.envio) });
+      g.vt += k.vt || 0;
+      if (k.day > g.ultima) g.ultima = k.day;
+      if (!g.camps.has(k.campanha) || k.envio < g.camps.get(k.campanha)) g.camps.set(k.campanha, k.envio);
+    }
+    const rows = [...grupos.values()].map((g) => ({ ...g, n: g.compras.length, compras: g.compras.sort((a, b) => b.day - a.day),
+      campTxt: [...g.camps].sort((a, b) => a[1] - b[1]).map(([c]) => c || '—').join(', '),
+      campDe: [...g.camps].sort((a, b) => a[1] - b[1]).map(([c, e]) => `${c || '—'} (recebeu em ${fmt.date(TS.dayToIso(e))})`) }));
+    const nCompras = r.compras.length;
     const fundo = h('div', { class: 'cp-modal-bg' });
     const fechar = () => { fundo.remove(); document.removeEventListener('keydown', esc); };
     const esc = (e) => { if (e.key === 'Escape') fechar(); };
     document.addEventListener('keydown', esc);
     fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+    const ficha = (g) => { fechar(); A().abrirClientes([g.cpf]); };
+    // as compras do cliente, abrindo embaixo (o toque no "ver" não abre a ficha)
+    const compras = (g) => h('details', { class: 'cp-volt-det', onclick: (e) => e.stopPropagation() },
+      h('summary', null, `${g.n} ${g.n === 1 ? 'compra' : 'compras'} · última ${fmt.date(TS.dayToIso(g.ultima))}`),
+      h('ul', { class: 'cp-volt-l' }, g.compras.map((k) => h('li', null, h('span', null, `${fmt.date(k.diaIso)} · ${k.cupom ? `cupom ${k.cupom}` : 'cupom —'}`, g.camps.size > 1 ? h('small', { class: 'muted' }, ` · ${k.campanha || '—'}`) : null), h('b', null, fmt.brl(k.vt))))));
     const tab = TS.table({
       cols: [
         { key: 'nome', label: 'Cliente', align: 'l', wrap: true, sticky: true, title: 'Nome e CPF do cliente que recebeu a mensagem e voltou. Toque na linha para abrir a ficha com o histórico.',
-          render: (x) => h('div', null, h('b', null, x.nome), h('small', { class: 'muted cp-cel' }, `CPF ${A().fmtCPF(x.cpf)}`)) },
-        { key: 'campanha', label: 'Campanha', align: 'l', wrap: true, title: 'A campanha recebida que conta esta compra (com mais de uma no mesmo prazo, a que chegou primeiro) e o dia do envio.',
-          render: (x) => h('div', null, x.campanha || '—', h('small', { class: 'muted cp-cel' }, `recebeu em ${fmt.date(x.envIso)}`)) },
-        { key: 'day', label: 'Compra', align: 'l', title: 'Data da compra e o número do cupom.', render: (x) => h('div', null, fmt.date(x.diaIso), h('small', { class: 'muted cp-cel' }, x.cupom ? `cupom ${x.cupom}` : 'cupom —')) },
-        { key: 'vt', label: 'Valor', fmt: fmt.brl, title: 'Valor da compra (o mesmo que entra no faturamento do retorno).' },
+          render: (g) => h('div', null, h('b', null, g.nome), h('small', { class: 'muted cp-cel' }, `CPF ${A().fmtCPF(g.cpf)}`)) },
+        { key: 'campTxt', label: 'Campanha', align: 'l', wrap: true, title: 'As campanhas recebidas que contam as compras do cliente (com mais de uma no mesmo prazo, a compra conta na que chegou primeiro) e o dia do envio.',
+          render: (g) => h('div', null, ...g.campDe.map((t) => h('div', { class: 'cp-volt-camp' }, t))) },
+        { key: 'ultima', label: 'Compras', align: 'l', wrap: true, title: 'Quantas compras o cliente fez no prazo e a última; toque em "compras" para ver cada uma (data, cupom, valor e campanha).', render: compras },
+        { key: 'vt', label: 'Total', fmt: fmt.brl, title: 'Soma das compras do cliente no prazo (o que ele colocou no faturamento do retorno).' },
       ],
-      rows, sortKey: 'day', sortDir: 'desc', search: 'Buscar cliente, CPF, campanha ou cupom…', searchKeys: ['nome', 'cpf', 'campanha', 'cupom'],
-      onRowClick: (x) => { fechar(); A().abrirClientes([x.cpf]); },
-      linhaMob: (x) => h('div', null, h('div', { class: 'lmob-l1' }, h('b', null, x.nome), h('span', null, fmt.brl(x.vt))),
-        h('div', { class: 'lmob-l2' }, `CPF ${A().fmtCPF(x.cpf)} · ${fmt.date(x.diaIso)}${x.cupom ? ` · cupom ${x.cupom}` : ''}`),
-        h('div', { class: 'lmob-l2' }, `${x.campanha || '—'} · recebeu em ${fmt.date(x.envIso)}`)),
+      rows, sortKey: 'vt', sortDir: 'desc', search: 'Buscar cliente, CPF ou campanha…', searchKeys: ['nome', 'cpf', 'campTxt'],
+      onRowClick: ficha,
+      linhaMob: (g) => h('div', null, h('div', { class: 'lmob-l1' }, h('b', null, g.nome), h('span', null, fmt.brl(g.vt))),
+        h('div', { class: 'lmob-l2' }, `CPF ${A().fmtCPF(g.cpf)} · ${g.campTxt}`),
+        h('div', { class: 'lmob-l2' }, compras(g))),
       empty: 'Ninguém voltou ainda.',
     });
     fundo.append(h('div', { class: 'card cp-voltaram', role: 'dialog', 'aria-label': 'Quem voltou' },
       h('div', { class: 'cp-voltaram-cab' }, h('h3', null, 'Quem voltou'), h('button', { type: 'button', class: 'btn', onclick: fechar }, 'Fechar')),
-      h('p', { class: 'muted' }, `${fmt.int(r.volt)} ${r.volt === 1 ? 'cliente' : 'clientes'} · ${fmt.int(rows.length)} ${rows.length === 1 ? 'compra' : 'compras'} · ${fmt.brl(r.vt)} · ${perTxt}. Toque num cliente para ver a ficha.`),
+      h('p', { class: 'muted' }, `${fmt.int(rows.length)} ${rows.length === 1 ? 'cliente' : 'clientes'} · ${fmt.int(nCompras)} ${nCompras === 1 ? 'compra' : 'compras'} · ${fmt.brl(r.vt)} · ${perTxt}. Toque num cliente para ver a ficha; em "compras", cada compra.`),
       tab));
     document.body.append(fundo);
   }
