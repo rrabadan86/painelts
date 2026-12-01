@@ -32,3 +32,30 @@ globalThis.fetch = async (url, opt) => {
   anotar(process.env.STUB_SITE_LOG, { recusado: u.hostname });
   throw new Error(`teste: o servidor tentou sair para ${u.hostname}`);
 };
+
+// ZAP-06: a tarefa do robô (src/zapauto.js) recebe do server.js as funções que leem o pacote de /api/dados e o estoque.
+// Sem o serviço do WhatsApp ela não roda; aqui, com STUB_ZAPAUTO_LOG, as funções de verdade que o server.js passou são
+// chamadas uma vez para cada loja (com a conta da própria tela por cima do pacote) e o resultado vai para o arquivo.
+if (process.env.STUB_ZAPAUTO_LOG) {
+  const ZA = require(path.join(__dirname, '../../src/zapauto'));
+  const C = require(path.join(__dirname, '../../src/config'));
+  const original = ZA.iniciar;
+  ZA.iniciar = (deps) => {
+    setTimeout(async () => {
+      for (const loja of C.get().lojas) {
+        try {
+          const d = await deps.corpo(loja);
+          const corpo = d.json();
+          const disp = await deps.disponivel(loja.id);
+          const val = deps.validade(loja.id);
+          const t = ZA.tela({ loja, corpo, contatos: {}, disponivel: deps.disponivel, validade: deps.validade, agora: Date.now() });
+          const lista = t.listaDe({});
+          anotar(process.env.STUB_ZAPAUTO_LOG, { loja: loja.id, sig: typeof d.sig === 'string' && d.sig.length > 0, chaves: Object.keys(JSON.parse(corpo)).sort(),
+            disp: Array.isArray(disp) ? 'lista' : typeof disp, dispN: Array.isArray(disp) ? disp.length : Object.keys(disp || {}).length,
+            lotes: Array.isArray(val && val.lotes), clientes: Array.isArray(lista) ? lista.length : -1 });
+        } catch (e) { anotar(process.env.STUB_ZAPAUTO_LOG, { loja: loja.id, erro: String(e && e.message) }); }
+      }
+    }, 300);
+    return original(deps);
+  };
+}

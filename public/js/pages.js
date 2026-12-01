@@ -950,7 +950,8 @@
     // DO PERÍODO = (meta do mês − vendas da meta antes do período) × dias de loja aberta do período ÷ dias de loja aberta
     // do início do período até o fim do mês. Para "Hoje" é a mesma Meta de hoje do Início.
     const iniMes = TS.isoToDay(umMes + '-01');
-    const perParcial = state.f.de > iniMes;
+    // hoje/ontem/semana são sempre um período menor que o mês, mesmo começando no dia 1º (no dia 1º, "Hoje" mostrava a meta do mês)
+    const perParcial = state.f.de > iniMes || ['hoje', 'ontem', 'semana'].includes(state.f.preset);
     const baseMes = perParcial ? TS.filtrar({ de: iniMes }) : base;
     const baseSemVendMes = perParcial ? TS.filtrar({ de: iniMes, ignorar: ['vendedores'] }) : baseSemVend;
     const res = R().comissionamento({ base: baseMes, baseSemVend: baseSemVendMes, metaLoja: meta, vendBonus: c.vendBonus, ym: TS.metaPeriodo().ym, ate: ateDia });

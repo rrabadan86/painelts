@@ -635,6 +635,16 @@ function lotesDemo(lojaId) {
     estoque = { ...e.estoque, itens: e.estoque.itens.map((i) => (i === gr ? { ...i, qtd: Math.round((i.qtd + 2) * 1000) / 1000 } : i)) };
   }
   const { em, lotes, outros } = LOTd.calcular({ estoque, compras: comp, tabela: null, edits: { lotes: {} } });
+  // sempre um lote na faixa Crítica (vence em menos de 30 dias): os meses "envelhecidos" pelo código do produto deixavam,
+  // em algumas datas, a faixa vazia (01/12/2026 na loja Centro) — a tela e o teste dela não podem depender do dia
+  if (!lotes.some((l) => l.faixa === 'critica')) {
+    // um lote só com pacote fechado (a validade é a do pacote): no chá aberto a data é a abertura + 6 meses e não dá para mexer
+    const l = lotes.find((x) => (x.faixa === 'acao' || x.faixa === 'atencao' || x.faixa === 'ok') && (x.saldo || 0) > 0.0005 && !(x.pacoteN > 0) && x.motivo !== 'aberto');
+    if (l) {
+      const hj = LOTd.hojeSP(), ve = new Date(Date.parse(hj + 'T12:00:00Z') + 20 * 864e5).toISOString().slice(0, 10);
+      Object.assign(l, { venceEm: ve, dias: 20, faixa: 'critica', validade: ve, validadePacote: ve });
+    }
+  }
   for (const l of lotes) if (l.precoKg == null && l.custoKg) l.precoKg = Math.round(l.custoKg * 2.6);
   for (const l of outros) if (l.precoKg == null && l.custoKg) l.precoKg = Math.round(l.custoKg * 2.2 * 10) / 10; // a unidade, como a tabela fictícia
   return { LOTd, e: { ...e, estoque }, comp, em, lotes, outros };

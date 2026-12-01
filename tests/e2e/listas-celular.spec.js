@@ -42,7 +42,7 @@ test('LMOB-02: Comparativos → Evolução mensal: uma linha por mês; tocar abr
   await expect(mes.locator('.evm-mini')).toHaveCount(0);
   await mes.click();
   await expect(evol.locator('.evm-mes').first().locator('.evm-mini')).toContainText('TKM');
-  await expect(evol.locator('.evm-mes').first().locator('.evm-sub').first()).toContainText(/cupons?/);
+  await expect(evol.locator('.evm-mes').first().locator('.evm-sub').first()).toContainText(/\d+ cupo(m|ns)/); // "1 cupom" no dia 1º
   await expect(evol.locator('.lmob-total')).toContainText('Total do período');
   await semRolarDeLado(page);
   expect(erros).toEqual([]);
@@ -147,8 +147,8 @@ test('LMOB-03: Comissionamento, Promoção, Rendimento, Vendedoras e clientes e 
     } else await expect(card.locator('.lmob'), oQue).toHaveCount(0);
     await semRolarDeLado(page);
   };
-  // o mês atual (o período padrão só passa de um mês em alguns dias: no fim do mês já cabe nele e o botão não aparece)
-  await page.evaluate(() => { location.hash = '#comissionamento'; TS.aplicarPreset('mes'); TS.render(); });
+  // o mês anterior inteiro: a comissão pede um mês só, e o mês atual no dia 1º ainda não tem vendas de todas (a lista vinha vazia)
+  await page.evaluate(() => { location.hash = '#comissionamento'; TS.aplicarPreset('mesAnt'); TS.render(); });
   await confere('.card:has-text("Comissão por vendedor")', 'Comissão por vendedor');
   if (cel) await expect(page.locator('.card:has-text("Comissão por vendedor") .lmob-total')).toContainText('Total a pagar');
   await page.evaluate(() => { location.hash = '#promocao'; });

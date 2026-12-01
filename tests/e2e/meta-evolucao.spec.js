@@ -35,15 +35,15 @@ test('META-EVO-01: o % da meta do mês é vendas da meta ÷ meta, e a janela mos
 test('META-EVO-01: cada vendedor com o % da meta individual da comissão', async ({ page }, info) => {
   test.skip(info.project.name !== 'computador', 'árvore do computador');
   await abrir(page);
-  await page.evaluate(() => { TS.aplicarPreset('mes'); location.hash = '#comparativos'; });
+  await page.evaluate(() => { TS.aplicarPreset('mesAnt'); /* um mês inteiro com vendas (no dia 1º o mês atual quase não tem) */ location.hash = '#comparativos'; });
   await expect(page.locator('#cp-evol .meta-selo').first()).toBeVisible({ timeout: 20000 });
   await page.locator('#cp-evol').getByRole('button', { name: 'Expandir tudo' }).click();
   const sv = page.locator('#cp-evol .meta-selo[data-meta-vend]').first();
   await expect(sv).toBeVisible();
   const id = +(await sv.getAttribute('data-meta-vend'));
   const conf = await page.evaluate((v) => {
-    const ym = TS.dayToIso(TS.db.maxDay).slice(0, 7), ini = TS.isoToDay(ym + '-01');
-    const idx = TS.filtrar({ de: ini, ate: TS.db.maxDay, mesLivre: true, ignorar: ['vendedores'] });
+    const ym = TS.dayToIso(TS.state.f.de).slice(0, 7), ini = TS.isoToDay(ym + '-01'); // o mês do filtro (o anterior inteiro)
+    const idx = TS.filtrar({ de: ini, ate: TS.state.f.ate, mesLivre: true, ignorar: ['vendedores'] });
     const r = TS.rules.comissionamento({ base: idx, baseSemVend: idx, metaLoja: TS.metaCalc(ym).valor, vendBonus: '', ym }).rows.find((x) => x.vendedorId === v);
     return r.total / r.metaInd;
   }, id);

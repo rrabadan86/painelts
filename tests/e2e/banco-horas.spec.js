@@ -28,7 +28,8 @@ test('BANCO-08: aba Banco de horas — lançamento entra no saldo e no extrato; 
 
 test('BANCO-09: cartão de feriados com o acerto — banco e pago em dobro, tocar no selo troca só para a pessoa', async ({ page }) => {
   await abrir(page, '#comissionamento');
-  await page.evaluate(() => { const d = TS.isoToDay(TS.hojeSP().slice(0, 8) + '01'); TS.state.f.de = d; TS.state.f.ate = TS.db.maxDay; TS.render(); });
+  // o mês anterior inteiro: tem feriado trabalhado (no mês atual pode não ter, e em dezembro o 25 é fechado)
+  await page.evaluate(() => { TS.aplicarPreset('mesAnt'); TS.render(); });
   const card = page.locator('.feriados-card');
   await expect(card).toBeVisible();
   await expect(card.locator('.linha-acerto')).toContainText('Acerto');
