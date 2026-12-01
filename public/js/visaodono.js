@@ -172,7 +172,9 @@
   async function linhaLoja(L) {
     const db = TS.db, meta = (db.metas || []).find((m) => m.id === L.id) || null, so = idxLoja(meta);
     const hojeD = TS.todayDay(), u = db.maxDay >= hojeD ? hojeD - 1 : db.maxDay;
-    const ym = TS.dayToIso(db.maxDay).slice(0, 7), ini = TS.isoToDay(ym + '-01');
+    // o mês corrente pelo calendário de Brasília, mesmo antes da 1ª venda dele (META-MES-01, decisão do dono 01/12/2026: "se hoje é
+    // 1/12, a meta de dezembro"); antes era o mês da última venda e o dia 1º ainda mostrava o mês que acabou
+    const ym = TS.hojeSP().slice(0, 7), ini = TS.isoToDay(ym + '-01');
     const mes = soma(ini, db.maxDay, so);
     const metaV = meta ? TS.metaCalc(ym, new Set(meta.nomesVenda || [])).valor : null;
     const P = TS.projecaoMes(ym, { base: 'loja', lojaId: L.id }), Pm = metaV ? TS.projecaoMes(ym, { base: 'meta', lojaId: L.id }) : null;
@@ -266,7 +268,9 @@
   API.dadosHeroi = function () {
     if (!API.mostraHeroi()) return null;
     const db = TS.db, hojeD = TS.todayDay();
-    const ym = TS.dayToIso(db.maxDay).slice(0, 7), ini = TS.isoToDay(ym + '-01');
+    // o mês corrente pelo calendário de Brasília, mesmo antes da 1ª venda dele (META-MES-01, decisão do dono 01/12/2026: "se hoje é
+    // 1/12, a meta de dezembro"); antes era o mês da última venda e o dia 1º ainda mostrava o mês que acabou
+    const ym = TS.hojeSP().slice(0, 7), ini = TS.isoToDay(ym + '-01');
     const mes = soma(ini, db.maxDay, null), meta = TS.metaCalc(ym).valor || null;
     const P = TS.projecaoMes(ym, { base: 'loja' }), Pm = meta ? TS.projecaoMes(ym, { base: 'meta' }) : null;
     const cfg = state.loja && state.loja !== 'todas' ? (db.metas || []).find((m) => m.id === state.loja) || null : null;

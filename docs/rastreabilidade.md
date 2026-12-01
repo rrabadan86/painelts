@@ -684,6 +684,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | DATA-03 | Os testes das contas (comissão, meta, escala, banco de horas, Resultado, Cupons, Validade) rodam também em 8 datas com o servidor e o relógio do navegador parados no mesmo "hoje": 1º do mês, 1º do mês antes da 1ª venda, último dia, 23h de Brasília (UTC já no dia seguinte), 1º de janeiro (loja fechada), fim de fevereiro e 29/02; os testes da escala montados sobre nov/dez de 2026 ficam fora das datas em que esses meses saem do seletor | `playwright.datas.config.js` (`CONTAS_DATAS`, `fixosFora`), `tests/e2e/_base.js` (relógio pelo `metadata.hoje`, `__mesComVenda`) | `tests/datas/datas.spec.js` e os 7 projetos "· contas · computador" (`contas.spec`, `comissao-periodo.spec`, `banco-horas.spec`, `escala-horario.spec`) | ✅ |
 | DEMO-AGORA-01 | A apresentação usa um "agora" só (`DEMO.agora()`): notas de saída, notas e devoluções da franquia, fidelidade, pedido obrigatório, carrinhos, conversas, lotes e perdas — nada pelo relógio do servidor (em data de teste as notas ficavam fora do período da tela) | `server.js` (`hojeDemo`, rotas `/api/demo/*`), `src/demo.js` | DATA-03 ("DANFE abre…", "Validade…" em `regras.spec` nas datas) | ✅ |
 | META-FECHADA-01 | No dia em que a loja não abre (dia da semana fechado, feriado fechado, 25/12, 01/01, 01/05), a Meta de hoje diz "Loja fechada hoje" e mostra a do próximo dia aberto, sem dividir entre as pessoas; a vendedora vê "A loja não abre hoje" — com venda no dia a loja abriu e vale a meta de sempre (antes mostrava R$ 1.300 para hoje e dividia entre quem não estava na escala) | `clientes.js` `cartaoMetaDia`, `src/metahoje.js` (`fechadaHoje`), `extras.js` `cartaoMinhaMetaHoje`, `/api/demo/meta-hoje` | `metahoje.test` (META-FECHADA-01), `comissao-periodo.spec` (COM-PER-01 em 01/01) | ✅ |
+| META-MES-01 | O herói do Início (e as lojas lado a lado) é sempre do mês corrente pelo calendário de Brasília, mesmo antes da 1ª venda dele: no dia 1º, a meta do mês novo com 0% e o "por dia" de todos os dias abertos (decisão do dono, 01/12/2026; antes mostrava o mês da última venda) | `visaodono.js` `dadosHeroi`/`linhaLoja` | `tests/datas/datas.spec.js` (META-MES-01 nas 8 datas), `contas.spec` | ✅ |
 | ESC-MES-SP-01 | A Escala do mês escolhe os meses (anterior até 3 à frente) pelo dia de Brasília (`TS.hojeSP`), não pelo relógio do aparelho: das 21h às 24h num aparelho em UTC já abria o mês seguinte | `mapa.js` `cartaoMes` | `escala-pdf.spec` e `escala-horario.spec` no projeto "23h-brasilia · contas" (DATA-03) | ✅ |
 | NOTURNA-01 | Bateria completa (apresentação, perfis e datas) todo dia às 03:17 no main; não libera nem bloqueia versão (o registrar só roda em push) | `.github/workflows/testes.yml` | `etapa5-diversos.test.js` (configuração do workflow; o disparo só se vê no GitHub) | ✅ |
 | PRINTS-01 | As telas principais (Início, Resumo, Comparativos, Cupons, Estoque, Validade, Pedido, Notas, Hoje, Campanhas, Comissionamento, Resultado, Configurações) não mudam de layout sem querer, no computador e no celular (relógio fixo 20/11/2026 15:30; referências geradas no GitHub) | `playwright.visual.config.js`, `tests/visual/relogio-fixo.js`, `.github/workflows/prints.yml` | `tests/visual/telas.spec.js` | ✅ |
@@ -874,7 +875,7 @@ Todos os da lista A foram conferidos no código, um por um.
 | N-03 | ~~Apresentação com datas pelo relógio do servidor (notas de saída, lotes, conversas…): em outro "hoje" as notas ficavam fora do período~~ — **corrigido** (`DEMO.agora()`) | DEMO-AGORA-01 | `server.js` |
 | N-04 | Testes frágeis pela data (corrigidos): "mês atual" com vendas (no 1º do mês antes da 1ª venda e em 01/01 ele está vazio — `__mesComVenda`), BANCO-09 no "mês anterior" (no dia 30/11 é outubro, antes do banco de horas: fixo em nov/2026), "outro mês" por `maxDay − 60` (no último dia ainda é o mês anterior), o digitado no cartão de feriados que se perdia quando a tela se redesenhava ao abrir | DATA-03 | `banco-horas.spec`, `regras.spec`, `contas.spec`, `comissao-periodo.spec`, `meta-evolucao.spec` |
 | N-06 | Teste frágil pela hora (corrigido): o Rendimento da equipe esperava o mês das últimas vendas "em andamento" na ficha, mas no dia 1º de manhã a pessoa ainda não vendeu e o mês nem aparece | DATA-03 | `equipe-fidelidade.spec` |
-| N-05 | Para saber: no 1º do mês antes da 1ª venda (e em 01/01), o herói do Início ainda mostra a meta do mês que acabou (o mês das últimas vendas), enquanto "Mês atual" nos filtros já mostra o mês novo vazio — confirmar com o dono | PER-CAL-01 | `inicio.js` |
+| N-05 | ~~No 1º do mês antes da 1ª venda (e em 01/01), o herói do Início ainda mostrava a meta do mês que acabou~~ — **decidido pelo dono (01/12/2026): sempre o mês corrente** | META-MES-01 | `visaodono.js` |
 
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |
@@ -948,8 +949,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 84 | 81 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 66 | 65 | 1 | 0 |
-| **Total** | **613** | **598 (98%)** | **15 (2%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 67 | 66 | 1 | 0 |
+| **Total** | **614** | **599 (98%)** | **15 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

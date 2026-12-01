@@ -46,7 +46,7 @@ test('Quadros: sem barra lateral (estado só na cor do texto e na marca kpi-bom/
   await expect(page.locator('main .g-kpi')).toHaveCount(0);
   const ritmo = her.locator('.heroi-linha', { hasText: 'No ritmo de agora' });
   if (await ritmo.count()) {
-    const bate = +(await her.getAttribute('data-proj-meta')) >= (await page.evaluate(() => TS.metaCalc(TS.dayToIso(TS.db.maxDay).slice(0, 7)).valor));
+    const bate = +(await her.getAttribute('data-proj-meta')) >= (await page.evaluate(() => TS.metaCalc(TS.hojeSP().slice(0, 7)).valor));
     await expect(ritmo).toHaveClass(bate ? /\bpos\b/ : /\bneg\b/);
     expect(await ritmo.evaluate((el) => getComputedStyle(el).color)).toBe(bate ? good : bad);
   }

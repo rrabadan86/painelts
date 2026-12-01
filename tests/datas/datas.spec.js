@@ -75,3 +75,15 @@ test('DATA-02: meta e projeção do mês com valores possíveis (sem divisão po
   if (pct != null && pct !== '') { expect(Number.isFinite(+pct)).toBe(true); expect(+pct).toBeGreaterThanOrEqual(0); expect(+pct).toBeLessThan(20); }
   expect(erros).toEqual([]);
 });
+
+test('META-MES-01: o Início mostra a meta do mês corrente, mesmo no dia 1º antes da primeira venda e em 01/01 (loja fechada)', async ({ page }, info) => {
+  const erros = [];
+  const hoje = await abrir(page, info, erros);
+  await page.evaluate(() => { location.hash = '#inicio'; });
+  const her = page.locator('main .ini-heroi');
+  await expect(her).toBeVisible({ timeout: 30000 });
+  const nomeMes = await page.evaluate((h) => TS.MESES_LONGOS[+h.slice(5, 7) - 1], hoje);
+  await expect(her).toContainText(new RegExp(`Meta de ${nomeMes}`, 'i'));
+  await conferirTela(page, 'Início (mês corrente)');
+  expect(erros).toEqual([]);
+});
