@@ -5,7 +5,7 @@ const { test, expect } = require('./_base');
 test('DRE-COMPRAS-01: ⓘ em cada linha e as notas das compras do mês', async ({ page }) => {
   await page.goto('/apresentacao');
   await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
-  await page.evaluate(() => { const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); TS.state.dreMes = d.toISOString().slice(0, 7); location.hash = '#dre'; });
+  await page.evaluate(() => { const d = new Date(TS.hojeSP().slice(0, 7) + '-01T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); TS.state.dreMes = d.toISOString().slice(0, 7); /* o mês anterior pelo dia de Brasília (das 21h às 24h o UTC já está no mês seguinte) */ location.hash = '#dre'; });
   const lin = page.locator('main tr', { hasText: '(+) Compras do mês' }).first();
   await expect(lin).toBeVisible({ timeout: 20000 });
   // toda linha da DRE do mês com nome tem o ⓘ

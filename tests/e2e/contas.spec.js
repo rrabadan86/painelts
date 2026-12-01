@@ -160,10 +160,11 @@ test('CUP-01: Cupons usa a conta oficial — cupons e itens iguais aos do Resumo
   // total da árvore (por dia e cupom) = os mesmos cupons e itens
   const tot = page.locator('.cupons-t tfoot td');
   const txt = await tot.allInnerTexts();
-  const nums = txt.slice(-3).map(num);
+  const nums = txt.slice(-3).map((t) => num(t.split('\n')[0])); // o valor pago é a 1ª linha (embaixo vêm o preço cheio e o desconto, CUP-DESC-01)
   expect(nums[0]).toBe(of.cupons);
   expect(nums[1]).toBe(of.itens);
-  expect(Math.abs(nums[2] - of.vt)).toBeLessThan(0.05);
+  const pagoTot = num(await tot.last().locator('.cup-val > b').textContent()); // no celular a célula fica escondida (innerText sem quebras)
+  expect(Math.abs(pagoTot - of.vt)).toBeLessThan(0.05);
   // lista de itens: o total também
   await page.locator('main .seg button', { hasText: 'Lista de itens' }).click();
   const tf = await page.locator('main table tfoot, main .lmob-total').first().innerText(); // no celular, o total da lista em linhas (LMOB-03)

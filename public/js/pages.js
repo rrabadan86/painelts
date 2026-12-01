@@ -1276,18 +1276,24 @@
     if (temCli) for (const i of base) { const ch = TS.chaveCupom(i); if (TS.contaFat(i) && clientes.has(ch)) cpfSet.add(ch); }
     const nCup = M.cupons, nCpf = cpfSet.size, nItens = M.qtd;
     const subCli = temCli ? ` · ${fmt.int(nCpf)} de ${fmt.int(nCup)} cupons com cliente identificado (clique no CPF/CNPJ para abrir a ficha)` : '';
-    // redesenho: o tamanho do período em números, antes da lista
-    // (sem um "valor dos cupons": a soma crua dos itens inclui taxas e itens de R$ 0,01 e daria um número diferente do
-    // faturamento do Resumo — um número por fato; o valor de cada dia e cupom está na lista)
+    // redesenho: o tamanho do período em números, antes da lista. O valor pago é a conta oficial (TS.metricas, sem taxas
+    // nem itens de R$ 0,01 — o mesmo faturamento do Resumo), com preço cheio − descontos embaixo (CUP-DESC-01)
+    const contaD = TS.contaDescontos(base);
     root.append(h('div', { class: 'cup-topo' }, TS.heroi([
       { rot: 'Cupons no período', num: fmt.int(nCup), linhas: [`${fmt.int(nItens)} ${nItens === 1 ? 'item vendido' : 'itens vendidos'}`], dica: 'Cada venda (cupom) do período escolhido nos filtros, a mesma conta dos Atendimentos do Resumo. Itens = quantidade vendida, a mesma base do PMA e do IPA. Não contam: linhas de taxa (serviço, entrega) e itens a R$ 0,01 (resgate de pontos, brinde); consumível sem controle de estoque (ex.: saco de amostra) entra no valor, mas não como item. Essas linhas aparecem na lista marcadas "não conta".' },
+      { rot: 'Valor pago', num: fmt.brl0(M.vt), linhas: [contaD || 'sem descontos no período'], dica: 'O que os clientes pagaram no período, já com os descontos: o mesmo faturamento do Resumo (sem taxas e sem itens a R$ 0,01). Embaixo, a conta: preço cheio − descontos dados no caixa = pago.' },
       temCli ? { rot: 'Com cliente identificado', num: fmt.pct(nCup ? nCpf / nCup : null, 0), linhas: [`${fmt.int(nCpf)} de ${fmt.int(nCup)} cupons com CPF/CNPJ`], dica: 'Cupons em que a venda teve o CPF ou CNPJ do cliente (vêm dos XMLs das notas). Clique no CPF/CNPJ na lista para abrir a ficha do cliente.' } : null,
     ], { titulo: 'Vendas do período' })));
     if (modoCup === 'lista') {
-      const det = base.map((i) => {
+      // cupons com desconto (CUP-DESC-02): o filtro mostra todos os itens desses cupons
+      const cupDesc = new Set();
+      for (const i of base) if (TS.contaFat(i) && temDesc(descLinha(i))) cupDesc.add(TS.chaveCupom(i));
+      const det = base.filter((i) => !state.cupSoDesc || cupDesc.has(TS.chaveCupom(i))).map((i) => {
         const cl = cliDe(i);
-        return { cupom: db.cupom[i], data: db.iso[i], produto: db.D.descricao[db.desc[i]] + naoConta(i), qtd: db.qtd[i], grupo: db.D.grupoC[db.grupoC[i]], cat: db.D.cat[db.cat[i]], vendedor: db.D.vendedor[db.vend[i]], vt: db.vt[i], cl, doc: cl ? cl.cpf + ' ' + docTxt(cl.cpf) + ' ' + cl.nome : '' };
+        const conta = TS.contaFat(i);
+        return { cupom: db.cupom[i], data: db.iso[i], produto: db.D.descricao[db.desc[i]] + naoConta(i), qtd: db.qtd[i], grupo: db.D.grupoC[db.grupoC[i]], cat: db.D.cat[db.cat[i]], vendedor: db.D.vendedor[db.vend[i]], vt: db.vt[i], desc: conta ? descLinha(i) : 0, un: conta ? unidadeTxt(i) : '', cl, doc: cl ? cl.cpf + ' ' + docTxt(cl.cpf) + ' ' + cl.nome : '' };
       });
+      const valorL = (r) => { const v = valorDesc(r.vt || 0, r.desc, { cheioTxt: r.un, semDesc: r.un || null }); v.classList.add('empilha'); return v; }; // lista com 8 colunas: preço cheio e desconto em linhas (LARG-01)
       const tabDet = TS.table({
         cols: [
           // data e cupom na mesma célula: com as 9 colunas a lista rolava de lado no computador (PASSADA-2/LARG-01)
@@ -1295,27 +1301,49 @@
           temCli ? { key: 'doc', label: 'CPF/CNPJ', align: 'l', title: 'CPF ou CNPJ informado na nota e o cliente do cadastro com esse documento. Vazio = venda sem CPF.', render: (r) => docCupom(r.cl), sortVal: (r) => r.doc } : null,
           { key: 'produto', label: 'Produto', align: 'l', wrap: true, title: 'Item vendido, como está no AppNext. "não conta" = taxa, item a R$ 0,01 ou consumível sem controle: aparece, mas fica fora dos totais.' },
           { key: 'qtd', label: 'Qtd', fmt: fmt.int, title: 'Quantidade do item no cupom (no chá a granel, os pacotes vendidos).' },
-          { key: 'grupo', label: 'Grupo', align: 'l', title: 'Grupo do produto no AppNext, como sai nas vendas (o mesmo do filtro Grupo).' },
-          { key: 'cat', label: 'Categoria', align: 'l', wrap: true, title: 'Categoria do produto no AppNext (o mesmo do filtro Categoria).' },
+          // grupo e categoria na mesma célula: com o valor pago + desconto (CUP-DESC-01) a lista rolava de lado (LARG-01)
+          { key: 'grupo', label: 'Grupo · categoria', align: 'l', wrap: true, title: 'Grupo do produto no AppNext, como sai nas vendas (o mesmo do filtro Grupo) e, embaixo, a categoria (o mesmo do filtro Categoria).', render: (r) => h('span', null, r.grupo || '—', r.cat ? h('small', { class: 'est-tam' }, r.cat) : null) },
           { key: 'vendedor', label: 'Vendedor', align: 'l', title: 'Quem está como vendedor do cupom na planilha de vendas do AppNext.' },
-          { key: 'vt', label: 'Valor', fmt: fmt.brl, title: 'Valor do item já com o desconto, como entra no faturamento.' },
+          { key: 'vt', label: 'Valor pago', render: valorL, title: 'Valor do item já com o desconto, como entra no faturamento. Embaixo, o preço de cada unidade e, quando houve desconto, ele riscado e o desconto (R$ e %).' },
         ].filter(Boolean),
         rows: det, sortKey: 'data', pageSize: 50, maxHeight: 'free', search: 'Buscar produto, vendedor, CPF…', searchKeys: ['produto', 'vendedor', 'grupo', 'cat', 'doc', 'cupom'],
         total: { data: `${fmt.int(nCup)} cupons`, vt: M.vt, qtd: nItens }, // os mesmos números de cima (sem as linhas que não contam)
         // celular (LMOB-03): produto e valor em cima; quantidade, grupo, cupom, data, vendedora e cliente embaixo
         linhaMob: (r) => h('div', null,
-          h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, r.produto), h('span', { class: 'lmob-val' }, fmt.brl(r.vt || 0))),
+          h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, r.produto), h('span', { class: 'lmob-val' }, valorL(r))),
           h('div', { class: 'lmob-l2' }, h('span', null, `${fmt.int(r.qtd)} × ${r.grupo || r.cat || ''}`), h('span', null, `cupom ${r.cupom} · ${fmt.date(r.data)}`), h('span', null, TS.msgWpp.nomeProprio(r.vendedor) || r.vendedor),
             temCli && r.cl ? docCupom(r.cl) : null)),
         totalMob: (t) => h('div', { class: 'lmob-total lmob-l1' }, h('span', null, `${t.data} · ${fmt.int(t.qtd)} itens`), h('span', { class: 'lmob-val' }, fmt.brl(t.vt || 0))),
       });
-      root.append(TS.cardWithTools('Cupons do período', 'Todos os itens vendidos' + subCli, h('div', { class: 'table-tools' }, tabDet.searchBox, segCup), tabDet));
+      root.append(TS.cardWithTools('Cupons do período', 'Todos os itens vendidos' + subCli, h('div', { class: 'table-tools' }, tabDet.searchBox, segCup, chipSoDesc(cupDesc.size, () => TS.render())), tabDet));
     } else {
       const arv = arvoreCupons(base, temCli ? cliDe : null);
-      root.append(TS.cardWithTools('Cupons do período', 'Clique em + no dia para ver os cupons e no cupom para ver os itens' + subCli, h('div', { class: 'table-tools' }, arv.busca, segCup), arv.tools, arv));
+      root.append(TS.cardWithTools('Cupons do período', 'Clique em + no dia para ver os cupons e no cupom para ver os itens. Valor pago = o que o cliente pagou; embaixo, o preço cheio riscado e o desconto' + subCli, h('div', { class: 'table-tools' }, arv.busca, segCup), arv.tools, arv));
       nfsDaLoja().then((j) => { if (j && j.notas && j.notas.length) arv.marcarNFe(j.notas); });
     }
   };
+
+  // CUP-DESC-01 (mockup aprovado pelo dono em 01/12/2026): valor pago em destaque e, embaixo, o preço cheio riscado e o
+  // desconto (R$ e %); no item, o preço de cada unidade. Desconto da linha pela mesma regra de TS.descontos (core.js).
+  const descLinha = (i) => { const db = TS.db; return Math.max(0, (db.du[i] || 0) * (TS.descontoPorUnidade() ? db.qtd[i] || 0 : 1)); };
+  const temDesc = (d) => d > 0.004;
+  /** valor pago + (embaixo) preço cheio riscado e "− R$ x (y%)"; sem desconto, `semDesc` (ex.: "2 × R$ 5,90") ou nada */
+  function valorDesc(pago, desc, { cheioTxt, semDesc } = {}) {
+    const det = temDesc(desc)
+      ? h('span', { class: 'cup-det' }, h('s', { class: 'cup-cheio' }, cheioTxt || fmt.brl(pago + desc)), h('span', { class: 'cup-sep' }, ' · '), h('span', { class: 'cup-desc' }, `− ${fmt.brl(desc)} (${fmt.pct(desc / (pago + desc), 1)})`))
+      : semDesc ? h('span', { class: 'cup-det' }, semDesc) : null;
+    return h('span', { class: 'cup-val', title: temDesc(desc) ? `Preço cheio ${fmt.brl(pago + desc)} − desconto ${fmt.brl(desc)} = pago ${fmt.brl(pago)}` : null }, h('b', null, fmt.brl(pago)), det);
+  }
+  /** "2 × R$ 5,90" — o preço de cada unidade (antes o total da linha aparecia como se fosse o de cada um) */
+  const unidadeTxt = (i) => { const db = TS.db, q = db.qtd[i] || 0, vu = db.vu[i] != null ? db.vu[i] : q ? (db.vt[i] || 0) / q : 0; return `${fmt.int(q)} × ${fmt.brl(vu)}`; };
+
+  /** botão "Só cupons com desconto (N)" (CUP-DESC-02): liga/desliga state.cupSoDesc e redesenha a lista */
+  function chipSoDesc(n, depois) {
+    const b = h('button', { type: 'button', class: 'chip' + (state.cupSoDesc ? ' on' : ''), 'aria-pressed': String(!!state.cupSoDesc), 'data-so-desc': '',
+      title: 'Mostra só os cupons em que houve desconto no caixa (o valor pago ficou abaixo do preço cheio).' }, `Só cupons com desconto (${fmt.int(n)})`);
+    b.addEventListener('click', () => { state.cupSoDesc = !state.cupSoDesc; b.classList.toggle('on', !!state.cupSoDesc); b.setAttribute('aria-pressed', String(!!state.cupSoDesc)); depois(); });
+    return b;
+  }
 
   /** Dia → Cupom fiscal → itens */
   /** linha que não entra na conta oficial (contas.js): mostrada na lista, marcada, fora dos totais */
@@ -1336,12 +1364,12 @@
     for (const i of idx) {
       const d = db.iso[i];
       let dia = dias.get(d);
-      if (!dia) dias.set(d, (dia = { d, cupons: new Map(), vt: 0, qtd: 0 }));
+      if (!dia) dias.set(d, (dia = { d, cupons: new Map(), vt: 0, qtd: 0, desc: 0 }));
       const k = TS.chaveCupom(i);
       let c = dia.cupons.get(k);
-      if (!c) dia.cupons.set(k, (c = { k, num: db.cupom[i], loja: db.D.loja[db.loja[i]], min: db.min[i] ?? null, itens: [], vt: 0, qtd: 0, vend: new Set() }));
-      const conta = TS.contaFat(i), vi = conta ? db.vt[i] || 0 : 0, qi = conta ? TS.qtdItem(i) : 0;
-      c.itens.push(i); c.vt += vi; c.qtd += qi; if (conta) c.conta = true;
+      if (!c) dia.cupons.set(k, (c = { k, num: db.cupom[i], loja: db.D.loja[db.loja[i]], min: db.min[i] ?? null, itens: [], vt: 0, qtd: 0, desc: 0, vend: new Set() }));
+      const conta = TS.contaFat(i), vi = conta ? db.vt[i] || 0 : 0, qi = conta ? TS.qtdItem(i) : 0, di = conta ? descLinha(i) : 0;
+      c.itens.push(i); c.vt += vi; c.qtd += qi; c.desc += di; dia.desc += di; if (conta) c.conta = true;
       if (c.min == null && db.min[i] != null) c.min = db.min[i];
       const v = db.D.vendedor[db.vend[i]];
       if (v && !/^SEM VENDEDOR$/i.test(v)) c.vend.add(v);
@@ -1368,43 +1396,50 @@
     };
     // celular (CUP-MOB-01, pedido do dono 24/11/2026): só a 1ª coluna aparece; cada linha leva embaixo do nome o que
     // estava nas outras colunas (hora, vendedora, CPF, itens) e o valor à direita, sem cortar o nome do item
-    const mob = (esq, dir) => h('span', { class: 'cup-mob' }, h('span', { class: 'cup-mob-l' }, ...esq.filter(Boolean).flatMap((x, k) => (k ? [' · ', x] : [x]))), dir != null ? h('b', { class: 'cup-mob-v' }, dir) : null);
+    const mob = (esq, dir) => h('span', { class: 'cup-mob' }, h('span', { class: 'cup-mob-l' }, ...esq.filter(Boolean).flatMap((x, k) => (k ? [' · ', x] : [x]))), dir != null ? (typeof dir === 'string' ? h('b', { class: 'cup-mob-v' }, dir) : h('span', { class: 'cup-mob-v' }, dir)) : null);
+    // "Só cupons com desconto" (CUP-DESC-02, pedido do dono de 01/12/2026)
+    const nComDesc = ordem.reduce((s, dia) => s + [...dia.cupons.values()].filter((c) => c.conta && temDesc(c.desc)).length, 0);
+    const cupOk = (c) => (!q || c.itens.some(casa)) && (!state.cupSoDesc || temDesc(c.desc));
+    /** item: o pago; embaixo o preço de cada unidade (riscado, com o desconto, quando houve); taxa e brinde só o valor */
+    const valorItem = (i) => (TS.contaFat(i) ? valorDesc(db.vt[i] || 0, descLinha(i), { cheioTxt: unidadeTxt(i), semDesc: unidadeTxt(i) }) : h('span', { class: 'cup-val' }, h('b', null, fmt.brl(db.vt[i] || 0))));
     function paint() {
       tbl.textContent = '';
       const d = TS.dica;
-      tbl.append(h('thead', null, h('tr', null, h('th', { class: 'l sticky-col' }, 'Dia / Cupom / Produto', d('Abra o dia (+) para ver os cupons dele e o cupom para ver os itens vendidos.')), h('th', { class: 'l' }, 'Hora', d('Hora em que o cupom foi emitido no caixa.')), cliDe ? h('th', { class: 'l' }, 'CPF/CNPJ', d('CPF ou CNPJ informado na nota e o cliente do cadastro com esse documento. Vazio = venda sem CPF.')) : null, h('th', { class: 'l' }, 'Vendedor', d('Quem está como vendedor do cupom na planilha de vendas do AppNext.')), h('th', { class: 'l' }, 'Grupo', d('Grupo do produto no AppNext, como sai nas vendas.')), h('th', null, 'Cupons', d('Cupons do dia (atendimentos). Cupom só com itens que não contam fica fora.')), h('th', null, 'Itens', d('Itens vendidos, pela mesma conta do Resumo (sem as linhas marcadas "não conta").')), h('th', null, 'Valor', d('Valor vendido já com os descontos: a mesma conta do faturamento do Resumo.')))));
+      tbl.append(h('thead', null, h('tr', null, h('th', { class: 'l sticky-col' }, 'Dia / Cupom / Produto', d('Abra o dia (+) para ver os cupons dele e o cupom para ver os itens vendidos.')), h('th', { class: 'l' }, 'Hora', d('Hora em que o cupom foi emitido no caixa.')), cliDe ? h('th', { class: 'l' }, 'CPF/CNPJ', d('CPF ou CNPJ informado na nota e o cliente do cadastro com esse documento. Vazio = venda sem CPF.')) : null, h('th', { class: 'l' }, 'Vendedor', d('Quem está como vendedor do cupom na planilha de vendas do AppNext.')), h('th', { class: 'l' }, 'Grupo', d('Grupo do produto no AppNext, como sai nas vendas.')), h('th', null, 'Cupons', d('Cupons do dia (atendimentos). Cupom só com itens que não contam fica fora.')), h('th', null, 'Itens', d('Itens vendidos, pela mesma conta do Resumo (sem as linhas marcadas "não conta").')), h('th', null, 'Valor pago', d('O que o cliente pagou, já com os descontos: a mesma conta do faturamento do Resumo. Embaixo, quando houve desconto, o preço cheio riscado e o desconto (R$ e % do preço cheio); no item, o preço de cada unidade.')))));
       const tb = h('tbody');
-      let mostrados = 0, totC = 0, totI = 0, totV = 0;
-      const lista = q ? ordem.filter((dia) => [...dia.cupons.values()].some((c) => c.itens.some(casa))) : ordem;
+      let mostrados = 0, totC = 0, totI = 0, totV = 0, totD = 0;
+      const filtra = q || state.cupSoDesc;
+      const lista = filtra ? ordem.filter((dia) => [...dia.cupons.values()].some(cupOk)) : ordem;
       for (const dia of lista) {
-        const cups = [...dia.cupons.values()].filter((c) => !q || c.itens.some(casa)).sort((a, b) => (a.min ?? 9999) - (b.min ?? 9999) || a.num - b.num);
-        const vt = q ? cups.reduce((s, c) => s + c.vt, 0) : dia.vt, qtd = q ? cups.reduce((s, c) => s + c.qtd, 0) : dia.qtd;
-        const nC = q ? cups.filter((c) => c.conta).length : dia.nCup;
-        totC += nC; totI += qtd; totV += vt;
+        const cups = [...dia.cupons.values()].filter(cupOk).sort((a, b) => (a.min ?? 9999) - (b.min ?? 9999) || a.num - b.num);
+        const vt = filtra ? cups.reduce((s, c) => s + c.vt, 0) : dia.vt, qtd = filtra ? cups.reduce((s, c) => s + c.qtd, 0) : dia.qtd;
+        const dd = filtra ? cups.reduce((s, c) => s + c.desc, 0) : dia.desc;
+        const nC = filtra ? cups.filter((c) => c.conta).length : dia.nCup;
+        totC += nC; totI += qtd; totV += vt; totD += dd;
         if (mostrados >= limite) continue;
         mostrados++;
         const kD = 'd' + dia.d;
         const wd = new Date(dia.d + 'T12:00:00Z').toLocaleDateString('pt-BR', { weekday: 'short', timeZone: 'UTC' }).replace('.', '');
-        tb.append(h('tr', { class: 'lv0' }, h('td', { class: 'l sticky-col tree-l' }, h('span', { class: 'tree-cell' }, btn(kD, dia.d), h('span', null, `${fmt.date(dia.d)} · ${wd}`, mob([`${fmt.int(nC)} cupons`, `${fmt.int(qtd)} itens`], fmt.brl(vt))))),
-          h('td'), cliDe ? h('td') : null, h('td'), h('td'), h('td', null, fmt.int(nC)), h('td', null, fmt.int(qtd)), h('td', null, fmt.brl(vt))));
+        tb.append(h('tr', { class: 'lv0' }, h('td', { class: 'l sticky-col tree-l' }, h('span', { class: 'tree-cell' }, btn(kD, dia.d), h('span', null, `${fmt.date(dia.d)} · ${wd}`, mob([`${fmt.int(nC)} ${nC === 1 ? 'cupom' : 'cupons'}`, `${fmt.int(qtd)} ${qtd === 1 ? 'item' : 'itens'}`], valorDesc(vt, dd))))),
+          h('td'), cliDe ? h('td') : null, h('td'), h('td'), h('td', null, fmt.int(nC)), h('td', null, fmt.int(qtd)), h('td', null, valorDesc(vt, dd))));
         if (!aberto.has(kD) && !q) continue;
         for (const c of cups) {
           const kC = `${kD}|${c.k}`;
           const nf = nfe.get(c.num + '|' + dia.d);
           tb.append(h('tr', { class: 'lv1' }, h('td', { class: 'l sticky-col tree-l n1' }, h('span', { class: 'tree-cell' }, btn(kC, 'cupom ' + c.num), h('span', null, nf ? h('span', null, 'Nota fiscal ', h('button', { type: 'button', class: 'cpf-link', title: `NF-e ${nf.numero}${nf.natOp ? ' · ' + nf.natOp : ''}${nf.dest && nf.dest.nome ? ' · ' + nf.dest.nome : ''}. Clique para ver a nota, o XML e o DANFE.`, onclick: (e) => { e.stopPropagation(); if (TS.abrirNFe) TS.abrirNFe(nf.chave); } }, String(c.num)), varias ? h('small', { class: 'muted' }, ` · ${c.loja}`) : null)
               : h('span', null, `Cupom ${c.num}`, varias ? h('small', { class: 'muted' }, ` · ${c.loja}`) : null),
-              mob([hhmm(c.min), [...c.vend].join(', ') || null, cliDe && cliDe(c.itens[0]) ? docCupom(cliDe(c.itens[0])) : null, `${fmt.int(c.qtd)} ${c.qtd === 1 ? 'item' : 'itens'}`], fmt.brl(c.vt))))),
-            h('td', { class: 'l' }, hhmm(c.min)), cliDe ? h('td', { class: 'l' }, docCupom(cliDe(c.itens[0]))) : null, h('td', { class: 'l' }, [...c.vend].join(', ') || '—'), h('td'), h('td'), h('td', null, fmt.int(c.qtd)), h('td', null, fmt.brl(c.vt))));
+              mob([hhmm(c.min), [...c.vend].join(', ') || null, cliDe && cliDe(c.itens[0]) ? docCupom(cliDe(c.itens[0])) : null, `${fmt.int(c.qtd)} ${c.qtd === 1 ? 'item' : 'itens'}`], valorDesc(c.vt, c.desc))))),
+            h('td', { class: 'l' }, hhmm(c.min)), cliDe ? h('td', { class: 'l' }, docCupom(cliDe(c.itens[0]))) : null, h('td', { class: 'l' }, [...c.vend].join(', ') || '—'), h('td'), h('td'), h('td', null, fmt.int(c.qtd)), h('td', null, valorDesc(c.vt, c.desc))));
           if (!aberto.has(kC)) continue;
           for (const i of c.itens) {
             tb.append(h('tr', { class: 'lv2' + (casa(i) ? '' : ' fora') }, h('td', { class: 'l sticky-col tree-l n2 wrap' }, h('span', { class: 'tree-cell' }, h('span', { class: 'tree-sp' }), h('span', null, db.D.descricao[db.desc[i]], naoContaEl(i),
-                mob([db.D.vendedor[db.vend[i]], db.D.grupoC[db.grupoC[i]]], `${fmt.int(db.qtd[i])} × ${fmt.brl(db.vt[i])}`)))),
-              h('td'), cliDe ? h('td') : null, h('td', { class: 'l' }, db.D.vendedor[db.vend[i]]), h('td', { class: 'l' }, db.D.grupoC[db.grupoC[i]]), h('td'), h('td', null, fmt.int(db.qtd[i])), h('td', null, fmt.brl(db.vt[i]))));
+                mob([db.D.vendedor[db.vend[i]], db.D.grupoC[db.grupoC[i]]], valorItem(i))))),
+              h('td'), cliDe ? h('td') : null, h('td', { class: 'l' }, db.D.vendedor[db.vend[i]]), h('td', { class: 'l' }, db.D.grupoC[db.grupoC[i]]), h('td'), h('td', null, fmt.int(db.qtd[i])), h('td', null, valorItem(i))));
           }
         }
       }
       if (!lista.length) tb.append(h('tr', null, h('td', { colspan: cliDe ? 8 : 7, class: 'l muted' }, 'Nada encontrado.')));
-      tbl.append(tb, h('tfoot', null, h('tr', null, h('td', { class: 'l sticky-col' }, `Total · ${fmt.int(lista.length)} dias`, mob([`${fmt.int(totC)} cupons`, `${fmt.int(totI)} itens`], fmt.brl(totV))), h('td'), cliDe ? h('td') : null, h('td'), h('td'), h('td', null, fmt.int(totC)), h('td', null, fmt.int(totI)), h('td', null, fmt.brl(totV)))));
+      tbl.append(tb, h('tfoot', null, h('tr', null, h('td', { class: 'l sticky-col' }, `Total · ${fmt.int(lista.length)} dias`, mob([`${fmt.int(totC)} cupons`, `${fmt.int(totI)} itens`], valorDesc(totV, totD))), h('td'), cliDe ? h('td') : null, h('td'), h('td'), h('td', null, fmt.int(totC)), h('td', null, fmt.int(totI)), h('td', null, valorDesc(totV, totD)))));
       mais.textContent = '';
       if (lista.length > limite) mais.append(`Mostrando ${limite} de ${lista.length} dias `, h('button', { type: 'button', class: 'btn', onclick: () => { limite += 31; paint(); } }, 'Mostrar mais dias'));
     }
@@ -1429,7 +1464,8 @@
     box.tools = h('div', { class: 'table-tools', style: { marginBottom: '8px' } },
       h('button', { type: 'button', class: 'btn', onclick: () => { ordem.slice(0, limite).forEach((d) => aberto.add('d' + d.d)); paint(); } }, 'Abrir dias'),
       h('button', { type: 'button', class: 'btn', onclick: () => { ordem.slice(0, limite).forEach((d) => { aberto.add('d' + d.d); d.cupons.forEach((c) => aberto.add(`d${d.d}|${c.k}`)); }); paint(); } }, 'Expandir tudo'),
-      h('button', { type: 'button', class: 'btn', onclick: () => { aberto.clear(); paint(); } }, 'Recolher'));
+      h('button', { type: 'button', class: 'btn', onclick: () => { aberto.clear(); paint(); } }, 'Recolher'),
+      chipSoDesc(nComDesc, () => paint()));
     return box;
   }
 

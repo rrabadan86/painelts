@@ -2005,6 +2005,22 @@ body.com-camada .ped-barra { display: none; }
 .nf-botoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0 4px; }
 .cli-tag.t-nfe { background: #e7eefb; color: #1F4FA0; text-decoration: none; margin-left: 6px; cursor: pointer; }
 .cupons-t .cpf-link { font-size: 12px; }
+/* CUP-DESC-01: valor pago com o preço cheio riscado e o desconto embaixo */
+.cup-val { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
+.cup-det { font-size: 12px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.cup-cheio { text-decoration: line-through; }
+.cup-desc { color: var(--bad); font-weight: 600; }
+/* preço cheio e desconto sempre em linhas embaixo do valor: numa linha só a coluna alargava e a tabela rolava de lado (LARG-01) */
+.cup-val .cup-det { display: flex; flex-direction: column; align-items: flex-end; }
+.cup-val .cup-sep { display: none; }
+@media (max-width: 860px) {
+  /* celular: preço cheio e desconto em linhas, sem alargar a coluna do valor (o detalhe do cupom ficava espremido) */
+  .cup-mob-v .cup-det, .lmob-val .cup-det { display: flex; flex-direction: column; align-items: flex-end; }
+  .cup-mob-v .cup-sep, .lmob-val .cup-sep { display: none; }
+  /* a conta do valor pago ocupa a largura toda no herói dos Cupons */
+  .cup-topo .heroi-cols > .heroi-col { grid-column: 1 / -1; }
+  .cup-topo .heroi-cols > .heroi-col + .heroi-col { padding-top: 12px; border-top: 1px solid var(--line); }
+}
 
 /* ---- Produtos por lucro: visões de colunas (Resumo cabe na tela) ---- */
 .est-lucro-ctl { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; margin-bottom: 8px; }
