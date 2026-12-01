@@ -327,9 +327,10 @@ test('Escala → ajuste manual: "Vale para" pontual ou repetindo nos próximos',
     const ant = page.locator('.escm-seta[aria-label="Semana anterior"]');
     await expect(ant).toBeVisible();
     while (await ant.isEnabled()) await ant.click();
-    await page.locator('.escm-dia:not([disabled])', { hasText: /pess\./ }).first().click(); // o 1º dia com a loja aberta
+    await page.locator('.escm-dia:not([disabled]):not(.viz)', { hasText: /pess\./ }).first().click(); // o 1º dia do mês com a loja aberta (não o do mês vizinho)
   }
-  const cel = page.locator(CEL_TRAB).first();
+  // um dia do próprio mês: o dia do mês vizinho (mais claro, ESC-VIZ-01) guarda o ajuste lá e não tem "nos próximos" daqui
+  const cel = page.locator(CEL_TRAB).and(page.locator(':not(.viz)')).first();
   await expect(cel).toBeVisible();
   await cel.evaluate((td) => td.click());
   const ed = page.locator('.aj-editor');
