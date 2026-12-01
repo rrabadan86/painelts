@@ -60,6 +60,18 @@ test('CAMP-RET-LISTA-01: tocar no faturamento ou no "voltaram" abre quem voltou,
   const det = jan.locator('details.cp-volt-det').first();
   await det.locator('summary').click();
   await expect(det.locator('.cp-volt-l li').first()).toContainText('cupom');
+  // CAMP-RET-DIAS-01: há quantos dias estava sem comprar (ou primeira compra) e quantos dias depois da mensagem
+  await expect(det.locator('.cp-volt-dias').first()).toContainText(/(depois da compra anterior|primeira compra) · \d+ dias? depois da mensagem/);
+  await expect(jan).toContainText(/\d+ dias?|primeira compra/);
+  // a conta: a compra anterior do cliente é a última antes da compra (qualquer compra da ficha)
+  const conf = await page.evaluate(async () => {
+    const l = await TS.campanhasDaLoja();
+    const cup = (cpf) => { const c = TS.cli.porCPF.get(cpf); return c ? c.cupons : []; };
+    const g = TS.campRetorno.geral(l, cup, TS.todayDay(), TS.cliApi.noPeriodo());
+    const k = g.rec.compras[0]; const antes = cup(k.cpf).filter((x) => x.day < k.day).map((x) => x.day);
+    return { cpf: k.cpf, dias: antes.length ? k.day - Math.max(...antes) : null };
+  });
+  expect(conf.dias === null || conf.dias > 0).toBe(true);
   await expect(jan).toBeVisible();
   await semLixo(jan);
   const lado = await page.evaluate(() => { const w = document.querySelector('.cp-voltaram .table-wrap'); return w ? w.scrollWidth - w.clientWidth : 0; });
