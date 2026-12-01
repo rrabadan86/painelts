@@ -58,8 +58,9 @@ before(async () => {
   // vendas fictícias da apresentação: l1 inteira; l2 com a marca no nome dos produtos
   const partes = D.partes();
   const vendas = partes[0].vendas;
-  const ym = vendas[vendas.length - 1].data.slice(0, 7), conta = new Map();
-  for (const v of vendas) if (v.data.startsWith(ym) && v.vendedor && !/SEM VENDEDOR/i.test(v.vendedor)) conta.set(v.vendedor, (conta.get(v.vendedor) || 0) + 1);
+  // as vendedoras dos últimos 30 dias (no dia 1º o mês da última venda tem só uma vendedora e o teste ficava sem colegas)
+  const ult = vendas[vendas.length - 1].data, desde = new Date(Date.parse(ult + 'T12:00:00Z') - 30 * 864e5).toISOString().slice(0, 10), conta = new Map();
+  for (const v of vendas) if (v.data >= desde && v.vendedor && !/SEM VENDEDOR/i.test(v.vendedor)) conta.set(v.vendedor, (conta.get(v.vendedor) || 0) + 1);
   const vendedoras = [...conta].sort((a, b) => b[1] - a[1]).map(([n]) => n);
   euVend = vendedoras[0]; colegas = vendedoras.slice(1);
   B.substituirTudo('l1', vendas, { origem: 'teste' });

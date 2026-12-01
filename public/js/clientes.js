@@ -361,18 +361,29 @@
       movs.length ? h('div', { class: 'rfm-mov' }, h('b', null, 'Atenção: '), movs.map(([k, n]) => { const [a, b] = k.split('>'); return `${fmt.int(n)} ${n === 1 ? 'cliente passou' : 'clientes passaram'} de ${TS.RFM.por[a].nome} para ${TS.RFM.por[b].nome}`; }).join(' · '), '.') : null);
   }
   /** Indicadores: retenção por safra — dos clientes que compraram pela 1ª vez em cada mês, quantos % voltaram */
-  function cartaoSafras() {
-    const hoje = TS.todayDay(), JAN = [30, 60, 90, 180, 365];
+  /** retenção por safra (CLI-10): clientes pelo mês da 1ª compra (últimos ~13 meses); por janela (30, 60, 90, 180 e 365 dias)
+   *  `el` = quantos já tiveram aquele prazo inteiro e `v` = quantos deles voltaram a comprar dentro dele (uma compra depois do
+   *  dia da 1ª). Conta pura (sem página): [{ ym, n, el: [...], v: [...] }] dos 12 meses mais novos, do mais novo ao mais velho. */
+  const JAN_SAFRA = [30, 60, 90, 180, 365];
+  function retencaoSafras(lista, hoje) {
     const meses = new Map();
-    for (const c of TS.cli.lista) {
+    for (const c of lista || []) {
       if (c.primeira == null || c.primeira < hoje - 13 * 31) continue;
       const ym = TS.dayToIso(c.primeira).slice(0, 7);
-      const voltou = c.cupons.filter((k) => k.day > c.primeira).map((k) => k.day);
-      const x = meses.get(ym) || meses.set(ym, { n: 0, el: JAN.map(() => 0), v: JAN.map(() => 0) }).get(ym);
+      const voltou = (c.cupons || []).filter((k) => k.day > c.primeira).map((k) => k.day);
+      const x = meses.get(ym) || meses.set(ym, { ym, n: 0, el: JAN_SAFRA.map(() => 0), v: JAN_SAFRA.map(() => 0) }).get(ym);
       x.n++;
-      JAN.forEach((d, k) => { if (hoje - c.primeira >= d) { x.el[k]++; if (voltou.some((dd) => dd <= c.primeira + d)) x.v[k]++; } });
+      JAN_SAFRA.forEach((d, k) => { if (hoje - c.primeira >= d) { x.el[k]++; if (voltou.some((dd) => dd <= c.primeira + d)) x.v[k]++; } });
     }
-    const yms = [...meses.keys()].sort().reverse().slice(0, 12);
+    return [...meses.keys()].sort().reverse().slice(0, 12).map((ym) => meses.get(ym));
+  }
+  TS.retencaoSafras = retencaoSafras;
+  TS.JAN_SAFRA = JAN_SAFRA;
+  function cartaoSafras() {
+    const JAN = JAN_SAFRA;
+    const safras = retencaoSafras(TS.cli.lista, TS.todayDay());
+    const meses = new Map(safras.map((x) => [x.ym, x]));
+    const yms = safras.map((x) => x.ym);
     if (!yms.length) return TS.card('Retenção por safra', null, TS.empty('Sem clientes novos nos últimos 12 meses.'));
     const cor = (p) => `rgba(44, 82, 52, ${(0.08 + Math.min(1, p / 0.6) * 0.62).toFixed(2)})`;
     // celular (LMOB-05): só 30 dias, 90 dias e 1 ano (as 7 colunas rolavam de lado); o computador mostra as 5 janelas

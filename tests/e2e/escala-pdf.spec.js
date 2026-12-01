@@ -41,3 +41,30 @@ test('ESC-25: Exportar PDF da escala monta a página de impressão e abre a jane
   await page.waitForFunction(() => window.__impressoes.length === 2);
   await expect(page.locator('#impressao')).toHaveCount(1);
 });
+
+// BANCO-10 (parte do PDF da escala): o feriado trabalhado sai marcado "→ banco (B)" ou "→ pagar (P)", a folga pelo banco
+// sai "Folga (banco)" e o resumo do mês traz o saldo do banco de cada pessoa (coluna "Saldo do banco").
+test('BANCO-10: PDF da escala com o feriado → banco/pagar, a folga pelo banco e o saldo de cada pessoa', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__impressoes = [];
+    window.print = () => { const el = document.getElementById('impressao'); window.__impressoes.push(el ? { texto: el.innerText, saldo: el.querySelectorAll('td.bh-saldo').length } : null); };
+  });
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  await page.selectOption('#lojaSel', 'demo-parque');
+  await page.waitForFunction(() => TS.state.loja === 'demo-parque' && (TS.db.metas || []).some((m) => m.id === 'demo-parque'));
+  // uma folga pelo banco salva em 10/11 para a Renata (a Gabi está de férias nesse dia) (só na memória da apresentação)
+  await page.evaluate(() => {
+    const c = TS.db.metas.find((m) => m.id === 'demo-parque');
+    c.escalaAjustes = { ...(c.escalaAjustes || {}), '2026-11': { ...((c.escalaAjustes || {})['2026-11'] || {}), '2026-11-10': { RENATA: { tipo: 'folga', banco: true } } } };
+    TS.state.escAj = null; TS.state.escMesYm = '2026-11'; TS.state.mapaAba = 'escala'; location.hash = '#mapa'; TS.render();
+  });
+  await page.getByRole('button', { name: /Exportar PDF/ }).click();
+  await page.waitForFunction(() => window.__impressoes.length === 1);
+  const imp = await page.evaluate(() => window.__impressoes[0]);
+  expect(imp).not.toBeNull();
+  expect(imp.texto).toContain('Folga (banco)');
+  expect(imp.texto).toMatch(/feriado → (banco \(B\)|pagar \(P\))/); // 02/11 Finados trabalhado
+  expect(imp.texto).toContain('Saldo do banco');
+  expect(imp.saldo, 'uma célula de saldo por pessoa no resumo').toBeGreaterThanOrEqual(4);
+  expect(imp.texto).not.toMatch(/undefined|null|NaN/);
+});

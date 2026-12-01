@@ -2,6 +2,8 @@
 // Cobertura de ponta a ponta das regras que estavam parciais na matriz, com o painel de verdade (dados temporários):
 //   PERF-22  "Consultar o site" pelo franqueado lê o catálogo (o site é de mentira) e grava a consulta;
 //   EST-ABERTO-04  o chá aberto que entra nos últimos 30 dias do prazo chega ao aparelho, uma vez por pacote;
+//   ZAP-06  as funções que o server.js passa à tarefa do robô (pacote de /api/dados, estoque disponível, validade) funcionam
+//           com o servidor de verdade e a conta da tela roda por cima do pacote;
 //   APP-20  "produto chegou" da Lista de espera e a ⭐ sugestão nova chegam ao aparelho de quem pode (menos quem sugeriu).
 // Nada sai daqui: tests/unit/_stub-saidas.js troca o envio das notificações e o site da Tea Shop antes do server.js subir.
 const { test, before, after } = require('node:test');
@@ -13,7 +15,7 @@ const { spawn } = require('child_process');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cob-srv-'));
 const CONFIG_FILE = path.join(tmp, 'lojas.json');
-const PUSH_LOG = path.join(tmp, 'push.log'), SITE_LOG = path.join(tmp, 'site.log');
+const PUSH_LOG = path.join(tmp, 'push.log'), SITE_LOG = path.join(tmp, 'site.log'), ZAPAUTO_LOG = path.join(tmp, 'zapauto.log');
 const PORTA = require('./_porta')(8050, 50);
 const BASE = `http://127.0.0.1:${PORTA}`;
 const SENHA = 'senha-teste-123';
@@ -58,7 +60,7 @@ before(async () => {
     { cod: '20', desc: 'MATE LIMAO', un: 'Kg', qtd: 0, custo: 100 }] }));
   gravarCompras(NOTAS);
   srv = spawn(process.execPath, ['-r', path.join(__dirname, '_stub-saidas.js'), 'server.js'], { cwd: path.join(__dirname, '../..'), stdio: ['ignore', 'ignore', 'pipe'],
-    env: { ...process.env, PORT: String(PORTA), DATA_DIR: tmp, CONFIG_FILE, SESSION_SECRET: 'teste-cobertura', NODE_ENV: 'test', IA_FALSO: '1', COLETOR_URL: '', COLETOR_TOKEN: '', ZAP_URL: '', ZAP_TOKEN: '', GITHUB_TOKEN: '', STUB_PUSH_LOG: PUSH_LOG, STUB_SITE_LOG: SITE_LOG } });
+    env: { ...process.env, PORT: String(PORTA), DATA_DIR: tmp, CONFIG_FILE, SESSION_SECRET: 'teste-cobertura', NODE_ENV: 'test', IA_FALSO: '1', COLETOR_URL: '', COLETOR_TOKEN: '', ZAP_URL: '', ZAP_TOKEN: '', GITHUB_TOKEN: '', STUB_PUSH_LOG: PUSH_LOG, STUB_SITE_LOG: SITE_LOG, STUB_ZAPAUTO_LOG: ZAPAUTO_LOG } });
   await require('./_subir')(srv, BASE);
   let ip = 40;
   for (const nome of USUARIOS) {
@@ -141,4 +143,16 @@ test('APP-20: ⭐ sugestão nova chega a quem decide o pedido (admin/franqueado 
   sug = avisos('sugestao').slice(2);
   assert.deepStrictEqual(sug.map((x) => x.ap), ['a-gerped']);
   assert.match(sug[0].texto, /SENCHA/);
+});
+
+test('ZAP-06: a tarefa do robô recebe do server.js o pacote de /api/dados, o estoque disponível e a validade da loja, e a conta da tela roda por cima', async () => {
+  await esperar(() => linhas(ZAPAUTO_LOG).length > 0, 20000);
+  const r = linhas(ZAPAUTO_LOG).find((x) => x.loja === 'l1');
+  assert.ok(r, 'a tarefa foi ligada com as funções do server.js');
+  assert.strictEqual(r.erro, undefined, r.erro);
+  assert.strictEqual(r.sig, true, 'o pacote tem assinatura (a tarefa só refaz quando os dados mudam)');
+  assert.ok(r.chaves.length > 3, 'o pacote é o mesmo JSON de /api/dados: ' + r.chaves.join(','));
+  assert.ok(r.dispN >= 1, 'o estoque disponível da loja chega (BERRY FIELD e SENCHA no estoque de mentira)');
+  assert.strictEqual(r.lotes, true, 'a validade chega como lista de lotes');
+  assert.ok(r.clientes >= 0, 'a conta das campanhas da própria tela roda sobre o pacote do servidor');
 });

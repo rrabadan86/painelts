@@ -172,6 +172,31 @@ test('CLI-10: grupos RFM pelo comportamento de 12 meses (campeão, novo, não po
   assert.ok(grupos.every((x) => x.nome && x.dica && x.acao));
 });
 
+test('CLI-10: retenção por safra — pelo mês da 1ª compra, quantos voltaram em até 30/60/90/180/365 dias, contando só quem já teve o prazo inteiro', () => {
+  const ctx = telaVm(['core.js', 'contas.js', 'rules.js', 'fidelidade.js', 'msgwpp.js', 'clientes.js'], AGORA);
+  const r = JSON.parse(vm.runInContext(`(function () {
+    var hoje = TS.isoToDay('2026-11-30');
+    var d = function (iso) { return TS.isoToDay(iso); };
+    var cli = function (prim, depois) { return { primeira: d(prim), cupons: [d(prim)].concat(depois.map(d)).map(function (x) { return { day: x }; }) }; };
+    var lista = [
+      cli('2026-05-04', ['2026-05-20']),              // voltou em 16 dias: conta em todas as janelas que já passaram
+      cli('2026-05-10', ['2026-07-20']),              // voltou em 71 dias: só a partir de 90 dias
+      cli('2026-05-15', []),                          // nunca voltou
+      cli('2026-11-20', ['2026-11-25']),              // novo de novembro: só 10 dias, nenhuma janela completa ainda
+      cli('2025-08-01', ['2025-08-10']),              // mais de 13 meses: fora
+      { primeira: null, cupons: [] },                 // sem 1ª compra: fora
+    ];
+    return JSON.stringify({ s: TS.retencaoSafras(lista, hoje), jan: TS.JAN_SAFRA });
+  })()`, ctx));
+  assert.deepStrictEqual(r.jan, [30, 60, 90, 180, 365]);
+  assert.deepStrictEqual(r.s.map((x) => x.ym), ['2026-11', '2026-05'], 'do mais novo ao mais velho; mais de 13 meses e sem 1ª compra ficam fora');
+  const nov = r.s[0], mai = r.s[1];
+  assert.strictEqual(nov.n, 1); assert.deepStrictEqual(nov.el, [0, 0, 0, 0, 0], 'novembro ainda não teve nenhum prazo inteiro');
+  assert.strictEqual(mai.n, 3);
+  assert.deepStrictEqual(mai.el, [3, 3, 3, 3, 0], 'maio já teve 30/60/90/180 dias, ainda não 1 ano');
+  assert.deepStrictEqual(mai.v, [1, 1, 2, 2, 0], 'voltaram: 1 em até 30 e 60 dias, 2 em até 90 e 180');
+});
+
 // ---------------------------------------------------------------- BANCO-10 ----------------------------------------------------------------
 test('BANCO-10: páginas do fechamento (o PDF) — resumo com horas em feriados, "pagar" e o banco; por pessoa: Acerto, Vale (×2) e o quadro do banco no mês', () => {
   const ctx = telaVm(['core.js', 'feriados.js', 'bancohoras.js', 'extras.js'], AGORA, { hFalso: true });
