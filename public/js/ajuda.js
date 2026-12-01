@@ -57,9 +57,12 @@
     ['cupons', 'Vendas', 'Cupons', 'Cada venda do período, por dia e cupom, com os itens, a vendedora e o cliente.', 'Admin, franqueado e gerente com a tela', [
       ['Cupons no período', 'Cupons únicos, a mesma conta do Resumo.'],
       ['Com cliente identificado', 'Cupons com CPF ou CNPJ na nota.'],
+      ['Valor pago', 'O que os clientes pagaram, já com os descontos (o mesmo faturamento do Resumo). Embaixo: preço cheio − descontos dados = pago.'],
+      ['Valor de cada dia, cupom e item', 'Em destaque o valor pago; embaixo, quando houve desconto, o preço cheio riscado e o desconto em R$ e em % do preço cheio. No item, o preço de cada unidade ("2 × R$ 5,90").'],
       ['"não conta"', 'Taxa de serviço, item a R$ 0,01 e consumível sem controle aparecem marcados e ficam fora dos totais.'],
     ], [
       ['A soma dos cupons não bate com o faturamento. Por quê?', 'As linhas marcadas "não conta" ficam fora; com elas fora, o total é o mesmo do Resumo.'],
+      ['Como acho os cupons em que houve desconto?', 'Toque em "Só cupons com desconto (N)", ao lado de "Recolher" (ou na Lista de itens). Toque de novo para ver todos.'],
     ]],
     ['conferencia', 'Vendas', 'Conferência', 'Dá para confiar nos números? O painel contra o caixa, os cancelados e a situação dos dados.', 'Admin, franqueado e gerente com a tela marcada', [
       ['Por dia', 'O faturamento do painel contra o fechamento do caixa de cada dia. Toque no dia para ver o fechamento completo.'],
