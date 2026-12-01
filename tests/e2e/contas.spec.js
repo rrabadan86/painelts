@@ -30,13 +30,13 @@ test('Faturamento do mês: o mesmo número no Resumo, no Início e no Resultado'
   const her = page.locator('main .ini-heroi .heroi-pri');
   await expect(her).toBeVisible();
   const pct = await her.getAttribute('data-pct-meta');
-  const esperado = await page.evaluate(() => { const db = TS.db, ym = TS.dayToIso(db.maxDay).slice(0, 7); const idx = TS.filtrar({ de: TS.isoToDay(ym + '-01'), ate: db.maxDay, mesLivre: true }); return TS.rules.vendasMeta(idx) / TS.metaCalc(ym).valor; });
+  const esperado = await page.evaluate(() => { const db = TS.db, ym = TS.hojeSP().slice(0, 7); const idx = TS.filtrar({ de: TS.isoToDay(ym + '-01'), ate: db.maxDay, mesLivre: true }); /* o Início é do mês corrente (META-MES-01) */ return TS.rules.vendasMeta(idx) / TS.metaCalc(ym).valor; });
   expect(Math.abs(+pct - esperado)).toBeLessThan(0.0002);
   // o número grande é o primeiro texto do .heroi-num (o "R$ x de R$ y" vem junto, em .heroi-sub)
   expect(+(await her.locator('.heroi-num').evaluate((el) => el.firstChild.textContent)).replace(/[^\d]/g, '')).toBe(Math.round(esperado * 100));
   await expect(her.locator('.dica-i').first()).toHaveAttribute('aria-label', /vendas da meta do mês|Vendas da meta do mês/i);
   // a projeção ("no ritmo de agora") abre a conta no ⓘ
-  await expect(page.locator('main .ini-heroi .heroi-col').nth(1).locator('.dica-i')).toHaveAttribute('aria-label', /média do mesmo dia da semana|média simples por dia aberto|já passaram da meta/); // (meta já batida: o ⓘ diz isso — DATA-03, 01/01)
+  await expect(page.locator('main .ini-heroi .heroi-col').nth(1).locator('.dica-i')).toHaveAttribute('aria-label', /média do mesmo dia da semana|média simples por dia aberto|já passaram da meta|dias de loja aberta que faltam/); // (meta já batida, ou o mês corrente ainda sem venda: o ⓘ mostra a conta do por dia — DATA-03, META-MES-01)
   await semRolagemLateral(page);
   // Resultado
   await ir(page, 'dre');
@@ -55,11 +55,14 @@ test('Projeção: uma conta só no Início, no Resumo, no Resultado e no equilí
   const p = await page.evaluate(() => { const ym = TS.dayToIso(TS.db.maxDay).slice(0, 7); const P = TS.projecaoMes(ym, { base: 'loja' }); return P ? { proj: Math.round(P.proj), real: P.realizado, hoje: P.hoje, feitos: P.feitos, n: P.n } : null; });
   test.skip(!p, 'a apresentação está com o mês fechado');
   // Início: o herói compara com a meta a projeção das VENDAS DA META, pela mesma conta (TS.projecaoMes)
-  const pm = await page.evaluate(() => { const ym = TS.dayToIso(TS.db.maxDay).slice(0, 7); const P = TS.projecaoMes(ym, { base: 'meta' }); return P ? Math.round(P.proj) : null; });
+  // (o Início é sempre do mês corrente, META-MES-01: no dia 1º antes da 1ª venda ele já é o mês novo, e o Resumo/Resultado abaixo o
+  // mês das últimas vendas)
+  const pI = await page.evaluate(() => { const P = TS.projecaoMes(TS.hojeSP().slice(0, 7), { base: 'loja' }); return P && P.proj != null ? Math.round(P.proj) : null; });
+  const pm = await page.evaluate(() => { const P = TS.projecaoMes(TS.hojeSP().slice(0, 7), { base: 'meta' }); return P && P.proj != null ? Math.round(P.proj) : null; });
   await ir(page, 'inicio');
   const her = page.locator('main .ini-heroi');
   await expect(her).toBeVisible();
-  expect(Math.abs(+(await her.getAttribute('data-proj-loja')) - p.proj)).toBeLessThanOrEqual(1);
+  if (pI != null) expect(Math.abs(+(await her.getAttribute('data-proj-loja')) - pI)).toBeLessThanOrEqual(1);
   if (pm != null) {
     expect(Math.abs(+(await her.getAttribute('data-proj-meta')) - pm)).toBeLessThanOrEqual(1);
     await expect(her).toContainText(/No ritmo de agora, fecha em \d+% \(R\$\s[\d.]+\)|Meta batida/);
