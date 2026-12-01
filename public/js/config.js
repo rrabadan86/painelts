@@ -1349,46 +1349,141 @@
   }
 
   // ======================= USUÁRIOS =======================
+  // Usuários (USU-01…05, mockup aprovado pelo dono em 01/12/2026: "quando o sistema crescer vai ficar ruim de ver"): números que
+  // filtram no topo, abas por perfil com contagem, busca e a lista agrupada por loja (ou lista única). A mesma tela do franqueado,
+  // com o que o servidor já entrega a ele (só gerentes e vendedores das lojas dele: usuariosVisiveis em src/admin-api.js).
+  const PERFIL_PLURAL = { admin: 'Administradores', franqueado: 'Franqueados', gerente: 'Gerentes', vendedor: 'Vendedores' };
+  const ORDEM_PERFIL = { admin: 0, franqueado: 1, gerente: 2, vendedor: 3 };
+  /** situação de um usuário (uma conta só para o número de cima, a etiqueta e o filtro) */
+  const sitUsu = (u) => (!u.ativo ? 'desativado' : u.expirado ? 'expirado' : u.acessoAte && diasAte(u.acessoAte) <= 7 ? 'vence' : !u.ultimoAcesso ? 'nunca' : 'ativo');
+  const FILTRO_SIT = {
+    ativo: { nome: 'Ativos', f: (u) => u.ativo && !u.expirado },
+    atencao: { nome: 'Precisam de atenção', f: (u) => ['nunca', 'vence', 'expirado'].includes(sitUsu(u)) },
+    prazo: { nome: 'Acesso com prazo', f: (u) => u.ativo && !u.expirado && !!u.acessoAte },
+    desativado: { nome: 'Desativados', f: (u) => !u.ativo },
+  };
   function abaUsuarios(box) {
+    const admin = est.perfil === 'admin';
     const aberto = abertos.has('novoUser');
-    const btNovo = h('button', { type: 'button', class: 'btn primary', onclick: () => { aberto ? abertos.delete('novoUser') : abertos.add('novoUser'); state.cfgEdit = null; pintar(); } }, aberto ? 'Fechar' : '+ Novo usuário');
+    const btNovo = h('button', { type: 'button', class: 'btn primary', onclick: () => { aberto ? abertos.delete('novoUser') : abertos.add('novoUser'); state.cfgEdit = null; pintar(); } }, aberto ? 'Fechar' : admin ? '+ Novo usuário' : '+ Novo gerente ou vendedor');
     if (aberto) box.append(formUsuario(null));
     const nomeLoja = new Map(est.todasLojas.map((l) => [l.id, l.nome]));
-    // filtros: perfil, loja e situação (guardados enquanto a tela está aberta)
-    const fu = (state.cfgUsuFiltro ||= { perfil: '', loja: '', situacao: '' });
-    const situacaoDe = (u) => (!u.ativo ? 'desativado' : u.expirado ? 'expirado' : u.acessoAte && diasAte(u.acessoAte) <= 7 ? 'vence' : !u.ultimoAcesso ? 'nunca' : 'ativo');
-    const passa = (u) => (!fu.perfil || u.perfil === fu.perfil) && (!fu.loja || u.lojas.includes('*') || u.lojas.includes(fu.loja)) && (!fu.situacao || situacaoDe(u) === fu.situacao || (fu.situacao === 'ativo' && ['ativo', 'vence', 'nunca'].includes(situacaoDe(u))));
-    const selF = (k, rot, ops) => { const s = h('select', { class: 'f-input', 'aria-label': rot }, h('option', { value: '' }, rot), ops.map(([v, t]) => h('option', { value: v, selected: fu[k] === v || null }, t))); s.addEventListener('change', () => { fu[k] = s.value; pintar(); }); return s; };
-    const usados = est.usuarios.filter(passa);
-    const filtros = (h('div', { class: 'cfg-usu-filtros' },
-      selF('perfil', 'Todos os perfis', Object.keys(PERFIL_NOME).filter((p) => est.usuarios.some((u) => u.perfil === p)).map((p) => [p, PERFIL_NOME[p]])),
-      est.todasLojas.length > 1 ? selF('loja', 'Todas as lojas', est.todasLojas.map((l) => [l.id, l.nome])) : null,
-      selF('situacao', 'Todas as situações', [['ativo', 'Ativos'], ['nunca', 'Nunca acessaram'], ['vence', 'Acesso vence em até 7 dias'], ['expirado', 'Acesso terminou'], ['desativado', 'Desativados']]),
-      fu.perfil || fu.loja || fu.situacao ? h('button', { type: 'button', class: 'link-btn', onclick: () => { Object.assign(fu, { perfil: '', loja: '', situacao: '' }); pintar(); } }, 'Limpar') : null,
-      h('span', { class: 'muted' }, `${usados.length} de ${est.usuarios.length} usuário(s)`)));
-    const linhas = usados.map((u) => {
-      const tr = h('tr', { class: u.ativo ? '' : 'inativo' },
-        h('td', { class: 'l' }, h('b', null, u.nome), u.nome === est.usuario ? h('span', { class: 'muted' }, ' (você)') : null),
-        h('td', { class: 'l' }, h('span', { class: 'badge p-' + u.perfil }, PERFIL_NOME[u.perfil]),
-          u.perfil === 'gerente' ? h('div', { class: 'muted cfg-telas-resumo' }, u.telas ? `${u.telas.length} tela(s)${u.telas.includes('clientes') ? ' · vê clientes' : ''}` : 'telas padrão') : null,
-          ['franqueado', 'gerente'].includes(u.perfil) && (u.robo || (u.perfil === 'franqueado' && u.conversas === false)) ? h('div', { class: 'muted cfg-telas-resumo' }, [u.robo ? '🤖 robô do WhatsApp' : '', u.perfil === 'franqueado' && u.conversas === false ? 'sem Conversas' : ''].filter(Boolean).join(' · ')) : null,
+    const curto = (id) => String(nomeLoja.get(id) || id).replace(/^Tea Shop\s+/i, '');
+    const fu = (state.cfgUsuFiltro ||= { perfil: '', sit: '', busca: '', modo: 'loja' });
+    const fechadas = (state.cfgUsuFechadas ||= new Set());
+    const todos = est.usuarios;
+    const hoje0 = Date.parse(hojeBR() + 'T00:00:00-03:00');
+
+    // ---------- como está: os números que filtram ----------
+    const conta = (k) => todos.filter(FILTRO_SIT[k].f);
+    const at = conta('atencao'), nunca = at.filter((u) => sitUsu(u) === 'nunca').length, vence = at.filter((u) => sitUsu(u) === 'vence').length, terminou = at.filter((u) => sitUsu(u) === 'expirado').length;
+    const ativos = conta('ativo'), prazo = conta('prazo'), desat = conta('desativado');
+    const lojasAtivas = new Set(ativos.flatMap((u) => u.lojas.filter((l) => l !== '*')));
+    const recentes = ativos.filter((u) => u.ultimoAcesso && Date.parse(u.ultimoAcesso) >= hoje0 - 6 * 864e5).length;
+    const proximo = prazo.slice().sort((a, b) => (a.acessoAte < b.acessoAte ? -1 : 1))[0];
+    const filtrar = (k) => { fu.sit = fu.sit === k ? '' : k; pintar(); };
+    const numBtn = (k, n) => h('button', { type: 'button', class: 'heroi-num-btn', 'aria-pressed': fu.sit === k ? 'true' : 'false', 'data-sit': k, title: `Mostrar só: ${FILTRO_SIT[k].nome.toLowerCase()}`, onclick: () => filtrar(k) }, fmt.int(n));
+    const heroi = TS.heroi([
+      { rot: 'Ativos', num: numBtn('ativo', ativos.length), dica: 'Quem pode entrar no painel agora (ativo e com o acesso dentro do prazo). Toque no número para ver só eles.',
+        linhas: [`${admin ? `em ${fmt.int(lojasAtivas.size)} ${lojasAtivas.size === 1 ? 'loja' : 'lojas'} · ` : ''}${fmt.int(recentes)} entraram nos últimos 7 dias`] },
+      { rot: 'Precisam de atenção', num: numBtn('atencao', at.length), estado: at.length ? 'ruim' : null,
+        dica: 'Quem nunca entrou (passe o usuário e a senha para a pessoa), o acesso que vence em até 7 dias e o acesso que já terminou. Toque no número para ver só eles.',
+        linhas: [[nunca ? `${fmt.int(nunca)} nunca ${nunca === 1 ? 'entrou' : 'entraram'}` : '', vence ? `${fmt.int(vence)} com o acesso vencendo` : '', terminou ? `${fmt.int(terminou)} com o acesso terminado` : ''].filter(Boolean).join(' · ') || 'ninguém'] },
+      admin ? { rot: 'Acesso com prazo', num: numBtn('prazo', prazo.length), dica: 'Quem tem uma data final de acesso (Editar → Acesso por dias). Só o administrador define o prazo.',
+        linhas: [proximo ? `o próximo: ${proximo.nome} em ${dataBr(proximo.acessoAte)}` : 'ninguém com prazo'] } : null,
+      { rot: 'Desativados', num: numBtn('desativado', desat.length), dica: 'Usuários guardados, sem acesso ao painel. Editar → Ativo para voltar.', linhas: ['guardados, sem acesso'] },
+    ], { titulo: 'Usuários' });
+    heroi.classList.add('cfg-usu-heroi');
+
+    // ---------- filtros: busca, perfil e o jeito de mostrar ----------
+    const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const passaBusca = (u) => !fu.busca || norm([u.nome, u.vendedor, ...u.lojas.map((l) => (l === '*' ? 'todas' : nomeLoja.get(l) || l))].join(' ')).includes(norm(fu.busca));
+    const passaSit = (u) => !fu.sit || FILTRO_SIT[fu.sit].f(u);
+    const base = todos.filter((u) => passaBusca(u) && passaSit(u));
+    const perfis = Object.keys(PERFIL_NOME).filter((p) => todos.some((u) => u.perfil === p));
+    const abas = TS.segFolha([[`Todos (${base.length})`, '', 'Todos os perfis.'], ...perfis.map((p) => [`${PERFIL_PLURAL[p]} (${base.filter((u) => u.perfil === p).length})`, p, PERFIL_DESC[p]])], fu.perfil, (v) => { fu.perfil = v; pintar(); }, 'Perfil'); // no celular, botão + folha (5 opções)
+    abas.classList.add('cfg-usu-abas');
+    const variasLojas = est.todasLojas.length > 1;
+    const modo = variasLojas ? fu.modo : 'lista';
+    const segModo = variasLojas ? TS.seg([['por loja', 'loja', 'Um bloco por loja, com o resumo e os alertas dela. Quem tem mais de uma loja aparece em cada uma.'], ['lista única', 'lista', 'Todos numa lista só, por nome.']], modo, (v) => { fu.modo = v; pintar(); }) : null;
+    const busca = h('input', { type: 'search', class: 'f-input cfg-usu-busca', placeholder: admin ? 'Buscar nome, loja ou vendedor…' : 'Buscar nome ou vendedor…', 'aria-label': 'Buscar usuário', value: fu.busca });
+    const listaBox = h('div', { class: 'cfg-usu-lista' });
+    busca.addEventListener('input', () => { fu.busca = busca.value; pintarLista(); }); // só a lista: o teclado não fecha
+    const chipSit = fu.sit ? h('button', { type: 'button', class: 'chip on cfg-usu-chip', onclick: () => { fu.sit = ''; pintar(); } }, `${FILTRO_SIT[fu.sit].nome} ✕`) : null;
+    const ferramentas = h('div', { class: 'cfg-usu-ferr' }, busca, abas, chipSit, segModo ? h('div', { class: 'cfg-usu-modo' }, h('span', { class: 'muted' }, 'Mostrar:'), segModo) : null);
+    const avisoFranq = admin ? null : h('p', { class: 'muted cfg-usu-trava' }, `As pessoas das suas lojas: ${est.todasLojas.map((l) => l.nome).join(', ')}. 🔒 Franqueados, administradores e o prazo de acesso: só o administrador altera.`);
+
+    // ---------- a lista ----------
+    const quando = (iso) => {
+      const d = new Date(iso); if (Number.isNaN(d.getTime())) return String(iso);
+      const hh = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+      const t = d.getTime();
+      return t >= hoje0 ? `hoje ${hh}` : t >= hoje0 - 864e5 ? `ontem ${hh}` : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'America/Sao_Paulo' }) + ` ${hh}`;
+    };
+    const diasDesde = (iso) => (iso ? Math.max(0, Math.round((hoje0 - Date.parse(String(iso).slice(0, 10) + 'T00:00:00-03:00')) / 864e5)) : null);
+    const etiqueta = (u) => {
+      const s = sitUsu(u), d = u.acessoAte ? diasAte(u.acessoAte) : null;
+      const [txt, cls] = s === 'desativado' ? ['Desativado', 'cinza'] : s === 'expirado' ? ['Acesso terminou', 'erro'] : s === 'vence' ? [d <= 0 ? 'Vence hoje' : `Vence em ${d} ${d === 1 ? 'dia' : 'dias'}`, 'erro'] : s === 'nunca' ? ['Nunca entrou', 'warn'] : ['Ativo', 'ok'];
+      const sub = [u.acessoAte && s !== 'desativado' ? `${s === 'expirado' ? 'terminou em' : 'acesso até'} ${dataBr(u.acessoAte)}` : '', u.trocarSenha ? '🔑 aguardando trocar a senha' : u.senhaTrocadaEm ? `senha trocada em ${dt(u.senhaTrocadaEm)}` : ''].filter(Boolean);
+      return h('td', { class: 'l', 'data-rot': 'Situação' }, h('span', { class: 'badge ' + cls, 'data-sit': s }, txt), ...sub.map((t) => h('div', { class: 'muted cfg-prazo' + (t.startsWith('🔑') ? ' cfg-senha-pend' : '') }, t)));
+    };
+    const detalhe = (u) => [
+      u.perfil === 'gerente' ? (u.telas ? `${u.telas.length} tela(s)${u.telas.includes('clientes') ? ' · vê clientes' : ''}` : 'telas padrão') : '',
+      u.robo ? '🤖 robô do WhatsApp' : '', u.perfil === 'franqueado' && u.conversas === false ? 'sem Conversas' : '',
+    ].filter(Boolean).join(' · ');
+    function linha(u, editar) {
+      const lojas = u.lojas.includes('*') ? 'Todas' : u.lojas.map(curto).join(' + ');
+      const tr = h('tr', { class: u.ativo ? '' : 'inativo', 'data-usuario': u.nome },
+        h('td', { class: 'l' }, h('div', { class: 'cfg-usu-nome' }, h('b', null, u.nome), u.nome === est.usuario ? h('span', { class: 'muted' }, ' (você)') : null, ' ', h('span', { class: 'badge p-' + u.perfil }, PERFIL_NOME[u.perfil])),
+          detalhe(u) ? h('div', { class: 'muted cfg-telas-resumo' }, detalhe(u)) : null,
           u.perfil === 'vendedor' ? h('div', { class: 'muted cfg-telas-resumo' }, u.vendedor ? `nas vendas: ${u.vendedor}` : h('span', { class: 'neg' }, 'sem o nome nas vendas')) : null),
-        h('td', { class: 'l wrap', 'data-rot': 'Lojas' }, u.lojas.includes('*') ? 'Todas' : u.lojas.map((id) => nomeLoja.get(id) || id).join(', ')),
-        h('td', { class: 'l', 'data-rot': 'Último acesso' }, u.ultimoAcesso ? dt(u.ultimoAcesso) : h('span', { class: 'muted' }, 'nunca')),
-        h('td', { class: 'l' }, !u.ativo ? h('span', { class: 'neg' }, 'Desativado')
-          : u.expirado ? h('span', { class: 'neg' }, `Acesso terminou em ${dataBr(u.acessoAte)}`)
-            : u.acessoAte ? h('span', null, 'Ativo', h('div', { class: diasAte(u.acessoAte) <= 7 ? 'neg cfg-prazo' : 'muted cfg-prazo' }, `até ${dataBr(u.acessoAte)}${diasAte(u.acessoAte) <= 7 ? ` (${diasAte(u.acessoAte)} dia(s))` : ''}`)) : 'Ativo',
-          u.trocarSenha ? h('div', { class: 'cfg-prazo cfg-senha-pend', title: 'No próximo login a pessoa cria a própria senha' }, '🔑 aguardando troca da senha')
-            : u.senhaTrocadaEm ? h('div', { class: 'muted cfg-prazo' }, `senha trocada em ${dt(u.senhaTrocadaEm)}`) : null),
+        h('td', { class: 'l wrap', 'data-rot': 'Lojas' }, lojas),
+        h('td', { class: 'l', 'data-rot': 'Último acesso' }, u.ultimoAcesso ? quando(u.ultimoAcesso) : h('span', null, h('span', { class: 'muted' }, 'nunca'), u.criadoEm ? h('div', { class: 'muted cfg-prazo' }, `criado há ${diasDesde(u.criadoEm)} dia(s)`) : null)),
+        etiqueta(u),
         h('td', { class: 'cfg-t-acao' }, h('button', { type: 'button', class: 'btn', onclick: () => { state.cfgEdit = state.cfgEdit === u.nome ? null : u.nome; abertos.delete('novoUser'); pintar(); } }, state.cfgEdit === u.nome ? 'Fechar' : 'Editar')));
-      return state.cfgEdit === u.nome ? [tr, h('tr', { class: 'cfg-edit-row' }, h('td', { colspan: 6 }, formUsuario(u)))] : [tr];
-    }).flat();
-    const tabela = h('div', { class: 'table-wrap free' }, h('table', { class: 't cfg-t' },
-      h('thead', null, h('tr', null, [['Usuário', 'O nome que a pessoa usa para entrar no painel.'], ['Perfil', 'O perfil decide o que a pessoa vê (veja a legenda embaixo da tabela). No gerente, quantas telas estão liberadas.'], ['Lojas', 'As lojas que a pessoa vê no painel.'], ['Último acesso', 'A última vez que a pessoa entrou no painel.'], ['Situação', 'Ativo, desativado ou com o acesso por prazo (a data em que termina). 🔑 = ainda não criou a própria senha.'], ['', '']].map(([t, d], i) => h('th', { class: i < 5 ? 'l' : '' }, t, TS.dica(d))))),
-      h('tbody', null, linhas.length ? linhas : h('tr', null, h('td', { colspan: 6, class: 'l muted' }, est.usuarios.length ? 'Nenhum usuário com esses filtros.' : 'Nenhum usuário.')))));
-    const perfis = h('div', { class: 'cfg-perfis' }, Object.entries(PERFIL_DESC).filter(([p]) => est.perfil === 'admin' || ['gerente', 'vendedor'].includes(p)).map(([p, d]) => h('div', null, h('span', { class: 'badge p-' + p }, PERFIL_NOME[p]), ' ', d)));
-    // cartão com título e "+ Novo usuário" no cabeçalho (o Imprimir/Expandir entra no mesmo cabeçalho); filtros e legenda dentro
-    box.append(TS.cardWithTools('Usuários', 'Quem entra no painel, com qual perfil e em quais lojas. O perfil decide o que a pessoa vê.', btNovo, filtros, tabela, perfis));
+      return editar && state.cfgEdit === u.nome ? [tr, h('tr', { class: 'cfg-edit-row' }, h('td', { colspan: 5 }, formUsuario(u)))] : [tr];
+    }
+    const ordem = (a, b) => (ORDEM_PERFIL[a.perfil] - ORDEM_PERFIL[b.perfil]) || a.nome.localeCompare(b.nome, 'pt-BR');
+    function pintarLista() {
+      const vis = todos.filter((u) => passaBusca(u) && passaSit(u) && (!fu.perfil || u.perfil === fu.perfil));
+      let linhas = [];
+      const editado = new Set();
+      const comEdicao = (u) => { const ed = !editado.has(u.nome); editado.add(u.nome); return linha(u, ed); };
+      if (modo === 'lista') linhas = vis.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).flatMap(comEdicao);
+      else {
+        const grupos = [];
+        const rede = vis.filter((u) => u.lojas.includes('*'));
+        if (rede.length) grupos.push({ id: '*', nome: 'Rede (todas as lojas)', us: rede });
+        for (const l of est.todasLojas.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))) {
+          const us = vis.filter((u) => !u.lojas.includes('*') && u.lojas.includes(l.id));
+          if (us.length) grupos.push({ id: l.id, nome: l.nome, us });
+        }
+        const semLoja = vis.filter((u) => !u.lojas.length);
+        if (semLoja.length) grupos.push({ id: '-', nome: 'Sem loja', us: semLoja });
+        for (const g of grupos) {
+          const pp = Object.keys(PERFIL_NOME).map((p) => [p, g.us.filter((u) => u.perfil === p).length]).filter(([, n]) => n);
+          const resumo = `${g.us.length} ${g.us.length === 1 ? 'pessoa' : 'pessoas'} · ${pp.map(([p, n]) => `${n} ${(n === 1 ? PERFIL_NOME[p] : PERFIL_PLURAL[p]).toLowerCase()}`).join(', ')}`;
+          const gNunca = g.us.filter((u) => sitUsu(u) === 'nunca').length, gVence = g.us.filter((u) => ['vence', 'expirado'].includes(sitUsu(u))).length;
+          const alerta = [gNunca ? `${gNunca} nunca ${gNunca === 1 ? 'entrou' : 'entraram'}` : '', gVence ? `${gVence} com o acesso ${gVence === 1 ? 'vencendo' : 'vencendo'}` : ''].filter(Boolean).join(' · ');
+          const fechada = fechadas.has(g.id) && !fu.busca;
+          linhas.push(h('tr', { class: 'cfg-usu-grupo', 'data-loja': g.id }, h('td', { colspan: 5 },
+            h('button', { type: 'button', class: 'cfg-usu-g-btn', 'aria-expanded': fechada ? 'false' : 'true', onclick: () => { if (fechadas.has(g.id)) fechadas.delete(g.id); else fechadas.add(g.id); pintarLista(); } },
+              h('span', { 'aria-hidden': 'true' }, fechada ? '▸' : '▾'), h('b', null, g.nome), h('span', { class: 'muted' }, resumo), alerta ? h('span', { class: 'badge warn' }, alerta) : null))));
+          if (!fechada) linhas.push(...g.us.slice().sort(ordem).flatMap(comEdicao));
+        }
+      }
+      const vazio = h('tr', null, h('td', { colspan: 5, class: 'l muted t-vazio' }, todos.length ? 'Ninguém com esses filtros.' : 'Nenhum usuário.'));
+      const tabela = h('div', { class: 'table-wrap free' }, h('table', { class: 't cfg-t cfg-usu-t' },
+        h('thead', null, h('tr', null, [['Pessoa', 'O nome que a pessoa usa para entrar, o perfil (o que ela vê) e, embaixo, as telas do gerente, o robô do WhatsApp ou o nome do vendedor nas vendas.'], ['Lojas', 'As lojas que a pessoa vê no painel.'], ['Último acesso', 'A última vez que a pessoa entrou no painel. "Nunca": ela ainda não entrou — passe o usuário e a senha para ela.'], ['Situação', 'Ativo, nunca entrou, acesso vencendo ou terminado (o prazo), desativado. 🔑 = ainda não criou a própria senha.'], ['', '']].map(([t, d], i) => h('th', { class: i < 4 ? 'l' : '' }, t, d ? TS.dica(d) : null)))),
+        h('tbody', null, linhas.length ? linhas : vazio)));
+      const qtd = new Set(vis.map((u) => u.nome)).size;
+      listaBox.replaceChildren(h('div', { class: 'muted cfg-usu-qtd' }, `${fmt.int(qtd)} de ${fmt.int(todos.length)} ${todos.length === 1 ? 'usuário' : 'usuários'}`,
+        modo === 'loja' && est.todasLojas.length > 1 ? h('button', { type: 'button', class: 'link-btn', onclick: () => { const ids = ['*', '-', ...est.todasLojas.map((l) => l.id)]; if (fechadas.size) fechadas.clear(); else ids.forEach((i) => fechadas.add(i)); pintarLista(); } }, fechadas.size ? ' · Abrir todas as lojas' : ' · Recolher todas as lojas') : null), tabela);
+    }
+    pintarLista();
+    const legenda = h('details', { class: 'est-como cfg-usu-perfis' }, h('summary', null, 'O que cada perfil vê ▸'),
+      h('div', { class: 'cfg-perfis' }, Object.entries(PERFIL_DESC).filter(([p]) => admin || ['gerente', 'vendedor'].includes(p)).map(([p, d]) => h('div', null, h('span', { class: 'badge p-' + p }, PERFIL_NOME[p]), ' ', d))));
+    box.append(heroi, TS.cardWithTools('Pessoas', admin ? 'Agrupadas por loja: toque no nome da loja para recolher.' : 'As pessoas das suas lojas.', btNovo, ferramentas, avisoFranq, listaBox, legenda));
   }
 
   const dataBr = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');

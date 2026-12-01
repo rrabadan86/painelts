@@ -47,7 +47,8 @@ test('ACESSO-DIAS-01: Configurações → Usuários → Editar: acesso por dias'
   await page.waitForFunction(() => window.TS && TS.db && TS.state.loja, null, { timeout: 60000 });
   await page.evaluate(() => { location.hash = '#config'; });
   await page.getByRole('button', { name: /^Usuários/ }).first().click();
-  await page.getByRole('button', { name: 'Editar' }).nth(1).click();
+  // (espera a lista de usuários: o "Editar" das lojas ainda está na tela por um instante — USU-01)
+  await page.locator('.cfg-usu-t tr[data-usuario]').nth(1).getByRole('button', { name: 'Editar' }).click();
   await expect(page.getByText('Acesso por (dias)')).toBeVisible();
   await page.locator('.cfg-meses .chip', { hasText: '14 dias' }).click();
   const esperado = await page.evaluate(() => { const d = new Date(TS.hojeSP() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 14); const i = d.toISOString().slice(0, 10); return `${i.slice(8, 10)}/${i.slice(5, 7)}/${i.slice(0, 4)}`; });
