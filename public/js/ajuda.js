@@ -155,7 +155,7 @@
       ['Movimento por hora', 'Cupons de cada hora de cada dia da semana.'],
       ['Jornada por dia', 'Carga da semana ÷ dias de trabalho da escala (6x1: 6, 5x2: 5, 4x3: 4). Ex.: 44h na 6x1 = 7h20 por dia.'],
       ['Intervalo', 'Acima de 7h de trabalho no dia: o intervalo cheio (1h); de 4h a 7h, o intervalo curto (Equipe e regras). A pessoa fica na loja a jornada + o intervalo. No mesmo dia, cada pessoa sai para o intervalo num horário diferente.'],
-      ['Deveria trabalhar', 'No resumo do mês da escala: carga semanal ÷ 7 × dias do mês, sem férias e feriados com a loja fechada. Embaixo das horas líquidas, quanto falta ou sobra; ao lado, o saldo do banco.'],
+      ['Deveria trabalhar', 'No resumo do mês da escala, por semana inteira: a carga semanal em cada semana que termina no mês (tirando 1/7 por dia de férias ou feriado com a loja fechada). A semana que cruza a virada conta no mês em que termina, com os dias dos dois meses. Embaixo das horas líquidas, quanto falta ou sobra; ao lado, o saldo do banco.'],
       ['Banco de horas', 'Saldo de cada pessoa: + feriados no banco (×2) e lançamentos a crédito; − folgas pelo banco (a jornada) e horas devidas. Positivo = a loja deve; negativo = a pessoa deve.'],
     ], [
       ['Quais modelos de escala existem?', 'Livre (uma semana que se repete), Rodízio de domingo com a segunda (quem folga no domingo folga também na segunda) e Rodízio só do domingo (o domingo gira e a outra folga da semana é escolhida pelas regras). Fica em Equipe e regras → Modelo.'],

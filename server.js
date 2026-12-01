@@ -638,10 +638,11 @@ function lotesDemo(lojaId) {
   // sempre um lote na faixa Crítica (vence em menos de 30 dias): os meses "envelhecidos" pelo código do produto deixavam,
   // em algumas datas, a faixa vazia (01/12/2026 na loja Centro) — a tela e o teste dela não podem depender do dia
   if (!lotes.some((l) => l.faixa === 'critica')) {
-    const l = lotes.find((x) => (x.faixa === 'acao' || x.faixa === 'atencao' || x.faixa === 'ok') && (x.saldo || 0) > 0.0005);
+    // um lote só com pacote fechado (a validade é a do pacote): no chá aberto a data é a abertura + 6 meses e não dá para mexer
+    const l = lotes.find((x) => (x.faixa === 'acao' || x.faixa === 'atencao' || x.faixa === 'ok') && (x.saldo || 0) > 0.0005 && !(x.pacoteN > 0) && x.motivo !== 'aberto');
     if (l) {
       const hj = LOTd.hojeSP(), ve = new Date(Date.parse(hj + 'T12:00:00Z') + 20 * 864e5).toISOString().slice(0, 10);
-      Object.assign(l, { venceEm: ve, dias: 20, faixa: 'critica' }, l.motivo === 'aberto' ? { validadeAberto: ve } : { validade: ve, validadePacote: ve });
+      Object.assign(l, { venceEm: ve, dias: 20, faixa: 'critica', validade: ve, validadePacote: ve });
     }
   }
   for (const l of lotes) if (l.precoKg == null && l.custoKg) l.precoKg = Math.round(l.custoKg * 2.6);

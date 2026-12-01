@@ -1190,6 +1190,11 @@
       semanasMes.push(datas);
       k = E.dias.indexOf(datas[6]) + 1 || E.dias.length;
     }
+    // a semana conta no mês em que termina (ESC-SEM-01); as horas dela são da semana inteira, com os dias do mês vizinho
+    const semDoMes = (datas) => datas[6].slice(0, 7) === ym;
+    const MES_LONGO = (d) => TS.MESES_LONGOS[+d.slice(5, 7) - 1].toLowerCase();
+    const liqSem = (i, datas) => datas.reduce((s, d) => { const c = celDe(i, d); return s + (c ? liquido(c) : 0); }, 0);
+    const brutoSem = (i, datas) => datas.reduce((s, d) => { const c = celDe(i, d); return s + (c ? bruto(c) : 0); }, 0);
     const DSN = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']; // por getUTCDay
     const dowDe = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
     // banco de horas (BANCO-08): no feriado trabalhado, B = vai para o banco, P = pago; no fim, o saldo de cada pessoa
@@ -1216,7 +1221,8 @@
       const dentro = datas.filter((d) => E.dias.includes(d));
       return h('table', { class: 'sem-t' + (paraPdf ? ' pdf' : '') },
         h('thead', null,
-          h('tr', null, h('th', { class: 'l sem-nome' }, `Semana ${n}`, h('small', null, ` ${dentro[0].slice(8)}/${dentro[0].slice(5, 7)} a ${dentro[dentro.length - 1].slice(8)}/${dentro[dentro.length - 1].slice(5, 7)}`)),
+          h('tr', null, h('th', { class: 'l sem-nome' }, `Semana ${n}`, h('small', null, ` ${dentro[0].slice(8)}/${dentro[0].slice(5, 7)} a ${dentro[dentro.length - 1].slice(8)}/${dentro[dentro.length - 1].slice(5, 7)}`),
+            semDoMes(datas) ? null : h('small', { class: 'sem-outro', title: `A semana termina em ${MES_LONGO(datas[6])}: as horas dela entram no resumo e no banco de horas de ${MES_LONGO(datas[6])}, não deste mês.` }, ` · conta em ${MES_LONGO(datas[6])}`)),
             datas.map((d, j) => {
               const fer = (eDe(d) || E).feriados.get(d);
               // feriado: mostra o horário que a escala usou e de onde veio (o horário próprio da data, na tela Feriados, vale mais que o padrão)
@@ -1224,13 +1230,12 @@
               const hTxtF = hfx ? (hfx.fechado ? 'fechada' : `${hfx.abre}–${hfx.fecha}`) : '';
               const origF = hfx ? { data: 'horário próprio desta data (tela Feriados)', feriados: 'padrão de feriados (Horário e equipe)', semana: 'horário normal do dia', fixo: 'a loja não abre neste dia (Natal, 1º de janeiro e 1º de maio)' }[hfx.origem] : '';
               const vizD = !E.dias.includes(d);
-              return h('th', { class: (dowDe(d) === 0 ? 'dom' : '') + (fer ? ' fer' : '') + (vizD ? ' viz' : ''), title: (vizD ? `Dia de ${TS.MESES_LONGOS[+d.slice(5, 7) - 1].toLowerCase()}: mostrado para ver a semana inteira; não entra nas horas deste mês. ` : '') + (fer ? `${fer.nome}${hfx ? ` · loja ${hTxtF} (${origF})` : ''}` : '') }, vizD ? h('small', { class: 'viz-mes' }, MES_CURTO[+d.slice(5, 7) - 1]) : null, h('span', null, DSN[dowDe(d)]), h('b', null, `${d.slice(8)}/${d.slice(5, 7)}`),
+              return h('th', { class: (dowDe(d) === 0 ? 'dom' : '') + (fer ? ' fer' : '') + (vizD ? ' viz' : ''), title: (vizD ? `Dia de ${TS.MESES_LONGOS[+d.slice(5, 7) - 1].toLowerCase()}: entra no total da semana (a semana conta no mês em que termina). ` : '') + (fer ? `${fer.nome}${hfx ? ` · loja ${hTxtF} (${origF})` : ''}` : '') }, vizD ? h('small', { class: 'viz-mes' }, MES_CURTO[+d.slice(5, 7) - 1]) : null, h('span', null, DSN[dowDe(d)]), h('b', null, `${d.slice(8)}/${d.slice(5, 7)}`),
                 fer ? h('small', null, fer.nome) : null, hfx ? h('small', { class: 'fer-hor' + (hfx.origem === 'data' ? ' proprio' : '') }, hfx.origem === 'data' ? `${hTxtF} ✎` : hTxtF) : null);
             }),
-            h('th', { class: 'tot' }, 'Total', paraPdf ? null : TS.dica('Horas da pessoa na semana, da entrada à saída (com o intervalo).')), h('th', { class: 'tot' }, 'Líquida', paraPdf ? null : TS.dica('Horas da pessoa na semana sem o intervalo de almoço.')))),
+            h('th', { class: 'tot' }, 'Total', paraPdf ? null : TS.dica('Horas da pessoa na semana inteira, da entrada à saída (com o intervalo), também nos dias do mês vizinho.')), h('th', { class: 'tot' }, 'Líquida', paraPdf ? null : TS.dica('Horas da pessoa na semana inteira sem o intervalo de almoço, também nos dias do mês vizinho.')))),
         h('tbody', null, E.pessoas.map((p, i) => {
-          let tb = 0, tl = 0;
-          datas.forEach((d) => { const k = E.dias.indexOf(d); if (k >= 0) { tb += bruto(E.cel[i][k]); tl += liquido(E.cel[i][k]); } });
+          const tb = brutoSem(i, datas), tl = liqSem(i, datas); // a semana inteira, com os dias do mês vizinho (ESC-SEM-01)
           return h('tr', null, h('th', { class: 'l' }, p.nome), datas.map((d) => celula(i, d, paraPdf)), h('td', { class: 'tot' }, hTxt(tb)), h('td', { class: 'tot liq' }, hTxt(tl)));
         })),
         h('tfoot', null, h('tr', null, h('th', { class: 'l' }, 'Na loja'), datas.map((d) => {
@@ -1243,22 +1248,27 @@
           return h('td', { class: !fechado && min && nP < min ? 'neg' : '' }, fechado ? '—' : `${nP} pessoa${nP === 1 ? '' : 's'}`);
         }), h('td'), h('td'))));
     };
-    // horas que a pessoa deveria trabalhar no mês (pedido do dono, 26/11/2026; ESC-DEVE-01): carga semanal ÷ 7 × dias do mês,
-    // sem os dias de férias e os feriados com a loja fechada (descanso pago); a diferença para as líquidas vai embaixo
+    // horas do mês por SEMANA INTEIRA (ESC-SEM-01, decisão do dono 01/12/2026; substitui a conta por dia do mês da ESC-DEVE-01):
+    // cada semana compara as horas líquidas dela toda (com os dias do mês vizinho) com a carga semanal, sem os dias de férias,
+    // antes de entrar e feriado com a loja fechada (descanso pago); a semana conta no mês em que termina — nenhuma conta duas
+    // vezes e a semana partida não "ganha" horas (a Renata, com as folgas nos dias de novembro, ficava +8h na 1ª semana)
     const sinalH = (m) => (m > 0 ? '+' : m < 0 ? '−' : '') + hTxt(Math.abs(m));
-    const deveria = (i) => {
-      const nDias = E.dias.filter((d, k) => E.cel[i][k].tipo !== 'ferias' && E.cel[i][k].tipo !== 'antes' && !(E.cel[i][k].tipo === 'fechado' && E.feriados.has(d))).length;
-      return Math.round((op.equipe.cargaSemanal * 60 * nDias) / 7 / 10) * 10;
+    const devSem = (i, datas) => {
+      const n = datas.filter((d) => { const c = celDe(i, d); if (!c) return true; return c.tipo !== 'ferias' && c.tipo !== 'antes' && !(c.tipo === 'fechado' && (eDe(d) || E).feriados.has(d)); }).length;
+      return (op.equipe.cargaSemanal * 60 * n) / 7;
     };
-    const liqDe = (i) => E.cel[i].reduce((s, c) => s + liquido(c), 0);
+    const semanasConta = semanasMes.filter(semDoMes);
+    const deveria = (i) => Math.round(semanasConta.reduce((s, ds) => s + devSem(i, ds), 0) / 10) * 10;
+    const liqDe = (i) => semanasConta.reduce((s, ds) => s + liqSem(i, ds), 0);
+    const brutoDe = (i) => semanasConta.reduce((s, ds) => s + brutoSem(i, ds), 0);
     const bancoR = BHx && cfg ? BHx.daLoja(cfg) : null;
     const saldoDe = (p) => { const x = bancoR && bancoR.pessoas.get(TS.vendedorDaPessoa(p).toUpperCase()); return x ? x.saldo : 0; };
     const resumoMes = (paraPdf, D = (t) => (paraPdf ? null : TS.dica(t))) => h('table', { class: 'sem-t resumo' + (paraPdf ? ' pdf' : '') },
-      h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Resumo do mês', D('O total do mês de cada pessoa da escala.')), h('th', null, 'Dias trabalhados', D('Dias do mês em que a pessoa está escalada para trabalhar.')), h('th', null, 'Folgas', D('Dias de folga no mês (inclui a folga pelo banco de horas); não conta férias nem dia com a loja fechada.')), h('th', null, 'Férias', D('Dias de férias da pessoa dentro do mês.')), h('th', { class: 'tot' }, 'Deveria trabalhar', D(`Carga semanal (${op.equipe.cargaSemanal}h) ÷ 7 × dias do mês, sem férias e feriados com a loja fechada.`)), h('th', { class: 'tot' }, 'Horas totais', D('Horas escaladas no mês, da entrada à saída (com o intervalo).')), h('th', { class: 'tot' }, 'Horas líquidas', D('Horas trabalhadas sem o intervalo; embaixo, a diferença para o que deveria trabalhar.')), bancoR ? h('th', { class: 'tot' }, 'Saldo do banco', D('Saldo de hoje no banco de horas (aba Banco de horas): + a loja deve à pessoa; − a pessoa deve horas.')) : null)),
+      h('thead', null, h('tr', null, h('th', { class: 'l' }, 'Resumo do mês', D('O total do mês de cada pessoa da escala.')), h('th', null, 'Dias trabalhados', D('Dias do mês em que a pessoa está escalada para trabalhar.')), h('th', null, 'Folgas', D('Dias de folga no mês (inclui a folga pelo banco de horas); não conta férias nem dia com a loja fechada.')), h('th', null, 'Férias', D('Dias de férias da pessoa dentro do mês.')), h('th', { class: 'tot' }, 'Deveria trabalhar', D(`Por semana inteira: carga semanal (${op.equipe.cargaSemanal}h) em cada semana que termina neste mês, tirando 1/7 por dia de férias ou feriado com a loja fechada. A semana que começa num mês e termina no outro conta no mês em que termina.`)), h('th', { class: 'tot' }, 'Horas totais', D('Horas escaladas nas semanas que terminam neste mês (a semana inteira, com os dias do mês vizinho), da entrada à saída (com o intervalo).')), h('th', { class: 'tot' }, 'Horas líquidas', D('Horas trabalhadas sem o intervalo nas semanas que terminam neste mês (a semana inteira); embaixo, a diferença para o que deveria trabalhar — é a que vai para o banco de horas.')), bancoR ? h('th', { class: 'tot' }, 'Saldo do banco', D('Saldo de hoje no banco de horas (aba Banco de horas): + a loja deve à pessoa; − a pessoa deve horas.')) : null)),
       h('tbody', null, E.pessoas.map((p, i) => {
         const row = E.cel[i];
         return h('tr', null, h('th', { class: 'l' }, p.nome), h('td', null, String(row.filter((c) => c.tipo === 'trab').length)), h('td', null, String(row.filter((c) => c.tipo === 'folga').length)),
-          h('td', null, String(row.filter((c) => c.tipo === 'ferias').length)), h('td', { class: 'tot' }, hTxt(deveria(i))), h('td', { class: 'tot' }, hTxt(row.reduce((s, c) => s + bruto(c), 0))),
+          h('td', null, String(row.filter((c) => c.tipo === 'ferias').length)), h('td', { class: 'tot' }, hTxt(deveria(i))), h('td', { class: 'tot' }, hTxt(brutoDe(i))),
           h('td', { class: 'tot liq' }, hTxt(liqDe(i)), h('small', { class: 'esc-dif ' + (liqDe(i) - deveria(i) < -5 ? 'neg' : liqDe(i) - deveria(i) > 5 ? 'pos' : 'muted') }, ` ${sinalH(liqDe(i) - deveria(i))}`)),
           bancoR ? h('td', { class: 'tot bh-saldo ' + (saldoDe(p) > 0 ? 'pos' : saldoDe(p) < 0 ? 'neg' : '') }, sinalH(saldoDe(p)) || '0h00') : null);
       })));
@@ -1306,8 +1316,8 @@
       const resumo = h('div', { class: 'lmob escm-res' }, E.pessoas.map((p, i) => {
         const row = E.cel[i];
         const fer = row.filter((c) => c.tipo === 'ferias').length;
-        return h('div', { class: 'lmob-it' }, h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, TS.msgWpp ? TS.msgWpp.nomeProprio(p.nome) : p.nome), h('span', { class: 'lmob-val' }, hTxt(row.reduce((s, c) => s + liquido(c), 0)), h('small', null, ` líquidas de ${hTxt(deveria(i))}`))),
-          h('div', { class: 'lmob-l2' }, h('span', null, `${row.filter((c) => c.tipo === 'trab').length} dias`), h('span', null, `${row.filter((c) => c.tipo === 'folga').length} folgas`), fer ? h('span', null, `${fer} férias`) : null, h('span', { class: liqDe(i) - deveria(i) < -5 ? 'neg' : '' }, `diferença ${sinalH(liqDe(i) - deveria(i)) || '0h00'}`), bancoR ? h('span', null, `banco ${sinalH(saldoDe(p)) || '0h00'}`) : null, h('span', null, `${hTxt(row.reduce((s, c) => s + bruto(c), 0))} com intervalo`)));
+        return h('div', { class: 'lmob-it' }, h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, TS.msgWpp ? TS.msgWpp.nomeProprio(p.nome) : p.nome), h('span', { class: 'lmob-val' }, hTxt(liqDe(i)), h('small', null, ` líquidas de ${hTxt(deveria(i))}`))),
+          h('div', { class: 'lmob-l2' }, h('span', null, `${row.filter((c) => c.tipo === 'trab').length} dias`), h('span', null, `${row.filter((c) => c.tipo === 'folga').length} folgas`), fer ? h('span', null, `${fer} férias`) : null, h('span', { class: liqDe(i) - deveria(i) < -5 ? 'neg' : '' }, `diferença ${sinalH(liqDe(i) - deveria(i)) || '0h00'}`), bancoR ? h('span', null, `banco ${sinalH(saldoDe(p)) || '0h00'}`) : null, h('span', null, `${hTxt(brutoDe(i))} com intervalo`)));
       }));
       return h('div', { class: 'escm' }, nav, dias, tit, h('div', { class: 'lmob escm-lista' }, linhas), h('div', { class: 'escm-tit' }, h('b', null, 'Resumo do mês')), resumo);
     };

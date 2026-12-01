@@ -459,12 +459,13 @@ test('ESC-23: no rodízio, replicar leva para TODOS os mesmos dias da semana (n�
 });
 
 // ======================= ESC-24: horas líquidas =======================
-test('ESC-24: horas líquidas = total − intervalo no dia, na semana e no mês (iguais à escala do período)', () => {
+test('ESC-24 e ESC-SEM-01: horas líquidas = total − intervalo no dia, na semana inteira e no mês (pelas semanas que terminam nele)', () => {
   const TS = painel('2026-09-10T15:00:00Z');
   TS.carregar(vendasCalmas(), loja({ funcionamento: func(), equipe: equipe3() }, {
     escalaAjustes: { '2026-09': { '2026-09-03': { BIA: { tipo: 'trab', ini: '10:00', fim: '14:00' } }, '2026-09-04': { CAU: { tipo: 'trab', ini: '10:00', fim: '15:00' } } } },
   }));
-  const turnos = js(TS.escalaTurnos('2026-09-01', '2026-09-30')).turnos;
+  const turnos = js(TS.escalaTurnos('2026-08-30', '2026-10-03')).turnos; // as semanas inteiras da virada (ESC-SEM-01)
+  const doMes = turnos.filter((t) => t.iso >= '2026-09-01' && t.iso <= '2026-09-30');
   const bruto = (t) => t.fim - t.ini, pausa = (t) => (t.pausa ? t.pausa[1] - t.pausa[0] : 0);
   const raiz = desenhar(TS, 'escala');
   const tabelas = achar(raiz, (n) => n.tag === 'table' && /\bsem-t\b/.test(n.attrs.class || ''));
@@ -475,13 +476,14 @@ test('ESC-24: horas líquidas = total − intervalo no dia, na semana e no mês 
   // (os dias do mês vizinho, mais claros, ficam fora — ESC-VIZ-01)
   const celulas = achar(raiz, (n) => n.tag === 'td' && /\btrab\b/.test(n.attrs.class || '') && !/\bviz\b/.test(n.attrs.class || '')).flatMap((td) => achar(td, (n) => n.tag === 'small' && n.attrs.class === 'liq-dia')).map((n) => n.textContent);
   assert.ok(achar(raiz, (n) => n.tag === 'td' && /\bviz\b/.test(n.attrs.class || '')).length > 0, 'ESC-VIZ-01: setembro/2026 mostra os dias de agosto e outubro das semanas da virada');
-  assert.strictEqual(celulas.length, turnos.length, 'uma por turno do mês');
-  assert.deepStrictEqual(celulas.slice().sort(), turnos.map((t) => `${hTxt(bruto(t) - pausa(t))} líquidas`).sort());
+  assert.strictEqual(celulas.length, doMes.length, 'uma por turno do mês');
+  assert.deepStrictEqual(celulas.slice().sort(), doMes.map((t) => `${hTxt(bruto(t) - pausa(t))} líquidas`).sort());
   assert.ok(celulas.includes('4h líquidas'), 'ajuste de 4h: sem intervalo, 4h líquidas');
   assert.ok(celulas.includes('4h30 líquidas'), 'ajuste de 5h: 30 min de intervalo, 4h30 líquidas');
-  // semana: colunas Total e Líquida por pessoa
+  // semana: colunas Total e Líquida por pessoa — a semana inteira, com os dias de agosto e outubro (ESC-SEM-01)
   for (const tab of semanas) {
-    const datas = achar(achar(tab, (n) => n.tag === 'thead')[0], (n) => n.tag === 'b').map((n) => n.textContent).filter((t) => /^\d\d\/09$/.test(t)).map((t) => `2026-09-${t.slice(0, 2)}`);
+    const datas = achar(achar(tab, (n) => n.tag === 'thead')[0], (n) => n.tag === 'b').map((n) => n.textContent).filter((t) => /^\d\d\/\d\d$/.test(t)).map((t) => `2026-${t.slice(3, 5)}-${t.slice(0, 2)}`);
+    assert.strictEqual(datas.length, 7);
     for (const tr of achar(tab, (n) => n.tag === 'tr').slice(1, 4)) {
       const nome = tr.kids[0].textContent;
       const tot = tr.kids[tr.kids.length - 2].textContent, liq = tr.kids[tr.kids.length - 1].textContent;
@@ -490,10 +492,15 @@ test('ESC-24: horas líquidas = total − intervalo no dia, na semana e no mês 
       assert.strictEqual(liq, hTxt(ts.reduce((s, t) => s + bruto(t) - pausa(t), 0)), `${nome}: líquida da semana`);
     }
   }
-  // mês: Horas totais e Horas líquidas do resumo
+  // a última semana (27/09 a 03/10) termina em outubro: conta lá
+  assert.match(semanas[4].textContent, /conta em outubro/);
+  assert.doesNotMatch(semanas[0].textContent, /conta em/);
+  // mês: Horas totais e Horas líquidas do resumo — as semanas que terminam em setembro (30/08 a 26/09)
   for (const tr of achar(resumo, (n) => n.tag === 'tr').slice(1)) {
     const nome = tr.kids[0].textContent;
-    const ts = turnos.filter((t) => t.nome === nome);
+    const ts = turnos.filter((t) => t.nome === nome && t.iso >= '2026-08-30' && t.iso <= '2026-09-26');
+    // deveria trabalhar: 4 semanas inteiras × 44h (antes, por dia do mês: 44h ÷ 7 × 30 = 188h30, e a semana partida "ganhava" horas)
+    assert.strictEqual(tr.kids[4].textContent, '176h', `${nome}: deveria trabalhar pelas semanas do mês`);
     assert.strictEqual(tr.kids[5].textContent, hTxt(ts.reduce((s, t) => s + bruto(t), 0)), `${nome}: horas totais do mês`);
     assert.strictEqual(tr.kids[6].kids[0], hTxt(ts.reduce((s, t) => s + bruto(t) - pausa(t), 0)), `${nome}: horas líquidas do mês`);
   }
