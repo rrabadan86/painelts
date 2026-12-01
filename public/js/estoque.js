@@ -510,25 +510,15 @@
     const quedas = repo.filter((r) => compravel(r) && r.origem === 'item' && r.vel > 0 && r.fator <= 0.75).sort((a, b) => a.fator - b.fator).slice(0, 6);
     const tok = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim(); // cores dos tokens (nunca hex solto no JS)
     const item = (r) => h('li', null, h('b', null, r.produto), ` · ${r.fator > 1 ? '+' : '−'}${fmt.int(Math.abs(r.fator - 1) * 100)}% por dia · prever ${qtdTxt(r.prev * H, r.it)} em ${H} dias`);
-    // 2ª passada: consulta, não decisão do dia — fica recolhida numa linha com o resumo (a alta da época e os 3 primeiros do
-    // "compre antes"); "Ver o gráfico" abre. Compartilhar/Imprimir com ele fechado abrem antes (o gráfico precisa estar à vista).
-    const corpoSaz = h('div', { class: 'est-p2-saz-corpo', hidden: !state.estSazAberto });
-    const btnSaz = h('button', { type: 'button', class: 'btn est-p2-saz-btn', 'aria-expanded': String(!!state.estSazAberto) }, state.estSazAberto ? 'Fechar o gráfico ▴' : 'Ver o gráfico ▾');
-    const abrirSaz = (abrir) => { state.estSazAberto = abrir; corpoSaz.hidden = !abrir; btnSaz.setAttribute('aria-expanded', String(abrir)); btnSaz.textContent = abrir ? 'Fechar o gráfico ▴' : 'Ver o gráfico ▾'; };
-    btnSaz.addEventListener('click', () => abrirSaz(corpoSaz.hidden));
+    // no Início o gráfico fica sempre aberto (decisão do dono, 01/12/2026: "não tem necessidade de estar recolhido"); o resumo
+    // (a alta da época e os 3 primeiros do "compre antes") continua na linha de cima
+    const corpoSaz = h('div', { class: 'est-p2-saz-corpo' });
     const resumo = [varEpoca == null ? null : h('span', null, 'Pelo ano passado, as próximas 8 semanas vendem ', h('b', { class: varEpoca >= 0 ? 'pos' : 'neg' }, `${varEpoca >= 0 ? '+' : ''}${fmt.pct(varEpoca, 0)}`), '.'),
       picos.length ? h('span', null, ' Compre antes: ', picos.slice(0, 3).map((r) => `${r.produto} (+${fmt.int((r.fator - 1) * 100)}%)`).join(', '), picos.length > 3 ? '…' : '.') : null].filter(Boolean);
     const cardSaz = TS.card('Próximas semanas', `Movimento da loja nas próximas 8 semanas pelo que aconteceu na mesma época do ano passado, corrigido pelo crescimento atual da loja (${cresc >= 1 ? '+' : ''}${fmt.pct(cresc - 1, 0)} nas últimas 8 semanas em relação ao ano passado).`,
-      h('div', { class: 'est-p2-saz-linha' }, h('p', { class: 'est-saz-res' }, ...(resumo.length ? resumo : ['Sem alta nem queda forte nessa época no ano passado.'])), btnSaz),
+      h('div', { class: 'est-p2-saz-linha' }, h('p', { class: 'est-saz-res' }, ...(resumo.length ? resumo : ['Sem alta nem queda forte nessa época no ano passado.']))),
       corpoSaz);
     cardSaz.classList.add('est-p2-saz');
-    cardSaz.addEventListener('click', (e) => {
-      const b = e.target.closest('.shr-btn, .prt-btn');
-      if (!b || !corpoSaz.hidden) return;
-      e.preventDefault(); e.stopPropagation();
-      abrirSaz(true);
-      setTimeout(() => b.click(), 400);
-    }, true);
     corpoSaz.append(
       TS.chart({
         type: 'bar',
