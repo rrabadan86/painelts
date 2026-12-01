@@ -145,12 +145,25 @@ test('Rentabilidade: abas internas lembradas e brinde a R$ 0,01 fora da margem d
   await page.locator('.est-abas button', { hasText: 'Visão geral' }).click();
 });
 
-test('Estoque → Próximas semanas: taxa, serviço e consumo do Espaço Gourmet não entram no "compre antes"', async ({ page }) => {
+test('PROX-SEM-01: "Próximas semanas" fica no Início (largura toda, depois das ações, recolhido) e saiu do Estoque; taxa, serviço e consumo do Espaço Gourmet não entram no "compre antes"', async ({ page }) => {
   await abrir(page);
-  await ir(page, 'estoque');
-  await expect(page.locator('.card-title', { hasText: 'Próximas semanas' })).toBeVisible();
-  const itens = await page.locator('.est-saz-g li').allInnerTexts();
+  await ir(page, 'inicio');
+  const card = page.locator('.ini-prox .card', { has: page.locator('.card-title', { hasText: 'Próximas semanas' }) });
+  await expect(card).toBeVisible({ timeout: 30000 });
+  // depois das ações e dos avisos
+  const [yCorpo, yProx] = await page.evaluate(() => [document.querySelector('.ini-corpo').getBoundingClientRect().bottom, document.querySelector('.ini-prox').getBoundingClientRect().top]);
+  expect(yProx).toBeGreaterThanOrEqual(yCorpo - 1);
+  // recolhido: o resumo na linha e o gráfico abre no botão
+  await expect(card.locator('.est-p2-saz-corpo')).toBeHidden();
+  await card.locator('.est-p2-saz-btn').click();
+  await expect(card.locator('.est-p2-saz-corpo')).toBeVisible();
+  const itens = await card.locator('.est-saz-g li').allInnerTexts();
   for (const t of itens) expect(t).not.toMatch(/^Taxa\b|Servi[cç]o|Consumo Eg/i);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'rolagem para o lado').toBeLessThanOrEqual(1);
+  // no Estoque, só o link para o Início
+  await ir(page, 'estoque');
+  await expect(page.locator('.est-prox-link')).toContainText('no Início');
+  await expect(page.locator('.card-title', { hasText: 'Próximas semanas' })).toHaveCount(0);
 });
 
 test('Textos longos recolhidos em "Como funciona ▸": cabeçalho do Estoque e quadro ⭐ Sugestões do Pedido', async ({ page }) => {

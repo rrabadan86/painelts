@@ -440,6 +440,110 @@
     setTimeout(() => { document.addEventListener('mousedown', sair, true); document.addEventListener('keydown', sair); window.addEventListener('scroll', sair, true); }, 0);
   }
 
+  /** ritmo dos últimos 30 dias e fator da época do ano (o ano passado) de cada item — UMA conta: Estoque (Previsão/dia, Pedir) e
+   *  Início → Próximas semanas (PROX-SEM-01). fim = último dia com venda; H = dias do horizonte (entrega + cobertura). */
+  function sazonalDe(M, H, fim) {
+    const db = TS.db, ini = fim - 29;
+    // ano passado: os 30 dias equivalentes aos de agora e os H dias seguintes (o que vem pela frente)
+    const lyB0 = fim - 364 - 29, lyB1 = fim - 364, lyN0 = fim - 363, lyN1 = fim - 364 + H;
+    const temAnoPassado = db.minDay <= lyB0;
+    const cons = new Map(), ultimaVenda = new Map(), lyB = new Map(), lyN = new Map(), lyDias = new Map();
+    const tot = { kg: { b: 0, n: 0, r: 0 }, un: { b: 0, n: 0, r: 0 } };
+    for (let i = 0; i < db.n; i++) {
+      const d = db.day[i];
+      for (const [it, q] of M.consumo(i)) {
+        const g = it.un === 'Kg' ? tot.kg : tot.un;
+        if (d >= ini) { cons.set(it.cod, (cons.get(it.cod) || 0) + q); g.r += q; }
+        if (d >= lyB0 && d <= lyB1) { lyB.set(it.cod, (lyB.get(it.cod) || 0) + q); g.b += q; (lyDias.get(it.cod) || lyDias.set(it.cod, new Set()).get(it.cod)).add(d); }
+        else if (d >= lyN0 && d <= lyN1) { lyN.set(it.cod, (lyN.get(it.cod) || 0) + q); g.n += q; }
+        if (!ultimaVenda.has(it.cod) || d > ultimaVenda.get(it.cod)) ultimaVenda.set(it.cod, d);
+      }
+    }
+    const lim = (f) => Math.min(3, Math.max(0.4, f));
+    // fator da loja (chá a granel e produtos à parte): ritmo dos próximos H dias ÷ ritmo dos 30 dias, no ano passado
+    const fatLoja = (g) => (temAnoPassado && g.b > 0 && g.n > 0 ? lim((g.n / H) / (g.b / 30)) : 1);
+    const FL = { kg: fatLoja(tot.kg), un: fatLoja(tot.un) };
+    /** fator de sazonalidade do item: do próprio item quando vendeu o bastante no ano passado; senão, o da loja */
+    function sazonal(it) {
+      if (!temAnoPassado) return { f: 1, origem: 'sem' };
+      const b = lyB.get(it.cod) || 0, n = lyN.get(it.cod) || 0, dias = (lyDias.get(it.cod) || new Set()).size;
+      if (dias >= 6 && b > 0) return { f: lim((n / H) / (b / 30)), origem: 'item' };
+      return { f: FL[it.un === 'Kg' ? 'kg' : 'un'], origem: 'loja' };
+    }
+    return { temAnoPassado, cons, ultimaVenda, sazonal };
+  }
+  /**
+   * Início → "Próximas semanas" (PROX-SEM-01, decisão do dono 01/12/2026: saiu do Estoque e foi para o Início): o movimento das
+   * próximas 8 semanas pelo ano passado, corrigido pelo crescimento atual, e o "compre antes / segure a compra" pelo fator da época
+   * de cada produto — a mesma conta da coluna Previsão/dia do Estoque (sazonalDe). x = o que TS.estoqueBuscar devolve.
+   */
+  TS.cartaoProximasSemanas = function (x) {
+    const db = TS.db;
+    if (!db || !db.n || !x || !x.estoque || !x.estoque.itens || !x.estoque.itens.length) return null;
+    const cfg = x.cfg || {};
+    const M = motor(x.estoque, cfg, { historico: x.historico, compras: x.compras });
+    const H = (cfg.entregaDias || 0) + (cfg.coberturaDias || 0), fim = db.maxDay;
+    const { temAnoPassado, cons, sazonal } = sazonalDe(M, H, fim);
+    const repo = x.estoque.itens.map((it) => { const vel = (cons.get(it.cod) || 0) / 30, sz = sazonal(it); return { produto: it.desc, it, vel, fator: sz.f, origem: sz.origem, prev: vel * sz.f }; }).filter((r) => r.vel > 0);
+    if (!temAnoPassado) return TS.card('Próximas semanas', null, h('p', { class: 'muted' }, 'A previsão por época do ano aparece quando a loja tiver mais de um ano de vendas no painel. Até lá, a reposição usa o ritmo dos últimos 30 dias.'));
+    // faturamento por semana (sem taxas): 8 semanas passadas e as 8 que vêm, este ano e o ano passado
+    const fatDia = new Map();
+    for (let i = 0; i < db.n; i++) { if (M.taxa(i)) continue; fatDia.set(db.day[i], (fatDia.get(db.day[i]) || 0) + (db.vt[i] || 0)); }
+    const somaDias = (d0, n) => { let t = 0; for (let d = d0; d < d0 + n; d++) t += fatDia.get(d) || 0; return t; };
+    const ini8 = fim - 55; // 8 semanas até o último dia com venda
+    const agora8 = somaDias(ini8, 56), ly8 = somaDias(ini8 - 364, 56);
+    const cresc = ly8 > 0 ? Math.min(2, Math.max(0.5, agora8 / ly8)) : 1;
+    const labels = [], antes = [], lyFut = [], prevFut = [], atual = [];
+    for (let w = -8; w < 8; w++) {
+      const d0 = fim + 1 + w * 7;
+      labels.push(fmt.date(TS.dayToIso(d0)).slice(0, 5));
+      const ly = somaDias(d0 - 364, 7);
+      if (w < 0) { atual.push(somaDias(d0, 7)); antes.push(ly); lyFut.push(null); prevFut.push(null); }
+      else { atual.push(null); antes.push(null); lyFut.push(ly); prevFut.push(ly * cresc); }
+    }
+    const proxLy = lyFut.reduce((t, v) => t + (v || 0), 0), passLy = antes.reduce((t, v) => t + (v || 0), 0);
+    const varEpoca = passLy ? proxLy / passLy - 1 : null;
+    // taxas, serviços e o consumo do Espaço Gourmet estão na planilha do AppNext como "produto", mas ninguém compra isso da franquia
+    const nomesTaxa = new Set([...TS.rules.ids.taxas].map((k) => TS.norm(db.D.descricao[k])));
+    const compravel = (r) => { const n = TS.norm(r.produto); return !nomesTaxa.has(n) && !/^taxa\b|\bservico\b|\bconsumo eg\b/.test(n); };
+    const picos = repo.filter((r) => compravel(r) && r.origem === 'item' && r.vel > 0 && r.fator >= 1.3).sort((a, b) => (b.prev - b.vel) * (b.it.custo || 1) - (a.prev - a.vel) * (a.it.custo || 1)).slice(0, 8);
+    const quedas = repo.filter((r) => compravel(r) && r.origem === 'item' && r.vel > 0 && r.fator <= 0.75).sort((a, b) => a.fator - b.fator).slice(0, 6);
+    const tok = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim(); // cores dos tokens (nunca hex solto no JS)
+    const item = (r) => h('li', null, h('b', null, r.produto), ` · ${r.fator > 1 ? '+' : '−'}${fmt.int(Math.abs(r.fator - 1) * 100)}% por dia · prever ${qtdTxt(r.prev * H, r.it)} em ${H} dias`);
+    // 2ª passada: consulta, não decisão do dia — fica recolhida numa linha com o resumo (a alta da época e os 3 primeiros do
+    // "compre antes"); "Ver o gráfico" abre. Compartilhar/Imprimir com ele fechado abrem antes (o gráfico precisa estar à vista).
+    const corpoSaz = h('div', { class: 'est-p2-saz-corpo', hidden: !state.estSazAberto });
+    const btnSaz = h('button', { type: 'button', class: 'btn est-p2-saz-btn', 'aria-expanded': String(!!state.estSazAberto) }, state.estSazAberto ? 'Fechar o gráfico ▴' : 'Ver o gráfico ▾');
+    const abrirSaz = (abrir) => { state.estSazAberto = abrir; corpoSaz.hidden = !abrir; btnSaz.setAttribute('aria-expanded', String(abrir)); btnSaz.textContent = abrir ? 'Fechar o gráfico ▴' : 'Ver o gráfico ▾'; };
+    btnSaz.addEventListener('click', () => abrirSaz(corpoSaz.hidden));
+    const resumo = [varEpoca == null ? null : h('span', null, 'Pelo ano passado, as próximas 8 semanas vendem ', h('b', { class: varEpoca >= 0 ? 'pos' : 'neg' }, `${varEpoca >= 0 ? '+' : ''}${fmt.pct(varEpoca, 0)}`), '.'),
+      picos.length ? h('span', null, ' Compre antes: ', picos.slice(0, 3).map((r) => `${r.produto} (+${fmt.int((r.fator - 1) * 100)}%)`).join(', '), picos.length > 3 ? '…' : '', '.') : null].filter(Boolean);
+    const cardSaz = TS.card('Próximas semanas', `Movimento da loja nas próximas 8 semanas pelo que aconteceu na mesma época do ano passado, corrigido pelo crescimento atual da loja (${cresc >= 1 ? '+' : ''}${fmt.pct(cresc - 1, 0)} nas últimas 8 semanas em relação ao ano passado).`,
+      h('div', { class: 'est-p2-saz-linha' }, h('p', { class: 'est-saz-res' }, ...(resumo.length ? resumo : ['Sem alta nem queda forte nessa época no ano passado.'])), btnSaz),
+      corpoSaz);
+    cardSaz.classList.add('est-p2-saz');
+    cardSaz.addEventListener('click', (e) => {
+      const b = e.target.closest('.shr-btn, .prt-btn');
+      if (!b || !corpoSaz.hidden) return;
+      e.preventDefault(); e.stopPropagation();
+      abrirSaz(true);
+      setTimeout(() => b.click(), 400);
+    }, true);
+    corpoSaz.append(
+      TS.chart({
+        type: 'bar',
+        data: { labels, datasets: [
+          { type: 'bar', label: 'Este ano', data: atual, backgroundColor: tok('--green'), borderRadius: 4 },
+          { type: 'bar', label: 'Ano passado', data: antes.map((v, k) => v ?? lyFut[k]), backgroundColor: tok('--bege'), borderRadius: 4 },
+          { type: 'line', label: 'Previsão', data: prevFut, borderColor: tok('--gold'), backgroundColor: tok('--gold'), borderDash: [6, 4], pointRadius: 3, tension: 0.25, spanGaps: false },
+        ] },
+        options: { plugins: { legend: { display: true }, tooltip: { callbacks: { title: (c) => `Semana de ${c[0].label}`, label: (c) => `${c.dataset.label}: ${fmt.brl0(c.raw)}` } } }, scales: { y: TS.axisNum(fmt.brl0), x: TS.axisCat } },
+      }),
+      h('div', { class: 'est-saz-g' },
+        h('div', null, h('div', { class: 'f-label' }, 'Vão vender mais nas próximas semanas: compre antes'), picos.length ? h('ul', { class: 'est-saz-l' }, picos.map(item)) : h('p', { class: 'muted' }, 'Nenhum produto com alta forte nessa época no ano passado.')),
+        h('div', null, h('div', { class: 'f-label' }, 'Vão vender menos: segure a compra'), quedas.length ? h('ul', { class: 'est-saz-l' }, quedas.map(item)) : h('p', { class: 'muted' }, 'Nenhum produto com queda forte nessa época no ano passado.'))));
+    return cardSaz;
+  };
   const TIPO_ITEM = (it) => (it.un === 'Kg' && it.tipo === 'IN' ? 'Chá a granel' : it.tipo === 'PN' ? 'Produto' : 'Insumo / embalagem');
   const qtdTxt = (v, it) => (v == null ? '—' : it.un === 'Kg' ? `${fmt.kg(v)} kg` : `${fmt.int(v)} ${it.un ? it.un.toLowerCase() : ''}`);
 
@@ -936,32 +1040,8 @@
     // decisão do dono (29/11/2026): a cobertura é a meta de estoque desta tela; o Pedido segue os dias dele (EST-51)
     const FRASE_COB = TS.estoqueFraseCobertura;
     const fim = db.maxDay, ini = fim - 29;
-    // ano passado: os 30 dias equivalentes aos de agora e os H dias seguintes (o que vem pela frente)
-    const lyB0 = fim - 364 - 29, lyB1 = fim - 364, lyN0 = fim - 363, lyN1 = fim - 364 + H;
-    const temAnoPassado = db.minDay <= lyB0;
-    const cons = new Map(), ultimaVenda = new Map(), lyB = new Map(), lyN = new Map(), lyDias = new Map();
-    const tot = { kg: { b: 0, n: 0, r: 0 }, un: { b: 0, n: 0, r: 0 } };
-    for (let i = 0; i < db.n; i++) {
-      const d = db.day[i];
-      for (const [it, q] of M.consumo(i)) {
-        const g = it.un === 'Kg' ? tot.kg : tot.un;
-        if (d >= ini) { cons.set(it.cod, (cons.get(it.cod) || 0) + q); g.r += q; }
-        if (d >= lyB0 && d <= lyB1) { lyB.set(it.cod, (lyB.get(it.cod) || 0) + q); g.b += q; (lyDias.get(it.cod) || lyDias.set(it.cod, new Set()).get(it.cod)).add(d); }
-        else if (d >= lyN0 && d <= lyN1) { lyN.set(it.cod, (lyN.get(it.cod) || 0) + q); g.n += q; }
-        if (!ultimaVenda.has(it.cod) || d > ultimaVenda.get(it.cod)) ultimaVenda.set(it.cod, d);
-      }
-    }
-    const lim = (f) => Math.min(3, Math.max(0.4, f));
-    // fator da loja (chá a granel e produtos à parte): ritmo dos próximos H dias ÷ ritmo dos 30 dias, no ano passado
-    const fatLoja = (g) => (temAnoPassado && g.b > 0 && g.n > 0 ? lim((g.n / H) / (g.b / 30)) : 1);
-    const FL = { kg: fatLoja(tot.kg), un: fatLoja(tot.un) };
-    /** fator de sazonalidade do item: do próprio item quando vendeu o bastante no ano passado; senão, o da loja */
-    function sazonal(it) {
-      if (!temAnoPassado) return { f: 1, origem: 'sem' };
-      const b = lyB.get(it.cod) || 0, n = lyN.get(it.cod) || 0, dias = (lyDias.get(it.cod) || new Set()).size;
-      if (dias >= 6 && b > 0) return { f: lim((n / H) / (b / 30)), origem: 'item' };
-      return { f: FL[it.un === 'Kg' ? 'kg' : 'un'], origem: 'loja' };
-    }
+    // ritmo dos 30 dias e fator da época do ano: conta única (também a do "Próximas semanas" do Início, PROX-SEM-01)
+    const { temAnoPassado, cons, ultimaVenda, sazonal } = sazonalDe(M, H, fim);
     // fora de linha: indisponível no Sistema de Pedidos há 90+ dias seguidos (o painel acompanha o catálogo desde foraDeLinha.desde)
     const FL_DIAS = (foraDeLinha && foraDeLinha.dias) || 90;
     const foraLinhaDe = (cod) => {
@@ -1352,67 +1432,6 @@
     }
 
     // ---------- reposição ----------
-    // "Próximas semanas" vai depois da tabela (put mais abaixo): os quadros de decisão ficam colados na lista de ação
-    function cartaoSazonal() {
-      if (!temAnoPassado) return TS.card('Próximas semanas', null, h('p', { class: 'muted' }, 'A previsão por época do ano aparece quando a loja tiver mais de um ano de vendas no painel. Até lá, a reposição usa o ritmo dos últimos 30 dias.'));
-      // faturamento por semana (sem taxas): 8 semanas passadas e as 8 que vêm, este ano e o ano passado
-      const fatDia = new Map();
-      for (let i = 0; i < db.n; i++) { if (M.taxa(i)) continue; fatDia.set(db.day[i], (fatDia.get(db.day[i]) || 0) + (db.vt[i] || 0)); }
-      const somaDias = (d0, n) => { let t = 0; for (let d = d0; d < d0 + n; d++) t += fatDia.get(d) || 0; return t; };
-      const ini8 = fim - 55; // 8 semanas até o último dia com venda
-      const agora8 = somaDias(ini8, 56), ly8 = somaDias(ini8 - 364, 56);
-      const cresc = ly8 > 0 ? Math.min(2, Math.max(0.5, agora8 / ly8)) : 1;
-      const labels = [], antes = [], lyFut = [], prevFut = [], atual = [];
-      for (let w = -8; w < 8; w++) {
-        const d0 = fim + 1 + w * 7;
-        labels.push(fmt.date(TS.dayToIso(d0)).slice(0, 5));
-        const ly = somaDias(d0 - 364, 7);
-        if (w < 0) { atual.push(somaDias(d0, 7)); antes.push(ly); lyFut.push(null); prevFut.push(null); }
-        else { atual.push(null); antes.push(null); lyFut.push(ly); prevFut.push(ly * cresc); }
-      }
-      const proxLy = lyFut.reduce((t, v) => t + (v || 0), 0), passLy = antes.reduce((t, v) => t + (v || 0), 0);
-      const varEpoca = passLy ? proxLy / passLy - 1 : null;
-      // taxas, serviços e o consumo do Espaço Gourmet estão na planilha do AppNext como "produto", mas ninguém compra isso da franquia
-      const nomesTaxa = new Set([...TS.rules.ids.taxas].map((k) => TS.norm(db.D.descricao[k])));
-      const compravel = (r) => { const n = TS.norm(r.produto); return !nomesTaxa.has(n) && !/^taxa\b|\bservico\b|\bconsumo eg\b/.test(n); };
-      const picos = repo.filter((r) => compravel(r) && r.origem === 'item' && r.vel > 0 && r.fator >= 1.3).sort((a, b) => (b.prev - b.vel) * (b.it.custo || 1) - (a.prev - a.vel) * (a.it.custo || 1)).slice(0, 8);
-      const quedas = repo.filter((r) => compravel(r) && r.origem === 'item' && r.vel > 0 && r.fator <= 0.75).sort((a, b) => a.fator - b.fator).slice(0, 6);
-      const tok = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim(); // cores dos tokens (nunca hex solto no JS)
-      const item = (r) => h('li', null, h('b', null, r.produto), ` · ${r.fator > 1 ? '+' : '−'}${fmt.int(Math.abs(r.fator - 1) * 100)}% por dia · prever ${qtdTxt(r.prev * H, r.it)} em ${H} dias`);
-      // 2ª passada: consulta, não decisão do dia — fica recolhida numa linha com o resumo (a alta da época e os 3 primeiros do
-      // "compre antes"); "Ver o gráfico" abre. Compartilhar/Imprimir com ele fechado abrem antes (o gráfico precisa estar à vista).
-      const corpoSaz = h('div', { class: 'est-p2-saz-corpo', hidden: !state.estSazAberto });
-      const btnSaz = h('button', { type: 'button', class: 'btn est-p2-saz-btn', 'aria-expanded': String(!!state.estSazAberto) }, state.estSazAberto ? 'Fechar o gráfico ▴' : 'Ver o gráfico ▾');
-      const abrirSaz = (abrir) => { state.estSazAberto = abrir; corpoSaz.hidden = !abrir; btnSaz.setAttribute('aria-expanded', String(abrir)); btnSaz.textContent = abrir ? 'Fechar o gráfico ▴' : 'Ver o gráfico ▾'; };
-      btnSaz.addEventListener('click', () => abrirSaz(corpoSaz.hidden));
-      const resumo = [varEpoca == null ? null : h('span', null, 'Pelo ano passado, as próximas 8 semanas vendem ', h('b', { class: varEpoca >= 0 ? 'pos' : 'neg' }, `${varEpoca >= 0 ? '+' : ''}${fmt.pct(varEpoca, 0)}`), '.'),
-        picos.length ? h('span', null, ' Compre antes: ', picos.slice(0, 3).map((r) => `${r.produto} (+${fmt.int((r.fator - 1) * 100)}%)`).join(', '), picos.length > 3 ? '…' : '', '.') : null].filter(Boolean);
-      const cardSaz = TS.card('Próximas semanas', `Movimento da loja nas próximas 8 semanas pelo que aconteceu na mesma época do ano passado, corrigido pelo crescimento atual da loja (${cresc >= 1 ? '+' : ''}${fmt.pct(cresc - 1, 0)} nas últimas 8 semanas em relação ao ano passado).`,
-        h('div', { class: 'est-p2-saz-linha' }, h('p', { class: 'est-saz-res' }, ...(resumo.length ? resumo : ['Sem alta nem queda forte nessa época no ano passado.'])), btnSaz),
-        corpoSaz);
-      cardSaz.classList.add('est-p2-saz');
-      cardSaz.addEventListener('click', (e) => {
-        const b = e.target.closest('.shr-btn, .prt-btn');
-        if (!b || !corpoSaz.hidden) return;
-        e.preventDefault(); e.stopPropagation();
-        abrirSaz(true);
-        setTimeout(() => b.click(), 400);
-      }, true);
-      corpoSaz.append(
-        TS.chart({
-          type: 'bar',
-          data: { labels, datasets: [
-            { type: 'bar', label: 'Este ano', data: atual, backgroundColor: tok('--green'), borderRadius: 4 },
-            { type: 'bar', label: 'Ano passado', data: antes.map((v, k) => v ?? lyFut[k]), backgroundColor: tok('--bege'), borderRadius: 4 },
-            { type: 'line', label: 'Previsão', data: prevFut, borderColor: tok('--gold'), backgroundColor: tok('--gold'), borderDash: [6, 4], pointRadius: 3, tension: 0.25, spanGaps: false },
-          ] },
-          options: { plugins: { legend: { display: true }, tooltip: { callbacks: { title: (c) => `Semana de ${c[0].label}`, label: (c) => `${c.dataset.label}: ${fmt.brl0(c.raw)}` } } }, scales: { y: TS.axisNum(fmt.brl0), x: TS.axisCat } },
-        }),
-        h('div', { class: 'est-saz-g' },
-          h('div', null, h('div', { class: 'f-label' }, 'Vão vender mais nas próximas semanas: compre antes'), picos.length ? h('ul', { class: 'est-saz-l' }, picos.map(item)) : h('p', { class: 'muted' }, 'Nenhum produto com alta forte nessa época no ano passado.')),
-          h('div', null, h('div', { class: 'f-label' }, 'Vão vender menos: segure a compra'), quedas.length ? h('ul', { class: 'est-saz-l' }, quedas.map(item)) : h('p', { class: 'muted' }, 'Nenhum produto com queda forte nessa época no ano passado.'))));
-      return cardSaz;
-    }
     // ---------- tabela única: todos os produtos da planilha do AppNext ----------
     const SIT_T = { ...SIT, liquidar: ['Fora de linha · liquidar', 'warn', 5], parado: ['Parado', 'warn', 5], novo: ['Novo · ainda não vendeu', 'novo', 6], ok: ['OK', 'ok', 7], foralinha: ['Fora de linha', 'cinza', 8], semsaldo: ['Sem saldo', 'cinza', 8] };
     for (const r of todos) {
@@ -1573,7 +1592,7 @@
       h('div', null, infoBusca, avisoNotas, tabBoxT, minRes));
     cardT.id = 'est-tabela';
     put(E, h('div', { class: 'mt' }, cardT));
-    put(E, h('div', { class: 'mt' }, cartaoSazonal()));
+    put(E, h('p', { class: 'muted mt est-prox-link' }, 'Próximas semanas (o que vai vender mais ou menos pela época do ano): ', h('a', { href: '#inicio' }, 'no Início ›'))); // PROX-SEM-01: o cartão mudou para o Início (decisão do dono, 01/12/2026)
     // os quadros do topo filtram a tabela
     TS.estFiltrar = (k) => { filtroT = k; state.estSit = k; busca.value = ''; state.estBusca = ''; TS.segMarcar(segT, k); montarT(); cardT.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
