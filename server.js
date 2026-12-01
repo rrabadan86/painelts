@@ -1067,9 +1067,11 @@ app.post('/api/demo/clientes/celular/nome', express.json({ limit: '2kb' }), (req
 // Meta de hoje da vendedora (Minha comissão): resposta fictícia, nada gravado (a apresentação roda como admin)
 app.get('/api/demo/clientes/semwpp', (req, res) => res.json({ cpfs: [], demo: true })); // a tela marca alguns clientes de exemplo (QUAL-CAD-04)
 app.get('/api/demo/meta-hoje', (req, res) => {
-  // a loja fictícia escolhida (ou a primeira) fechada hoje: sem meta do dia (META-FECHADA-01)
+  // a loja fictícia escolhida (ou a primeira) sem venda hoje: sem meta do dia (META-FECHADA-01). A apresentação só não vende
+  // no dia da semana fechado e em 25/12 e 01/01 (nos feriados ela abre)
   const L = DEMO.LOJAS.find((x) => x.id === String(req.query.loja || '')) || DEMO.LOJAS[0];
-  const fechadaHoje = !IND.lojaAberta({ id: L.id, operacao: DEMO.OPERACAO[L.id] }, hojeDemo());
+  const hj = hojeDemo(), dia = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'][new Date(hj + 'T12:00:00Z').getUTCDay()];
+  const fechadaHoje = /-(12-25|01-01)$/.test(hj) || !!((DEMO.OPERACAO[L.id] || {}).funcionamento || {})[dia]?.fechado;
   res.json({ minhaParte: 412, vendiHoje: 268.5, temHoje: true, modo: 'igual', restam: 8, semParte: null, fechadaHoje });
 });
 app.all('/api/demo/*', (req, res) => res.status(404).json({ erro: 'Isto não está disponível na apresentação.' }));

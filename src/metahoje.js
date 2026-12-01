@@ -51,9 +51,11 @@ function calcular({ loja, vendas, metaPlanilha, hoje }) {
   const tot30 = [...part.values()].reduce((a, b) => a + b, 0);
   const quemVende = [...part].filter(([v, x]) => !semV(v) && tot30 && x / tot30 >= 0.03).map(([v]) => v);
   const divisao = MD.dividir({ meta: metaHoje, pessoas: quemVende, horas: null, semEscala: 'sem-acesso', ferias: loja.ferias || [], hoje: hojeIso });
-  // a loja não abre hoje (domingo fechado, feriado fechado, 25/12, 01/01, 01/05): sem meta do dia; metaHoje já é a do próximo dia
-  // aberto, porque hoje não entra em `restam` (META-FECHADA-01, achado pelos testes de datas difíceis em 01/01)
-  const fechadaHoje = !IND.lojaAberta(loja, hojeIso);
+  // a loja não abre hoje (domingo fechado, feriado fechado, 25/12, 01/01, 01/05) e não vendeu nada hoje: sem meta do dia; metaHoje
+  // já é a do próximo dia aberto, porque hoje não entra em `restam` (META-FECHADA-01, achado pelos testes de datas em 01/01).
+  // Com venda hoje a loja abriu (ex.: feriado marcado fechado em que ela abriu): vale a meta de hoje de sempre.
+  const vendeuHoje = (vendas || []).some((v) => v.data === hojeIso);
+  const fechadaHoje = !vendeuHoje && !IND.lojaAberta(loja, hojeIso);
   return { meta, ateOntem, falta, restam, metaHoje, temHoje: ultimo >= hojeIso, vendHoje, porVend, divisao, fechadaHoje };
 }
 

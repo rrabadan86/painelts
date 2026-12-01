@@ -822,8 +822,8 @@
     for (let d = hojeD; d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) restam++; // o mesmo "dia de loja aberta" da projeção
     const falta = Math.max(0, meta - ateOntem);
     const metaHoje = restam ? falta / restam : falta;
-    // a loja não abre hoje (META-FECHADA-01): sem meta do dia nem divisão; hoje fora de `restam`, então metaHoje é a do próximo dia aberto
-    if (!TS.lojaAberta(cfg, hojeIso)) {
+    // a loja não abre hoje e não vendeu nada hoje (META-FECHADA-01; com venda, ela abriu): sem meta do dia nem divisão; hoje fora de `restam`, então metaHoje é a do próximo dia aberto
+    if (!hojeIdx.length && !(db.maxDay >= hojeD && TS.filtrar({ de: hojeD, ate: hojeD, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).length) && !TS.lojaAberta(cfg, hojeIso)) {
       let prox = null;
       for (let d = hojeD + 1; d <= ultimo && prox == null; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) prox = d;
       return h('div', { class: 'card md-card', 'data-fechada': '1' },

@@ -33,6 +33,10 @@ test('META-FECHADA-01: no dia em que a loja não abre (01/01, 25/12, domingo fec
   assert.strictEqual(r.restam, 30); // 02 a 31/01: hoje fora (a meta de hoje é a do próximo dia aberto)
   assert.strictEqual(MH.completa(r).fechadaHoje, true);
   assert.strictEqual(MH.daVendedora(r, 'ANA').fechadaHoje, true);
+  // feriado marcado fechado em que a loja vendeu: ela abriu, vale a meta de hoje
+  const fer = { ...loja, operacao: { funcionamento: { dom: { fechado: true } } } };
+  assert.strictEqual(MH.calcular({ loja: fer, vendas: [...v, linha('2027-01-03', 'ANA', 50)], metaPlanilha: null, hoje: '2027-01-03' }).fechadaHoje, false);
+  assert.strictEqual(MH.calcular({ loja: fer, vendas: v, metaPlanilha: null, hoje: '2027-01-03' }).fechadaHoje, true);
   // dia comum: aberta
   assert.strictEqual(MH.calcular({ loja: LOJA, vendas: vendasExemplo(), metaPlanilha: null, hoje: HOJE }).fechadaHoje, false);
 });
