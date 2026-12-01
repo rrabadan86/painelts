@@ -694,6 +694,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | PROX-SEM-01 | "Próximas semanas" (movimento das próximas 8 semanas pelo ano passado corrigido pelo crescimento atual, "compre antes" e "segure a compra") fica no Início — largura toda, depois das ações e dos avisos, com o resumo na linha de cima e o gráfico sempre aberto — e saiu do Estoque, que ficou só com o link (decisão do dono, 01/12/2026); só para quem tem a tela Estoque; o fator da época de cada produto é a mesma conta da coluna Previsão/dia do Estoque (`sazonalDe`) | `estoque.js` (`sazonalDe`, `TS.cartaoProximasSemanas`), `inicio.js` (`.ini-prox`) | `usabilidade.spec` (PROX-SEM-01), `leiaute.spec` | ✅ |
 | ESC-MES-SP-01 | A Escala do mês escolhe os meses (anterior até 3 à frente) pelo dia de Brasília (`TS.hojeSP`), não pelo relógio do aparelho: das 21h às 24h num aparelho em UTC já abria o mês seguinte | `mapa.js` `cartaoMes` | `escala-pdf.spec` e `escala-horario.spec` no projeto "23h-brasilia · contas" (DATA-03) | ✅ |
 | NOTURNA-01 | Bateria completa (apresentação, perfis e datas) todo dia às 03:17 no main; não libera nem bloqueia versão (o registrar só roda em push) | `.github/workflows/testes.yml` | `etapa5-diversos.test.js` (configuração do workflow; o disparo só se vê no GitHub) | ✅ |
+| CI-PAR-01 | Testes do GitHub em paralelo (unitários e perfis, telas em 2 partes, datas) juntados no check "testes", que o registrar lê; push só no main (o PR roda os outros ramos, sem rodada dobrada) | `.github/workflows/testes.yml` | `etapa5-diversos.test.js` | ✅ |
 | PRINTS-01 | As telas principais (Início, Resumo, Comparativos, Cupons, Estoque, Validade, Pedido, Notas, Hoje, Campanhas, Comissionamento, Resultado, Configurações) não mudam de layout sem querer, no computador e no celular (relógio fixo 20/11/2026 15:30; referências geradas no GitHub) | `playwright.visual.config.js`, `tests/visual/relogio-fixo.js`, `.github/workflows/prints.yml` | `tests/visual/telas.spec.js` | ✅ |
 | ERRTELA-01 | Mensagem de erro de tela sem dado pessoal (e-mail, CPF, telefone, número longo, texto digitado, parâmetros do endereço) | `src/errostela.js` `sanear`; `public/js/errostela.js` `limpar` | `errostela.test` | ✅ |
 | ERRTELA-02 | Só campos conhecidos; loja só se a pessoa tem; só erro do painel; linha do pacote vira arquivo:linha | `src/errostela.js` `registro`/`arquivo`; `server.js` `obterBundle` | `errostela.test` | ✅ |
@@ -956,8 +957,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 90 | 87 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 68 | 67 | 1 | 0 |
-| **Total** | **621** | **606 (98%)** | **15 (2%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 69 | 68 | 1 | 0 |
+| **Total** | **622** | **607 (98%)** | **15 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

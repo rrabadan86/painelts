@@ -292,10 +292,25 @@ test('HOMOLOG-01: cópia da loja para a homologação — sem conversas, fila de
 test('NOTURNA-01: bateria completa às 03:17 de Brasília no main, com perfis e datas; não registra resultado (só push no main registra)', () => {
   const y = fs.readFileSync(path.join(RAIZ, '.github/workflows/testes.yml'), 'utf8');
   assert.match(y, /schedule:\s*\n\s*- cron: '17 6 \* \* \*'/, '06:17 UTC = 03:17 em Brasília (sem horário de verão)');
-  for (const passo of ['npm test', 'npx playwright test\n', 'playwright.perfis.config.js', 'playwright.datas.config.js']) assert.ok(y.includes(passo), `a bateria tem "${passo.trim()}"`);
+  for (const passo of ['npm test', 'npx playwright test --shard=', 'playwright.perfis.config.js', 'playwright.datas.config.js']) assert.ok(y.includes(passo), `a bateria tem "${passo.trim()}"`);
   // nenhum passo dos testes fica de fora na rodada agendada
-  assert.doesNotMatch(y.slice(y.indexOf('  testes:'), y.indexOf('  registrar:')), /github\.event_name/);
+  assert.doesNotMatch(y.slice(y.indexOf('jobs:'), y.indexOf('  registrar:')), /github\.event_name/);
   const reg = y.slice(y.indexOf('  registrar:'));
   assert.match(reg, /if: always\(\) && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/, 'o registrar (que libera versão para a VPS) não roda no agendamento');
   assert.match(y, /group: testes-\$\{\{ github\.ref \}\}-\$\{\{ github\.event_name == 'schedule' && 'noturna' \|\| 'envio' \}\}/, 'a noturna não cancela os testes de um push');
+});
+
+// ======================================= CI-PAR-01 =======================================
+test('CI-PAR-01: os blocos rodam em paralelo e o check "testes" junta todos; push só no main (o PR roda os outros ramos)', () => {
+  const y = fs.readFileSync(path.join(RAIZ, '.github/workflows/testes.yml'), 'utf8');
+  assert.match(y, /push:\s*\n\s*branches: \[main\]/, 'push só no main: sem a rodada dobrada ramo + PR');
+  assert.match(y, /\n  pull_request:\n/);
+  assert.match(y, /\n  workflow_dispatch:\n/, 'o prints.yml pede a bateria no commit dele');
+  assert.match(y, /parte: \[1, 2\]/);
+  assert.match(y, /npx playwright test --shard=\$\{\{ matrix\.parte \}\}\/2/, 'as telas em duas partes: nenhuma fica de fora');
+  const tst = y.slice(y.indexOf('\n  testes:'), y.indexOf('  registrar:'));
+  assert.match(tst, /needs: \[unitarios, telas, datas\]/, 'o "testes" espera todos os blocos');
+  assert.match(tst, /if: always\(\)/, 'um bloco que falhou deixa o "testes" vermelho (não "pulado")');
+  assert.match(tst, /\[ "\$r" = success \]/);
+  assert.match(y.slice(y.indexOf('  registrar:')), /needs: testes[\s\S]*needs\.testes\.result/, 'a VPS continua lendo o resultado juntado');
 });
