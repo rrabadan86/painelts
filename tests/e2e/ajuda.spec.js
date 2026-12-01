@@ -46,7 +46,7 @@ test('AJUDA-02: o ? ao lado do título de toda tela abre a ficha dela e "Voltar 
   const pags = await page.evaluate(() => TS.paginas().filter((p) => TS.ajuda.ficha(p)));
   expect(pags.length).toBeGreaterThan(25);
   // no celular, uma amostra (no computador, todas)
-  const lista = info.project.name === 'computador' ? pags : ['inicio', 'resumo', 'clientes', 'pedido', 'dre'];
+  const lista = info.project.name.endsWith('computador') ? pags : ['inicio', 'resumo', 'clientes', 'pedido', 'dre'];
   for (const p of lista) {
     await page.evaluate((x) => { location.hash = '#' + x; }, p);
     const bt = page.locator(`#content .page-title .aj-q[data-pag="${p}"]`).first();

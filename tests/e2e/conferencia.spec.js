@@ -54,7 +54,7 @@ test('Conferência: quadros clicáveis filtram a tabela do dia a dia e o motivo 
   await expect(page.locator('.toast')).toContainText(/apresentação/i);
   await quadro('Não batem').click();
   await print(page, info, 'caixa');
-  if (info.project.name === 'computador') {
+  if (info.project.name.endsWith('computador')) {
     // sem rolagem horizontal na tabela
     const sobra = await page.locator('.conf-t').first().evaluate((t) => t.parentElement.scrollWidth - t.parentElement.clientWidth);
     expect(sobra, 'tabela rolando para o lado').toBeLessThanOrEqual(1);

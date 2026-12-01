@@ -32,7 +32,7 @@ async function rodar(page, html, acao) {
 }
 
 test('venda conjunta: reconhece e aceita o botão, seja link, botão, campo ou texto dentro de um bloco clicável', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  test.skip(!info.project.name.endsWith('computador'), 'não depende do tamanho da tela');
   expect(trecho.length).toBeGreaterThan(500);
   const botoes = {
     A: '<a class="btn" href="javascript:void(window.aceito=(window.aceito||0)+1)">Colocar Todos no Carrinho</a>',
@@ -52,7 +52,7 @@ test('venda conjunta: reconhece e aceita o botão, seja link, botão, campo ou t
 });
 
 test('venda conjunta: janela fechada não conta, outro botão não é confundido e o diagnóstico diz o que havia na página', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  test.skip(!info.project.name.endsWith('computador'), 'não depende do tamanho da tela');
   const link = '<a href="javascript:void(window.aceito=1)">Colocar Todos no Carrinho</a>';
   const fechada = await rodar(page, janela(link, 'display:none'), 'clicar');
   expect(fechada.achou).toBe(false);
@@ -111,7 +111,7 @@ async function avisos(page, html, esperaMs) {
 }
 
 test('aviso de estoque atrasado fora do .modal: o favorito e o robô acham, fecham e o aviso vai para o produto certo', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  test.skip(!info.project.name.endsWith('computador'), 'não depende do tamanho da tela');
   const r = await avisos(page, ATENCAO(300), 600);
   expect(r.antes, 'antes de o aviso chegar não há aviso').toBeNull();
   expect(r.fav).toBe('O produto Happy Pumpkin não possui estoque suficiente.');
@@ -124,7 +124,7 @@ test('aviso de estoque atrasado fora do .modal: o favorito e o robô acham, fech
 });
 
 test('aviso de estoque: bloco sem botão de fechar não esconde a página e não conta duas vezes; janela de venda conjunta não é aviso', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  test.skip(!info.project.name.endsWith('computador'), 'não depende do tamanho da tela');
   const r = await avisos(page, '<body><main id="pagina"><section>Catálogo<p id="av">O produto Calm Moment não possui estoque suficiente.</p></section></main></body>', 0);
   expect(r.antes).toBe('O produto Calm Moment não possui estoque suficiente.');
   expect(r.fav, 'o mesmo bloco não volta a contar no produto seguinte').toBeNull();
@@ -136,7 +136,7 @@ test('aviso de estoque: bloco sem botão de fechar não esconde a página e não
 // <input type="submit"> do ASP.NET numa janela levada para fora do <form>: o clique por script não envia nada e a janela fica
 // aberta. A 2ª tentativa envia o formulário com o botão; a 3ª chama o postback do site pelo nome do botão.
 test('venda conjunta: botão de envio do ASP.NET fora do formulário — o clique não basta, o envio com o botão e o postback aceitam', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  test.skip(!info.project.name.endsWith('computador'), 'não depende do tamanho da tela');
   const pagina = (postback) => `<body><form id="aspnetForm" onsubmit="window.aceito=(window.aceito||0)+((event.submitter&&event.submitter.name)==='ctl00$ContentPlaceHolder1$ucVendaConjunta$btnConfirmarVenda'?1:0);return false"></form>
     ${postback ? '<script>window.__doPostBack=function(t){if(t===\'ctl00$ContentPlaceHolder1$ucVendaConjunta$btnConfirmarVenda\')window.aceito=(window.aceito||0)+1;}</script>' : ''}
     <div id="vendaConjuntaModal" class="modal fade in" style="display:block"><div class="modal-body"><h4>Venda Conjunta</h4>${TABELA}<p><input type="submit" id="ctl00_ContentPlaceHolder1_ucVendaConjunta_btnConfirmarVenda" name="ctl00$ContentPlaceHolder1$ucVendaConjunta$btnConfirmarVenda" value="Colocar Todos no Carrinho"></p></div></div></body>`;
@@ -153,7 +153,7 @@ test('venda conjunta: botão de envio do ASP.NET fora do formulário — o cliqu
 // o favorito nem tentava (sem "aceitei…" no erro): o texto do botão não era exatamente "Colocar Todos no Carrinho". Agora o
 // botão vale também pelo id fixo do site, e o diagnóstico mostra o texto dele.
 test('venda conjunta: o botão do site vale pelo id (…ucVendaConjunta_btnConfirmarVenda) mesmo com outro texto', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  test.skip(!info.project.name.endsWith('computador'), 'não depende do tamanho da tela');
   const html = `<body><form id="aspnetForm"><div id="vendaConjuntaModal" class="modal fade in" style="display:block"><div class="modal-body"><h4>Venda Conjunta</h4>${TABELA}<p><input type="submit" id="ctl00_ContentPlaceHolder1_ucVendaConjunta_btnConfirmarVenda" name="ctl00$ContentPlaceHolder1$ucVendaConjunta$btnConfirmarVenda" value="Colocar Todos no Carrinho »" onclick="window.aceito=(window.aceito||0)+1;return false"></p></div></div></form></body>`;
   const r = await rodar(page, html, 'clicar');
   expect(r.achou, 'acha o botão pelo id').toBe(true);
@@ -166,7 +166,7 @@ test('venda conjunta: o botão do site vale pelo id (…ucVendaConjunta_btnConfi
 // tinha display:none e o botão era descartado. Agora a checagem vai só até a janela; o diagnóstico diz se o favorito achou e
 // onde o botão estava escondido
 test('venda conjunta: janela aberta dentro de um bloco escondido ainda vale; o diagnóstico diz o que estava escondido', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'não depende do tamanho da tela');
+  test.skip(!info.project.name.endsWith('computador'), 'não depende do tamanho da tela');
   const html = `<body><form id="aspnetForm"><div id="upConteudo" style="display:none"><div id="vendaConjuntaModal" class="modal fade in" style="display:block"><div class="modal-body"><h4>Venda Conjunta</h4>${TABELA}<p><input type="submit" id="ctl00_ContentPlaceHolder1_ucVendaConjunta_btnConfirmarVenda" value="Colocar Todos no Carrinho" onclick="window.aceito=(window.aceito||0)+1;return false"></p></div></div></div></form></body>`;
   const r = await rodar(page, html, 'clicar');
   expect(r.achou).toBe(true);

@@ -79,7 +79,7 @@ async function conferirAgora(page, celular, onde, achados) {
 for (const tela of TELAS) {
   test(`APP-11/APP-10/PASSADA-2: tela ${tela} — todas as abas sem "null", sem rolar de lado e (celular) nada passa da borda`, async ({ page }, info) => {
     test.setTimeout(300000);
-    const celular = info.project.name === 'celular';
+    const celular = info.project.name.endsWith('celular');
     const erros = [];
     page.on('pageerror', (e) => erros.push('JS: ' + e.message));
     TELA_ATUAL = tela;
@@ -134,7 +134,7 @@ for (const tela of TELAS) {
 for (const tela of TELAS) {
   test(`APP-09: tela ${tela} — cada ⓘ visível abre a explicação (clique e toque) e o do cabeçalho não reordena`, async ({ page }, info) => {
     test.setTimeout(120000);
-    const celular = info.project.name === 'celular';
+    const celular = info.project.name.endsWith('celular');
     await abrir(page, tela);
     // os ⓘ que a pessoa enxerga (fora das faixas que rolam de lado); até 6 por tela, os do cabeçalho primeiro
     const alvos = await page.evaluate(() => {

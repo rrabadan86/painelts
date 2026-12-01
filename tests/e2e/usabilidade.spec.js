@@ -110,7 +110,7 @@ test('Início e Resultado não mostram a lateral de filtros; Estoque continua mo
   await ir(page, 'estoque');
   const [s, b] = await lateral();
   expect(s).not.toBe('none');
-  if (info.project.name === 'celular') expect(b).not.toBe('none');
+  if (info.project.name.endsWith('celular')) expect(b).not.toBe('none');
 });
 
 test('Rentabilidade: abas internas lembradas e brinde a R$ 0,01 fora da margem de cada produto', async ({ page }) => {

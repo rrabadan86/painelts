@@ -11,7 +11,7 @@ const PIXEL = { viewport: { width: 412, height: 915 }, isMobile: true, hasTouch:
 async function comChromiumCompleto(info, fn) {
   const base = info.project.use.baseURL;
   const perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'painel-perfil-'));
-  const ctx = await chromium.launchPersistentContext(perfil, { channel: 'chromium', headless: true, baseURL: base, locale: 'pt-BR', ...(info.project.name === 'celular' ? PIXEL : { viewport: { width: 1366, height: 900 } }) });
+  const ctx = await chromium.launchPersistentContext(perfil, { channel: 'chromium', headless: true, baseURL: base, locale: 'pt-BR', ...(info.project.name.endsWith('celular') ? PIXEL : { viewport: { width: 1366, height: 900 } }) });
   try {
     await ctx.grantPermissions(['notifications'], { origin: new URL(base).origin });
     const page = ctx.pages()[0] || await ctx.newPage();

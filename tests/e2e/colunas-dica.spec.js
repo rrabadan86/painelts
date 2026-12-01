@@ -14,7 +14,7 @@ async function pronta(page) {
 
 for (const tela of TELAS) {
   test(`COL-DICA-01: ${tela} — toda coluna tem ⓘ, em todas as abas`, async ({ page }, info) => {
-    test.skip(info.project.name !== 'computador', 'o ⓘ do cabeçalho é o mesmo do rótulo do cartão no celular');
+    test.skip(!info.project.name.endsWith('computador'), 'o ⓘ do cabeçalho é o mesmo do rótulo do cartão no celular');
     test.setTimeout(180000);
     await page.goto('/apresentacao');
     await page.waitForFunction(() => window.TS && TS.db && document.querySelector('#tabs a'), null, { timeout: 60000 });

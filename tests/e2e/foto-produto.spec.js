@@ -11,7 +11,7 @@ async function abrir(page, hash) {
 test('Pedido: miniatura da foto ao lado do nome; tocar abre a foto grande, troca de foto e fecha', async ({ page }, info) => {
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   await abrir(page, '#pedido');
   await page.locator('.seg button', { hasText: /^Site de pedidos completo \(/ }).click();
   const linha = page.locator(celular ? '.ped-card' : '.ped-t tbody tr').filter({ has: page.locator('.foto-mini') }).first();

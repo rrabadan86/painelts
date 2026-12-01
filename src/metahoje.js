@@ -51,13 +51,18 @@ function calcular({ loja, vendas, metaPlanilha, hoje }) {
   const tot30 = [...part.values()].reduce((a, b) => a + b, 0);
   const quemVende = [...part].filter(([v, x]) => !semV(v) && tot30 && x / tot30 >= 0.03).map(([v]) => v);
   const divisao = MD.dividir({ meta: metaHoje, pessoas: quemVende, horas: null, semEscala: 'sem-acesso', ferias: loja.ferias || [], hoje: hojeIso });
-  return { meta, ateOntem, falta, restam, metaHoje, temHoje: ultimo >= hojeIso, vendHoje, porVend, divisao };
+  // a loja não abre hoje (domingo fechado, feriado fechado, 25/12, 01/01, 01/05) e não vendeu nada hoje: sem meta do dia; metaHoje
+  // já é a do próximo dia aberto, porque hoje não entra em `restam` (META-FECHADA-01, achado pelos testes de datas em 01/01).
+  // Com venda hoje a loja abriu (ex.: feriado marcado fechado em que ela abriu): vale a meta de hoje de sempre.
+  const vendeuHoje = (vendas || []).some((v) => v.data === hojeIso);
+  const fechadaHoje = !vendeuHoje && !IND.lojaAberta(loja, hojeIso);
+  return { meta, ateOntem, falta, restam, metaHoje, temHoje: ultimo >= hojeIso, vendHoje, porVend, divisao, fechadaHoje };
 }
 
 /** só o que a vendedora pode ver: a parte dela, o que ela vendeu hoje, o modo e os dias que faltam */
 function daVendedora(r, nome) {
   const eu = String(nome || '').trim().toUpperCase();
-  if (!r || !eu) return { minhaParte: null, vendiHoje: null, temHoje: !!(r && r.temHoje), modo: r ? r.divisao.modo : null, restam: r ? r.restam : null };
+  if (!r || !eu) return { minhaParte: null, vendiHoje: null, temHoje: !!(r && r.temHoje), modo: r ? r.divisao.modo : null, restam: r ? r.restam : null, fechadaHoje: !!(r && r.fechadaHoje) };
   const p = r.divisao.partes.find((x) => String(x.nome).trim().toUpperCase() === eu);
   const vendi = [...r.porVend].filter(([n]) => String(n).trim().toUpperCase() === eu).reduce((s, [, x]) => s + x, 0);
   const deFerias = (r.divisao.fora || []).some((n) => String(n).trim().toUpperCase() === eu);
@@ -67,6 +72,7 @@ function daVendedora(r, nome) {
     temHoje: r.temHoje,
     modo: r.divisao.modo,
     restam: r.restam,
+    fechadaHoje: !!r.fechadaHoje,
     // sem parte: de férias hoje, ou sem venda da meta suficiente nos últimos 30 dias (ainda não entra na divisão)
     semParte: p ? null : deFerias ? 'ferias' : 'sem-vendas',
   };
@@ -76,7 +82,7 @@ function daVendedora(r, nome) {
 function completa(r) {
   if (!r) return { meta: null };
   return {
-    meta: r.meta, falta: r.falta, restam: r.restam, metaHoje: Math.round(r.metaHoje * 100) / 100, temHoje: r.temHoje,
+    meta: r.meta, falta: r.falta, restam: r.restam, metaHoje: Math.round(r.metaHoje * 100) / 100, temHoje: r.temHoje, fechadaHoje: !!r.fechadaHoje,
     vendHoje: r.temHoje ? Math.round(r.vendHoje * 100) / 100 : null, modo: r.divisao.modo,
     partes: r.divisao.partes.map((p) => ({ nome: p.nome, alvo: Math.round(p.alvo * 100) / 100, fez: r.temHoje ? Math.round((r.porVend.get(p.nome) || 0) * 100) / 100 : null })),
   };

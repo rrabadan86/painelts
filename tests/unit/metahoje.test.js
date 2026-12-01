@@ -25,6 +25,22 @@ function vendasExemplo() {
 }
 const LOJA = { id: 'l1', nome: 'Loja Um', metas: { '2026-11': 10000 }, ferias: [{ vendedor: 'CAROL', de: '2026-11-18', ate: '2026-11-25' }] };
 
+test('META-FECHADA-01: no dia em que a loja não abre (01/01, 25/12, domingo fechado) não há meta do dia', () => {
+  const loja = { ...LOJA, metas: { '2027-01': 10000 }, ferias: [] };
+  const v = [linha('2026-12-30', 'ANA', 100), linha('2026-12-31', 'BIA', 100)];
+  const r = MH.calcular({ loja, vendas: v, metaPlanilha: null, hoje: '2027-01-01' });
+  assert.strictEqual(r.fechadaHoje, true);
+  assert.strictEqual(r.restam, 30); // 02 a 31/01: hoje fora (a meta de hoje é a do próximo dia aberto)
+  assert.strictEqual(MH.completa(r).fechadaHoje, true);
+  assert.strictEqual(MH.daVendedora(r, 'ANA').fechadaHoje, true);
+  // feriado marcado fechado em que a loja vendeu: ela abriu, vale a meta de hoje
+  const fer = { ...loja, operacao: { funcionamento: { dom: { fechado: true } } } };
+  assert.strictEqual(MH.calcular({ loja: fer, vendas: [...v, linha('2027-01-03', 'ANA', 50)], metaPlanilha: null, hoje: '2027-01-03' }).fechadaHoje, false);
+  assert.strictEqual(MH.calcular({ loja: fer, vendas: v, metaPlanilha: null, hoje: '2027-01-03' }).fechadaHoje, true);
+  // dia comum: aberta
+  assert.strictEqual(MH.calcular({ loja: LOJA, vendas: vendasExemplo(), metaPlanilha: null, hoje: HOJE }).fechadaHoje, false);
+});
+
 test('META-VEND-01: a meta de hoje usa as vendas da meta até ontem e os dias de loja aberta que faltam', () => {
   const r = MH.calcular({ loja: LOJA, vendas: vendasExemplo(), metaPlanilha: null, hoje: HOJE });
   // até ontem: 19 dias × 300 + DUDA 10 = 5.710 (o Espaço Gourmet fica de fora)
@@ -42,7 +58,7 @@ test('META-VEND-01: a meta de hoje usa as vendas da meta até ontem e os dias de
 test('META-VEND-01: a vendedora recebe só a parte dela (sem a meta da loja, o faturamento nem as colegas)', () => {
   const r = MH.calcular({ loja: LOJA, vendas: vendasExemplo(), metaPlanilha: null, hoje: HOJE });
   const ana = MH.daVendedora(r, 'ana');
-  assert.deepStrictEqual(Object.keys(ana).sort(), ['minhaParte', 'modo', 'restam', 'semParte', 'temHoje', 'vendiHoje']);
+  assert.deepStrictEqual(Object.keys(ana).sort(), ['fechadaHoje', 'minhaParte', 'modo', 'restam', 'semParte', 'temHoje', 'vendiHoje']);
   assert.strictEqual(ana.minhaParte, Math.round((4290 / 11 / 2) * 100) / 100);
   assert.strictEqual(ana.vendiHoje, 80);
   const texto = JSON.stringify(ana);
@@ -106,7 +122,7 @@ test('META-VEND-01 (rota): loja de fora → 403; vendedora só com as chaves del
   const rv = await pedir('vend1', '/api/meta-hoje?loja=l1');
   assert.strictEqual(rv.status, 200);
   const v = await rv.json();
-  assert.deepStrictEqual(Object.keys(v).sort(), ['minhaParte', 'modo', 'restam', 'semParte', 'temHoje', 'vendiHoje']);
+  assert.deepStrictEqual(Object.keys(v).sort(), ['fechadaHoje', 'minhaParte', 'modo', 'restam', 'semParte', 'temHoje', 'vendiHoje']);
   assert.ok(!('meta' in v) && !('partes' in v) && !('vendHoje' in v), 'nada da loja para a vendedora');
   const rg = await (await pedir('ger1', '/api/meta-hoje?loja=l1')).json();
   assert.strictEqual(rg.meta, 9000, 'gerente recebe a conta da loja');
@@ -116,5 +132,5 @@ test('META-VEND-01 (rota): loja de fora → 403; vendedora só com as chaves del
 test('META-VEND-01 (apresentação): a rota fictícia responde sem login e só com as chaves da vendedora', async () => {
   const r = await fetch(BASE + '/api/demo/meta-hoje');
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(Object.keys(await r.json()).sort(), ['minhaParte', 'modo', 'restam', 'semParte', 'temHoje', 'vendiHoje']);
+  assert.deepStrictEqual(Object.keys(await r.json()).sort(), ['fechadaHoje', 'minhaParte', 'modo', 'restam', 'semParte', 'temHoje', 'vendiHoje']);
 });

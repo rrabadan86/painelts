@@ -44,7 +44,7 @@ const contraste = (page, sel) => page.$$eval(sel, (els) => els.map((el) => {
 }));
 
 test('PECAS-01: herói, ações, etiquetas, linhas e duas colunas — sem rolagem, contraste, toque e teclado', async ({ page }, info) => {
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   await page.goto('/apresentacao');
   await page.waitForFunction(() => window.TS && TS.heroi && TS.db);
   await montar(page);

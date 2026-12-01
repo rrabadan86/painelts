@@ -13,7 +13,7 @@ const ir = async (page, tela) => {
 const caixa = (page, sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, width: r.width, height: r.height }; }, sel);
 
 test('computador: a faixa de filtros fica no topo e o conteúdo usa a largura toda', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'só no computador');
+  test.skip(!info.project.name.endsWith('computador'), 'só no computador');
   await abrir(page);
   for (const largura of [1366, 1100]) {
     await page.setViewportSize({ width: largura, height: 900 });
@@ -37,7 +37,7 @@ test('computador: a faixa de filtros fica no topo e o conteúdo usa a largura to
 });
 
 test('computador: "Mais filtros" abre, filtra, mostra a etiqueta e o contador, e "Limpar" volta', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'só no computador');
+  test.skip(!info.project.name.endsWith('computador'), 'só no computador');
   await abrir(page);
   await ir(page, 'resumo');
   const bt = page.locator('#btnMaisFiltros'), pop = page.locator('#maisFiltros');
@@ -83,7 +83,7 @@ test('computador: "Mais filtros" abre, filtra, mostra a etiqueta e o contador, e
 });
 
 test('computador: tela de um filtro só não tem coluna nem "Mais filtros"; tela sem filtro não tem faixa', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'só no computador');
+  test.skip(!info.project.name.endsWith('computador'), 'só no computador');
   await abrir(page);
   for (const tela of ['estoque', 'pedido']) {
     await ir(page, tela);
@@ -104,7 +104,7 @@ test('computador: tela de um filtro só não tem coluna nem "Mais filtros"; tela
 });
 
 test('celular: os filtros continuam na gaveta, sem faixa nem "Mais filtros"', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular', 'só no celular');
+  test.skip(!info.project.name.endsWith('celular'), 'só no celular');
   await abrir(page);
   await ir(page, 'resumo');
   await expect(page.locator('#btnMaisFiltros')).toHaveCount(0);
@@ -121,8 +121,8 @@ test('celular: os filtros continuam na gaveta, sem faixa nem "Mais filtros"', as
 test('PER-ONTEM: atalho "Ontem" no período — o dia anterior ao de hoje, comparado com o mesmo dia da semana passada', async ({ page }, info) => {
   await abrir(page);
   await ir(page, 'resumo');
-  if (info.project.name === 'celular') await page.locator('#btnFiltros').click();
-  const chip = page.locator(info.project.name === 'celular' ? '.chip' : '#sidebar .chip', { hasText: /^Ontem$/ }).first();
+  if (info.project.name.endsWith('celular')) await page.locator('#btnFiltros').click();
+  const chip = page.locator(info.project.name.endsWith('celular') ? '.chip' : '#sidebar .chip', { hasText: /^Ontem$/ }).first();
   await expect(chip).toBeVisible();
   await chip.click();
   const r = await page.evaluate(() => ({ de: TS.state.f.de, ate: TS.state.f.ate, hoje: TS.todayDay(), txt: TS.periodoTexto(), preset: TS.state.f.preset }));

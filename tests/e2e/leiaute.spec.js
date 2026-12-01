@@ -74,7 +74,7 @@ test('Vendas → Resumo: variações curtas com a frase completa no title e nenh
   expect(await tkm.locator('.kpi-vars > span').evaluateAll((xs) => xs.some((x) => /· ano$/.test(x.textContent) && /^vs\. ano anterior/.test(x.title)))).toBe(true);
   // tabela por vendedor sem rolar para o lado: os tipos de chá ficam embaixo do total, na mesma célula
   await expect(page.locator('#rs-vend')).toContainText('Chá (kg) por tipo');
-  if (info.project.name === 'computador') expect(await page.locator('#rs-vend .table-wrap').first().evaluate((w) => w.scrollWidth - w.clientWidth)).toBeLessThanOrEqual(1);
+  if (info.project.name.endsWith('computador')) expect(await page.locator('#rs-vend .table-wrap').first().evaluate((w) => w.scrollWidth - w.clientWidth)).toBeLessThanOrEqual(1);
   await semRolagemLateral(page);
 });
 
@@ -141,7 +141,7 @@ test('Início: a conta da ordem dos grupos e uma fonte que falha aparece (nunca 
 test('Pedido: ajustes numa linha só no computador e empilhados no celular', async ({ page }, info) => {
   await abrir(page);
   await ir(page, 'pedido');
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     // no celular os ajustes abrem recolhidos numa linha de resumo; tocar mostra os campos
     const rec = page.locator('.ped-ctl .ped-ctl-rec > summary');
     await expect(rec).toContainText(/Reposição · .* das vendas · \d+ dias/, { timeout: 30000 });
@@ -153,7 +153,7 @@ test('Pedido: ajustes numa linha só no computador e empilhados no celular', asy
   const cx = async (sel) => page.locator(sel).first().boundingBox();
   const seg = await cx('.ped-ctl-linha .seg'), campo = await cx('.ped-ctl-linha .ped-ctl-g input'), salvar = await cx('.ped-ctl-salvar .btn'), sit = await cx('.ped-ctl .ped-cat');
   const meio = (b) => b.y + b.height / 2;
-  if (info.project.name === 'computador') {
+  if (info.project.name.endsWith('computador')) {
     // seletor, campos e "Salvar como padrão" na mesma linha, alinhados pelos campos; o salvar fica à direita
     expect(Math.abs(meio(seg) - meio(campo))).toBeLessThan(8);
     expect(Math.abs(meio(salvar) - meio(campo))).toBeLessThan(8);
@@ -195,7 +195,7 @@ test('Resultado: quadros do mês primeiro; ponto de equilíbrio numa frase com a
 });
 
 test('Estoque: Compartilhar e Imprimir juntos no canto direito do cabeçalho do gráfico', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'no celular o cabeçalho quebra a linha');
+  test.skip(!info.project.name.endsWith('computador'), 'no celular o cabeçalho quebra a linha');
   await abrir(page);
   await ir(page, 'estoque');
   const card = page.locator('.card', { has: page.locator('.card-title', { hasText: 'Próximas semanas' }) }).first();

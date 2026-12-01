@@ -19,7 +19,7 @@ test('Faturamento do mês: o mesmo número no Resumo, no Início e no Resultado'
   });
   expect(oficial).toBeGreaterThan(0);
   // Resumo, mês atual
-  await page.evaluate(() => { TS.aplicarPreset('mes'); location.hash = '#resumo'; });
+  await page.evaluate(() => { TS.aplicarPreset(__mesComVenda()); location.hash = '#resumo'; });
   // redesenho: o faturamento fica no cartão-herói do Resumo
   const fatResumo = page.locator('main .heroi-col', { hasText: 'Faturamento' }).first().locator('.heroi-num');
   await expect(fatResumo).toBeVisible({ timeout: 20000 });
@@ -36,7 +36,7 @@ test('Faturamento do mês: o mesmo número no Resumo, no Início e no Resultado'
   expect(+(await her.locator('.heroi-num').evaluate((el) => el.firstChild.textContent)).replace(/[^\d]/g, '')).toBe(Math.round(esperado * 100));
   await expect(her.locator('.dica-i').first()).toHaveAttribute('aria-label', /vendas da meta do mês|Vendas da meta do mês/i);
   // a projeção ("no ritmo de agora") abre a conta no ⓘ
-  await expect(page.locator('main .ini-heroi .heroi-col').nth(1).locator('.dica-i')).toHaveAttribute('aria-label', /média do mesmo dia da semana|média simples por dia aberto/);
+  await expect(page.locator('main .ini-heroi .heroi-col').nth(1).locator('.dica-i')).toHaveAttribute('aria-label', /média do mesmo dia da semana|média simples por dia aberto|já passaram da meta/); // (meta já batida: o ⓘ diz isso — DATA-03, 01/01)
   await semRolagemLateral(page);
   // Resultado
   await ir(page, 'dre');
@@ -64,7 +64,7 @@ test('Projeção: uma conta só no Início, no Resumo, no Resultado e no equilí
     expect(Math.abs(+(await her.getAttribute('data-proj-meta')) - pm)).toBeLessThanOrEqual(1);
     await expect(her).toContainText(/No ritmo de agora, fecha em \d+% \(R\$\s[\d.]+\)|Meta batida/);
   }
-  await page.evaluate(() => { TS.aplicarPreset('mes'); location.hash = '#resumo'; });
+  await page.evaluate(() => { TS.aplicarPreset(__mesComVenda()); location.hash = '#resumo'; });
   const res = page.locator('main .heroi-col', { hasText: 'Projeção do faturamento' }).locator('.heroi-num');
   await expect(res).toBeVisible({ timeout: 20000 });
   expect(Math.abs(num(await res.textContent()) - p.proj)).toBeLessThanOrEqual(1);
@@ -92,7 +92,7 @@ test('Comissionamento: só calcula dentro de um mês; meta dividida, vendas da m
     await expect(aviso).toContainText('Escolha um mês');
     await expect(page.locator('main table.t')).toHaveCount(0);
     await aviso.getByRole('button', { name: 'Ver o mês atual' }).click();
-  } else await page.evaluate(() => { TS.aplicarPreset('mes'); TS.render(); });
+  } else await page.evaluate(() => { TS.aplicarPreset(__mesComVenda()); TS.render(); });
   await expect(aviso).toHaveCount(0);
   // redesenho: meta da loja e a divisão ficam na linha da coluna "Vendas da meta" do cartão-herói (o ⓘ dela tem a regra do piso)
   const meta = page.locator('main .heroi-col', { hasText: 'Vendas da meta' }).locator('.com-meta-loja');
@@ -111,7 +111,7 @@ test('Comissionamento: só calcula dentro de um mês; meta dividida, vendas da m
   // período personalizado dentro do mês continua valendo; passando de um mês, volta o aviso
   await page.evaluate(() => { const f = TS.state.f, d = new Date(TS.db.maxDay * 864e5); f.preset = 'custom'; f.ano = null; f.mes = null; f.ate = TS.db.maxDay; f.de = TS.db.maxDay - d.getUTCDate() - 3; TS.render(); });
   await expect(aviso).toContainText('Escolha um mês');
-  if (info.project.name === 'celular') await semRolagemLateral(page);
+  if (info.project.name.endsWith('celular')) await semRolagemLateral(page);
 });
 
 test('Período "28 dias" e "vs. ano anterior" pelos mesmos dias da semana', async ({ page }) => {
@@ -130,7 +130,7 @@ test('Período "28 dias" e "vs. ano anterior" pelos mesmos dias da semana', asyn
 });
 
 test('Regras da loja: piso de dias da meta e mínimo de atendimentos da premiação aparecem com explicação', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'só no computador');
+  test.skip(!info.project.name.endsWith('computador'), 'só no computador');
   await abrir(page);
   const padrao = await page.evaluate(() => { const rg = TS.rules.MODELOS.padrao.regras; return { piso: rg.pisoDiasMeta, min: rg.premiacao.minAtend, c: [TS.contas.PISO_DIAS_META, TS.contas.MIN_ATEND_PREMIACAO] }; });
   expect(padrao).toEqual({ piso: 4, min: 20, c: [4, 20] });
@@ -184,9 +184,9 @@ const oficial = (page) => page.evaluate(() => { const m = TS.metricas(TS.filtrar
 
 for (const preset of ['28d', 'mes']) {
   test(`NUM-01 (${preset}): faturamento, atendimentos, itens, TKM, PMA e IPA iguais no Resumo, Cupons, Comparativos e Promoção`, async ({ page }, info) => {
-    test.skip(info.project.name !== 'computador', 'conta igual nos dois tamanhos; os totais das tabelas são lidos no computador');
+    test.skip(!info.project.name.endsWith('computador'), 'conta igual nos dois tamanhos; os totais das tabelas são lidos no computador');
     await abrir(page);
-    await page.evaluate((p) => TS.aplicarPreset(p), preset);
+    await page.evaluate((p) => TS.aplicarPreset(p === 'mes' ? __mesComVenda() : p), preset);
     const of = await oficial(page);
     expect(of.cupons).toBeGreaterThan(0);
     // Resumo: herói, linhas de apoio e o total da tabela por vendedor
@@ -229,7 +229,7 @@ for (const preset of ['28d', 'mes']) {
 }
 
 test('NUM-02: Vendas por produto (Resumo) fecha com o topo — itens, chá vendido (kg) e faturamento', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'total da tabela lido no computador');
+  test.skip(!info.project.name.endsWith('computador'), 'total da tabela lido no computador');
   await abrir(page);
   await page.evaluate(() => TS.aplicarPreset('28d'));
   const of = await oficial(page);
@@ -243,7 +243,7 @@ test('NUM-02: Vendas por produto (Resumo) fecha com o topo — itens, chá vendi
 });
 
 test('NUM-03: Comissionamento — vendas da meta iguais à conta oficial; TKM da equipe explica que é sem o Espaço Gourmet', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'tabela lida no computador');
+  test.skip(!info.project.name.endsWith('computador'), 'tabela lida no computador');
   await abrir(page);
   const r = await page.evaluate(() => {
     const db = TS.db, ym = TS.dayToIso(db.maxDay).slice(0, 7);
@@ -251,7 +251,7 @@ test('NUM-03: Comissionamento — vendas da meta iguais à conta oficial; TKM da
     const semEG = idx.filter((i) => db.D.cat[db.cat[i]] !== TS.contas.EG);
     return { vendasMeta: TS.rules.vendasMeta(idx), eg: TS.indicadores(semEG) };
   });
-  await page.evaluate(() => TS.aplicarPreset('mes'));
+  await page.evaluate(() => TS.aplicarPreset(__mesComVenda()));
   await ir(page, 'comissionamento');
   await expect(heroiNum(page, 'Vendas da meta')).toBeVisible({ timeout: 20000 });
   perto(num(await heroiNum(page, 'Vendas da meta').textContent()), r.vendasMeta, 1, 'Comissionamento · vendas da meta');

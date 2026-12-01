@@ -20,7 +20,7 @@ async function abrir(page, hash, { loja = 'demo-parque', mes = null } = {}) {
 // ======================================= APP-09 =======================================
 for (const [nome, hash, alvo, soPc] of [['Estoque', '#estoque', '#content', false], ['Resumo', '#resumo', '#content', true], ['Rentabilidade', '#rentab', '#content', false]]) {
   test(`APP-09: ${nome} — o ⓘ das colunas da tabela abre a explicação${soPc ? ' (no celular, lista em linhas: ⓘ no título)' : ' no computador e no celular'}`, async ({ page }, info) => {
-    const celular = info.project.name === 'celular';
+    const celular = info.project.name.endsWith('celular');
     test.skip(soPc && celular, 'no celular o Resumo usa a lista em linhas (LMOB-01): o ⓘ fica no título do cartão');
     await abrir(page, hash, { mes: [2026, 10] });
     const box = page.locator(alvo);
@@ -46,7 +46,7 @@ for (const [nome, hash, alvo, soPc] of [['Estoque', '#estoque', '#content', fals
 
 // ======================================= APP-11 =======================================
 test('APP-11: Pedido no celular — nada de "null", "undefined" ou "NaN" na lista de produtos nem no fim dela', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular', 'o achado A-08 é dos cartões do celular');
+  test.skip(!info.project.name.endsWith('celular'), 'o achado A-08 é dos cartões do celular');
   await abrir(page, '#pedido');
   await expect(page.locator('#content .ped-heroi, #content .heroi').first()).toBeVisible({ timeout: 30000 });
   // todas as abas da tabela de Produtos, até o fim de cada lista
@@ -135,7 +135,7 @@ async function evolucaoMob(page) {
 const rolamDeLado = (card) => card.evaluate((c) => [...c.querySelectorAll('*')].filter((e) => e.scrollWidth - e.clientWidth > 2 && !e.closest('.seg, .submenu') && getComputedStyle(e).overflowX !== 'visible')
   .map((e) => `${e.tagName.toLowerCase()}.${String(e.className).trim().split(/\s+/).join('.')} (${e.scrollWidth}>${e.clientWidth})`));
 test('PASSADA-2: Comparativos → Evolução mensal no celular — um mês por linha, sem rolar de lado, Imprimir e Expandir juntos no canto', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular', 'regra do celular');
+  test.skip(!info.project.name.endsWith('celular'), 'regra do celular');
   const card = await evolucaoMob(page);
   expect(await card.locator('table.t').count(), 'no celular não é a tabela larga').toBe(0);
   expect(await card.locator('.evm .evm-mes').count()).toBeGreaterThan(1);
@@ -151,7 +151,7 @@ test('PASSADA-2: Comparativos → Evolução mensal no celular — um mês por l
   await expect(card.locator('.evm .evm-mes').first()).toHaveAttribute('aria-expanded', 'true');
 });
 test('PASSADA-2: Evolução mensal no celular — com um mês aberto, a lista continua sem rolar de lado', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular', 'regra do celular');
+  test.skip(!info.project.name.endsWith('celular'), 'regra do celular');
   const card = await evolucaoMob(page);
   await card.locator('.evm .evm-mes .lmob-nome').first().tap();
   await expect(card.locator('.evm .evm-mes').first()).toHaveAttribute('aria-expanded', 'true');

@@ -19,17 +19,22 @@ test('COM-PER-01: "Hoje" no Comissionamento usa a meta de hoje (a mesma do Iníc
   await page.evaluate(() => { location.hash = '#inicio'; });
   const metaInicio = (await page.locator('.md-card .md-num b').first().innerText()).trim();
   // Comissionamento com o mês atual: o topo é o do mês (sem a linha do período)
-  await page.evaluate(() => { TS.aplicarPreset('mes'); location.hash = '#comissionamento'; TS.render(); });
+  await page.evaluate(() => { TS.aplicarPreset(__mesComVenda()); location.hash = '#comissionamento'; TS.render(); });
   await expect(page.locator('.heroi-col').first()).toContainText('Vendas da meta');
   await expect(page.locator('[data-aviso="periodo-parcial"]')).toHaveCount(0);
   const aPagarMes = (await page.locator('.heroi-col', { hasText: 'Total a pagar' }).locator('.heroi-num').innerText()).trim();
   // "Hoje": a meta do período é a Meta de hoje do Início; a comissão (total a pagar) não muda — é do mês
-  await page.evaluate(() => { TS.aplicarPreset('hoje'); TS.render(); });
-  const col = page.locator('.heroi-col', { hasText: 'Vendas da meta hoje' });
-  await expect(col).toBeVisible();
-  await expect(col.locator('.com-meta-per')).toContainText(`Meta de hoje ${metaInicio}`); // o nome segue o filtro
-  await expect(page.locator('[data-aviso="periodo-parcial"]')).toContainText('A comissão, o total a pagar e a tabela abaixo são do mês');
-  await expect(page.locator('.heroi-col', { hasText: 'Total a pagar' }).locator('.heroi-num')).toHaveText(aPagarMes);
+  // (DATA-03: no dia em que a loja não abre, 01/01, o Início diz "Loja fechada hoje" e não há vendas de hoje para comparar)
+  const fechadaHoje = await page.evaluate(() => !TS.lojaAberta((TS.db.metas || []).find((m) => m.id === TS.state.loja), TS.hojeSP()));
+  if (fechadaHoje) expect(metaInicio).toBe('Loja fechada hoje');
+  else {
+    await page.evaluate(() => { TS.aplicarPreset('hoje'); TS.render(); });
+    const col = page.locator('.heroi-col', { hasText: 'Vendas da meta hoje' });
+    await expect(col).toBeVisible();
+    await expect(col.locator('.com-meta-per')).toContainText(`Meta de hoje ${metaInicio}`); // o nome segue o filtro
+    await expect(page.locator('[data-aviso="periodo-parcial"]')).toContainText('A comissão, o total a pagar e a tabela abaixo são do mês');
+    await expect(page.locator('.heroi-col', { hasText: 'Total a pagar' }).locator('.heroi-num')).toHaveText(aPagarMes);
+  }
   // "Semana atual" também é período parcial (a menos que a semana comece no dia 1)
   // (a semana que passa para o outro mês, como 30/11 a 06/12, pede para escolher um mês — COM-PER: a comissão é de um mês só)
   const sem = await page.evaluate(() => { TS.aplicarPreset('semana'); TS.render(); return { inicioMes: TS.dayToIso(TS.state.f.de).slice(8) === '01', umMes: !!TS.periodoUmMes() }; });

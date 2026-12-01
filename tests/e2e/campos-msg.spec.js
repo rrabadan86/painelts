@@ -93,7 +93,7 @@ test('DESP-CAB-01: custos da loja — o cabeçalho fica preso no topo ao rolar a
   // a apresentação tem poucos custos: acrescenta linhas na 1ª categoria (só na tela, nada é salvo) para a lista passar da altura da janela
   for (let i = 0; i < 14; i++) await tab.locator('.est-cat-add').first().evaluate((b) => b.click());
   await expect.poll(() => tab.locator('tbody tr.est-cat-item').count()).toBeGreaterThan(15);
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   const r = await tab.evaluate((t, cel) => {
     const itens = t.querySelectorAll('tbody tr.est-cat-item');
     const alvo = itens[13]; // perto do fim da 1ª categoria

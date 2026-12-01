@@ -28,15 +28,19 @@ test('BANCO-08: aba Banco de horas — lançamento entra no saldo e no extrato; 
 
 test('BANCO-09: cartão de feriados com o acerto — banco e pago em dobro, tocar no selo troca só para a pessoa', async ({ page }) => {
   await abrir(page, '#comissionamento');
-  // o mês anterior inteiro: tem feriado trabalhado (no mês atual pode não ter, e em dezembro o 25 é fechado)
-  await page.evaluate(() => { TS.aplicarPreset('mesAnt'); TS.render(); });
+  // novembro de 2026: o 1º mês do banco de horas (antes dele não há acerto), com Finados, 15 e 20/11 trabalhados. Fixo, e não
+  // "mês anterior", porque o teste roda também em outras datas (DATA-03: no dia 30/11 o mês anterior é outubro, sem banco)
+  await page.evaluate(() => { const f = TS.state.f; f.preset = null; f.ano = null; f.mes = null; f.de = TS.isoToDay('2026-11-01'); f.ate = TS.isoToDay('2026-11-30'); TS.render(); });
   const card = page.locator('.feriados-card');
   await expect(card).toBeVisible();
   await expect(card.locator('.linha-acerto')).toContainText('Acerto');
   const inp = card.locator('input.hora-in').first();
-  await inp.fill('6:00'); await inp.press('Tab');
   const selo = card.locator('.bh-selo').first();
-  await expect(selo).toHaveText(/banco \+12h00/);
+  // (a tela pode se redesenhar logo depois de abrir, quando chegam as regras da loja, e levar o que foi digitado: digita de novo)
+  await expect(async () => {
+    await inp.fill('6:00'); await inp.press('Tab');
+    await expect(selo).toHaveText(/banco \+12h00/, { timeout: 2000 });
+  }).toPass({ timeout: 20000 });
   await selo.click();
   await expect(card.locator('.bh-selo').first()).toHaveText(/pagar 12h00/); // pago também vale o dobro (decisão do dono)
 });
@@ -83,7 +87,7 @@ test('ESC-DEVE-01: resumo do mês da escala mostra quanto deveria trabalhar (car
   await page.getByRole('tab', { name: 'Escala do mês' }).click();
   const esperado = await page.evaluate(() => TS.db.metas[0].operacao.equipe.cargaSemanal);
   expect(esperado).toBeGreaterThan(0);
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await expect(page.locator('.escm-res').first()).toContainText(/líquidas de \d+h/);
     await expect(page.locator('.escm-res').first()).toContainText(/banco [+−]?\d+h\d* \/ [+−]?\d+h/); // BANCO-MES-01: do mês / total
   } else {

@@ -55,7 +55,7 @@ for (const tela of TELAS) {
     const avisosErro = (await page.locator('main .notice.err').allInnerTexts()).filter((t) => /falha|erro|failed|não foi possível|sem permissão/i.test(t));
     expect(avisosErro, 'aviso de falha na tela').toEqual([]);
     const rolam = await page.evaluate(quemRolaDeLado);
-    if (info.project.name === 'computador') { // a regra vale de 1100 a 1400 px: mede também na menor
+    if (info.project.name.endsWith('computador')) { // a regra vale de 1100 a 1400 px: mede também na menor
       await page.setViewportSize({ width: 1100, height: 900 }); await page.waitForTimeout(400);
       for (const r of await page.evaluate(quemRolaDeLado)) if (!rolam.some((x) => x.chave === r.chave)) rolam.push(r);
     }
@@ -64,7 +64,7 @@ for (const tela of TELAS) {
     expect(novos, 'LARG-01: algo rola para o lado dentro da tela (junte informações na mesma célula ou vire cartão)').toEqual([]);
     const corrigidos = conhecidos.filter((c) => !rolam.some((r) => r.chave === c));
     expect(corrigidos, 'LARG-01: não rola mais de lado — tire de ROLA_CONHECIDO e do Achado da matriz').toEqual([]);
-    if (info.project.name === 'celular') {
+    if (info.project.name.endsWith('celular')) {
       const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(sobra, 'página mais larga que a tela do celular').toBeLessThanOrEqual(1);
       // nada pode sair do cartão (tabela que vira cartão no celular): data, caixa de escolha ou texto comprido empurrando a coluna

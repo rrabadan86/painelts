@@ -1,6 +1,6 @@
 const { test, expect } = require('./_base');
 test('voltar do celular fecha a janela por cima e fica na mesma tela', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   // esperas pela condição, não por tempo fixo (achado C-11: com a máquina carregada 800 ms não bastavam)
   await page.evaluate(() => { location.hash = '#inicio'; });
@@ -29,7 +29,7 @@ test('voltar do celular fecha a janela por cima e fica na mesma tela', async ({ 
 });
 
 test('gráfico: botão Compartilhar gera a imagem (no computador, baixa o PNG)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#resumo'; }); await page.waitForTimeout(1200);
   const b = page.locator('.shr-btn').first();
@@ -42,7 +42,7 @@ test('gráfico: botão Compartilhar gera a imagem (no computador, baixa o PNG)',
 });
 
 test('Créditos com a franquia: devoluções compensadas pelo desconto das notas, atrasadas e aviso no Início', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#creditos'; });
   const corpo = page.locator('#app, main, body').first();
@@ -59,7 +59,7 @@ test('Créditos com a franquia: devoluções compensadas pelo desconto das notas
 });
 
 test('Créditos: botões da linha não abrem a nota; "ligar" lista também as devoluções só sugeridas', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#creditos'; });
   await page.locator('.seg button', { hasText: 'Todas' }).first().click();
@@ -76,7 +76,7 @@ test('Créditos: botões da linha não abrem a nota; "ligar" lista também as de
 });
 
 test('Créditos: prêmios de fidelidade (50% do custo) × desconto nos royalties, com o mês de referência', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#creditos'; });
   const card = page.locator('.card', { hasText: 'Prêmios de fidelidade · desconto nos royalties' });
@@ -94,7 +94,7 @@ test('Créditos: prêmios de fidelidade (50% do custo) × desconto nos royalties
 });
 
 test('Prêmio de fidelidade: acha o cupom da venda em que o prêmio saiu (mesmo dia, hora perto, produto no cupom)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.fx);
   const r = await page.evaluate(() => {
     const db = TS.db;
@@ -115,7 +115,7 @@ test('Prêmio de fidelidade: acha o cupom da venda em que o prêmio saiu (mesmo 
 });
 
 test('Cobrar a franquia: e-mail das devoluções e dos prêmios (revisar antes; sem coluna de cupom)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#creditos'; });
   await page.locator('.card', { hasText: 'Devoluções' }).getByRole('button', { name: '✉ Cobrar a franquia' }).click();
@@ -130,7 +130,7 @@ test('Cobrar a franquia: e-mail das devoluções e dos prêmios (revisar antes; 
 });
 
 test('Créditos no celular: o menu ⋯ abre dentro da tela', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular');
+  test.skip(!info.project.name.endsWith('celular'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#creditos'; });
   const b = page.locator('.cf-tab .cf-mais, .card .cf-mais').first();
@@ -144,7 +144,7 @@ test('Créditos no celular: o menu ⋯ abre dentro da tela', async ({ page }, in
 });
 
 test('Orçamento: monta com margem bruta e líquida, salva, aprova e o documento do cliente não mostra custo', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#orcamento'; });
   await page.getByRole('button', { name: '+ Novo orçamento' }).click();
@@ -179,7 +179,7 @@ test('Orçamento: monta com margem bruta e líquida, salva, aprova e o documento
 });
 
 test('Custo subiu: margem antes × agora e preço sugerido para manter a margem', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#notas'; });
   await page.waitForFunction(() => TS.impactoCusto);
@@ -197,7 +197,7 @@ test('Custo subiu: margem antes × agora e preço sugerido para manter a margem'
 });
 
 test('Início: meta do dia da loja e a parte de cada vendedora (saiu de Clientes → Hoje)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.cli);
   await page.evaluate(() => { location.hash = '#inicio'; });
   const c = page.locator('.md-card');
@@ -207,7 +207,7 @@ test('Início: meta do dia da loja e a parte de cada vendedora (saiu de Clientes
 });
 
 test('Checklist: marcar item guarda quem e a hora; editar os itens', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#checklist'; });
   const ab = page.locator('.ck-parte').first();
@@ -220,7 +220,7 @@ test('Checklist: marcar item guarda quem e a hora; editar os itens', async ({ pa
 });
 
 test('Orçamento: o cliente sai da base de clientes (nome ou CPF/CNPJ)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#orcamento'; });
   await page.getByRole('button', { name: '+ Novo orçamento' }).click();
@@ -292,7 +292,7 @@ test('Nota de entrada: tocar no produto abre o histórico de compras (gráfico e
 });
 
 test('Nota de entrada: no celular o amarelo vale também para os cartões em posição par', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular');
+  test.skip(!info.project.name.endsWith('celular'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#notas'; });
   await expect(page.locator('a.prc-nome').first()).toBeVisible();
@@ -309,7 +309,7 @@ test('Nota de entrada: no celular o amarelo vale também para os cartões em pos
 });
 
 test('Rentabilidade no celular: "ver por pacote" mostra a conta como tabela compacta (não um cartão por linha) e cabe na tela', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular');
+  test.skip(!info.project.name.endsWith('celular'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#rentab'; });
   await page.locator('.est-abas button', { hasText: 'Produtos' }).click();

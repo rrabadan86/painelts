@@ -36,7 +36,7 @@ test('Campanha: guarda 10% da lista sem mensagem e mostra o efeito ao lado de qu
     await expect(page.locator('.kpi', { hasText: 'Na lista' })).toContainText('sem mensagem (comparação)');
     await expect(main).toContainText('Efeito da campanha');
     await expect(main).toContainText('Não receberam');
-    if (info.project.name === 'computador') {
+    if (info.project.name.endsWith('computador')) {
       // ordena pela situação ao contrário: os da comparação sobem; eles não têm "voltar para a fila"
       await page.locator('th', { hasText: 'Situação' }).click();
       const cmp = page.locator('tbody tr', { hasText: 'Comparação (sem mensagem)' }).first();

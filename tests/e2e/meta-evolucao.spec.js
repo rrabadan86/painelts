@@ -5,7 +5,7 @@ const abrir = async (page) => { await page.goto('/apresentacao'); await page.wai
 
 test('META-EVO-01: o % da meta do mês é vendas da meta ÷ meta, e a janela mostra a conta', async ({ page }) => {
   await abrir(page);
-  await page.evaluate(() => { TS.aplicarPreset('mes'); location.hash = '#comparativos'; });
+  await page.evaluate(() => { TS.aplicarPreset(__mesComVenda()); location.hash = '#comparativos'; });
   const ym = await page.evaluate(() => TS.dayToIso(TS.db.maxDay).slice(0, 7));
   // a conta oficial: as mesmas vendas da meta do Início, contra a meta do mês
   const esperado = await page.evaluate((y) => {
@@ -33,7 +33,7 @@ test('META-EVO-01: o % da meta do mês é vendas da meta ÷ meta, e a janela mos
 });
 
 test('META-EVO-01: cada vendedor com o % da meta individual da comissão', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador', 'árvore do computador');
+  test.skip(!info.project.name.endsWith('computador'), 'árvore do computador');
   await abrir(page);
   await page.evaluate(() => { TS.aplicarPreset('mesAnt'); /* um mês inteiro com vendas (no dia 1º o mês atual quase não tem) */ location.hash = '#comparativos'; });
   await expect(page.locator('#cp-evol .meta-selo').first()).toBeVisible({ timeout: 20000 });

@@ -19,7 +19,7 @@ concurrency:
 jobs:
   testes:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50 # (DATA-03: os testes das contas em 8 datas somam uns 10 min)
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -44,7 +44,7 @@ jobs:
         run: npx playwright test -c playwright.perfis.config.js
         env:
           CI: '1'
-      # 1º do mês, último dia, domingo com a loja fechada e 1º de janeiro (tests/datas)
+      # 8 datas difíceis (1º do mês com e sem venda, último dia, 23h, domingo fechado, 01/01, fevereiro, 29/02): tests/datas e as contas (DATA-03)
       - name: Telas em datas difíceis
         if: success() || failure()
         run: npx playwright test -c playwright.datas.config.js

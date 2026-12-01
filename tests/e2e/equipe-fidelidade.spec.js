@@ -8,14 +8,14 @@ async function abrir(page, hash) {
   await page.evaluate((h) => { location.hash = '#' + h; }, hash);
 }
 async function semSobra(page, info) {
-  if (info.project.name !== 'celular') return;
+  if (!info.project.name.endsWith('celular')) return;
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 'página mais larga que a tela do celular').toBeLessThanOrEqual(1);
 }
 
 test('Rendimento da equipe: venda por hora, por horário e a ficha com a evolução mês a mês', async ({ page }, info) => {
   const erros = [];
   // no celular as listas são linhas (LMOB-03): .eq-t-lmob .lmob-it no lugar das linhas da tabela
-  const cel = info.project.name === 'celular';
+  const cel = info.project.name.endsWith('celular');
   const LIN = '.eq-t tbody tr, .eq-t-lmob .lmob-it', TAB = '.eq-t, .eq-t-lmob';
   page.on('pageerror', (e) => erros.push(e.message));
   await abrir(page, 'mapa');

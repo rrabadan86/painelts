@@ -47,7 +47,7 @@ test('ESC-31: campo de hora — no computador o "change" de cada parte não rede
   await page.evaluate(() => { TS.state.mapaAba = 'equipe'; location.hash = '#mapa'; });
   const campo = page.locator('table.op-horas input[type=time]').first();
   await campo.waitFor();
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   const r = await campo.evaluate(async (el, celular) => {
     const novo = el.value === '09:50' ? '09:40' : '09:50';
     const muda = (v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };

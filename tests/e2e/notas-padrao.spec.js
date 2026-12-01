@@ -7,7 +7,7 @@ test('NF-PER-01: Notas fiscais abre com "Todas" marcado', async ({ page }, info)
   await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
   await page.evaluate(() => { location.hash = '#notas'; });
   await expect(page.locator('main')).toContainText('Notas fiscais de entrada', { timeout: 30000 });
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     // no celular o seletor é um botão com a opção escolhida (TS.segFolha)
     await expect(page.locator('main .prc-notas').getByRole('button', { name: /Todas/ }).first()).toBeVisible();
   } else {

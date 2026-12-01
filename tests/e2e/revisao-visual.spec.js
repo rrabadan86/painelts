@@ -64,7 +64,7 @@ test('VIS-04: Estoque — quadro clicável com Espaço; no celular, cartão enxu
     // Espaço aciona o quadro (troca a aba da tabela), não só rola a página
     await expect.poll(() => opcaoAtiva(page, '#est-tabela .est-tools')).not.toMatch(/^Todos/);
   }
-  if (info.project.name !== 'celular') return;
+  if (!info.project.name.endsWith('celular')) return;
   await escolherOpcao(page, '#est-tabela .est-tools', /^O que repor/);
   // linha enxuta (LMOB-04): o número da aba à direita e no máximo 5 informações embaixo
   const rotulos = await page.locator('#est-tabela .lmob-it').first().locator('.lmob-c').count();
@@ -79,7 +79,7 @@ test('VIS-05: ⭐ Sugestões não mostra filtros que não valem na tela', async 
 });
 
 test('VIS-06: celular — o ✨ some enquanto rola para baixo e o fim da página tem folga para ele', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular');
+  test.skip(!info.project.name.endsWith('celular'));
   await abrir(page, '#estoque');
   const fab = page.locator('#fabIA');
   await expect(fab).toBeVisible({ timeout: 30000 });

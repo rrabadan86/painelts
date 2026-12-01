@@ -4,7 +4,7 @@ const { test, expect, nomesOpcoes, escolherOpcao, opcaoAtiva } = require('./_bas
 test('Preços: ⓘ explica a coluna "Preço de venda" no computador e no celular', async ({ page }, info) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#precos'; });
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   // celular (LMOB-04): lista em linhas; o ⓘ de cada coluna fica no rótulo da primeira linha
   const tab = page.locator(celular ? '.prc-t-lmob' : 'table.prc-t');
   await expect(tab).toBeVisible();
@@ -71,7 +71,7 @@ test('Preços: venda e margem pelo preço do cadastro, com o histórico de reaju
 
 // Um preço de venda por linha (o do sistema; sem cadastro, o do caixa); "No sistema" e "No caixa" lado a lado só na aba Caixa ≠ sistema
 test('Preços: preço de venda numa coluna; sistema e caixa lado a lado na aba "Caixa ≠ sistema"', async ({ page }, info) => {
-  test.skip(info.project.name === 'celular', 'cabeçalho só no computador');
+  test.skip(info.project.name.endsWith('celular'), 'cabeçalho só no computador');
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#precos'; });
   const tab = page.locator('table.prc-t');
@@ -99,7 +99,7 @@ test('Preços: preço de venda numa coluna; sistema e caixa lado a lado na aba "
 
 // Princípio do dono: tabela sem rolagem para o lado no computador (1280 e 1100 px), em todas as abas; no celular, cartões dentro da borda
 test('Preços: nenhuma aba rola para o lado (1280 e 1100 px) e o celular fica em linhas', async ({ page }, info) => {
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#precos'; });
   // celular (LMOB-04): a lista é em linhas (.lmob), não tabela; nada passa da borda da lista

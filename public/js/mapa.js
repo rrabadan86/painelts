@@ -1129,9 +1129,10 @@
   };
 
   function cartaoMes({ op, cfg, semanas, L, need, lojaNome, porMes }) {
-    const hoje = new Date();
+    // o mês de hoje pelo dia de Brasília (DATA-03: com new Date() local, das 21h às 24h num aparelho em UTC já abria o mês seguinte)
+    const [hjA, hjM] = TS.hojeSP().split('-').map(Number);
     const meses = [];
-    for (let k = -1; k <= 3; k++) { const d = new Date(Date.UTC(hoje.getFullYear(), hoje.getMonth() + k, 1)); meses.push(d.toISOString().slice(0, 7)); }
+    for (let k = -1; k <= 3; k++) { const d = new Date(Date.UTC(hjA, hjM - 1 + k, 1)); meses.push(d.toISOString().slice(0, 7)); }
     const ym = meses.includes(state.escMesYm) ? state.escMesYm : meses[1];
     if (porMes) ({ op, semanas, L, need } = porMes(ym)); // as regras que valem neste mês (ESC-VIG-01)
     const P = (m) => (porMes ? porMes(m) : { op, semanas, L, need });

@@ -2,9 +2,9 @@ const { test, expect } = require('./_base');
 
 test('IA: Pergunte ao painel abre, consulta as vendas e responde (simulada na apresentação)', async ({ page }, info) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
-  const b = page.locator(info.project.name === 'celular' ? '#fabIA' : '#btnIA');
+  const b = page.locator(info.project.name.endsWith('celular') ? '#fabIA' : '#btnIA');
   await expect(b).toBeVisible();
-  if (info.project.name === 'celular') await expect(page.locator('#btnIA')).toBeHidden();
+  if (info.project.name.endsWith('celular')) await expect(page.locator('#btnIA')).toBeHidden();
   await b.click();
   const g = page.locator('.ia-gaveta');
   await expect(g).toBeVisible();
@@ -37,7 +37,7 @@ test('IA: Pergunte ao painel abre, consulta as vendas e responde (simulada na ap
 });
 
 test('IA: revisão do pedido sugere ajuste e aplica na quantidade', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#pedido'; });
   const card = page.locator('.ped-ia');
@@ -51,7 +51,7 @@ test('IA: revisão do pedido sugere ajuste e aplica na quantidade', async ({ pag
 });
 
 test('IA: chave fica em Configurações → Lojas → (loja) → Inteligência artificial', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => TS.cfgIrIA('demo-centro'));
   const b = page.locator('.ia-cfg');
@@ -75,7 +75,7 @@ test('IA: análise do dia — manchete no topo do Início, completa no ✨ (aba)
   const yH = (await page.locator('.ini-heroi').boundingBox()), yF = (await faixa.boundingBox()).y, yC = (await page.locator('.ini-corpo').boundingBox()).y;
   expect(yF).toBeGreaterThan(yH.y + yH.height - 1);
   expect(yF).toBeLessThan(yC);
-  const bt = page.locator(info.project.name === 'celular' ? '#fabIA' : '#btnIA');
+  const bt = page.locator(info.project.name.endsWith('celular') ? '#fabIA' : '#btnIA');
   await expect(bt).toHaveClass(/ia-novidade/);
   await faixa.click();
   const g = page.locator('.ia-gaveta');
@@ -94,7 +94,7 @@ test('IA: análise do dia — manchete no topo do Início, completa no ✨ (aba)
   await bt.click();
   await expect(page.locator('.ia-gaveta .ia-abas .seg button.on')).toHaveText('Perguntar');
   await page.keyboard.press('Escape');
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     const alt = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().height);
     const sel = await page.locator('#lojaSel').boundingBox(), user = await page.locator('#btnUsuario').boundingBox();
     expect(Math.abs(sel.y - user.y)).toBeLessThan(20); // loja e conta na mesma linha
@@ -103,7 +103,7 @@ test('IA: análise do dia — manchete no topo do Início, completa no ✨ (aba)
 });
 
 test('IA: resposta que estoura o limite mostra aviso e "Tentar de novo" (sem quebrar a conversa)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   let n = 0;
   await page.route('**/api/demo/ia/perguntar', (route) => {

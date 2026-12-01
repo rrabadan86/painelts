@@ -36,7 +36,7 @@ test('CONV-08: Conversas — lista ligada aos clientes, abre a conversa (🤖 do
   expect(ultMsg.length).toBeGreaterThan(5);
   const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   expect(sw - cw, 'sem rolagem para o lado').toBeLessThanOrEqual(2);
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await page.getByRole('button', { name: '‹ Voltar' }).click();
     await expect(lista.locator('.cv-item').first()).toBeVisible();
   } else {
@@ -57,7 +57,7 @@ test('CONV-08: Conversas — lista ligada aos clientes, abre a conversa (🤖 do
   await expect(comRobo).toBeVisible();
   await comRobo.click();
   await expect(page.locator('.cv-conversa .cv-msg.robo .cv-meta').first()).toContainText('🤖 robô · Campanha Resumo diário');
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await page.getByRole('button', { name: '‹ Voltar' }).click();
     await expect(lista.locator('.cv-item').first()).toBeVisible();
     // rolou até a última conversa, abriu e voltou: a lista continua onde estava
@@ -74,7 +74,7 @@ test('CONV-08: Conversas — lista ligada aos clientes, abre a conversa (🤖 do
 });
 
 test('CONV-12: computador — lista e conversa lado a lado; trocar de conversa não mexe na lista; cada coluna rola sozinha', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
   const lista = await abrirTela(page);
@@ -150,7 +150,7 @@ test('CONV-11: "sem resposta" na lista, abre pelo teclado, a atualização não 
   await page.keyboard.press('Enter');
   await expect(page.locator('.cv-conversa')).toContainText('vi o anúncio');
   await expect(page.locator('.cv-conversa .cv-msg.robo')).toHaveCount(0); // o robô nunca escreve para quem não tem cadastro
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     // "voltar" do navegador/celular fecha a conversa e continua na tela
     await expect.poll(() => page.evaluate(() => !!(history.state && history.state.conversa))).toBe(true);
     await page.goBack();
@@ -171,7 +171,7 @@ test('CONV-11: "sem resposta" na lista, abre pelo teclado, a atualização não 
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await page.waitForTimeout(1200);
   expect(await page.evaluate(() => document.querySelector('.cv-msgs').scrollTop)).toBeLessThan(10);
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     // "‹ Voltar" consome a entrada do histórico: o voltar seguinte sai da tela (não reabre a conversa)
     await page.getByRole('button', { name: '‹ Voltar' }).click();
     await expect(page.locator('.cv-conversa')).toHaveCount(0);

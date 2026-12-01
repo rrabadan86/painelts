@@ -47,7 +47,7 @@ test('RD-EST-01: Rentabilidade, Preços, Site e Validade abrem com o cartão-her
 });
 
 test('RD-EST-02: tabelas sem rolagem para o lado a 1100 px, mesmo com a letra mais larga', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.setViewportSize({ width: 1100, height: 900 });
   const sobra = () => page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('main .table-wrap')].map((w) => w.scrollWidth - w.clientWidth)));
   for (const [hash, abas] of [['#estoque', ['O que repor', 'Todos', 'Parados', 'Perdendo venda']], ['#rentab', ['Produtos', 'Margem de tabela', 'Vendedoras', 'Kits']], ['#validade', []], ['#site', []]]) {

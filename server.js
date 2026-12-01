@@ -615,6 +615,8 @@ app.get('/api/demo/estoque/disponivel', (req, res) => {
 });
 // validade na apresentação: as entradas fictícias "envelhecidas" para mostrar todas as faixas (nada é salvo)
 /** lotes fictícios da loja (entradas "envelhecidas" de 0 a 13 meses): os mesmos na Validade, no Início e nas perdas do Resultado */
+// o dia de hoje da apresentação (o "agora" dela: nos testes de datas difíceis, PAINEL_HOJE_TESTE — DATA-03)
+const hojeDemo = () => DEMO.agora().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 function lotesDemo(lojaId) {
   const LOTd = require('./src/lotes');
   const e = DEMO.estoqueDemo(lojaId);
@@ -634,14 +636,14 @@ function lotesDemo(lojaId) {
     comp.itens[gr.cod] = [...comp.itens[gr.cod], [dia, ult[1], 9100, 2, ult[4]]];
     estoque = { ...e.estoque, itens: e.estoque.itens.map((i) => (i === gr ? { ...i, qtd: Math.round((i.qtd + 2) * 1000) / 1000 } : i)) };
   }
-  const { em, lotes, outros } = LOTd.calcular({ estoque, compras: comp, tabela: null, edits: { lotes: {} } });
+  const { em, lotes, outros } = LOTd.calcular({ estoque, compras: comp, tabela: null, edits: { lotes: {} }, hoje: hojeDemo() });
   // sempre um lote na faixa Crítica (vence em menos de 30 dias): os meses "envelhecidos" pelo código do produto deixavam,
   // em algumas datas, a faixa vazia (01/12/2026 na loja Centro) — a tela e o teste dela não podem depender do dia
   if (!lotes.some((l) => l.faixa === 'critica')) {
     // um lote só com pacote fechado (a validade é a do pacote): no chá aberto a data é a abertura + 6 meses e não dá para mexer
     const l = lotes.find((x) => (x.faixa === 'acao' || x.faixa === 'atencao' || x.faixa === 'ok') && (x.saldo || 0) > 0.0005 && !(x.pacoteN > 0) && x.motivo !== 'aberto');
     if (l) {
-      const hj = LOTd.hojeSP(), ve = new Date(Date.parse(hj + 'T12:00:00Z') + 20 * 864e5).toISOString().slice(0, 10);
+      const hj = hojeDemo(), ve = new Date(Date.parse(hj + 'T12:00:00Z') + 20 * 864e5).toISOString().slice(0, 10);
       Object.assign(l, { venceEm: ve, dias: 20, faixa: 'critica', validade: ve, validadePacote: ve });
     }
   }
@@ -653,22 +655,22 @@ app.get('/api/demo/validade', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
   const { LOTd, e, comp, em, lotes, outros } = lotesDemo(req.query.loja);
   const { resumo, resumoOutros } = LOTd.paraTela({ lotes, outros }, true);
-  res.json({ em, hoje: LOTd.hojeSP(), meses: LOTd.MESES_VALIDADE, mesesAberto: LOTd.MESES_ABERTO, pacoteKg: LOTd.PACOTE_KG, riscoDias: LOTd.RISCO_DIAS, custos: true, faixas: LOTd.FAIXAS.map((f) => ({ id: f.id, nome: f.nome, ate: Number.isFinite(f.ate) ? f.ate : null })),
+  res.json({ em, hoje: hojeDemo(), meses: LOTd.MESES_VALIDADE, mesesAberto: LOTd.MESES_ABERTO, pacoteKg: LOTd.PACOTE_KG, riscoDias: LOTd.RISCO_DIAS, custos: true, faixas: LOTd.FAIXAS.map((f) => ({ id: f.id, nome: f.nome, ate: Number.isFinite(f.ate) ? f.ate : null })),
     // histórico fictício: os dois primeiros chás abertos já tiveram um pacote anterior que acabou
     historico: lotes.filter((l) => l.pacoteN > 0 && l.entrada).slice(0, 2).map((l, k) => { const ab = LOTd.somarMeses(l.entrada, -4 - k), fim = LOTd.somarMeses(l.entrada, -1); return { cod: l.cod, nf: String(9000 + k), entrada: LOTd.somarMeses(l.entrada, -5 - k), lote: '', n: 1, abertoEm: ab, estimado: k === 0, por: k === 0 ? '' : 'gerente', validade: LOTd.somarMeses(ab, LOTd.MESES_ABERTO), acabouEm: fim }; }),
-    resumo, resumoOutros, lotes: lotes.map((l) => ({ ...l, tipo: '', familia: '' })), outros, granel: LOTd.granelEstoque({ estoque: e.estoque, compras: e.compras }), entradas: LOTd.entradasRecentes({ estoque: e.estoque, compras: comp, edits: { lotes: {} } }) });
+    resumo, resumoOutros, lotes: lotes.map((l) => ({ ...l, tipo: '', familia: '' })), outros, granel: LOTd.granelEstoque({ estoque: e.estoque, compras: e.compras }), entradas: LOTd.entradasRecentes({ estoque: e.estoque, compras: comp, edits: { lotes: {} }, hoje: hojeDemo() }) });
 });
 // perdas do mês para o Resultado (apresentação): chá vencido dos lotes fictícios + faltas de inventário inventadas
 app.get('/api/demo/perdas', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
   const PERd = require('./src/perdas'), { LOTd, lotes, outros } = lotesDemo(req.query.loja);
-  res.json({ hoje: LOTd.hojeSP(), meses: PERd.porMes({ lotes: [...lotes, ...outros], contagens: PERd.contagensDemo(req.query.loja, LOTd.hojeSP()) }) });
+  res.json({ hoje: hojeDemo(), meses: PERd.porMes({ lotes: [...lotes, ...outros], contagens: PERd.contagensDemo(req.query.loja, hojeDemo()) }) });
 });
 // NF-e de saída fictícias (vendas com nota, transferência, devolução), montadas com os produtos da apresentação
 const NFSd = require('./src/nfsaida');
 function nfsDemo(lojaId) {
   const e = DEMO.estoqueDemo(lojaId), it = e.estoque.itens.filter((i) => i.desc).slice(0, 40);
-  const hoje = new Date(), dia = (n) => new Date(hoje.getTime() - n * 864e5).toISOString().slice(0, 10);
+  const hoje = DEMO.agora(), dia = (n) => new Date(hoje.getTime() - n * 864e5).toISOString().slice(0, 10);
   const lj = DEMO.lojasDemo().find((l) => l.id === lojaId) || { nome: 'Tea Shop' };
   let refDemo = null;
   for (const l of Object.values(e.compras.itens || {})) for (const [dEnt, , nfEnt] of l) {
@@ -700,7 +702,7 @@ const cabNfs = (n) => ({ chave: n.chave, numero: n.numero, serie: n.serie, data:
 // apresentação: conta com a franquia de exemplo (nada é salvo)
 function contaDemo() {
   const CFd = require('./src/contafranquia');
-  const d = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const d = (n) => new Date(DEMO.agora().getTime() - n * 864e5).toISOString().slice(0, 10);
   const forn = 'TSB FRANQUIAS E COMERCIO LTDA ME';
   const ent = (id, nf, dias, desconto) => ({ id, nf, chave: String(nf).padStart(44, '3'), emissao: d(dias), entrada: d(dias), fornecedor: forn, total: 2500, desconto, itens: [] });
   const compras = [ent('e1', 19001, 70, 0), ent('e2', 19050, 55, 0), ent('e3', 19120, 22, 350), ent('e4', 19180, 8, 120),
@@ -709,7 +711,7 @@ function contaDemo() {
     { ...ent('e8', 4471, 15, 0), fornecedor: 'EMBALAGENS EXEMPLO LTDA', total: 380 }, { ...ent('e9', 902, 40, 0), fornecedor: 'DOCES FICTÍCIOS ME', total: 640 }];
   const dev = (n, dias, valor, ref) => ({ chave: String(n).padStart(44, '4'), numero: n, serie: 1, emissao: d(dias), finalidade: 'Devolução', situacao: 'autorizada', valor, refs: [ref], dest: { nome: forn } });
   const saidas = [dev(512, 60, 200, compras[0].chave), dev(518, 48, 150, compras[1].chave), dev(531, 41, 60.9, compras[1].chave), dev(540, 12, 87.4, compras[2].chave)];
-  const ym = (k) => { const x = new Date(); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() - k); return x.toISOString().slice(0, 7); };
+  const ym = (k) => { const x = DEMO.agora(); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() - k); return x.toISOString().slice(0, 7); };
   const estoqueD = { itens: [{ cod: '1', desc: 'MEDIDA INOX', un: 'Un', custo: 18.4 }, { cod: '2', desc: 'CANECA DE VIDRO DUPLO', un: 'Un', custo: 31.31 }, { cod: '3', desc: 'ROOIBOS ORIGINAL', un: 'Kg', custo: 210 }] };
   const ev = [];
   for (const [k, n] of [[3, 6], [2, 5], [1, 7], [0, 2]]) for (let i = 0; i < n; i++) ev.push({ tipo: 'resgate', data: `${ym(k)}-${String(3 + i * 3).padStart(2, '0')}`, pontos: 10, produtos: [['Medida Inox', 'Caneca De Vidro Duplo', 'Rooibos Original 50G'][i % 3]] });
@@ -810,7 +812,7 @@ app.post('/api/demo/apagar/pago', express.json({ limit: '4kb' }), (req, res) => 
 // apresentação: um mês com desconto da franquia nos royalties (devolução e prêmios de fidelidade), para a linha aparecer
 app.get('/api/demo/resultado/descontos-royalties', (req, res) => {
   if (!DEMO.lojasDemo().some((l) => l.id === String(req.query.loja || ''))) return res.status(400).json({ erro: 'Escolha uma loja.' });
-  const d = new Date(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1);
+  const d = DEMO.agora(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1);
   const ym = d.toISOString().slice(0, 7);
   res.json({ porMes: { [ym]: [{ origem: 'devolucao', valor: 184.5, texto: 'devolução NF 1234' }, { origem: 'fidelidade', valor: 96.2, texto: 'prêmios de fidelidade do mês anterior' }] }, semMes: [] });
 });
@@ -844,18 +846,18 @@ app.get('/api/demo/pedido', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
   try { const e = DEMO.estoqueDemo(req.query.loja); // pedido obrigatório fictício: 6 produtos do catálogo
     const disp = e.catalogo.itens.filter((c) => c.disp).slice(5, 11);
-    const ate = new Date(Date.now() + 20 * 86400e3).toISOString().slice(0, 10);
+    const ate = new Date(DEMO.agora().getTime() + 20 * 86400e3).toISOString().slice(0, 10);
     const obrigatorio = { lista: [{ id: 'demo', nome: 'Pedido obrigatório de dezembro (exemplo)', ate, ativo: true, por: 'franquia', em: new Date().toISOString(), itens: disp.map((c, k) => ({ cod: c.cod, nome: c.nome, qtd: k % 2 ? 2 : 6, preco: c.preco })) }] };
     // carrinho salvo fictício (ontem, por outra pessoa): 4 produtos do catálogo que não estão no obrigatório
-    const salvo = e.catalogo.itens.filter((c) => c.disp).slice(20, 24), emR = Date.now() - 26 * 3600e3;
+    const salvo = e.catalogo.itens.filter((c) => c.disp).slice(20, 24), emR = DEMO.agora().getTime() - 26 * 3600e3;
     const rascunho = { itens: Object.fromEntries(salvo.map((c, k) => [String(c.cod), (k + 1) * (c.mult > 1 ? c.mult : 1)])), por: 'gerente', em: new Date(emR).toISOString(), expira: new Date(emR + PEDd.RASCUNHO_DIAS * 864e5).toISOString(), dias: PEDd.RASCUNHO_DIAS };
     // carrinho montado fictício (anteontem, ainda sem confirmar): mostra o "Confirmar / Excluir" do registro
-    const montado = e.catalogo.itens.filter((c) => c.disp).slice(30, 35), iniC = Date.now() - 50 * 3600e3;
+    const montado = e.catalogo.itens.filter((c) => c.disp).slice(30, 35), iniC = DEMO.agora().getTime() - 50 * 3600e3;
     const carrinho = { modo: 'navegador', inicio: new Date(iniC).toISOString(), fim: new Date(iniC + 4 * 60e3).toISOString(), por: 'gerente', total: montado.length, ok: true, site: 'https://exemplo.invalid/Pedidos/', carrinhoDepois: { texto: `(${montado.length - 1}) Itens` },
       itens: montado.map((c, k) => ({ cod: String(c.cod), nome: c.nome, pedido: 1, qtd: 1, preco: c.preco, status: k === 4 ? 'sem_confirmacao' : 'ok' })) };
     // venda conjunta fictícia (EST-PED-CONJ-03): as mugs do catálogo vêm com um infusor, como o favorito guardaria ao ver a janela do site
     const infusor = e.catalogo.itens.find((c) => c.disp && /^infusor/i.test(c.nome));
-    const emConj = new Date(Date.now() - 3 * 864e5).toISOString();
+    const emConj = new Date(DEMO.agora().getTime() - 3 * 864e5).toISOString();
     const conjuntos = infusor ? Object.fromEntries(e.catalogo.itens.filter((c) => c.disp && /\bmug\b/i.test(c.nome) && !/filtro|uki|pintura/i.test(c.nome))
       .map((c) => [String(c.cod), { nome: c.nome, junto: [{ cod: String(infusor.cod), nome: infusor.nome, porUnidade: 1, preco: infusor.preco }], em: emConj }])) : {};
     res.json({ rascunho, catalogo: e.catalogo, carrinho, conjuntos, cfg: PEDd.cfg({}), obrigatorio, robo: { disponivel: false }, podeRobo: false }); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
@@ -866,7 +868,7 @@ function sugestoesDemo(lojaId) {
   const e = DEMO.estoqueDemo(lojaId);
   const its = (e.estoque.itens || []).filter((i) => i.desc);
   const kg = its.filter((i) => /^kg$/i.test(i.un)), un = its.filter((i) => !/^kg$/i.test(i.un));
-  const dia = (n) => new Date(Date.now() - n * 864e5).toISOString();
+  const dia = (n) => new Date(DEMO.agora().getTime() - n * 864e5).toISOString();
   const mk = (k, it, nome, x) => ({ id: 'dsug' + k, cod: String(it.cod), desc: it.desc, un: it.un || '', por: nome.toLowerCase(), nome, em: dia(x.dias || 2), recado: x.recado || '', justificativa: x.just || '',
     situacao: SUGd.situacao(it), st: x.st || 'aberta', hist: x.hist || [], decisao: null, fimEm: x.st && x.st !== 'aberta' ? dia(1) : undefined });
   const pick = (arr, k) => arr[k % Math.max(1, arr.length)];
@@ -1017,7 +1019,7 @@ function demoConversa(chave, ag) {
 app.get('/api/demo/conversas', (req, res) => {
   const fones = String(req.query.fones || '').split(',').map((x) => x.replace(/\D/g, '')).filter((x) => /^\d{12,13}$/.test(x)).slice(0, 8);
   if (fones.length && !fones.some((f) => demoIndice(f) === DEMO_K_ROBO)) { if (demoForcado.size > 200) demoForcado.clear(); demoForcado.set(fones[fones.length - 1], DEMO_K_ROBO); }
-  const ag = Date.now();
+  const ag = DEMO.agora().getTime();
   const conversas = [...fones, DEMO_SEMCAD].map((chave) => {
     const msgs = demoConversa(chave, ag), u = msgs[msgs.length - 1];
     return { chave, nome: chave === DEMO_SEMCAD ? 'Contato sem cadastro' : '', n: msgs.length, ult: { em: u.em, texto: u.texto, deMim: u.deMim, tipo: u.tipo, robo: u.robo || null },
@@ -1028,7 +1030,7 @@ app.get('/api/demo/conversas', (req, res) => {
 app.get('/api/demo/conversas/mensagens', (req, res) => {
   const chave = String(req.query.chave || '');
   if (!/^\d{12,13}$/.test(chave)) return res.status(400).json({ erro: 'Conversa inválida.' });
-  const ag = Date.now(), msgs = demoConversa(chave, ag);
+  const ag = DEMO.agora().getTime(), msgs = demoConversa(chave, ag);
   // exemplo da trava "em conversa" do robô: nas conversas de exemplo em que o cliente perguntou e a loja respondeu (a 1ª e a 2ª de DEMO_CONV)
   const k = demoIndice(chave), ult = [...msgs].reverse().find((x) => !x.robo);
   const adiada = chave !== DEMO_SEMCAD && (k === 0 || k === 1) && ult ? { campanha: 'Pontos vencendo', aPartir: new Date(Date.parse(ult.em) + 3 * 864e5).toISOString() } : null;
@@ -1045,7 +1047,7 @@ app.post('/api/demo/conversas/responder', express.json({ limit: '8kb' }), (req, 
 app.get('/api/demo/conversas/midia', (req, res) => {
   const chave = String(req.query.chave || ''), idm = String(req.query.id || '');
   if (!/^\d{12,13}$/.test(chave)) return res.status(400).json({ erro: 'Conversa inválida.' });
-  const m = demoConversa(chave, Date.now()).find((x) => x.id === idm);
+  const m = demoConversa(chave, DEMO.agora().getTime()).find((x) => x.id === idm);
   if (!m || !CONV.TIPOS_MIDIA.includes(m.tipo)) return res.status(404).json({ erro: 'Mensagem não encontrada nesta conversa.' });
   const r = m.tipo === 'audio' ? { ok: true, dados: CONV.demoSilencio(), mimetype: 'audio/wav', nome: null } : { ok: true, dados: CONV.demoImagem(), mimetype: 'image/png', nome: null };
   CONV.responderMidia(res, { ...r, tipo: m.tipo, em: m.em });
@@ -1064,7 +1066,14 @@ app.post('/api/demo/clientes/celular/nome', express.json({ limit: '2kb' }), (req
 });
 // Meta de hoje da vendedora (Minha comissão): resposta fictícia, nada gravado (a apresentação roda como admin)
 app.get('/api/demo/clientes/semwpp', (req, res) => res.json({ cpfs: [], demo: true })); // a tela marca alguns clientes de exemplo (QUAL-CAD-04)
-app.get('/api/demo/meta-hoje', (req, res) => res.json({ minhaParte: 412, vendiHoje: 268.5, temHoje: true, modo: 'igual', restam: 8, semParte: null }));
+app.get('/api/demo/meta-hoje', (req, res) => {
+  // a loja fictícia escolhida (ou a primeira) sem venda hoje: sem meta do dia (META-FECHADA-01). A apresentação só não vende
+  // no dia da semana fechado e em 25/12 e 01/01 (nos feriados ela abre)
+  const L = DEMO.LOJAS.find((x) => x.id === String(req.query.loja || '')) || DEMO.LOJAS[0];
+  const hj = hojeDemo(), dia = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'][new Date(hj + 'T12:00:00Z').getUTCDay()];
+  const fechadaHoje = /-(12-25|01-01)$/.test(hj) || !!((DEMO.OPERACAO[L.id] || {}).funcionamento || {})[dia]?.fechado;
+  res.json({ minhaParte: 412, vendiHoje: 268.5, temHoje: true, modo: 'igual', restam: 8, semParte: null, fechadaHoje });
+});
 app.all('/api/demo/*', (req, res) => res.status(404).json({ erro: 'Isto não está disponível na apresentação.' }));
 
 // ---------- marca da loja (pública: usada na tela de login com ?loja=) ----------

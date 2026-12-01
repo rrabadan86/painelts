@@ -15,7 +15,7 @@ test('LMOB-01: Resumo → Desempenho por vendedor em linhas no celular (tabela n
   await page.evaluate(() => { location.hash = '#resumo'; });
   const card = page.locator('#rs-vend');
   await expect(card).toBeVisible();
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await expect(card.locator('.lmob-it').first()).toBeVisible();
     await expect(card.locator('table')).toHaveCount(0);
     const l = card.locator('.lmob-it').first();
@@ -36,7 +36,7 @@ test('LMOB-02: Comparativos → Evolução mensal: uma linha por mês; tocar abr
   await page.evaluate(() => { location.hash = '#comparativos'; });
   const evol = page.locator('#cp-evol');
   await expect(evol).toBeVisible();
-  if (info.project.name !== 'celular') { await expect(evol.locator('table.tree')).toBeVisible(); return; }
+  if (!info.project.name.endsWith('celular')) { await expect(evol.locator('table.tree')).toBeVisible(); return; }
   const mes = evol.locator('.evm-mes').first();
   await expect(mes.locator('.lmob-val')).toContainText('R$');
   await expect(mes.locator('.evm-mini')).toHaveCount(0);
@@ -53,7 +53,7 @@ test('LMOB-01: Campanhas → Não enviadas em linhas no celular, com o motivo à
   await abrir(page);
   await page.evaluate(() => { TS.state.cpVisao = 'naoenv'; location.hash = '#campanhas'; });
   const box = page.locator('.cp-ne');
-  if (info.project.name !== 'celular') { await expect(box.locator('table.t')).toBeVisible(); return; }
+  if (!info.project.name.endsWith('celular')) { await expect(box.locator('table.t')).toBeVisible(); return; }
   const l = box.locator('.lmob-it').first();
   await expect(l).toBeVisible();
   await expect(l.locator('.lmob-l1 .etq-prazo').first()).toBeVisible();
@@ -69,7 +69,7 @@ test('CLI-MOB-01: Lista de clientes no celular — busca, folha de Segmento/Grup
   await abrir(page);
   await page.waitForFunction(() => TS.cli && TS.cli.lista && TS.cli.lista.length);
   await page.evaluate(() => { location.hash = '#clilista'; });
-  if (info.project.name !== 'celular') {
+  if (!info.project.name.endsWith('celular')) {
     await expect(page.locator('.cli-segs')).toBeVisible(); // no computador continua a faixa de segmentos e a lista de sempre
     await expect(page.locator('.clm')).toHaveCount(0);
     expect(erros).toEqual([]);
@@ -137,7 +137,7 @@ test('CLI-MOB-01: Lista de clientes no celular — busca, folha de Segmento/Grup
 test('LMOB-03: Comissionamento, Promoção, Rendimento, Vendedoras e clientes e Cupons em linhas no celular', async ({ page }, info) => {
   const erros = []; page.on('pageerror', (e) => erros.push(e.message));
   await abrir(page);
-  const cel = info.project.name === 'celular';
+  const cel = info.project.name.endsWith('celular');
   const confere = async (sel, oQue) => {
     const card = page.locator(sel).first();
     await expect(card, oQue).toBeVisible();
@@ -172,7 +172,7 @@ test('LMOB-03: Comissionamento, Promoção, Rendimento, Vendedoras e clientes e 
 test('LMOB-04: Estoque, Preços, Site, Validade, Notas e Rentabilidade em linhas; filtro do Estoque em folha', async ({ page }, info) => {
   const erros = []; page.on('pageerror', (e) => erros.push(e.message));
   await abrir(page);
-  const cel = info.project.name === 'celular';
+  const cel = info.project.name.endsWith('celular');
   for (const tela of ['estoque', 'precos', 'site', 'validade', 'notas', 'rentab']) { // o Pedido tem os cartões próprios com − / ＋ (.ped-card)
     await page.evaluate((t) => { location.hash = '#' + t; }, tela);
     await page.waitForFunction(() => !document.querySelector('main .loading .spinner') && document.querySelector('main .card'), null, { timeout: 30000 });
@@ -203,7 +203,7 @@ test('LMOB-04: Estoque, Preços, Site, Validade, Notas e Rentabilidade em linhas
 test('LMOB-05: Resultado, Sua loja × rede, RFM, safras e barras de produto cabem no celular', async ({ page }, info) => {
   const erros = []; page.on('pageerror', (e) => erros.push(e.message));
   await abrir(page);
-  const cel = info.project.name === 'celular';
+  const cel = info.project.name.endsWith('celular');
   const naoRola = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].map((t) => { const w = t.closest('.table-wrap') || t; return w.scrollWidth - w.clientWidth; }), sel);
   await page.evaluate(() => { location.hash = '#dre'; });
   if (cel) {
