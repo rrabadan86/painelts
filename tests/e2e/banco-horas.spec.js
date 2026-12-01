@@ -85,12 +85,15 @@ test('ESC-DEVE-01: resumo do mês da escala mostra quanto deveria trabalhar (car
   expect(esperado).toBeGreaterThan(0);
   if (info.project.name === 'celular') {
     await expect(page.locator('.escm-res').first()).toContainText(/líquidas de \d+h/);
-    await expect(page.locator('.escm-res').first()).toContainText('banco');
+    await expect(page.locator('.escm-res').first()).toContainText(/banco [+−]?\d+h\d* \/ [+−]?\d+h/); // BANCO-MES-01: do mês / total
   } else {
     const res = page.locator('.sem-t.resumo').first();
     await expect(res.locator('thead')).toContainText('Deveria trabalhar');
     await expect(res.locator('thead')).toContainText('Saldo do banco');
     await expect(res.locator('.esc-dif').first()).toHaveText(/^ ?[+−]?\d+h/);
+    // BANCO-MES-01 (pedido do dono, 01/12/2026): "do mês / total", e o ⓘ explica os dois
+    await expect(res.locator('td.bh-saldo').first()).toHaveText(/^[+−]?\d+h\d* \/ [+−]?\d+h\d*$/);
+    await expect(res.locator('thead th', { hasText: 'Saldo do banco' }).locator('.dica-i')).toHaveAttribute('aria-label', /o primeiro é o do mês[\s\S]*o segundo é o total/);
   }
 });
 

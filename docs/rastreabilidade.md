@@ -267,6 +267,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | BANCO-DIF-02 | Diferença do mês a qualquer momento (decisão do dono, 30/11/2026): o mês em andamento também lança (data de hoje; mês futuro recusado); lançar de novo substitui os lançamentos `dif` do mês (nunca duplica), auditado com o antes; quando a diferença de agora difere da lançada, aviso "A escala mudou desde então" com "Atualizar no banco" | `public/js/mapa.js` (`difBanco`); `server.js` `POST /api/banco-horas/diferenca` | `banco-horas.spec.js` BANCO-DIF-01/02; `bancohoras.test.js` BANCO-DIF-01/02 | ✅ |
 | ESC-DEVE-01 | Resumo do mês da escala (pedido do dono, 26/11/2026): coluna "Deveria trabalhar" (desde 01/12/2026 por semana inteira, ESC-SEM-01); embaixo das horas líquidas, a diferença; coluna "Saldo do banco" (saldo de hoje); no celular, "líquidas de Xh", diferença e banco; no PDF da escala o saldo fica só nessa coluna | `mapa.js` (`deveria`, `resumoMes`, `tabelaMob`) | `banco-horas.spec` "ESC-DEVE-01" | ✅ |
 | ESC-SEM-01 | Horas da escala por semana inteira (decisão do dono, 01/12/2026; a semana partida dava crédito falso — a Renata ficava +8h na 1ª semana de dezembro com as folgas nos dias de novembro): Total e Líquida de cada semana com os dias do mês vizinho; a semana conta no mês em que termina ("conta em <mês>" na que termina no seguinte); Deveria trabalhar = carga semanal por semana do mês, −1/7 por dia de férias, antes de entrar ou feriado fechado; Horas totais, líquidas, diferença e o botão do banco pelas mesmas semanas | `mapa.js` (`semDoMes`, `liqSem`, `brutoSem`, `devSem`, `deveria`, `liqDe`, `brutoDe`) | `escala-regras.test.js` ESC-24 e ESC-SEM-01 | ✅ |
+| BANCO-MES-01 | Resumo do mês da escala, coluna "Saldo do banco" (pedido do dono, 01/12/2026): "do mês / total" — o que entrou e saiu do banco no mês (feriados, folgas pelo banco, lançamentos e a diferença lançada, até hoje) e o saldo de hoje; o ⓘ explica os dois; no celular "banco X / Y" | `mapa.js` (`saldoMesDe`, `bancoTxt`; `BHx.resumoMes`) | `banco-horas.spec` ESC-DEVE-01 | ✅ |
 
 ## 8. Equipe, metas e comissão (EQP)
 
@@ -911,7 +912,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | NF-e, devolução e notas de entrada (NFE) | 59 | 56 | 3 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
-| Escala, horários, feriados e férias (ESC) | 59 | 59 | 0 | 0 |
+| Escala, horários, feriados e férias (ESC) | 60 | 60 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 84 | 78 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
@@ -921,7 +922,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **595** | **580 (97%)** | **15 (3%)** | **0 (0%)** |
+| **Total** | **596** | **581 (97%)** | **15 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
