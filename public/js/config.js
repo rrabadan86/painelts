@@ -106,7 +106,7 @@
     if (est.erro) { root.append(h('div', { class: 'notice err' }, est.erro)); fim(); return; }
     const abas = [['Lojas', 'lojas'], ['Usuários', 'usuarios']];
     if (est.perfil === 'admin' || est.perfil === 'franqueado') abas.push(['Atualização automática', 'coletor'], ['Resumo diário', 'resumo']); // o franqueado vê a parte das lojas dele
-    if (est.perfil === 'admin' || est.perfil === 'franqueado') abas.push(['Erros nas telas', 'erros', 'Erros de JavaScript que aconteceram nas telas de quem usa o painel (sem dado pessoal). O franqueado vê só os das lojas dele.']);
+    if (est.perfil === 'admin' || est.perfil === 'franqueado') abas.push(['Erros e conferência', 'erros', 'A auto-conferência das contas de cada madrugada e os erros de JavaScript que aconteceram nas telas de quem usa o painel (sem dado pessoal). O franqueado vê só os das lojas dele.']);
     abas.push(['Histórico de alterações', 'historico']);
     state.cfgAba = abas.some(([, v]) => v === state.cfgAba) ? state.cfgAba : 'lojas';
     root.append(h('div', { class: 'cfg-abas' }, TS.seg(abas, state.cfgAba, (v) => { state.cfgAba = v; pintar(); })));
@@ -1816,7 +1816,91 @@
   // ======================= ERROS NAS TELAS =======================
   /** erros de JavaScript da loja (src/errostela.js): um por linha, com quantas vezes, em que telas, perfis, lojas e navegadores */
   let errosTela = null;
+  // auto-conferência diária das contas (AUTOCONF-06): um cartão por cima dos erros das telas
+  let autoconf = null;
+  function cartaoAutoconf() {
+    const card = h('div', { class: 'cfg-autoconf' });
+    const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+    const pintarAC = () => {
+      const j = autoconf;
+      if (!j) { card.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Carregando a auto-conferência…'))); return; }
+      if (j.erro) { card.replaceChildren(h('div', { class: 'notice err' }, j.erro)); return; }
+      const rows = (j.lojas || []).map((l) => ({ ...l, _p: (l.itens || []).filter((i) => !i.ok) }));
+      const rodar = async (l, btn) => {
+        btn.disabled = true; btn.textContent = 'Conferindo…';
+        try {
+          const r = await fetch(TS.api('autoconferencia/rodar'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja: l.id }) });
+          const x = await r.json(); if (!r.ok) throw new Error(x.erro || 'Não consegui conferir agora.');
+          autoconf = { ...autoconf, lojas: autoconf.lojas.map((o) => (o.id === l.id ? { ...o, ...x, nome: o.nome } : o)) };
+          pintarAC();
+        } catch (e) { btn.disabled = false; btn.textContent = 'Conferir agora'; TS.avisarErro(e); }
+      };
+      const tab = TS.table({
+        cols: [
+          { key: 'nome', label: 'Loja', align: 'l', wrap: true, sticky: true, title: 'A loja e quando as contas foram conferidas pela última vez (toda madrugada, depois das 5h, ou pelo "Conferir agora").',
+            render: (l) => h('div', null, h('b', null, l.nome), h('small', { class: 'muted cfg-erro-sub' }, l.em ? 'conferido em ' + quando(l.em) : 'ainda não conferido')) },
+          { key: '_n', label: 'Situação', align: 'l', title: 'Tudo fecha: as contas refeitas com os dados de verdade bateram entre si. Não fecha: alguma conta deu número impossível ou diferente da outra — os números dessa parte podem estar errados.',
+            render: (l) => (!l.itens ? h('span', { class: 'badge cinza' }, 'sem conferência') : l._p.length ? h('span', { class: 'badge erro' }, `${l._p.length} não ${l._p.length === 1 ? 'fecha' : 'fecham'}`) : h('span', { class: 'badge ok' }, 'tudo fecha')) },
+          { key: '_d', label: 'O que foi conferido', align: 'l', wrap: true, title: 'Vendas com número válido, faturamento do mês = soma dos dias, meta de hoje e a divisão da equipe, projeção do mês, lotes do chá a granel = estoque do AppNext, estoque com quantidade e custo válidos e reservas para encomenda. Sem dado de cliente nem valor de custo.',
+            render: (l) => (!l.itens ? h('span', { class: 'muted' }, '—') : l._p.length
+              ? h('ul', { class: 'cfg-autoconf-l' }, l._p.map((i) => h('li', null, h('b', null, i.nome), ': ', i.detalhe)))
+              : h('span', { class: 'muted' }, `${l.itens.length} contas conferidas.`)) },
+          { key: '_a', label: '', align: 'r', render: (l) => { const b = h('button', { class: 'btn', type: 'button' }, 'Conferir agora'); b.addEventListener('click', () => rodar(l, b)); return b; } },
+        ],
+        rows, sortKey: 'nome', sortDir: 'asc', empty: 'Nenhuma loja para conferir.',
+        // celular: uma linha por loja (LMOB-01) — nome e situação, o que não fechou embaixo e "Conferir agora"
+        linhaMob: (l) => {
+          const b = h('button', { class: 'link-btn', type: 'button' }, 'Conferir agora'); b.addEventListener('click', () => rodar(l, b));
+          return h('div', null,
+            h('div', { class: 'lmob-l1' }, h('b', null, l.nome), !l.itens ? h('span', { class: 'badge cinza' }, 'sem conferência') : l._p.length ? h('span', { class: 'badge erro' }, `${l._p.length} não ${l._p.length === 1 ? 'fecha' : 'fecham'}`) : h('span', { class: 'badge ok' }, 'tudo fecha')),
+            h('div', { class: 'lmob-l2' }, l.em ? 'conferido em ' + quando(l.em) : 'ainda não conferido', l._p.length ? h('ul', { class: 'cfg-autoconf-l' }, l._p.map((i) => h('li', null, h('b', null, i.nome), ': ', i.detalhe))) : null),
+            h('div', { class: 'lmob-acoes' }, b));
+        },
+      });
+      card.replaceChildren(TS.card('Auto-conferência das contas', 'Toda madrugada o painel refaz as contas com os dados de verdade de cada loja e confere se elas fecham entre si. Só lê: nada é mudado.', tab));
+    };
+    if (!autoconf) {
+      (async () => {
+        try { const r = await fetch(TS.api('autoconferencia'), { credentials: 'same-origin' }); const j = await r.json(); if (!r.ok) throw new Error(j.erro || 'Falha ao carregar.'); autoconf = j; }
+        catch (e) { autoconf = { erro: TS.erroDeRede && TS.erroDeRede(e) ? 'Sem conexão com o painel agora.' : e.message }; }
+        pintarAC();
+      })();
+    }
+    pintarAC();
+    return card;
+  }
+  // erros do servidor (ERRSRV-05): só o admin; um cartão entre a auto-conferência e os erros das telas
+  function cartaoErrosServidor() {
+    const card = h('div', { class: 'cfg-errsrv' }, h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Carregando os erros do servidor…')));
+    const quando = (iso) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const ORIGEM = { rota: 'numa tela', promessa: 'em segundo plano', excecao: 'derrubou o painel' };
+    (async () => {
+      let j;
+      try { const r = await fetch(TS.api('erros-servidor?dias=7'), { credentials: 'same-origin' }); j = await r.json(); if (!r.ok) throw new Error(j.erro || 'Falha ao carregar.'); }
+      catch (e) { card.replaceChildren(h('div', { class: 'notice err' }, TS.erroDeRede && TS.erroDeRede(e) ? 'Sem conexão com o painel agora.' : e.message)); return; }
+      const novo = (g) => g.primeira >= new Date(Date.now() - 2 * 864e5).toISOString();
+      const rows = (j.itens || []).map((g) => ({ ...g, _rotas: g.rotas.join(', ') }));
+      const tab = TS.table({
+        cols: [
+          { key: 'msg', label: 'Erro', align: 'l', wrap: true, sticky: true, title: 'O tipo e a mensagem do erro, sem dado pessoal nem pasta do servidor. Embaixo, o arquivo e a linha do código e onde aconteceu (numa tela, em segundo plano ou derrubando o painel).',
+            render: (g) => h('div', null, h('b', null, g.msg), novo(g) ? h('span', { class: 'badge warn cfg-erro-novo' }, 'novo') : null, h('small', { class: 'muted cfg-erro-sub' }, [g.arq ? `${g.arq}${g.ln ? ':' + g.ln : ''}` : '', ORIGEM[g.origem] || ''].filter(Boolean).join(' · '))) },
+          { key: '_rotas', label: 'Rota', align: 'l', wrap: true, title: 'O pedido ao servidor em que aconteceu (o molde do endereço, sem números nem parâmetros).', render: (g) => g._rotas || '—' },
+          { key: 'vezes', label: 'Vezes', fmt: (v) => fmt.int(v), title: 'Quantas vezes nos últimos 7 dias (o mesmo erro conta no máximo uma vez por minuto).' },
+          { key: 'ultima', label: 'Última vez', align: 'l', title: 'Quando aconteceu pela última vez; embaixo, a primeira.', render: (g) => h('div', null, quando(g.ultima), h('small', { class: 'muted cfg-erro-sub' }, 'desde ' + quando(g.primeira))) },
+        ],
+        rows, sortKey: 'ultima', sortDir: 'desc', search: 'Buscar erro ou rota…', searchKeys: ['msg', '_rotas', 'arq'], cls: 'cfg-erros-t',
+        empty: 'Nenhum erro no servidor nos últimos 7 dias. 👏',
+        linhaMob: (g) => h('div', null, h('div', { class: 'lmob-l1' }, h('b', null, g.msg), h('span', null, `${fmt.int(g.vezes)}×`)),
+          h('div', { class: 'lmob-l2' }, [g.arq ? `${g.arq}${g.ln ? ':' + g.ln : ''}` : '', g._rotas, 'última ' + quando(g.ultima)].filter(Boolean).join(' · '))),
+      });
+      const n = rows.length, nNovos = rows.filter(novo).length;
+      card.replaceChildren(TS.card('Erros no servidor (últimos 7 dias)', `${n ? `${fmt.int(n)} erro(s) diferentes${nNovos ? `, ${fmt.int(nNovos)} novo(s) nos últimos 2 dias` : ''}.` : 'Tudo certo.'} O painel guarda sozinho os erros de código do servidor, sem dado pessoal. Mande para o suporte do painel os que se repetem.`, tab));
+    })();
+    return card;
+  }
   function abaErros(box) {
+    box.append(cartaoAutoconf());
+    if (est.perfil === 'admin') box.append(cartaoErrosServidor());
     const carregar = async () => {
       try { const r = await fetch(TS.api('erros-tela?dias=7'), { credentials: 'same-origin' }); const j = await r.json(); if (!r.ok) throw new Error(j.erro || 'Falha ao carregar.'); errosTela = j; }
       catch (e) { errosTela = { erro: TS.erroDeRede && TS.erroDeRede(e) ? 'Sem conexão com o painel agora.' : e.message }; }

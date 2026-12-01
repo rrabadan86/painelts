@@ -921,6 +921,8 @@ app.get('/api/demo/contatos', (req, res) => res.json({ contatos: {} }));
 app.post('/api/demo/contatos/conferir', (req, res) => res.json({ ok: true }));
 require('./src/push-api').demo(app); // notificações na apresentação: aparelho fictício, nada é ativado nem enviado
 require('./src/errostela').demo(app); // erros de tela na apresentação: aceita sem gravar e mostra um exemplo
+require('./src/autoconferencia').demo(app); // auto-conferência na apresentação: exemplo fixo, nada roda (AUTOCONF-05)
+require('./src/errosservidor').demo(app); // erros do servidor na apresentação: lista vazia
 require('./src/zap-api').demo(app); // robô do WhatsApp na apresentação: tudo simulado, nada é conectado nem enviado
 app.get('/api/demo/xmls/resumo', (req, res) => res.json({ meses: [] }));
 const demoComp = new Map(); // corpo da apresentação já comprimido (br/gz), por loja: refeito quando o corpo muda (a cada hora)
@@ -1494,6 +1496,16 @@ app.delete('/api/campanhas/:id', (req, res) => {
 require('./src/zap-api').registrar(app, { podeClientes });
 require('./src/push-api').registrar(app); // notificações no aparelho: cada pessoa só mexe nos próprios aparelhos
 require('./src/errostela').registrar(app, { mapear: (ln) => { const m = obterBundle().mapa; let a = null; for (const x of m) { if (x[1] <= ln) a = x; else break; } return a ? { arq: a[0], ln: ln - a[1] + 1 } : null; } }); // erros de JavaScript das telas da loja (sem dado pessoal); admin e franqueado das lojas dele veem
+// auto-conferência diária das contas com os dados de verdade (AUTOCONF-01…06): só lê; admin e franqueado veem e rodam
+const AUTOCONF_DEPS = {
+  hoje: () => IND.hojeSP().iso,
+  hora: () => +IND.hojeSP().hhmm.slice(0, 2),
+  dados: (loja) => dadosParaIndicadores(loja),
+  lotes: (id) => LOT.daLoja(id),
+  reservas: (id, est) => RSV.reservasDaLoja(id, est),
+};
+require('./src/autoconferencia').registrar(app, AUTOCONF_DEPS);
+require('./src/errosservidor').registrar(app); // erros do servidor (ERRSRV-01…05): só o admin vê
 const PUSH = require('./src/push');
 require('./src/zaplaco').iniciar();
 require('./src/conversas').iniciar(); // Clientes → Conversas: busca no serviço a cada 30 s (só loja com o WhatsApp conectado)
@@ -3980,7 +3992,10 @@ async function aquecerTodas() {
   try { await pacote(lojas, false, 'completo', desdeParcialSrv()); } catch (e) { console.error('[dados] não aqueci "todas as lojas":', C.msgErro(e)); } finally { aquecendoTodas = false; }
 }
 if (process.env.NODE_ENV !== 'test') { setTimeout(aquecerTodas, 20e3).unref(); setInterval(aquecerTodas, 5 * 60e3).unref(); }
+if (process.env.NODE_ENV !== 'test') require('./src/autoconferencia').agendar(() => C.get().lojas, AUTOCONF_DEPS); // toda madrugada, depois das 5h
 
+// erros do servidor (ERRSRV-01…05): rota que lançou sem `catch` responde em português e o erro fica guardado, saneado
+app.use(require('./src/errosservidor').tratador());
 const srv = app.listen(PORT, () => {
   console.log(`Tea Shop painel em http://localhost:${PORT}`);
   if (!C.homolog()) SITE.agendar(); // preços do e-commerce: todo dia às 10h (a homologação não consulta: HOMOLOG-01)
@@ -4051,5 +4066,6 @@ function desligar(sinal) {
 }
 // rota assíncrona que falhar sem tratamento não derruba o painel para todo mundo: registra e segue
 process.on('unhandledRejection', (e) => console.error('[erro sem tratamento]', e && e.stack ? e.stack : e));
+require('./src/errosservidor').instalar(); // e também guarda (saneado) para o admin ver: promessa sem tratamento, exceção e os `catch` das rotas
 process.on('SIGTERM', () => desligar('SIGTERM'));
 process.on('SIGINT', () => desligar('SIGINT'));

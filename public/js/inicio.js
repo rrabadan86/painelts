@@ -169,6 +169,8 @@
       fonte('o site', () => avisosSite(de('outros'))),
       fonte('as atualizações', () => avisosAtualizacoes(de('dados'))),
       fonte('os erros das telas', () => avisosErrosTela(de('outros'))),
+      fonte('a auto-conferência das contas', () => avisosAutoconf(de('dados'))),
+      fonte('os erros do servidor', () => avisosErrosServidor(de('outros'))),
       fonte('o inventário', () => avisosInventario(de('inventario'), analise)),
       fonte('os créditos com a franquia', () => avisosCreditos(de('franquia'))),
       fonte('os custos das notas', () => avisosCusto(de('estoque'))),
@@ -636,6 +638,35 @@
       titulo: `${fmt.int(novos.length)} ${novos.length === 1 ? 'erro novo' : 'erros novos'} nas telas nos últimos 2 dias`,
       texto: `Uma tela deu erro no aparelho de alguém da equipe${telas ? ` (${telas})` : ''}. Veja qual e mande para o suporte do painel se repetir.`,
       acao: () => { state.cfgAba = 'erros'; location.hash = '#config'; }, ir: 'ver os erros ›' });
+  }
+  /** erros de código no servidor (ERRSRV-05): só o admin, o erro que apareceu pela 1ª vez nos últimos 2 dias */
+  async function avisosErrosServidor(lista) {
+    if (!(TS.eu && TS.eu.perfil === 'admin')) return;
+    const r = await fetch(TS.api('erros-servidor?dias=2'), { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('erros do servidor');
+    const j = await r.json();
+    const novos = (j.itens || []).filter((g) => g.primeira >= new Date(Date.now() - 2 * 864e5).toISOString());
+    if (!novos.length) return;
+    lista.push({ nivel: 'warn', id: 'erros-servidor-' + novos.map((g) => g.ass).sort().join('').slice(0, 24),
+      titulo: `${fmt.int(novos.length)} ${novos.length === 1 ? 'erro novo' : 'erros novos'} no servidor nos últimos 2 dias`,
+      texto: 'Uma parte do painel deu erro de código no servidor. Veja qual e mande para o suporte do painel se repetir.',
+      acao: () => { state.cfgAba = 'erros'; location.hash = '#config'; }, ir: 'ver os erros ›' });
+  }
+  /** auto-conferência da madrugada (AUTOCONF-06): conta que não fechou nos dados de verdade — admin e franqueado das lojas */
+  async function avisosAutoconf(lista) {
+    if (!(TS.eu && (TS.eu.perfil === 'admin' || TS.eu.perfil === 'franqueado'))) return;
+    const r = await fetch(TS.api('autoconferencia'), { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('auto-conferência');
+    const j = await r.json();
+    for (const l of j.lojas || []) {
+      if (state.loja && state.loja !== 'todas' && l.id !== state.loja) continue;
+      const p = (l.itens || []).filter((i) => !i.ok);
+      if (!p.length) continue;
+      lista.push({ nivel: 'warn', id: `autoconf-${l.id}-${l.hoje || ''}-${p.map((i) => i.id).join('')}`,
+        titulo: `${l.nome}: ${p.length === 1 ? 'uma conta não fechou' : `${fmt.int(p.length)} contas não fecharam`} na conferência automática`,
+        texto: p.map((i) => i.nome).join(', ') + '. Os números dessa parte podem estar errados: mande para o suporte do painel.',
+        acao: () => { state.cfgAba = 'erros'; location.hash = '#config'; }, ir: 'ver a conferência ›' });
+    }
   }
   async function avisosAtualizacoes(lista) {
     if (!(TS.eu && TS.eu.pode && TS.eu.pode.configurar) || TS.demo || TS.eu.ambiente === 'homologacao') return; // a homologação não coleta (HOMOLOG-01)
