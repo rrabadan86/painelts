@@ -137,7 +137,11 @@ test('ACESSO-ADMIN-01: franqueado vê o prazo de acesso travado em Configuraçõ
     return !!document.querySelector('.cfg-abas');
   }), { timeout: 20000 }).toBe(true);
   await page.locator('.cfg-abas').getByText('Usuários', { exact: true }).click();
-  await page.locator('.cfg-corpo').getByRole('button', { name: 'Editar' }).filter({ visible: true }).first().click();
+  // a lista de usuários (USU-01): o franqueado vê só gerentes e vendedores das lojas dele, agrupados por loja
+  await expect(page.locator('.cfg-usu-t')).toBeVisible();
+  await expect(page.locator('.cfg-usu-trava')).toContainText('só o administrador altera');
+  await expect(page.locator('.cfg-usu-heroi .heroi-col')).toHaveCount(3); // sem "Acesso com prazo" (só o admin define)
+  await page.locator('.cfg-usu-t tr[data-usuario]').first().getByRole('button', { name: 'Editar' }).click();
   await expect(page.getByText(/Só o administrador define o prazo de acesso/)).toBeVisible();
   await expect(page.locator('.cfg-meses .chip')).toHaveCount(0);
   expect(erros).toEqual([]);

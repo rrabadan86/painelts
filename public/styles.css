@@ -4483,3 +4483,26 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .fora-t select.f-input { display: block; width: 100% !important; min-width: 0 !important; }
   .fora-t td:last-child span { display: block; margin-left: 0 !important; }
 }
+
+/* Configurações → Usuários (USU-01…05, mockup aprovado pelo dono em 01/12/2026) */
+.cfg-usu-heroi { margin-bottom: 16px; }
+.cfg-usu-heroi .heroi-num-btn[aria-pressed="true"] { text-decoration-style: solid; }
+.cfg-usu-ferr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 10px; }
+.cfg-usu-busca { flex: 1 1 240px; max-width: 340px; }
+.cfg-usu-modo { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.cfg-usu-trava { margin: 0 0 10px; font-size: 13px; }
+.cfg-usu-qtd { margin: 0 0 8px; font-size: 13px; }
+.cfg-usu-nome { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.cfg-usu-t tr.cfg-usu-grupo > td { background: var(--cream-2) !important; padding: 0 !important; border-top: 1px solid var(--line); }
+.cfg-usu-g-btn { width: 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 10px 12px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; min-height: 44px; }
+.cfg-usu-g-btn b { color: var(--dark); font-size: 14px; }
+.cfg-usu-g-btn .muted { font-size: 12.5px; }
+.cfg-usu-g-btn .badge { margin-left: auto; }
+.cfg-usu-perfis { margin-top: 14px; }
+@media (max-width: 860px) {
+  .cfg-usu-modo { margin-left: 0; }
+  .cfg-usu-busca { max-width: none; flex-basis: 100%; }
+  .cfg-usu-t tbody > tr.cfg-usu-grupo { display: block !important; padding: 0 !important; }
+  .cfg-usu-t tbody > tr.cfg-usu-grupo > td { display: block !important; grid-column: auto !important; }
+  .cfg-usu-g-btn .badge { margin-left: 0; }
+}
