@@ -335,9 +335,17 @@
       if (k.day > g.ultima) g.ultima = k.day;
       if (!g.camps.has(k.campanha) || k.envio < g.camps.get(k.campanha)) g.camps.set(k.campanha, k.envio);
     }
+    // dias sem comprar antes de cada compra (CAMP-RET-DIAS-01, pedido do dono de 01/12/2026): da compra anterior do cliente (qualquer
+    // compra com CPF ou do FIXE, a mesma lista da ficha) até esta; sem compra antes = primeira compra. E quantos dias depois da mensagem.
+    const antesDe = (cpf, day) => { const c = TS.cli.porCPF && TS.cli.porCPF.get(cpf); let m = null; for (const k of (c && c.cupons) || []) if (k.day < day && (m == null || k.day > m)) m = k.day; return m; };
+    for (const g of grupos.values()) for (const k of g.compras) { const a = antesDe(g.cpf, k.day); k.semComprar = a == null ? null : k.day - a; k.aposMsg = k.day - k.envio; }
     const rows = [...grupos.values()].map((g) => ({ ...g, n: g.compras.length, compras: g.compras.sort((a, b) => b.day - a.day),
       campTxt: [...g.camps].sort((a, b) => a[1] - b[1]).map(([c]) => c || '—').join(', '),
-      campDe: [...g.camps].sort((a, b) => a[1] - b[1]).map(([c, e]) => `${c || '—'} (recebeu em ${fmt.date(TS.dayToIso(e))})`) }));
+      campDe: [...g.camps].sort((a, b) => a[1] - b[1]).map(([c, e]) => `${c || '—'} (recebeu em ${fmt.date(TS.dayToIso(e))})`) }))
+      .map((g) => { const pri = g.compras[g.compras.length - 1]; return { ...g, primeiraVolta: pri, semComprar: pri.semComprar, gapOrd: pri.semComprar == null ? 1e6 : pri.semComprar }; });
+    const diasTxt = (n) => `${fmt.int(n)} ${n === 1 ? 'dia' : 'dias'}`;
+    const voltouTxt = (g) => (g.semComprar == null ? 'primeira compra (nunca tinha comprado)' : `voltou depois de ${diasTxt(g.semComprar)} sem comprar`);
+    const compraExtra = (k) => [k.semComprar == null ? 'primeira compra' : `${diasTxt(k.semComprar)} depois da compra anterior`, `${diasTxt(k.aposMsg)} depois da mensagem`].join(' · ');
     const nCompras = r.compras.length;
     const fundo = h('div', { class: 'cp-modal-bg' });
     const fechar = () => { fundo.remove(); document.removeEventListener('keydown', esc); };
@@ -348,13 +356,15 @@
     // as compras do cliente, abrindo embaixo (o toque no "ver" não abre a ficha)
     const compras = (g) => h('details', { class: 'cp-volt-det', onclick: (e) => e.stopPropagation() },
       h('summary', null, `${g.n} ${g.n === 1 ? 'compra' : 'compras'} · última ${fmt.date(TS.dayToIso(g.ultima))}`),
-      h('ul', { class: 'cp-volt-l' }, g.compras.map((k) => h('li', null, h('span', null, `${fmt.date(k.diaIso)} · ${k.cupom ? `cupom ${k.cupom}` : 'cupom —'}`, g.camps.size > 1 ? h('small', { class: 'muted' }, ` · ${k.campanha || '—'}`) : null), h('b', null, fmt.brl(k.vt))))));
+      h('ul', { class: 'cp-volt-l' }, g.compras.map((k) => h('li', null, h('span', null, `${fmt.date(k.diaIso)} · ${k.cupom ? `cupom ${k.cupom}` : 'cupom —'}`, g.camps.size > 1 ? h('small', { class: 'muted' }, ` · ${k.campanha || '—'}`) : null, h('small', { class: 'muted cp-volt-dias' }, compraExtra(k))), h('b', null, fmt.brl(k.vt))))));
     const tab = TS.table({
       cols: [
         { key: 'nome', label: 'Cliente', align: 'l', wrap: true, sticky: true, title: 'Nome e CPF do cliente que recebeu a mensagem e voltou. Toque na linha para abrir a ficha com o histórico.',
           render: (g) => h('div', null, h('b', null, g.nome), h('small', { class: 'muted cp-cel' }, `CPF ${A().fmtCPF(g.cpf)}`)) },
         { key: 'campTxt', label: 'Campanha', align: 'l', wrap: true, title: 'As campanhas recebidas que contam as compras do cliente (com mais de uma no mesmo prazo, a compra conta na que chegou primeiro) e o dia do envio.',
           render: (g) => h('div', null, ...g.campDe.map((t) => h('div', { class: 'cp-volt-camp' }, t))) },
+        { key: 'gapOrd', label: 'Sem comprar', align: 'l', wrap: true, title: 'Há quantos dias o cliente estava sem comprar quando voltou: da compra anterior a qualquer campanha até a primeira compra depois da mensagem. "Primeira compra" = nunca tinha comprado. Ordene para ver no topo quem a campanha trouxe de mais longe.',
+          render: (g) => (g.semComprar == null ? h('span', { class: 'badge ok' }, 'primeira compra') : h('div', null, h('b', null, diasTxt(g.semComprar)), h('small', { class: 'muted cp-cel' }, `${diasTxt(g.primeiraVolta.aposMsg)} depois da mensagem`))) },
         { key: 'ultima', label: 'Compras', align: 'l', wrap: true, title: 'Quantas compras o cliente fez no prazo e a última; toque em "compras" para ver cada uma (data, cupom, valor e campanha).', render: compras },
         { key: 'vt', label: 'Total', fmt: fmt.brl, title: 'Soma das compras do cliente no prazo (o que ele colocou no faturamento do retorno).' },
       ],
@@ -362,6 +372,7 @@
       onRowClick: ficha,
       linhaMob: (g) => h('div', null, h('div', { class: 'lmob-l1' }, h('b', null, g.nome), h('span', null, fmt.brl(g.vt))),
         h('div', { class: 'lmob-l2' }, `CPF ${A().fmtCPF(g.cpf)} · ${g.campTxt}`),
+        h('div', { class: 'lmob-l2 cp-volt-gap' }, voltouTxt(g)),
         h('div', { class: 'lmob-l2' }, compras(g))),
       empty: 'Ninguém voltou ainda.',
     });
