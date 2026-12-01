@@ -1,4 +1,4 @@
-# Testes automáticos a cada envio: contas (unitários), todas as telas da apresentação no computador e no celular, as telas
+# Testes automáticos em todo PR e a cada envio ao main: contas (unitários), todas as telas da apresentação no computador e no celular, as telas
 # por perfil no painel de verdade e as datas difíceis. Resultado aparece como ✓ / ✗ no commit. Se falhar, o relatório
 # com as telas fica em "Artifacts" da execução.
 # Rodada noturna (schedule): a bateria completa no main toda madrugada, mesmo sem mudança — falha que depende do dia
@@ -6,8 +6,10 @@
 # no ramo "testes" (o job "registrar" só roda em push no main), então não libera nem bloqueia versão para a VPS.
 name: Testes
 on:
+  # push só no main: nos outros ramos o PR já roda (antes rodava duas vezes ao mesmo tempo, pelo ramo e pelo PR).
+  # Commit feito pelo prints.yml não dispara PR: ele pede a bateria pelo workflow_dispatch.
   push:
-    branches-ignore: [testes]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   schedule:
@@ -17,9 +19,12 @@ concurrency:
   group: testes-${{ github.ref }}-${{ github.event_name == 'schedule' && 'noturna' || 'envio' }}
   cancel-in-progress: true
 jobs:
-  testes:
+  # Os blocos rodam ao mesmo tempo em máquinas separadas do GitHub (CI-PAR-01, 01/12/2026): os mesmos testes de antes,
+  # só que o tempo total passa a ser o do bloco mais lento. Cada máquina sobe o próprio servidor de teste.
+  unitarios:
+    name: Unitários e perfis
     runs-on: ubuntu-latest
-    timeout-minutes: 50 # (DATA-03: os testes das contas em 8 datas somam uns 10 min)
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -31,22 +36,70 @@ jobs:
         run: npm test
       # usa um WhatsApp de mentira: não instala a biblioteca do WhatsApp nem o Chromium
       - name: Robô do WhatsApp (unitários)
+        if: success() || failure()
         run: node --test zap/tests/*.test.js
       - name: Navegador
+        if: success() || failure()
         run: npx playwright install --with-deps chromium
-      - name: Telas (computador e celular)
-        run: npx playwright test
-        env:
-          CI: '1'
       # painel de verdade (não a apresentação): entra como franqueado, gerente e vendedora (tests/perfis)
       - name: Telas por perfil
         if: success() || failure()
         run: npx playwright test -c playwright.perfis.config.js
         env:
           CI: '1'
-      # 8 datas difíceis (1º do mês com e sem venda, último dia, 23h, domingo fechado, 01/01, fevereiro, 29/02): tests/datas e as contas (DATA-03)
+      - name: Relatório das telas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-perfis
+          path: playwright-report-perfis/
+          retention-days: 7
+
+  # todas as telas da apresentação no computador e no celular, divididas em duas máquinas (--shard)
+  telas:
+    name: Telas ${{ matrix.parte }}/2
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Navegador
+        run: npx playwright install --with-deps chromium
+      - name: Telas (computador e celular)
+        run: npx playwright test --shard=${{ matrix.parte }}/2
+        env:
+          CI: '1'
+      - name: Relatório das telas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-telas-${{ matrix.parte }}
+          path: playwright-report/
+          retention-days: 7
+
+  # 8 datas difíceis (1º do mês com e sem venda, último dia, 23h, domingo fechado, 01/01, fevereiro, 29/02): tests/datas e as contas (DATA-03)
+  datas:
+    name: Datas difíceis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Navegador
+        run: npx playwright install --with-deps chromium
       - name: Telas em datas difíceis
-        if: success() || failure()
         run: npx playwright test -c playwright.datas.config.js
         env:
           CI: '1'
@@ -54,12 +107,23 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: relatorio-telas
-          path: |
-            playwright-report/
-            playwright-report-perfis/
-            playwright-report-datas/
+          name: relatorio-datas
+          path: playwright-report-datas/
           retention-days: 7
+
+  # o resultado de todos os blocos num só check "testes" (o que o conferir-pr e o registrar olham): passa só se todos passaram
+  testes:
+    needs: [unitarios, telas, datas]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Todos os blocos passaram?
+        env:
+          RES: ${{ needs.unitarios.result }} ${{ needs.telas.result }} ${{ needs.datas.result }}
+        run: |
+          echo "unitários e perfis, telas, datas: $RES"
+          for r in $RES; do [ "$r" = success ] || { echo "::error::Um bloco de testes não passou ($r)."; exit 1; }; done
 
   # resultado de cada versão do main no ramo "testes" (arquivo resultados.txt): o atualizador da VPS lê
   # e só instala versões que passaram. O painel mostra ✓ / ✗ em "Atualizações do painel".
