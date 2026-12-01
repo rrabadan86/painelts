@@ -43,7 +43,7 @@ test('Pedido: 5 abas na ordem do pedido, cada uma com explicação; no celular q
 });
 
 test('submenu no celular: abrir a última tela do grupo mantém o item marcado à vista', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular', 'no computador o submenu cabe na tela');
+  test.skip(!info.project.name.endsWith('celular'), 'no computador o submenu cabe na tela');
   await abrir(page, '#estoque');
   const sub = page.locator('nav.submenu');
   await expect(sub).toBeVisible({ timeout: 40000 });
@@ -59,7 +59,7 @@ test('submenu no celular: abrir a última tela do grupo mantém o item marcado �
 
 // no celular a lista é em cartões e se refaz a cada toque: o cartão em que a pessoa está mexendo não pode mudar de lugar
 test('Pedido no celular: apertar ＋ várias vezes mantém o cartão no mesmo lugar (não sobe para junto dos pedidos)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'celular', 'no computador é tabela, que já guarda a ordem');
+  test.skip(!info.project.name.endsWith('celular'), 'no computador é tabela, que já guarda a ordem');
   await abrir(page, '#pedido');
   await page.locator('.ped-tools .seg button', { hasText: /^Site de pedidos completo/ }).click();
   const cartoes = page.locator('.ped-cards .ped-card');

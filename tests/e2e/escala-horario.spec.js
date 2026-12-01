@@ -137,7 +137,7 @@ test('Escala: em dia curto o intervalo continua inteiro (CLT) e o trabalho é qu
 
 // Campo de hora do horário de funcionamento: digitar "0950" de uma vez não pode perder o foco no meio (antes saía no "09")
 test('Horário e equipe: digitar a hora inteira no campo não perde o foco', async ({ page }, info) => {
-  test.skip(info.project.name === 'celular', 'no celular a hora vem do seletor do sistema');
+  test.skip(info.project.name.endsWith('celular'), 'no celular a hora vem do seletor do sistema');
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { TS.state.mapaAba = 'equipe'; location.hash = '#mapa'; });
   const ab = page.locator('table.op-horas input[type=time]').first();
@@ -155,7 +155,7 @@ test('Escala do mês: horas líquidas por dia e horário do feriado no cabeçalh
   await page.waitForFunction(() => TS.state.loja === 'demo-parque'); await page.waitForLoadState('networkidle');
   // celular: um dia de semana com gente trabalhando (hoje pode ser domingo ou feriado)
   await page.evaluate(() => { TS.state.escMesYm = '2026-11'; TS.state.escDia = '2026-11-24'; TS.state.mapaAba = 'escala'; location.hash = '#mapa'; });
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     // ESC-MOB-01: o dia escolhido mostra cada pessoa com o horário, o intervalo e as horas líquidas (= total − intervalo)
     const p = page.locator('.escm-p:not(:has(.escm-h.folga)):not(:has(.escm-h.ferias))').first();
     await expect(p).toBeVisible();
@@ -246,7 +246,7 @@ test('Escala do mês: com a semana começando na segunda, as semanas vão de seg
   await page.selectOption('#lojaSel', 'demo-parque');
   await page.evaluate(() => { TS.state.escMesYm = '2026-11'; TS.state.mapaAba = 'escala'; location.hash = '#mapa'; });
   // no celular a semana são os 7 botões de dia (ESC-MOB-01); no computador, o cabeçalho de cada tabela
-  const DIAS = info.project.name === 'celular' ? '.escm-dias .escm-dia > span' : 'table.sem-t thead th span';
+  const DIAS = info.project.name.endsWith('celular') ? '.escm-dias .escm-dia > span' : 'table.sem-t thead th span';
   await expect(page.locator(DIAS).first()).toHaveText('Dom');
   // espera a troca de loja terminar (senão a simulação volta ao que está salvo quando os dados chegam)
   await page.waitForFunction(() => TS.lojaCarregada === 'demo-parque' && TS.state.mapaOp && !document.querySelector('#updated.carregando'));
@@ -323,7 +323,7 @@ test('Escala → ajuste manual: "Vale para" pontual ou repetindo nos próximos',
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { location.hash = '#mapa'; });
   // celular (ESC-MOB-01): o dia aberto é hoje; para o "repetindo nos próximos" ter dias depois, começa na 1ª semana do mês
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     const ant = page.locator('.escm-seta[aria-label="Semana anterior"]');
     await expect(ant).toBeVisible();
     while (await ant.isEnabled()) await ant.click();
@@ -487,7 +487,7 @@ test('ESC-VIZ-01: dezembro mostra 01/01 e 02/01 com a escala de janeiro, mais cl
   await expect(page.locator('table.sem-t, .escm').first()).toBeVisible();
   const emJaneiro = await lerDia('2027-01-02');
   await abrir('2026-12', '2027-01-02');
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await expect(page.locator('.escm-dia.viz').first()).toBeVisible(); // os dias de janeiro na semana, mais claros
     await expect(page.locator('.escm-tit.viz .viz-mes')).toContainText('janeiro');
   } else {
@@ -497,7 +497,7 @@ test('ESC-VIZ-01: dezembro mostra 01/01 e 02/01 com a escala de janeiro, mais cl
   expect(await lerDia('2027-01-02'), 'o dia de janeiro mostrado em dezembro é o mesmo da escala de janeiro').toEqual(emJaneiro);
   // fora dos totais: a "Líquida" da última semana não muda com os dias de janeiro (só os dias de dezembro somam)
   // editável: tocar num dia de janeiro abre o editor com "escala de janeiro"
-  const cel = info.project.name === 'celular' ? page.locator('.escm-p.viz.clicavel').first() : page.locator('table.sem-t td.viz.clicavel').last(); // a última semana: dias de janeiro
+  const cel = info.project.name.endsWith('celular') ? page.locator('.escm-p.viz.clicavel').first() : page.locator('table.sem-t td.viz.clicavel').last(); // a última semana: dias de janeiro
   await cel.click();
   await expect(page.locator('.aj-editor .viz-mes')).toContainText('escala de janeiro');
   await page.locator('.aj-editor select.f-input').first().selectOption('folga');

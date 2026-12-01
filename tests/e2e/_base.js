@@ -28,8 +28,14 @@ function vigiarCliques() {
 }
 
 const test = base.test.extend({
-  page: async ({ page }, use) => {
+  page: async ({ page }, use, info) => {
+    // datas difíceis (playwright.datas.config.js): o relógio do navegador parado no "hoje" do servidor (DATA-03)
+    const hoje = info.project.metadata && info.project.metadata.hoje;
+    if (hoje) await page.clock.setFixedTime(new Date(`${hoje}:05:00-03:00`));
     await page.addInitScript(vigiarCliques);
+    // DATA-03: "o mês das últimas vendas" para os testes que precisam de um mês com venda — o atual ('mes'); no dia 1º antes da
+    // primeira venda (ou em 01/01, loja fechada) o atual ainda está vazio (PER-CAL-01) e vale o anterior ('mesAnt')
+    await page.addInitScript(() => { window.__mesComVenda = () => (TS.db.maxDay >= TS.isoToDay(TS.hojeSP().slice(0, 8) + '01') ? 'mes' : 'mesAnt'); });
     await use(page);
     const escondidos = await page.evaluate(() => window.__cliquesEscondidos || []).catch(() => []);
     base.expect(escondidos, 'CLIQUE-VISTA-01: o teste clicou em algo que a pessoa não enxerga sem rolar para o lado').toEqual([]);

@@ -34,7 +34,7 @@ test('CUP-MOB-01: Cupons — no celular, cupom em duas linhas com o valor à dir
   const cup = t.locator('tr.lv1').first();
   await cup.locator('.tree-btn').click();
   const item = t.locator('tr.lv2').first();
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await expect(cup.locator('.cup-mob')).toBeVisible();
     await expect(cup.locator('.cup-mob-v')).toContainText('R$');
     await expect(cup.locator('.cup-mob-l')).toContainText(/\d{2}:\d{2}/);

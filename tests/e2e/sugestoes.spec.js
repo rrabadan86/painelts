@@ -63,7 +63,7 @@ test('Sugestões: marcar produto, justificar quando tem na loja e revisar no Ped
 
 // Pedido: o quadro é uma tabela com abas; cada linha tem "+ Adicionar ao pedido"; 🛒 no quadro e ⭐ na tabela do pedido
 test('Pedido: adicionar a sugestão pela linha, 🛒 "no pedido" no quadro e ⭐ da equipe na tabela do pedido', async ({ page }, info) => {
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.sug && TS.state.loja && TS.state.loja !== 'todas');
   await page.evaluate(() => { location.hash = '#pedido'; });
   const quadro = page.locator('.sug-ped-card');
@@ -117,7 +117,7 @@ test('Pedido: sugestão registrada e não pedida volta com "Não fiz este pedido
   await page.evaluate(() => { location.hash = '#pedido'; });
   const quadro = page.locator('.sug-ped-card');
   await expect(quadro).toBeVisible({ timeout: 30000 });
-  if (info.project.name === 'celular' && !(await quadro.locator('.seg').first().isVisible())) await quadro.locator('.sug-ped-abrir').click();
+  if (info.project.name.endsWith('celular') && !(await quadro.locator('.seg').first().isVisible())) await quadro.locator('.sug-ped-abrir').click();
   await quadro.locator('.seg button', { hasText: 'Dá para pedir' }).click();
   const linha = quadro.locator('.sug-ped-t tbody tr').filter({ has: page.locator('.sug-ped-add') }).first();
   const nome = (await linha.locator('b').first().innerText()).trim();

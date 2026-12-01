@@ -70,7 +70,7 @@ test('CID-02: Lista de clientes — "Cidade (cadastro)" com contagem e "Compra m
   expect(conta.cidades.map((x) => x[1])).toEqual(['São Paulo', 'Torres']);
   expect(conta.torres).toBe(3);
   expect(conta.sem).toBe(2);
-  if (info.project.name === 'computador') await page.locator('#btnMaisFiltros').click();
+  if (info.project.name.endsWith('computador')) await page.locator('#btnMaisFiltros').click();
   else await page.locator('#btnFiltros').click();
   await expect(page.getByText('Compra mais em', { exact: true }).first()).toBeVisible();
   expect(erros).toEqual([]);

@@ -29,7 +29,7 @@ test('NAOQUER-02: conversa → Ver cliente → "Não quer mensagens": sem erro, 
   // a marca na conversa (por baixo da ficha, que continua aberta) e na lista
   await expect(page.locator('.cv-conversa .cv-naoquer')).toBeAttached();
   // no celular a conversa fica no lugar da lista: fechar o aviso NÃO fecha a conversa (antes fechava); fecha a ficha e volta
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await page.goBack(); // o "voltar" do celular fecha a ficha, não a conversa
     await expect(page.locator('.camada-cheia')).toHaveCount(0);
     await expect(page.locator('.cv-conversa .cv-naoquer')).toBeVisible();

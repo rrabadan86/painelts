@@ -280,7 +280,7 @@ function estoqueDemo(id) {
   const chave = cache.chave + '|' + id;
   if (cacheEst.has(chave)) return cacheEst.get(chave);
   const vendas = cache.partes[i].vendas;
-  const hojeIso = vendas.length ? vendas[vendas.length - 1].data : new Date().toISOString().slice(0, 10);
+  const hojeIso = vendas.length ? vendas[vendas.length - 1].data : agora().toISOString().slice(0, 10);
   const ini90 = new Date(Date.parse(hojeIso + 'T00:00:00Z') - 90 * DAY).toISOString().slice(0, 10);
   // por item do estoque: chá a granel (kg, pelo nome do produto) ou unidade (pela descrição)
   const mapa = new Map();

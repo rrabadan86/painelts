@@ -8,7 +8,7 @@ const brl = (t) => +String(t).replace(/[^\d,-]/g, '').replace(',', '.');
 test('EST-PED-CONJ-03: mug no pedido mostra o infusor que vem junto e o valor do pedido soma os dois', async ({ page }, info) => {
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   await page.goto('/apresentacao');
   await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas', null, { timeout: 60000 });
   await page.evaluate(() => { location.hash = '#pedido'; });

@@ -18,7 +18,7 @@
       ['Esta semana', 'Vendas da semana contra a semana passada, nos mesmos dias, e o que mais pesou na diferença.'],
       ['O que fazer agora', 'As ações mais importantes do momento, cada uma com o botão que leva à tela certa.'],
       ['Também pede atenção', 'Os avisos por área. "Dados e configuração" vem sempre primeiro: diz se os números estão em dia.'],
-      ['Meta de hoje', 'A parte de hoje da meta do mês, dividida pelas horas da escala.'],
+      ['Meta de hoje', 'A parte de hoje da meta do mês, dividida pelas horas da escala. No dia em que a loja não abre (domingo fechado, feriado fechado, 25/12, 01/01, 01/05) aparece "Loja fechada hoje" e a meta do próximo dia aberto.'],
       ['Margem da semana', 'Lucro bruto ÷ vendas da semana.', C],
     ], [
       ['O que entra nas "vendas da meta"?', 'Chás e acessórios, sem o Espaço Gourmet. O faturamento (Resumo e Resultado) inclui tudo o que a loja vendeu.'],

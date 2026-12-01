@@ -3,7 +3,7 @@ const { test, expect } = require('./_base');
 
 test.describe('regras', () => {
   test.beforeEach(async ({ page }, info) => {
-    test.skip(info.project.name !== 'computador', 'só no computador');
+    test.skip(!info.project.name.endsWith('computador'), 'só no computador');
     await page.goto('/apresentacao');
     await page.waitForFunction(() => window.TS && TS.db && TS.fx);
   });
@@ -21,7 +21,8 @@ test.describe('regras', () => {
     });
     expect(ok).toBe(true);
     // muda o período para outro mês: a meta simulada (0) é esquecida e vale a cadastrada
-    await page.evaluate(() => { const f = TS.state.f; f.ate = TS.db.maxDay - 45; f.de = TS.db.maxDay - 60; TS.render(); });
+    // (DATA-03: o mês de antes do mês anterior; "maxDay − 60" ainda caía no mês anterior no último dia do mês)
+    await page.evaluate(() => { const f = TS.state.f; f.preset = null; f.de = f.de - 25; f.ate = f.de + 10; TS.render(); });
     await expect(aviso).toHaveCount(0);
     expect(await page.evaluate(() => TS.state.com.meta)).toBeNull();
   });

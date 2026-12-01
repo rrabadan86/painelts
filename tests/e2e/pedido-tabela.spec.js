@@ -22,13 +22,13 @@ test('Pedido: colunas novas (margem bruta do pacote, classe em ícone) e filtro 
   });
   expect(linhas.subs.length).toBeGreaterThan(1);
   expect(linhas.cha50).toBeGreaterThan(0);
-  if (info.project.name === 'computador') {
+  if (info.project.name.endsWith('computador')) {
     const cab = page.locator('.ped-t thead');
     await expect(cab).toContainText('Margem bruta');
     await expect(cab).not.toContainText('Lucro sem fixos');
     await expect(cab).not.toContainText('Classe');
   }
-  if (info.project.name === 'celular') { // no celular a lista é em cartões e os filtros ficam recolhidos: confere só o ícone da classe e a largura
+  if (info.project.name.endsWith('celular')) { // no celular a lista é em cartões e os filtros ficam recolhidos: confere só o ícone da classe e a largura
     const ic = page.locator('.ped-cl-ico').first();
     await expect(ic).toHaveText(/^(⭐|👍|📦|💤)$/);
     // sem a coluna Grupo, o subgrupo aparece ao lado do código
@@ -52,7 +52,7 @@ test('Pedido: colunas novas (margem bruta do pacote, classe em ícone) e filtro 
   const gAlvo = gruposTela.find((g) => linhas.grupos.includes(g));
   await selGrupo.selectOption(gAlvo);
   expect(+(await page.locator('.ped-fx-n').innerText()).replace(/\D/g, '')).toBeGreaterThan(0);
-  if (info.project.name === 'computador') {
+  if (info.project.name.endsWith('computador')) {
     // o grupo fica embaixo do nome (sem a coluna Grupo: a tabela não rola para o lado a 1100 px)
     const cel = (await page.locator('.ped-t tbody tr').first().locator('.ped-grp').evaluate((el) => el.firstChild.textContent)).trim();
     expect(linhas.tipos, cel).toContain(cel);
@@ -77,7 +77,7 @@ test('Pedido: colunas novas (margem bruta do pacote, classe em ícone) e filtro 
   expect(filtrado).toBeLessThan(total);
   await expect(page.locator('.ped-sub').first()).toHaveText(linhas.subs[0]);
   // chá a granel: margem bruta = média dos pacotes de 50 g e 100 g, com a conta na dica; classe como ícone com explicação
-  if (info.project.name === 'computador') {
+  if (info.project.name.endsWith('computador')) {
     const m = page.locator('.ped-t tbody .est-dica[title*="Média dos pacotes de 50 g e 100 g"]').first();
     await expect(m).toHaveText(/^-?\d+,\d%$/);
     const t = await m.getAttribute('title');
@@ -95,7 +95,7 @@ test('Pedido: colunas novas (margem bruta do pacote, classe em ícone) e filtro 
 });
 
 test('Pedido: adicionar na 2ª página não volta para a 1ª; a linha que muda de aba fica até trocar de aba', async ({ page }, info) => {
-  test.skip(info.project.name === 'celular', 'no celular a lista é em cartões, sem páginas');
+  test.skip(info.project.name.endsWith('celular'), 'no celular a lista é em cartões, sem páginas');
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
   await abrir(page);
@@ -133,7 +133,7 @@ test('Pedido: adicionar na 2ª página não volta para a 1ª; a linha que muda d
 });
 
 test('Pedido: "Data comemorativa" abre na PRÓXIMA data, não na primeira da lista (revisão de 22/11/2026)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await page.goto('/apresentacao');
   await page.waitForFunction(() => window.TS && TS.db && TS.pedidoCalc && TS.state.loja && TS.state.loja !== 'todas', null, { timeout: 60000 });
   const r = await page.evaluate(() => {

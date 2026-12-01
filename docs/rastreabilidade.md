@@ -680,6 +680,10 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | AVISO-SALVAR-01 | Erro ao salvar abre a janela "⚠️ Não foi salvo" (pedido do dono, 23/11/2026) com a frase do erro e "Corrigir", que marca o campo (`aria-invalid`, borda e frase embaixo) e dá foco; erro de segundo plano e aviso da apresentação continuam discretos. Já usam: Campanhas, Orçamento, Salvar carrinho do Pedido, Configuração guiada, Checklist e os botões "Salvar…" das Configurações | `components.js` (`TS.naoSalvo`, `TS.marcarCampoErro`, `TS.avisar`); `campanhas.js` (`campoDoErro`); `config.js` (`acao`) | `campanha-fora.spec` AVISO-SALVAR-01 | ✅ |
 | DATA-01 | Telas principais sem erro, "NaN/null", rolagem lateral (1100 e 390 px) ou percentual absurdo no 1º do mês, último dia, domingo fechado e 1º de janeiro | `src/demo.js` `agora()` (`PAINEL_HOJE_TESTE` só com NODE_ENV=test) | `tests/datas/datas.spec.js` | ✅ |
 | DATA-02 | Projeção e meta válidas no começo e no fim do mês; o "hoje" da tela é o do relógio | `extras.js` `TS.projecaoMes`, `core.js` | `tests/datas/datas.spec.js` | ✅ |
+| DATA-03 | Os testes das contas (comissão, meta, escala, banco de horas, Resultado, Cupons, Validade) rodam também em 8 datas com o servidor e o relógio do navegador parados no mesmo "hoje": 1º do mês, 1º do mês antes da 1ª venda, último dia, 23h de Brasília (UTC já no dia seguinte), 1º de janeiro (loja fechada), fim de fevereiro e 29/02; os testes da escala montados sobre nov/dez de 2026 ficam fora das datas em que esses meses saem do seletor | `playwright.datas.config.js` (`CONTAS_DATAS`, `fixosFora`), `tests/e2e/_base.js` (relógio pelo `metadata.hoje`, `__mesComVenda`) | `tests/datas/datas.spec.js` e os 7 projetos "· contas · computador" (`contas.spec`, `comissao-periodo.spec`, `banco-horas.spec`, `escala-horario.spec`) | ✅ |
+| DEMO-AGORA-01 | A apresentação usa um "agora" só (`DEMO.agora()`): notas de saída, notas e devoluções da franquia, fidelidade, pedido obrigatório, carrinhos, conversas, lotes e perdas — nada pelo relógio do servidor (em data de teste as notas ficavam fora do período da tela) | `server.js` (`hojeDemo`, rotas `/api/demo/*`), `src/demo.js` | DATA-03 ("DANFE abre…", "Validade…" em `regras.spec` nas datas) | ✅ |
+| META-FECHADA-01 | No dia em que a loja não abre (dia da semana fechado, feriado fechado, 25/12, 01/01, 01/05), a Meta de hoje diz "Loja fechada hoje" e mostra a do próximo dia aberto, sem dividir entre as pessoas; a vendedora vê "A loja não abre hoje" (antes mostrava R$ 1.300 para hoje e dividia entre quem não estava na escala) | `clientes.js` `cartaoMetaDia`, `src/metahoje.js` (`fechadaHoje`), `extras.js` `cartaoMinhaMetaHoje`, `/api/demo/meta-hoje` | `metahoje.test` (META-FECHADA-01), `comissao-periodo.spec` (COM-PER-01 em 01/01) | ✅ |
+| ESC-MES-SP-01 | A Escala do mês escolhe os meses (anterior até 3 à frente) pelo dia de Brasília (`TS.hojeSP`), não pelo relógio do aparelho: das 21h às 24h num aparelho em UTC já abria o mês seguinte | `mapa.js` `cartaoMes` | `escala-pdf.spec` e `escala-horario.spec` no projeto "23h-brasilia · contas" (DATA-03) | ✅ |
 | NOTURNA-01 | Bateria completa (apresentação, perfis e datas) todo dia às 03:17 no main; não libera nem bloqueia versão (o registrar só roda em push) | `.github/workflows/testes.yml` | `etapa5-diversos.test.js` (configuração do workflow; o disparo só se vê no GitHub) | ✅ |
 | PRINTS-01 | As telas principais (Início, Resumo, Comparativos, Cupons, Estoque, Validade, Pedido, Notas, Hoje, Campanhas, Comissionamento, Resultado, Configurações) não mudam de layout sem querer, no computador e no celular (relógio fixo 20/11/2026 15:30; referências geradas no GitHub) | `playwright.visual.config.js`, `tests/visual/relogio-fixo.js`, `.github/workflows/prints.yml` | `tests/visual/telas.spec.js` | ✅ |
 | ERRTELA-01 | Mensagem de erro de tela sem dado pessoal (e-mail, CPF, telefone, número longo, texto digitado, parâmetros do endereço) | `src/errostela.js` `sanear`; `public/js/errostela.js` `limpar` | `errostela.test` | ✅ |
@@ -850,6 +854,15 @@ Todos os da lista A foram conferidos no código, um por um.
 | M-13 | ~~Evolução mensal no celular: o mês aberto fazia a lista rolar 12 px para o lado~~ — **corrigido** | PASSADA-2 | `styles.css` (`.evm-mes.aberta`) |
 | M-14 | Divergências para o dono: Hoje/Ontem/Semana usam o relógio de Brasília (os outros atalhos, o último dia com venda); ~~devolução sem coletor responde 200 com o erro dentro~~ (corrigido em 30/11/2026: 400, como a venda); a fila manual de campanhas conta o dia pela hora do navegador | VEN-04, NFE-05, CLI-05 | — |
 
+### N. Testes das contas em datas difíceis (DATA-03, 01/12/2026)
+| # | Achado | Regra | Onde |
+|---|---|---|---|
+| N-01 | ~~Meta de hoje no dia em que a loja não abre (01/01) mostrava R$ 1.300 para hoje e dividia entre as pessoas~~ — **corrigido** ("Loja fechada hoje") | META-FECHADA-01 | `clientes.js`, `src/metahoje.js`, `extras.js` |
+| N-02 | ~~Escala do mês com o mês pelo relógio do aparelho: das 21h às 24h (UTC) abria no mês seguinte~~ — **corrigido** (`TS.hojeSP`) | ESC-MES-SP-01 | `mapa.js` |
+| N-03 | ~~Apresentação com datas pelo relógio do servidor (notas de saída, lotes, conversas…): em outro "hoje" as notas ficavam fora do período~~ — **corrigido** (`DEMO.agora()`) | DEMO-AGORA-01 | `server.js` |
+| N-04 | Testes frágeis pela data (corrigidos): "mês atual" com vendas (no 1º do mês antes da 1ª venda e em 01/01 ele está vazio — `__mesComVenda`), BANCO-09 no "mês anterior" (no dia 30/11 é outubro, antes do banco de horas: fixo em nov/2026), "outro mês" por `maxDay − 60` (no último dia ainda é o mês anterior), o digitado no cartão de feriados que se perdia quando a tela se redesenhava ao abrir | DATA-03 | `banco-horas.spec`, `regras.spec`, `contas.spec`, `comissao-periodo.spec`, `meta-evolucao.spec` |
+| N-05 | Para saber: no 1º do mês antes da 1ª venda (e em 01/01), o herói do Início ainda mostra a meta do mês que acabou (o mês das últimas vendas), enquanto "Mês atual" nos filtros já mostra o mês novo vazio — confirmar com o dono | PER-CAL-01 | `inicio.js` |
+
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |
 |---|---|---|---|
@@ -922,8 +935,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 83 | 80 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 51 | 50 | 1 | 0 |
-| **Total** | **597** | **582 (97%)** | **15 (3%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 55 | 54 | 1 | 0 |
+| **Total** | **601** | **586 (98%)** | **15 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

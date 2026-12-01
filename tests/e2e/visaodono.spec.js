@@ -149,7 +149,7 @@ test('Início com "Todas as lojas": uma linha por loja, com os mesmos números d
     }
     return out;
   });
-  const celular = info.project.name === 'celular';
+  const celular = info.project.name.endsWith('celular');
   for (const l of lojas) {
     const linha = card.locator(celular ? '.t-mob tbody tr, .t-mob .tm-card' : 'tbody tr', { hasText: l.nome }).first();
     await expect(linha).toBeVisible();
@@ -177,7 +177,7 @@ test('Início com "Todas as lojas": uma linha por loja, com os mesmos números d
 });
 
 test('Lojas lado a lado: projeção e zerados de cada loja batem com os da própria loja', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await abrir(page);
   const tem = await page.evaluate(() => (TS.lojas || []).length > 1);
   test.skip(!tem, 'a apresentação tem uma loja só');
@@ -247,7 +247,7 @@ test('Resultado: perdas de estoque dentro do CMV (DRE-ESTR-01), reduzem o lucro 
 });
 
 test('Início: a meta de hoje (saiu de Clientes → Hoje) é dividida pelas horas da escala; sem escala, partes iguais (e a tela diz)', async ({ page }, info) => {
-  test.skip(info.project.name !== 'computador');
+  test.skip(!info.project.name.endsWith('computador'));
   await abrir(page);
   // escolhe uma loja da apresentação com a escala ligada aos nomes dos vendedores
   const loja = await page.evaluate(() => { const hoje = TS.dayToIso(TS.todayDay()); for (const l of TS.lojas) { if (l.id !== TS.state.loja) continue; const e = TS.escalaTurnos(hoje, hoje); return e ? { n: e.turnos.length } : null; } return null; });

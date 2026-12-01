@@ -822,6 +822,18 @@
     for (let d = hojeD; d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) restam++; // o mesmo "dia de loja aberta" da projeção
     const falta = Math.max(0, meta - ateOntem);
     const metaHoje = restam ? falta / restam : falta;
+    // a loja não abre hoje (META-FECHADA-01): sem meta do dia nem divisão; hoje fora de `restam`, então metaHoje é a do próximo dia aberto
+    if (!TS.lojaAberta(cfg, hojeIso)) {
+      let prox = null;
+      for (let d = hojeD + 1; d <= ultimo && prox == null; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) prox = d;
+      return h('div', { class: 'card md-card', 'data-fechada': '1' },
+        h('div', { class: 'md-topo' },
+          h('div', null, h('div', { class: 'card-title' }, 'Meta de hoje'),
+            h('div', { class: 'card-sub' }, `Falta ${fmt.brl0(falta)} para a meta do mês (${fmt.brl0(meta)}) em ${restam} ${restam === 1 ? 'dia' : 'dias'} de loja aberta`,
+              TS.dica('Hoje a loja não abre (dia da semana fechado no horário de funcionamento, feriado fechado, 25/12, 01/01 ou 01/05): não há meta do dia. O que falta para a meta do mês é dividido pelos dias de loja aberta que ainda faltam.'))),
+          h('div', { class: 'md-num' }, h('b', null, 'Loja fechada hoje'),
+            h('small', null, prox != null ? `no próximo dia aberto (${TS.dayToIso(prox).slice(8)}/${TS.dayToIso(prox).slice(5, 7)}): ${fmt.brl0(metaHoje)}` : 'sem outro dia de loja aberta neste mês'))));
+    }
     const vendHoje = soma(hojeIdx);
     // quem vende na loja: quem teve pelo menos 3% das vendas da meta nos últimos 30 dias
     const part = new Map();

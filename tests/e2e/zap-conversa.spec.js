@@ -69,7 +69,7 @@ test('ZAP-CONVERSA-09: na conversa, o chip "🤖 mensagem do robô adiada" com a
   await expect(chip).toContainText(/🤖 mensagem do robô adiada \(Pontos vencendo\) · sai a partir de \d\d\/\d\d se a conversa parar/);
   expect(await chip.getAttribute('title')).toContain('continua na fila');
   // conversa sem adiada não mostra o chip
-  if (test.info().project.name === 'celular') await page.getByRole('button', { name: '‹ Voltar' }).click();
+  if (test.info().project.name.endsWith('celular')) await page.getByRole('button', { name: '‹ Voltar' }).click();
   await lista.locator('.cv-item', { hasText: 'Contato sem cadastro' }).first().click();
   await expect(conv.locator('.cv-nome')).toHaveText('Contato sem cadastro');
   await expect(conv.locator('.cv-adiada')).toHaveCount(0);

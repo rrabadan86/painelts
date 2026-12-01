@@ -29,7 +29,7 @@ test.describe('Clientes → Hoje', () => {
     expect(topo).toBeLessThan(960);
     const alt = await card.locator('.hj-nome').first().evaluate((el) => el.getBoundingClientRect().height);
     expect(alt).toBeGreaterThanOrEqual(24);
-    if (info.project.name === 'celular') {
+    if (info.project.name.endsWith('celular')) {
       // HOJE-MOB-01: Motivo e Vendedora em botões com a folha (cada opção com explicação e contagem); a mensagem fica
       // fora da lista e aparece inteira ao tocar no nome, com "Ver ficha ›"
       await expect(card.locator('.hj-chips')).toHaveCount(0);

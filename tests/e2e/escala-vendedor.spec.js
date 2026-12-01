@@ -27,7 +27,7 @@ test('ESC-19: escolher o vendedor no AppNext liga a pessoa da escala às férias
 
   // a Escala do mês do mês das férias: Gabi aparece com os 10 dias de férias
   await page.evaluate((ym) => { TS.state.escMesYm = ym; TS.state.mapaAba = 'escala'; TS.render(); }, ferias.de.slice(0, 7));
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await expect(page.locator('.lmob-it', { hasText: '10 férias' }).filter({ hasText: 'Gabi' })).toHaveCount(1);
   } else {
     const resumo = page.locator('table.sem-t.resumo tbody tr').filter({ has: page.locator('th', { hasText: /^Gabi$/ }) });
@@ -49,7 +49,7 @@ test('ESC-INI-01: pessoa com data de entrada aparece só a partir dela na Escala
   await ini.fill(`${ym}-16`); await ini.press('Enter'); await ini.blur();
   await page.waitForFunction(() => ((TS.state.mapaOp.op.equipe.pessoas || [])[3] || {}).inicio);
   await page.evaluate((m) => { TS.state.escMesYm = m; TS.state.mapaAba = 'escala'; TS.render(); }, ym);
-  if (info.project.name === 'celular') {
+  if (info.project.name.endsWith('celular')) {
     await page.evaluate((m) => { TS.state.escDia = `${m}-02`; TS.render(); }, ym); // o dia 2: Bia ainda não entrou
     await expect(page.locator('.escm-p').filter({ hasText: 'Bia' }).locator('.escm-h.antes')).toHaveText('Ainda não entrou');
   } else {

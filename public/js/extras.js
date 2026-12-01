@@ -250,6 +250,11 @@
         const dica = TS.dica('A meta de hoje da loja é o que falta para a meta do mês dividido pelos dias de loja aberta que ainda faltam (contando hoje).\n\n'
           + 'Ela é dividida em partes iguais entre quem vendeu nos últimos 30 dias e não está de férias hoje. Conta só as vendas da meta: chás e acessórios, sem o Espaço Gourmet — a mesma base da sua comissão.\n\n'
           + 'É só o alvo do dia: a meta do mês e a comissão continuam como abaixo.');
+        if (m.fechadaHoje) { // META-FECHADA-01: a loja não abre hoje
+          card.replaceChildren(h('div', { class: 'card-title' }, 'Sua meta de hoje', dica),
+            h('p', { class: 'muted', 'data-fechada': '1' }, 'A loja não abre hoje: sem meta do dia. A meta volta no próximo dia de loja aberta.'));
+          return;
+        }
         if (m.minhaParte == null) {
           card.replaceChildren(h('div', { class: 'card-title' }, 'Sua meta de hoje', dica),
             h('p', { class: 'muted' }, m.semParte === 'ferias' ? 'Você está de férias hoje: sem meta do dia. 🌴' : 'Você ainda não entra na divisão da meta de hoje (conta quem vendeu nos últimos 30 dias).'));
