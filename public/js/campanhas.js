@@ -302,13 +302,16 @@
     const efeito = g.efeito == null ? (r.fechados ? 'sem grupo de comparação' : null)
       : { el: `${g.efeito >= 0 ? '+' : '−'}${fmt.n1(Math.abs(g.efeito) * 100)} pontos sobre quem não recebeu${g.poucos ? ' (poucos dados)' : ''}`, cls: g.poucos ? '' : g.efeito >= 0 ? 'pos' : 'neg' };
     const unica = 'Cada cliente e cada compra contam uma vez: quem recebeu duas campanhas no mesmo prazo e voltou entra uma vez aqui (na lista de campanhas, a compra aparece em cada uma).';
+    // CAMP-RET-LISTA-01 (pedido do dono, 01/12/2026): tocar no faturamento ou no "voltaram" abre quem voltou, compra a compra
+    const btnNum = (txt, rot) => h('button', { type: 'button', class: 'heroi-num-btn', title: 'Ver quem voltou e as compras', 'aria-label': `${rot}: ${txt}. Ver quem voltou` , onclick: () => janelaVoltaram(r, perTxt) }, txt);
+    const verQuem = r.volt ? h('button', { type: 'button', class: 'link-btn cp-ret-ver', onclick: () => janelaVoltaram(r, perTxt) }, `ver os ${fmt.int(r.volt)} que voltaram ›`) : null;
     const heroi = TS.heroi([
-      { rot: 'Faturamento do retorno', num: fmt.brl0(r.vt),
+      { rot: 'Faturamento do retorno', num: r.volt ? btnNum(fmt.brl0(r.vt), 'Faturamento do retorno') : fmt.brl0(r.vt),
         dica: `Soma das compras (cupom com CPF ou ligado pelo FIXE) de quem recebeu a mensagem e voltou do dia seguinte ao envio até o fim do prazo da campanha, inclusive de quem ainda está no prazo.\n\n${unica}\n\nNão é tudo "da campanha": parte compraria de qualquer jeito (veja a taxa de retorno × quem não recebeu).`,
         linhas: [`${fmt.int(g.campanhas)} ${g.campanhas === 1 ? 'campanha' : 'campanhas'} · ${perTxt}`, r.volt ? `ticket ${fmt.brl0(r.vt / r.volt)} por cliente que voltou` : null, ir] },
-      { rot: 'Voltaram', num: fmt.int(r.volt),
-        dica: `Clientes que receberam pelo menos uma mensagem e compraram dentro do prazo.\n\n${unica}`,
-        linhas: [`de ${fmt.int(r.n)} ${r.n === 1 ? 'cliente que recebeu' : 'clientes que receberam'}`] },
+      { rot: 'Voltaram', num: r.volt ? btnNum(fmt.int(r.volt), 'Voltaram') : fmt.int(r.volt),
+        dica: `Clientes que receberam pelo menos uma mensagem e compraram dentro do prazo. Toque no número para ver quem voltou, a campanha que recebeu e cada compra.\n\n${unica}`,
+        linhas: [`de ${fmt.int(r.n)} ${r.n === 1 ? 'cliente que recebeu' : 'clientes que receberam'}`, verQuem] },
       { rot: 'Taxa de retorno', num: r.taxa == null ? '—' : fmt.pct(r.taxa, 1), estado: g.efeito != null && !g.poucos ? (g.efeito >= 0 ? 'bom' : 'ruim') : null,
         dica: `Voltaram ÷ receberam, só com quem já teve o prazo inteiro (o prazo de retorno de cada campanha). Quem ainda está no prazo fica de fora: ainda pode voltar.\n\nComparação: os ${TS.campRetorno.PCT}% das listas que ficam sem mensagem (listas com ${TS.campRetorno.MIN_LISTA} clientes ou mais). A diferença é o efeito das mensagens; com menos de ${TS.campRetorno.MIN_GRUPO} clientes de um lado ainda é sorte.`,
         linhas: [r.fechados ? `${fmt.int(r.voltFech)} de ${fmt.int(r.fechados)} com o prazo fechado` : `${fmt.int(r.n)} ainda no prazo`, efeito] },
@@ -317,6 +320,39 @@
     return heroi;
   }
   TS.heroiRetornoCamp = heroiRetorno;
+  /** janela "Quem voltou" (CAMP-RET-LISTA-01): uma linha por compra que entrou no faturamento do retorno — cliente, CPF, campanha
+   *  recebida (a do envio que conta a compra), data e cupom da compra e o valor; tocar na linha abre a ficha do cliente.
+   *  Os totais são os do herói (a mesma conta: TS.campRetorno.geral). */
+  function janelaVoltaram(r, perTxt) {
+    const porCpf = new Map(A().universo().map((c) => [c.cpf, c]));
+    const rows = r.compras.map((k) => { const c = porCpf.get(k.cpf) || (TS.cli.porCPF && TS.cli.porCPF.get(k.cpf)) || null; return { ...k, nome: (c && c.nome) || '—', diaIso: TS.dayToIso(k.day), envIso: TS.dayToIso(k.envio) }; });
+    const fundo = h('div', { class: 'cp-modal-bg' });
+    const fechar = () => { fundo.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape') fechar(); };
+    document.addEventListener('keydown', esc);
+    fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+    const tab = TS.table({
+      cols: [
+        { key: 'nome', label: 'Cliente', align: 'l', wrap: true, sticky: true, title: 'Nome e CPF do cliente que recebeu a mensagem e voltou. Toque na linha para abrir a ficha com o histórico.',
+          render: (x) => h('div', null, h('b', null, x.nome), h('small', { class: 'muted cp-cel' }, `CPF ${A().fmtCPF(x.cpf)}`)) },
+        { key: 'campanha', label: 'Campanha', align: 'l', wrap: true, title: 'A campanha recebida que conta esta compra (com mais de uma no mesmo prazo, a que chegou primeiro) e o dia do envio.',
+          render: (x) => h('div', null, x.campanha || '—', h('small', { class: 'muted cp-cel' }, `recebeu em ${fmt.date(x.envIso)}`)) },
+        { key: 'day', label: 'Compra', align: 'l', title: 'Data da compra e o número do cupom.', render: (x) => h('div', null, fmt.date(x.diaIso), h('small', { class: 'muted cp-cel' }, x.cupom ? `cupom ${x.cupom}` : 'cupom —')) },
+        { key: 'vt', label: 'Valor', fmt: fmt.brl, title: 'Valor da compra (o mesmo que entra no faturamento do retorno).' },
+      ],
+      rows, sortKey: 'day', sortDir: 'desc', search: 'Buscar cliente, CPF, campanha ou cupom…', searchKeys: ['nome', 'cpf', 'campanha', 'cupom'],
+      onRowClick: (x) => { fechar(); A().abrirClientes([x.cpf]); },
+      linhaMob: (x) => h('div', null, h('div', { class: 'lmob-l1' }, h('b', null, x.nome), h('span', null, fmt.brl(x.vt))),
+        h('div', { class: 'lmob-l2' }, `CPF ${A().fmtCPF(x.cpf)} · ${fmt.date(x.diaIso)}${x.cupom ? ` · cupom ${x.cupom}` : ''}`),
+        h('div', { class: 'lmob-l2' }, `${x.campanha || '—'} · recebeu em ${fmt.date(x.envIso)}`)),
+      empty: 'Ninguém voltou ainda.',
+    });
+    fundo.append(h('div', { class: 'card cp-voltaram', role: 'dialog', 'aria-label': 'Quem voltou' },
+      h('div', { class: 'cp-voltaram-cab' }, h('h3', null, 'Quem voltou'), h('button', { type: 'button', class: 'btn', onclick: fechar }, 'Fechar')),
+      h('p', { class: 'muted' }, `${fmt.int(r.volt)} ${r.volt === 1 ? 'cliente' : 'clientes'} · ${fmt.int(rows.length)} ${rows.length === 1 ? 'compra' : 'compras'} · ${fmt.brl(r.vt)} · ${perTxt}. Toque num cliente para ver a ficha.`),
+      tab));
+    document.body.append(fundo);
+  }
   /** campanhas da loja para outras telas (Indicadores): guardadas 60 s por loja */
   const cacheCamp = new Map();
   TS.campanhasDaLoja = async () => {

@@ -34,3 +34,37 @@ test('CAMP-TOT-01 Campanhas e Indicadores mostram o mesmo retorno, sem repetir c
   await expect(page).toHaveURL(/#campanhas/);
   expect(erros).toEqual([]);
 });
+
+test('CAMP-RET-LISTA-01: tocar no faturamento ou no "voltaram" abre quem voltou (cliente, CPF, campanha, data, cupom e valor) e a linha abre a ficha', async ({ page }) => {
+  const erros = []; page.on('pageerror', (e) => erros.push(e.message));
+  await abrir(page, 'campanhas');
+  const heroi = page.locator('.heroi[aria-label="Retorno das campanhas"]');
+  await expect(heroi).toBeVisible();
+  const conta = await page.evaluate(async () => {
+    const l = await TS.campanhasDaLoja();
+    const cup = (cpf) => { const c = TS.cli.porCPF.get(cpf); return c ? c.cupons : []; };
+    const g = TS.campRetorno.geral(l, cup, TS.todayDay(), TS.cliApi.noPeriodo());
+    return { volt: g.rec.volt, compras: g.rec.compras.length, vt: g.rec.vt, nome: g.rec.compras[0] && g.rec.compras[0].campanha };
+  });
+  test.skip(!conta.volt, 'a apresentação ainda não tem retorno');
+  // pelo faturamento
+  await heroi.locator('.heroi-col').nth(0).locator('.heroi-num-btn').click();
+  const jan = page.locator('.cp-voltaram');
+  await expect(jan).toBeVisible();
+  await expect(jan).toContainText(`${conta.volt} ${conta.volt === 1 ? 'cliente' : 'clientes'}`);
+  await expect(jan).toContainText(`${conta.compras} ${conta.compras === 1 ? 'compra' : 'compras'}`);
+  await expect(jan).toContainText('CPF');
+  if (conta.nome) await expect(jan).toContainText(conta.nome);
+  await semLixo(jan);
+  const lado = await page.evaluate(() => { const w = document.querySelector('.cp-voltaram .table-wrap'); return w ? w.scrollWidth - w.clientWidth : 0; });
+  expect(lado, 'a tabela não rola para o lado').toBeLessThanOrEqual(2);
+  await jan.getByRole('button', { name: 'Fechar' }).click();
+  await expect(jan).toHaveCount(0);
+  // pelo "voltaram", e a linha abre a ficha do cliente
+  await heroi.locator('.heroi-col').nth(1).locator('.heroi-num-btn').click();
+  await expect(jan).toBeVisible();
+  await jan.locator('tbody tr, .lmob-it').first().click();
+  await expect(jan).toHaveCount(0);
+  await expect(page.locator('.camada-cheia').first()).toBeVisible();
+  expect(erros).toEqual([]);
+});

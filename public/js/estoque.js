@@ -517,7 +517,7 @@
     const abrirSaz = (abrir) => { state.estSazAberto = abrir; corpoSaz.hidden = !abrir; btnSaz.setAttribute('aria-expanded', String(abrir)); btnSaz.textContent = abrir ? 'Fechar o gráfico ▴' : 'Ver o gráfico ▾'; };
     btnSaz.addEventListener('click', () => abrirSaz(corpoSaz.hidden));
     const resumo = [varEpoca == null ? null : h('span', null, 'Pelo ano passado, as próximas 8 semanas vendem ', h('b', { class: varEpoca >= 0 ? 'pos' : 'neg' }, `${varEpoca >= 0 ? '+' : ''}${fmt.pct(varEpoca, 0)}`), '.'),
-      picos.length ? h('span', null, ' Compre antes: ', picos.slice(0, 3).map((r) => `${r.produto} (+${fmt.int((r.fator - 1) * 100)}%)`).join(', '), picos.length > 3 ? '…' : '', '.') : null].filter(Boolean);
+      picos.length ? h('span', null, ' Compre antes: ', picos.slice(0, 3).map((r) => `${r.produto} (+${fmt.int((r.fator - 1) * 100)}%)`).join(', '), picos.length > 3 ? '…' : '.') : null].filter(Boolean);
     const cardSaz = TS.card('Próximas semanas', `Movimento da loja nas próximas 8 semanas pelo que aconteceu na mesma época do ano passado, corrigido pelo crescimento atual da loja (${cresc >= 1 ? '+' : ''}${fmt.pct(cresc - 1, 0)} nas últimas 8 semanas em relação ao ano passado).`,
       h('div', { class: 'est-p2-saz-linha' }, h('p', { class: 'est-saz-res' }, ...(resumo.length ? resumo : ['Sem alta nem queda forte nessa época no ano passado.'])), btnSaz),
       corpoSaz);

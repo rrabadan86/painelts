@@ -105,24 +105,27 @@
         if (noPer && !noPer(e)) continue;
         const m = porCpf[it.st];
         if (!m.has(it.cpf)) m.set(it.cpf, []);
-        m.get(it.cpf).push({ it, jan, e });
+        m.get(it.cpf).push({ it, jan, e, camp: camp.nome || '' });
         if (it.st === 'e') comEnvio.add(camp);
       }
     }
     const somar = (m, pular) => {
-      const g = { n: 0, fechados: 0, volt: 0, voltFech: 0, vt: 0, taxa: null };
+      const g = { n: 0, fechados: 0, volt: 0, voltFech: 0, vt: 0, taxa: null, compras: [] };
       for (const [cpf, envios] of m) {
         if (pular && pular.has(cpf)) continue;
         const cupons = cuponsDe(cpf);
-        const contados = new Set();
+        const contados = new Map(); // compra → o envio (o primeiro que a conta) — CAMP-RET-LISTA-01: quem voltou, com a compra e a campanha
         let fechado = false, voltFech = false;
-        for (const x of envios) {
+        for (const x of [...envios].sort((a, b) => a.e - b.e)) {
           const ks = cuponsDoEnvio(x.it, cupons, x.jan);
-          for (const k of ks) contados.add(k);
+          for (const k of ks) if (!contados.has(k)) contados.set(k, x);
           if (hoje > x.e + x.jan) { fechado = true; if (ks.length) voltFech = true; }
         }
         g.n++;
-        if (contados.size) { g.volt++; for (const k of contados) g.vt += k.vt || 0; }
+        if (contados.size) {
+          g.volt++;
+          for (const [k, x] of contados) { g.vt += k.vt || 0; g.compras.push({ cpf, campanha: x.camp, envio: x.e, day: k.day, cupom: k.cupom != null ? String(k.cupom) : '', vt: k.vt || 0 }); }
+        }
         if (fechado) { g.fechados++; if (voltFech) g.voltFech++; }
       }
       g.taxa = g.fechados ? g.voltFech / g.fechados : null;
