@@ -264,6 +264,8 @@
       ['Configuração guiada', 'Os acessos que faltam para a loja, passo a passo.'],
       ['Usuários', 'Quem entra no painel e quais telas cada um vê.'],
       ['Dados e atualização', 'Quando os dados chegaram e o botão para atualizar agora.'],
+      ['Auto-conferência das contas', 'Na aba Erros e conferência: toda madrugada o painel refaz as contas com os dados de verdade de cada loja (vendas, faturamento do mês, meta de hoje, projeção, lotes × estoque, reservas) e diz se elas fecham. "Conferir agora" refaz na hora. Conta que não fecha vira aviso no Início.'],
+      ['Erros no servidor', 'Só para o administrador, na mesma aba: os erros de código do servidor dos últimos 7 dias (sem dado pessoal), com o arquivo, a rota e quantas vezes. O erro novo vira aviso no Início.'],
       ['Metas', 'Uma tabela por ano: a meta de cada mês, de onde vem (digitada, automática ou padrão), as vendas da meta e o % atingido, a mesma conta da Evolução mensal. Digite na linha do mês para mudar só aquele mês.'],
     ], []],
   ].map(([pag, grupo, nome, serve, quem, nums, perg]) => ({ pag, grupo, nome, serve, quem, nums, perg }));

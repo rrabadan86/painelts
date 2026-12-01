@@ -3886,6 +3886,10 @@ details.inv-p2-como ol { margin-top: 8px; }
 
 /* Configurações → Erros nas telas */
 .cfg-erros-t .cfg-erro-sub { display: block; margin-top: 2px; }
+.cfg-autoconf .cfg-erro-sub { display: block; margin-top: 2px; }
+.cfg-autoconf-l { margin: 0; padding-left: 18px; }
+.cfg-autoconf-l li + li { margin-top: 4px; }
+.cfg-autoconf + *, .cfg-errsrv + * { margin-top: 16px; }
 .cfg-erros-t .cfg-erro-novo { margin-left: 6px; }
 /* Configurações → Metas e Comissão: escolher vendedores (etiquetas com ✕ + "+ Adicionar vendedor") */
 .cfg-vend-sel { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }

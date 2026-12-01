@@ -339,6 +339,8 @@ function erroDeSistema(e) {
   return [DATA_DIR, CONFIG_DIR, process.cwd()].some((d) => d && d.length > 3 && m.includes(d)) || /\b(ENOENT|EACCES|EPERM|EISDIR|ENOTDIR|EMFILE|ENOSPC|EEXIST|EROFS)\b/.test(m);
 }
 function msgErro(e, onde) {
+  // erros do servidor (ERRSRV-02): bug de código ou de sistema que chegou a um `catch` de rota fica guardado, saneado
+  try { if (typeof module.exports.aoErroInterno === 'function') module.exports.aoErroInterno(e, onde); } catch { /* o registro não pode virar outro erro */ }
   if (erroDeSistema(e)) { console.error(`[erro interno]${onde ? ' ' + onde : ''}:`, e); return MSG_ERRO_INTERNO; }
   return String((e && e.message) || e || 'Erro.');
 }

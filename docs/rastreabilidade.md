@@ -693,6 +693,17 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ERRTELA-05 | Todo perfil envia (com `X-Painel`); admin vê tudo, franqueado só as lojas dele, gerente e vendedora 403; arquivo sem usuário | `src/errostela.js` `registrar` | `errostela.test` (servidor real) | ✅ |
 | ERRTELA-06 | Na apresentação o aviso é aceito sem gravar | `src/errostela.js` `demo` | `errostela.test` | ✅ |
 | ERRTELA-07 | Erro na tela vira 1 aviso saneado; aba Erros nas telas; aviso de erro novo no Início do admin | `public/js/errostela.js`, `config.js` `abaErros`, `inicio.js` `avisosErrosTela` | `erros-tela.spec` | ✅ |
+| AUTOCONF-01 | Auto-conferência diária: com as contas certas, as 7 conferências (vendas, faturamento = soma dos dias, meta de hoje e divisão, projeção, lotes × estoque, estoque, reservas) fecham | `src/autoconferencia.js` `conferir` | `autoconferencia.test` | ✅ |
+| AUTOCONF-02 | Cada conferência acha o erro que promete (número inválido, data fora do formato, partes ≠ meta, projeção abaixo do vendido, lotes ≠ saldo, custo negativo, reserva errada); o detalhe leva só códigos e contagens, nunca valor de custo nem cliente | `src/autoconferencia.js` `CONF` | `autoconferencia.test` | ✅ |
+| AUTOCONF-03 | Fonte que falha vira "Não consegui conferir" (as outras seguem); sem dados a conferência não aparece; erro dentro de uma não derruba as outras | `src/autoconferencia.js` `rodarLoja`/`conferir` | `autoconferencia.test` | ✅ |
+| AUTOCONF-04 | Roda uma vez por dia por loja depois das 5h de Brasília (o "Conferir agora" força) e guarda em `dados/<loja>/autoconferencia.json`; só lê, nada sai do painel | `src/autoconferencia.js` `rodarTodas`/`agendar`, `server.js` `AUTOCONF_DEPS` | `autoconferencia.test` | ✅ |
+| AUTOCONF-05 | Só admin e franqueado (das lojas dele) veem e rodam; rodar pede `X-Painel` e é auditado; a apresentação mostra um exemplo e não roda nem grava | `src/autoconferencia.js` `registrar`/`demo` | `autoconferencia.test` | ✅ |
+| AUTOCONF-06 | Configurações → Erros e conferência: cartão por loja (situação, o que não fechou, "Conferir agora"; linhas no celular); conta que não fechou vira aviso no Início (Dados e configuração) | `config.js` `cartaoAutoconf`, `inicio.js` `avisosAutoconf` | `erros-tela.spec` (AUTOCONF-06) | ✅ |
+| ERRSRV-01 | Erros do servidor: só bug de código (TypeError, ReferenceError…) e erro de sistema (arquivo, disco) são guardados; validação escrita à mão e JSON inválido do cliente não; promessa sem tratamento e exceção sempre | `src/errosservidor.js` `ehBug`/`registro` | `errosservidor.test` | ✅ |
+| ERRSRV-02 | A mensagem sai sem e-mail, CPF, telefone, número longo, pasta do servidor nem parâmetros de endereço; a rota é o molde (`/api/campanhas/:id/marcar`); o lugar é o arquivo:linha do código do painel; nunca usuário, corpo do pedido nem loja | `src/errosservidor.js` `mensagem`/`rotaDe`/`ondeNaPilha` | `errosservidor.test` | ✅ |
+| ERRSRV-03 | O mesmo erro só é gravado de novo depois de 1 minuto; `dados/erros-servidor.jsonl` com 30 dias e 2 MB; resumo agrupa e marca o novo (1ª vez nos últimos 2 dias) | `src/errosservidor.js` `anotar`/`gravar`/`resumo` | `errosservidor.test` | ✅ |
+| ERRSRV-04 | Captura: os `catch` das rotas (por `C.msgErro`, que continua respondendo a mesma frase), o tratador final do Express (rota sem `catch` responde em português, sem pilha), promessa sem tratamento e exceção | `src/config.js` `msgErro` (`aoErroInterno`), `src/errosservidor.js` `instalar`/`tratador`, `server.js` | `errosservidor.test` | ✅ |
+| ERRSRV-05 | Só o admin vê (Configurações → Erros e conferência, cartão "Erros no servidor"; aviso do Início com o erro novo); a apresentação devolve lista vazia | `src/errosservidor.js` `registrar`/`demo`, `config.js` `cartaoErrosServidor`, `inicio.js` `avisosErrosServidor` | `errosservidor.test`, `erros-tela.spec` (ERRSRV-05) | ✅ |
 | GRAF-01 | Gráfico sempre do tamanho do cartão; criado num cartão ainda sem largura, espera a largura para desenhar | `components.js` `TS.chart` | `graficos.spec` | ✅ |
 | GRAF-02 | Gráfico com a densidade de pixels errada (só o canto desenhado) se refaz ao voltar do segundo plano, ao girar e quando a densidade muda | `components.js` `TS.ajustarGraficos` | `graficos.spec` | ✅ |
 | PORTA-01…02 | Testes que sobem o servidor sorteiam a porta numa faixa só deles, pulando as portas que o `fetch` recusa (4045, 6000…: "o servidor de teste não subiu em 90 s") | `tests/unit/_porta.js` | `portas-teste.test` PORTA-01…02 | ✅ |
@@ -935,8 +946,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 83 | 80 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 55 | 54 | 1 | 0 |
-| **Total** | **601** | **586 (98%)** | **15 (2%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 66 | 65 | 1 | 0 |
+| **Total** | **612** | **597 (98%)** | **15 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

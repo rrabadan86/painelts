@@ -46,3 +46,40 @@ test('ERRTELA-07: Configurações → Erros nas telas lista os erros; o Início 
   expect(sobra, 'tabela sem rolar para o lado').toBeLessThanOrEqual(2);
   expect(erros).toEqual([]);
 });
+
+test('AUTOCONF-06: Configurações → Erros e conferência mostra a auto-conferência de cada loja; conta que não fechou vira aviso no Início', async ({ page }) => {
+  const erros = []; page.on('pageerror', (e) => erros.push(e.message));
+  await abrir(page);
+  await page.evaluate(() => { TS.state.cfgAba = 'erros'; location.hash = '#config'; });
+  const card = page.locator('.cfg-autoconf .card', { hasText: 'Auto-conferência das contas' });
+  await expect(card).toBeVisible({ timeout: 20000 });
+  await expect(card.locator('.badge.ok', { hasText: 'tudo fecha' }).first()).toBeVisible();
+  await card.getByRole('button', { name: 'Conferir agora' }).first().click();
+  await expect(card.locator('.badge.ok').first()).toBeVisible();
+  const sobra = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('main .table-wrap')].map((w) => w.scrollWidth - w.clientWidth)));
+  expect(sobra, 'tabela sem rolar para o lado').toBeLessThanOrEqual(2);
+  // uma loja com conta que não fechou (resposta trocada só neste teste): aviso no Início, que leva à conferência
+  await page.route('**/api/demo/autoconferencia', (r) => r.fulfill({ json: { lojas: [{ id: 'demo-centro', nome: 'Tea Shop Centro', hoje: '2026-12-01', em: new Date().toISOString(),
+    itens: [{ id: 'LOTES', nome: 'Lotes do chá a granel = estoque do AppNext', ok: false, detalhe: '1 chá com os lotes diferentes do saldo (códigos 51204).' }] }] } }));
+  await page.evaluate(() => { TS.state.loja = 'demo-centro'; location.hash = '#inicio'; TS.render(); });
+  await expect(page.locator('main').getByText(/uma conta não fechou na conferência automática/).first()).toBeAttached({ timeout: 20000 });
+  expect(erros).toEqual([]);
+});
+
+test('ERRSRV-05: Configurações → Erros e conferência mostra os erros do servidor ao admin; o erro novo vira aviso no Início', async ({ page }) => {
+  const erros = []; page.on('pageerror', (e) => erros.push(e.message));
+  const agora = new Date().toISOString();
+  // a apresentação não tem servidor que quebre: a resposta é trocada só neste teste
+  await page.route('**/api/demo/erros-servidor**', (r) => r.fulfill({ json: { dias: 7, novos: 1, itens: [{ ass: 'srv000000001', msg: "TypeError: Cannot read properties of undefined (reading 'itens')", arq: 'src/pedido.js', ln: 812, origem: 'rota', vezes: 4, rotas: ['GET /api/pedido'], primeira: agora, ultima: agora }] } }));
+  await abrir(page);
+  await page.evaluate(() => { TS.state.cfgAba = 'erros'; location.hash = '#config'; });
+  const card = page.locator('.cfg-errsrv .card', { hasText: 'Erros no servidor (últimos 7 dias)' });
+  await expect(card).toBeVisible({ timeout: 20000 });
+  await expect(card).toContainText("reading 'itens'");
+  await expect(card).toContainText('src/pedido.js:812');
+  const sobra = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('main .table-wrap')].map((w) => w.scrollWidth - w.clientWidth)));
+  expect(sobra, 'tabela sem rolar para o lado').toBeLessThanOrEqual(2);
+  await page.evaluate(() => { location.hash = '#inicio'; });
+  await expect(page.locator('main').getByText(/1 erro novo no servidor nos últimos 2 dias/).first()).toBeAttached({ timeout: 20000 });
+  expect(erros).toEqual([]);
+});

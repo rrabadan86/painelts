@@ -94,6 +94,12 @@ Hooks (`.claude/settings.json`): bloqueiam commit/push de segredos, limpam os re
 **Erros de tela da loja** (`src/errostela.js`, `public/js/errostela.js`)
 - O painel avisa sozinho os erros de JavaScript que acontecem nas lojas, sem dado pessoal (mensagem saneada na tela e no servidor; nunca usuário, texto digitado nem conversa). Admin vê tudo em Configurações → Erros nas telas e no aviso do Início; franqueado só os das lojas dele; gerente e vendedora só enviam. `dados/erros-tela.jsonl`, 30 dias e 2 MB.
 
+**Auto-conferência das contas** (AUTOCONF-01…06, pedido do dono de 01/12/2026: proteger de bugs com os dados de verdade)
+- `src/autoconferencia.js`: toda madrugada (depois das 5h de Brasília, uma vez por dia) refaz por loja as contas que têm de fechar entre si — vendas com número válido, faturamento do mês = soma dos dias, meta de hoje e a divisão, projeção ≥ vendido, lotes do chá a granel = estoque do AppNext, estoque válido e reservas — e guarda em `dados/<loja>/autoconferencia.json`. Só lê (não corrige, não envia nada); o detalhe leva só códigos e contagens, nunca cliente nem custo. Admin e franqueado (das lojas dele) veem em Configurações → Erros e conferência ("Conferir agora", auditado) e no aviso do Início (área Dados e configuração). Conta nova que precisa fechar: um item em `CONF` com teste em `autoconferencia.test.js`.
+
+**Erros do servidor** (ERRSRV-01…05, 01/12/2026; `src/errosservidor.js`)
+- Bug de código e erro de sistema do servidor ficam guardados saneados em `dados/erros-servidor.jsonl` (30 dias, 2 MB): os `catch` das rotas por `C.msgErro` (validação escrita à mão não conta), o tratador final do Express (rota sem `catch` responde em português, sem pilha), promessa sem tratamento e exceção. Só tipo e mensagem saneados, arquivo:linha do painel e o molde da rota — nunca usuário, corpo do pedido, loja ou dado de cliente. Só o admin vê (Configurações → Erros e conferência e aviso do Início).
+
 **Notificações no aparelho (Web Push)**
 - Sem biblioteca: `src/webpush.js` usa só o crypto do Node (RFC 8291 e RFC 8292). Mexeu na cifra ou no VAPID: confira de novo contra `http_ece` e `web-push` numa pasta de rascunho, sem adicioná-las ao projeto (o teste tem o vetor do RFC).
 - Endereço de entrega: só https dos serviços conhecidos (`enderecoOk`). Nunca afrouxe: sem isso o servidor chama qualquer endereço.
