@@ -52,7 +52,12 @@ test('Rendimento da equipe: venda por hora, por horário e a ficha com a evoluç
   await aba.locator(LIN, { hasText: ficha.pessoas[0] }).first().click();
   await expect(aba.getByRole('button', { name: '‹ Voltar para a equipe' })).toBeVisible();
   await expect(aba.locator('.card', { hasText: 'mês a mês' })).toBeVisible();
-  await expect(aba.locator(LIN).first()).toContainText('em andamento');
+  // o mês das últimas vendas vem marcado "em andamento" — se a pessoa já vendeu nele (no dia 1º de manhã ela pode ainda não
+  // ter vendido e o mês nem aparece: DATA-03); mês fechado nunca leva a marca
+  const mesAtual = await page.evaluate(() => TS.ymLabel(TS.dayToIso(TS.db.maxDay).slice(0, 7)));
+  const prim = aba.locator(LIN).first();
+  if ((await prim.innerText()).includes(mesAtual)) await expect(prim).toContainText('em andamento');
+  else await expect(aba.locator(TAB).first()).not.toContainText('em andamento');
   expect(await aba.innerText()).not.toMatch(TEXTO_RUIM);
   await semSobra(page, info);
   await aba.getByRole('button', { name: '‹ Voltar para a equipe' }).click();

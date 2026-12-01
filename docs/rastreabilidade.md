@@ -872,6 +872,7 @@ Todos os da lista A foram conferidos no código, um por um.
 | N-02 | ~~Escala do mês com o mês pelo relógio do aparelho: das 21h às 24h (UTC) abria no mês seguinte~~ — **corrigido** (`TS.hojeSP`) | ESC-MES-SP-01 | `mapa.js` |
 | N-03 | ~~Apresentação com datas pelo relógio do servidor (notas de saída, lotes, conversas…): em outro "hoje" as notas ficavam fora do período~~ — **corrigido** (`DEMO.agora()`) | DEMO-AGORA-01 | `server.js` |
 | N-04 | Testes frágeis pela data (corrigidos): "mês atual" com vendas (no 1º do mês antes da 1ª venda e em 01/01 ele está vazio — `__mesComVenda`), BANCO-09 no "mês anterior" (no dia 30/11 é outubro, antes do banco de horas: fixo em nov/2026), "outro mês" por `maxDay − 60` (no último dia ainda é o mês anterior), o digitado no cartão de feriados que se perdia quando a tela se redesenhava ao abrir | DATA-03 | `banco-horas.spec`, `regras.spec`, `contas.spec`, `comissao-periodo.spec`, `meta-evolucao.spec` |
+| N-06 | Teste frágil pela hora (corrigido): o Rendimento da equipe esperava o mês das últimas vendas "em andamento" na ficha, mas no dia 1º de manhã a pessoa ainda não vendeu e o mês nem aparece | DATA-03 | `equipe-fidelidade.spec` |
 | N-05 | Para saber: no 1º do mês antes da 1ª venda (e em 01/01), o herói do Início ainda mostra a meta do mês que acabou (o mês das últimas vendas), enquanto "Mês atual" nos filtros já mostra o mês novo vazio — confirmar com o dono | PER-CAL-01 | `inicio.js` |
 
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
