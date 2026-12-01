@@ -194,10 +194,10 @@ test('Resultado: quadros do mês primeiro; ponto de equilíbrio numa frase com a
   await semRolagemLateral(page);
 });
 
-test('Estoque: Compartilhar e Imprimir juntos no canto direito do cabeçalho do gráfico', async ({ page }, info) => {
+test('Início → Próximas semanas: Compartilhar e Imprimir juntos no canto direito do cabeçalho do gráfico', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('computador'), 'no celular o cabeçalho quebra a linha');
   await abrir(page);
-  await ir(page, 'estoque');
+  await ir(page, 'inicio'); // PROX-SEM-01: o cartão saiu do Estoque
   const card = page.locator('.card', { has: page.locator('.card-title', { hasText: 'Próximas semanas' }) }).first();
   await expect(card.locator('.shr-btn')).toBeVisible({ timeout: 30000 });
   const c = await card.boundingBox(), s = await card.locator('.shr-btn').boundingBox(), p = await card.locator('.card-head .prt-btn').boundingBox();

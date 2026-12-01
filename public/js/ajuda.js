@@ -19,6 +19,7 @@
       ['O que fazer agora', 'As ações mais importantes do momento, cada uma com o botão que leva à tela certa.'],
       ['Também pede atenção', 'Os avisos por área. "Dados e configuração" vem sempre primeiro: diz se os números estão em dia.'],
       ['Meta de hoje', 'A parte de hoje da meta do mês, dividida pelas horas da escala. No dia em que a loja não abre (domingo fechado, feriado fechado, 25/12, 01/01, 01/05) aparece "Loja fechada hoje" e a meta do próximo dia aberto.'],
+      ['Próximas semanas', 'Quem tem a tela Estoque vê, depois das ações: o movimento das próximas 8 semanas pelo mesmo período do ano passado, corrigido pelo crescimento atual da loja, e os produtos que vão vender mais (compre antes) ou menos (segure a compra), com o gráfico das semanas já aberto.'],
       ['Margem da semana', 'Lucro bruto ÷ vendas da semana.', C],
     ], [
       ['O que entra nas "vendas da meta"?', 'Chás e acessórios, sem o Espaço Gourmet. O faturamento (Resumo e Resultado) inclui tudo o que a loja vendeu.'],
@@ -110,7 +111,7 @@
     ]],
     ['campanhas', 'Clientes', 'Campanhas', 'Monte uma lista de clientes, escreva a mensagem, envie e veja quem voltou a comprar.', 'Admin, franqueado e gerente com a tela Clientes', [
       ['Faturamento do retorno', 'Compras de quem recebeu a mensagem, do dia seguinte ao envio até o fim do prazo da campanha. Cada compra conta uma vez, mesmo se a pessoa recebeu duas campanhas.'],
-      ['Voltaram', 'Clientes que receberam e compraram dentro do prazo.'],
+      ['Voltaram', 'Clientes que receberam e compraram dentro do prazo. Toque no número (ou no faturamento) para ver quem voltou: uma linha por cliente, com CPF, campanha recebida, total e cada compra (data, cupom e valor); tocando no cliente, abre a ficha.'],
       ['Taxa de retorno', 'Voltaram ÷ receberam, só com quem já teve o prazo inteiro. Comparada com quem ficou sem mensagem.'],
       ['Grupo de comparação', 'Nas listas com 50 clientes ou mais, 10% ficam sem mensagem: mostra quanto a mensagem fez diferença.'],
       ['Não enviadas', 'Quem saiu da fila sem receber, com o motivo (sem WhatsApp, já recebeu, não quer…).'],

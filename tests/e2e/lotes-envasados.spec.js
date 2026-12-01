@@ -108,6 +108,9 @@ test('Início: a pílula "Vendas só até" é um botão que abre os avisos e lev
   const pil = page.locator('.ini-pilula button.pilula-sit');
   await expect(pil).toBeVisible({ timeout: 30000 });
   await expect(pil).toContainText('Vendas só até');
+  // espera o Início terminar de carregar as partes (ações, estoque, Próximas semanas): o redesenho dos avisos no meio levava o foco
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(500);
   await pil.click();
   await expect(page.locator('.ini-todos')).toBeVisible();
   await expect(page.locator('.ini-ver-todos')).toHaveAttribute('aria-expanded', 'true');

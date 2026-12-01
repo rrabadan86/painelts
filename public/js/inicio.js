@@ -86,6 +86,18 @@
     if (lado) lado.classList.add('ini-lado');
     root.append(corpo);
 
+    // ---------- Próximas semanas (PROX-SEM-01, decisão do dono 01/12/2026: saiu do Estoque): largura toda, depois das ações;
+    // só para quem tem a tela Estoque (a conta usa o estoque e o custo da loja); recolhido numa linha com "Ver o gráfico" ----------
+    if (state.loja && state.loja !== 'todas' && (TS.telasEstoque || []).includes('estoque') && TS.estoqueBuscar && TS.cartaoProximasSemanas) {
+      const prox = h('div', { class: 'mt ini-prox' });
+      root.append(prox);
+      TS.estoqueBuscar(state.loja).then((x) => {
+        if (!prox.isConnected || TS.db !== db) return;
+        const card = TS.cartaoProximasSemanas(x);
+        if (card) prox.replaceChildren(card); else prox.remove();
+      }).catch(() => { if (prox.isConnected) prox.remove(); });
+    }
+
     if (dh && state.loja && state.loja !== 'todas') {
       VD.carregarLoja(dh).then((r) => {
         if (!corpo.isConnected || TS.db !== db) return;

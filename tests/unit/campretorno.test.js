@@ -186,3 +186,19 @@ test('CAMP-TOT-01 retorno de todas as campanhas: a mesma compra e o mesmo client
   assert.strictEqual(R.geral([A, B], cuponsDe, E + 40, (d) => d > E).rec.n, 1);
   assert.strictEqual(R.geral([], cuponsDe, E).campanhas, 0);
 });
+
+test('CAMP-RET-LISTA-01: a lista de quem voltou tem uma linha por compra contada (a mesma soma do faturamento), com a campanha que a conta', () => {
+  const k1 = { day: E + 2, vt: 100, cupom: 501 }, k2 = { day: E + 20, vt: 50, cupom: 777 }, k3 = { day: E + 5, vt: 70, cupom: 'A9' };
+  const cup = { 1: [k1, k2], 2: [k3], 3: [] };
+  const cuponsDe = (cpf) => cup[cpf] || [];
+  const A = { nome: 'Sumidos', janela: 30, rodadas: [{ lista: [item({ cpf: '1' }), item({ cpf: '2' }), item({ cpf: '3' })] }] };
+  const B = { nome: 'Aniversário', janela: 30, rodadas: [{ lista: [item({ cpf: '1', em: '2026-03-11T18:00:00.000Z' })] }] };
+  const g = R.geral([A, B], cuponsDe, E + 40);
+  const l = g.rec.compras;
+  assert.strictEqual(l.length, 3, 'cada compra uma vez (a cliente 1 recebeu as duas)');
+  assert.strictEqual(l.reduce((s, x) => s + x.vt, 0), g.rec.vt);
+  assert.strictEqual(new Set(l.map((x) => x.cpf)).size, g.rec.volt);
+  // a compra é da campanha que chegou primeiro
+  assert.deepStrictEqual(l.filter((x) => x.cpf === '1').map((x) => [x.campanha, x.cupom, x.vt]).sort(), [['Sumidos', '501', 100], ['Sumidos', '777', 50]]);
+  assert.deepStrictEqual(l.find((x) => x.cpf === '2'), { cpf: '2', campanha: 'Sumidos', envio: E, day: E + 5, cupom: 'A9', vt: 70 });
+});

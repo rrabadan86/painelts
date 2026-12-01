@@ -19,12 +19,12 @@ const contraste = (a, b) => {
 test('VIS-01: a barra do topo continua fixa depois de rolar bastante', async ({ page }) => {
   await abrir(page, '#estoque');
   await expect(page.locator('#est-tabela')).toBeVisible({ timeout: 30000 });
-  // 2ª passada: "Próximas semanas" vem recolhido; aberto, a página fica comprida o bastante para rolar
-  const verGraf = page.locator('.est-p2-saz-btn');
-  if (await verGraf.count()) await verGraf.click();
-  await page.evaluate(() => window.scrollTo(0, 2500));
+  // a tabela do Estoque é comprida o bastante para rolar ("Próximas semanas" foi para o Início, PROX-SEM-01)
+  const vp = page.viewportSize();
+  await page.setViewportSize({ width: vp.width, height: 420 }); // janela baixa: a página rola bastante
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(200);
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
   const topo = await page.evaluate(() => document.querySelector('.topbar').getBoundingClientRect().top);
   expect(Math.abs(topo)).toBeLessThanOrEqual(1);
 });
