@@ -344,7 +344,7 @@
   };
   TS.deltaSpan = (v) => h('span', { class: v > 0 ? 'up' : v < 0 ? 'down' : '' }, fmt.delta(v));
   TS.section = (t) => h('div', { class: 'section-label' }, t);
-  TS.empty = (t = 'Sem dados para os filtros escolhidos.') => h('div', { class: 'empty' }, t);
+  TS.empty = (t) => (t == null && TS.vazioMes && TS.vazioMes()) || h('div', { class: 'empty' }, t || 'Sem dados para os filtros escolhidos.'); // PER-CAL-01
 
   // ---------- peças do redesenho (decisão do dono, 22/11/2026: o visual limpo do protótipo do Início vale para o painel todo) ----------
   // Regras em .claude/rules/visual.md. Nenhuma cor aqui: estado e nível só por classe (styles.css).

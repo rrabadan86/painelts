@@ -9,23 +9,37 @@
     ['Hoje', 'hoje'], ['Ontem', 'ontem'], ['Semana atual', 'semana'], ['Mês atual', 'mes'], ['Mês anterior', 'mesAnt'], ['28 dias', '30d'], ['Ano atual', 'ano'], ['12 meses', '12m'], ['Tudo', 'tudo'],
   ];
   TS.PRESETS = PRESETS;
-  /** referência = último dia com venda (evita "mês atual" vazio quando a planilha ainda não foi atualizada) */
+  /** "Mês atual", "Mês anterior" e "Ano atual" pelo calendário de Brasília (PER-CAL-01, decisão do dono 01/12/2026: no dia 1º,
+   *  antes da primeira venda, "Mês atual" ainda mostrava novembro); "28 dias" e "12 meses" contam até o último dia com venda
+   *  (não perdem dias quando a atualização atrasa). O fim do mês atual/ano é o último dia com venda; sem venda ainda, hoje. */
   TS.aplicarPreset = function (p, f = state.f) {
     const db = TS.db;
     const ref = new Date(db.maxDay * 86400000);
     const y = ref.getUTCFullYear(), m = ref.getUTCMonth();
+    const hoje = TS.todayDay(), refH = new Date(hoje * 86400000);
+    const yH = refH.getUTCFullYear(), mH = refH.getUTCMonth();
     const d = (yy, mm, dd) => Math.floor(Date.UTC(yy, mm, dd) / 86400000);
+    const ateDe = (de) => (db.maxDay >= de ? db.maxDay : hoje);
     f.preset = p; f.ano = null; f.mes = null;
     if (p === 'hoje') { f.de = TS.todayDay(); f.ate = f.de; }
     else if (p === 'ontem') { f.de = TS.todayDay() - 1; f.ate = f.de; } // o dia anterior ao de hoje (Brasília)
     else if (p === 'semana') { const hj = TS.todayDay(); const wd = (new Date(hj * 86400000).getUTCDay() + 6) % 7; f.de = hj - wd; f.ate = f.de + 6; } // segunda a domingo
-    else if (p === 'mes') { f.de = d(y, m, 1); f.ate = db.maxDay; }
-    else if (p === 'mesAnt') { f.de = d(y, m - 1, 1); f.ate = d(y, m, 0); }
+    else if (p === 'mes') { f.de = d(yH, mH, 1); f.ate = ateDe(f.de); }
+    else if (p === 'mesAnt') { f.de = d(yH, mH - 1, 1); f.ate = d(yH, mH, 0); }
     // "28 dias" (4 semanas inteiras: mesma quantidade de cada dia da semana; a chave continua '30d' por causa do estado salvo)
     else if (p === '30d') { f.de = db.maxDay - 27; f.ate = db.maxDay; }
-    else if (p === 'ano') { f.de = d(y, 0, 1); f.ate = db.maxDay; }
+    else if (p === 'ano') { f.de = d(yH, 0, 1); f.ate = ateDe(f.de); }
     else if (p === '12m') { f.de = d(y, m - 11, 1); f.ate = db.maxDay; }
     else if (p === 'tudo') { f.de = null; f.ate = null; }
+  };
+  /** "Mês atual" sem venda ainda (dia 1º, antes da primeira venda ou da atualização): a frase da tela vazia diz isso e leva ao
+   *  mês anterior (PER-CAL-01). Fora desse caso, null (vale a frase de sempre de TS.empty). */
+  TS.vazioMes = function () {
+    const f = state.f, db = TS.db;
+    if (!f || f.preset !== 'mes' || !db || f.de == null || db.maxDay >= f.de) return null;
+    const mes = (day) => TS.MESES_LONGOS[new Date(day * 86400000).getUTCMonth()].toLowerCase();
+    return TS.h('div', { class: 'empty', 'data-mes-vazio': '' }, `Ainda não há vendas de ${mes(f.de)}. `,
+      TS.h('button', { type: 'button', class: 'link-btn', onclick: () => { TS.aplicarPreset('mesAnt'); TS.render(); } }, `Ver ${mes(f.de - 1)} ›`));
   };
   /** combos Ano / Mês: ano+mês = aquele mês; só ano = o ano todo; só mês = aquele mês em todos os anos */
   TS.aplicarAnoMes = function (ano, mes, f = state.f, padrao = '30d') {

@@ -97,13 +97,14 @@ function achar(no, ok, out = []) {
 }
 
 // ======================================= VEN-04 =======================================
-test('VEN-04: Mês atual, 28 dias, Ano atual, 12 meses e Mês anterior contam do último dia com venda (não do relógio)', () => {
-  // hoje = 20/11/2026, mas a última venda é de 31/10 (planilha atrasada): "Mês atual" é outubro, não um novembro vazio
+test('VEN-04 e PER-CAL-01: Mês atual, Mês anterior e Ano atual pelo calendário; 28 dias e 12 meses até o último dia com venda', () => {
+  // hoje = 20/11/2026, a última venda é de 31/10 (planilha atrasada). Decisão do dono (01/12/2026): "Mês atual" é novembro
+  // (do dia 1º até hoje, ainda sem venda) e "Mês anterior" é outubro; "28 dias" e "12 meses" não perdem dias pelo atraso
   const TS = painel([venda('2025-01-15'), venda('2026-10-31')], { hoje: '2026-11-20' });
   const f = {};
   const p = (k) => { TS.aplicarPreset(k, f); return [f.de == null ? null : iso(f.de), f.ate == null ? null : iso(f.ate)]; };
-  assert.deepStrictEqual(p('mes'), ['2026-10-01', '2026-10-31']);
-  assert.deepStrictEqual(p('mesAnt'), ['2026-09-01', '2026-09-30']);
+  assert.deepStrictEqual(p('mes'), ['2026-11-01', '2026-11-20'], 'sem venda no mês: do dia 1º até hoje');
+  assert.deepStrictEqual(p('mesAnt'), ['2026-10-01', '2026-10-31']);
   assert.deepStrictEqual(p('30d'), ['2026-10-04', '2026-10-31'], '28 dias inteiros terminando no último dia com venda');
   assert.deepStrictEqual(p('ano'), ['2026-01-01', '2026-10-31']);
   assert.deepStrictEqual(p('12m'), ['2025-11-01', '2026-10-31']);
@@ -117,9 +118,17 @@ test('VEN-04: Hoje, Ontem e Semana atual seguem o dia de hoje em Brasília (de p
   TS.aplicarPreset('hoje', f); assert.deepStrictEqual([iso(f.de), iso(f.ate)], ['2026-11-20', '2026-11-20']);
   TS.aplicarPreset('ontem', f); assert.deepStrictEqual([iso(f.de), iso(f.ate)], ['2026-11-19', '2026-11-19']);
   TS.aplicarPreset('semana', f); assert.deepStrictEqual([iso(f.de), iso(f.ate)], ['2026-11-16', '2026-11-22'], 'segunda a domingo');
-  // virada do mês: "Mês atual" no dia 1 com venda só até o fim do mês anterior = o mês anterior inteiro
+  // virada do mês (PER-CAL-01, pedido do dono 01/12/2026): no dia 1º, antes da primeira venda, "Mês atual" já é dezembro e
+  // "Mês anterior" é novembro; a tela vazia diz "Ainda não há vendas de dezembro" e leva a novembro
   const T2 = painel([venda('2026-11-30')], { hoje: '2026-12-01' });
-  T2.aplicarPreset('mes', f); assert.deepStrictEqual([iso(f.de), iso(f.ate)], ['2026-11-01', '2026-11-30']);
+  T2.aplicarPreset('mes', f); assert.deepStrictEqual([iso(f.de), iso(f.ate)], ['2026-12-01', '2026-12-01']);
+  Object.assign(T2.state.f, f);
+  const vazio = T2.vazioMes();
+  assert.match(vazio.textContent, /Ainda não há vendas de dezembro/);
+  assert.match(vazio.textContent, /Ver novembro/);
+  T2.aplicarPreset('mesAnt', f); assert.deepStrictEqual([iso(f.de), iso(f.ate)], ['2026-11-01', '2026-11-30']);
+  Object.assign(T2.state.f, f);
+  assert.strictEqual(T2.vazioMes(), null, 'em outro período, a frase de sempre');
 });
 
 // ======================================= VEN-08 =======================================
