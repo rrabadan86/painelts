@@ -266,9 +266,11 @@ test('NUM-03: Comissionamento — vendas da meta iguais à conta oficial; TKM da
   expect(linhaInd, `TKM da equipe (sem EG) ${r.eg.tkm} no total: ${t.join(' | ')}`).toBeTruthy();
   const th = page.locator(tabCom + ' thead th', { hasText: 'TKM' }).first();
   await expect(th.locator('.dica-i')).toHaveAttribute('aria-label', /Espaço Gourmet/);
+  // (o Início é sempre do mês corrente, META-MES-01: em 01/01 é janeiro, ainda sem venda)
+  const vmHoje = await page.evaluate(() => { const db = TS.db, ini = TS.isoToDay(TS.hojeSP().slice(0, 7) + '-01'); return db.maxDay >= ini ? TS.rules.vendasMeta(TS.filtrar({ de: ini, ate: db.maxDay, mesLivre: true })) : 0; });
   await ir(page, 'inicio');
   const sub = await page.locator('main .ini-heroi .heroi-pri').innerText();
-  expect(sub.replace(/\s+/g, ' ')).toContain(new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 }).format(Math.round(r.vendasMeta)));
+  expect(sub.replace(/\s+/g, ' ')).toContain('R$ ' + new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 }).format(Math.round(vmHoje)) + ' de');
 });
 
 test('DRE-ESTR-01: Resultado como na contabilidade — receita líquida = faturamento − Simples; lucro bruto = receita líquida − CMV (custo + perdas); margem de contribuição = bruto − variáveis; resultado = margem − fixos ± financeiro; o lucro bruto bate com a Rentabilidade', async ({ page }) => {
