@@ -512,3 +512,21 @@ test('FRQ-12: salvar a cobrança automática grava os destinatários com a loja 
   assert.ok(aud().some((a) => /configurou a cobrança automática/.test(a.acao)));
   void esperar;
 });
+
+test('NFE-XML-02: "Buscar notas de hoje no AppNext" pede ao coletor só o XML do dia (quem tem Notas fiscais), auditado', async () => {
+  const antes = noColetor.length;
+  const r = await pedir('ger_notas', '/api/nfe/buscar-xml?loja=l1', corpo('POST', {}));
+  assert.strictEqual(r.status, 200);
+  const hist = noColetor.slice(antes).find((x) => x.url === '/historico/l1');
+  assert.ok(hist, 'pediu ao coletor');
+  const b = JSON.parse(hist.corpo);
+  assert.strictEqual(b.tipo, 'xml', 'só o XML');
+  assert.strictEqual(b.partes[0].de, (await r.json()).dia);
+  assert.ok(aud().some((a) => a.por === 'ger_notas' && /pediu ao coletor as NF-e do dia/.test(a.acao)));
+  // dia antigo demais, sem a tela Notas fiscais e sem X-Painel: recusa e nada vai para o coletor
+  const n = noColetor.length;
+  assert.strictEqual(await status('ger_notas', '/api/nfe/buscar-xml?loja=l1', corpo('POST', { dia: '2020-01-01' })), 400);
+  assert.strictEqual(await status('ger_precos', '/api/nfe/buscar-xml?loja=l1', corpo('POST', {})), 403);
+  assert.strictEqual(await status('vend', '/api/nfe/buscar-xml?loja=l1', corpo('POST', {})), 403);
+  assert.strictEqual(noColetor.length, n);
+});

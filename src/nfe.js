@@ -199,4 +199,15 @@ function limparEnvios(id, manter = [], agora = Date.now()) {
   return n;
 }
 
-module.exports = { limparEnvios, cadastros, erroCadastros, prepararCadastros, lista, criar, emitir, erro, marcarXml, conferir, criarParceiro, listaParceiros, erroParceiro, conferirParceiros, cpfOk, cnpjOk };
+/** NFE-HOMOLOG-02: nota que o robô deixou CONCLUÍDA sem transmitir e a pessoa homologou no AppNext — o XML dela já chegou?
+ *  Mesmo destinatário (CNPJ/CPF), mesmo total (1 centavo) e emitida no dia do pedido ou depois; só com UMA nota assim
+ *  (na dúvida a linha continua pedindo atenção). notas = NFS.lista(loja).notas */
+function homologadaLa(r, notas) {
+  if (!r || r.estado !== 'concluida' || !r.parceiro) return null;
+  const doc = String(r.parceiro.doc || '').replace(/\D/g, ''), total = Number(r.totalAppNext ?? r.total), dia = String(r.em || '').slice(0, 10);
+  if (!doc || !Number.isFinite(total) || !dia) return null;
+  const c = (notas || []).filter((n) => n && n.situacao === 'autorizada' && n.dest && String(n.dest.doc || '').replace(/\D/g, '') === doc
+    && Math.abs(Number(n.valor) - total) < 0.011 && String(n.emissao || n.data || '').slice(0, 10) >= dia);
+  return c.length === 1 ? { numero: c[0].numero, serie: c[0].serie, chave: c[0].chave } : null;
+}
+module.exports = { homologadaLa, limparEnvios, cadastros, erroCadastros, prepararCadastros, lista, criar, emitir, erro, marcarXml, conferir, criarParceiro, listaParceiros, erroParceiro, conferirParceiros, cpfOk, cnpjOk };

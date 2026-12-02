@@ -131,3 +131,29 @@ test('PER-ONTEM: atalho "Ontem" no período — o dia anterior ao de hoje, compa
   expect(r.txt).toMatch(/^Ontem · \d{2}\/\d{2}\/\d{4}$/);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+test('FIXO-01: computador — ao rolar, a faixa de filtros fica embaixo da barra e o submenu embaixo dela; celular não prende', async ({ page }, info) => {
+  await abrir(page);
+  await ir(page, 'resumo');
+  await page.waitForTimeout(500);
+  await page.mouse.wheel(0, 1500);
+  await page.waitForFunction(() => window.scrollY > 300);
+  await page.waitForTimeout(300);
+  const m = await page.evaluate(() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    return { barra: r('.topbar').bottom, faixa: r('#sidebar'), sub: r('#content .submenu'), fixo: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fixo')) || 0 };
+  });
+  if (info.project.name.endsWith('computador')) {
+    expect(Math.abs(m.faixa.top - m.barra)).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.sub.top - m.faixa.bottom)).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.fixo - m.sub.bottom)).toBeLessThanOrEqual(2); // o que gruda embaixo deles (e o "ver na tabela ›") usa --fixo
+    // o painel "Mais filtros" abre por cima do conteúdo mesmo com a página rolada
+    await page.click('#btnMaisFiltros');
+    await expect(page.locator('#maisFiltros')).toBeVisible();
+    const topo = await page.evaluate(() => { const r = document.querySelector('#maisFiltros').getBoundingClientRect(); const el = document.elementFromPoint(r.left + 20, r.top + 20); return !!el && !!el.closest('#maisFiltros'); });
+    expect(topo).toBe(true);
+  } else {
+    expect(m.sub.top).toBeLessThan(0); // no celular o submenu sobe com a página (a barra do topo já ocupa duas linhas)
+    expect(m.fixo).toBe(0);
+  }
+});

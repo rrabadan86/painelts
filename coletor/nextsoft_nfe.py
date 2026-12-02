@@ -428,49 +428,117 @@ def achar_saida_concluida(page, parceiro_nome, total, parceiro_id=None, minutos=
     return None
 
 
-def homologar(page, saida_id):
-    """abre Saída de Produtos → detalhes e faz o mesmo que o botão "Homologar" (sem a janela de confirmação: ela foi feita no painel)"""
-    step("Homologar: transmitir a NF-e à SEFAZ")
+# NFE-HOMOLOG-01 (primeira NF-e de venda real, 02/12/2026): chamar a função de transmitir do AppNext por dentro deixava a
+# saída CONCLUÍDA sem transmitir — o AppNext só transmite depois da janela "Deseja homologar NF-e nº 73 de Modelo 55?".
+# Agora o robô faz o caminho da pessoa: botão Homologar da tela → confere o nº na janela → Homologar da janela → espera
+# a situação "Homologada" (ou a rejeição). Os trechos de JS ficam entre os marcadores para o teste de tela rodar os mesmos.
+# --- JS-HOMOLOGAR (início) ---
+DETALHES_JS = "(id) => { const r=[...document.querySelectorAll('*')].find(e=>e.__vue__); if(!r) return null; const f=[r.__vue__.$root]; while(f.length){const x=f.shift(); if(x.$options.methods&&x.$options.methods.submitHomologaNfe){ if(!x.saida||x.saida.id!==id) return null; const docs=x.saida.documentosFiscais||[], d=docs[docs.length-1]||{}; return { status: x.saida.status, numero: x.saida.numeroNota, serie: x.saida.serie, chave: d.chave||'', protocolo: d.protocolo||'', cStat: d.status||null, mensagem: d.mensagem||'' }; } f.push(...(x.$children||[]));} return null; }"
+# o botão "Homologar" da tela (fora da janela de confirmação); exatamente um, visível e ligado
+BOTAO_HOMOLOGAR_JS = r"""() => {
+  const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const bs = [...document.querySelectorAll('button, a.btn, input[type=button], input[type=submit]')].filter((b) => !b.closest('.swal2-container') && vis(b) && !b.disabled
+    && /^\s*Homologar\s*$/i.test(b.innerText || b.value || ''));
+  if (bs.length !== 1) return { ok: false, n: bs.length };
+  bs[0].click();
+  return { ok: true };
+}"""
+# a janela "Deseja homologar NF-e nº N de Modelo 55": só confirma se o nº for o da saída concluída; senão "Voltar"
+CONFIRMAR_HOMOLOGAR_JS = r"""(numero) => {
+  const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const pop = [...document.querySelectorAll('.swal2-popup')].find(vis);
+  if (!pop) return { aberta: false };
+  const texto = (pop.innerText || '').replace(/\s+/g, ' ').trim();
+  const m = /homologar\s+NF-?e\s*n\S{0,2}\s*(\d+)/i.exec(texto);
+  const ok = !!m && Number(m[1]) === Number(numero);
+  const b = pop.querySelector(ok ? '.swal2-confirm' : '.swal2-cancel');
+  if (b) b.click();
+  return { aberta: true, ok: ok && !!b, numero: m ? Number(m[1]) : null, texto: texto.slice(0, 200) };
+}"""
+# depois de confirmar: janela de resultado do AppNext (sucesso ou erro) → lê o texto e fecha
+AVISO_HOMOLOGAR_JS = r"""() => {
+  const vis = (e) => !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const pop = [...document.querySelectorAll('.swal2-popup')].find(vis);
+  if (!pop) return null;
+  const texto = (pop.innerText || '').replace(/\s+/g, ' ').trim();
+  if (/deseja\s+homologar/i.test(texto)) return null; // a pergunta não é resultado: nunca clicar aqui de novo
+  const b = pop.querySelector('.swal2-confirm');
+  if (b) b.click();
+  return texto.slice(0, 300);
+}"""
+# --- JS-HOMOLOGAR (fim) ---
+CSTAT_ESPERA = {100, 103, 105}  # autorizado / lote recebido / em processamento: esperar mais
+
+
+def abrir_detalhes(page, saida_id, tentativas=40):
     page.evaluate("() => { location.hash = '#/estoque/saida-produto'; }")
     page.wait_for_timeout(2000)
     page.evaluate(f"() => {{ location.hash = '#/estoque/saida-produto/detalhes/{saida_id}'; }}")
-    pronto = "(id) => { const r=[...document.querySelectorAll('*')].find(e=>e.__vue__); if(!r) return null; const f=[r.__vue__.$root]; while(f.length){const x=f.shift(); if(x.$options.methods&&x.$options.methods.submitHomologaNfe){ return x.saida && x.saida.id === id ? { status: x.saida.status, numero: x.saida.numeroNota } : null; } f.push(...(x.$children||[]));} return null; }"
-    st = None
-    for _ in range(40):
+    for _ in range(tentativas):
         page.wait_for_timeout(1000)
-        st = page.evaluate(pronto, saida_id)
+        st = page.evaluate(DETALHES_JS, saida_id)
         if st:
-            break
+            return st
+    return None
+
+
+def rejeitada(st):
+    try:
+        c = int(st.get("cStat") or 0)
+    except (TypeError, ValueError):
+        c = 0
+    return c and c not in CSTAT_ESPERA
+
+
+def homologar(page, saida_id, espera_s=150):
+    """faz o caminho da pessoa no AppNext: detalhes da saída → botão Homologar → confere o nº na janela "Deseja homologar
+    NF-e nº N" → Homologar → espera a situação "Homologada" ou a rejeição. Nunca pede de novo sozinho."""
+    step("Homologar: transmitir a NF-e à SEFAZ")
+    st = abrir_detalhes(page, saida_id)
     if not st:
         raise RuntimeError("a tela de detalhes da saída não abriu para homologar")
     log(f"   saída nº {st.get('numero')}: {st.get('status')}")
+    numero = st.get("numero")
+    aviso = ""
     if str(st.get("status")) != "Homologada":
         if not re.search(r"conclu", str(st.get("status")), re.I):
             raise RuntimeError(f"a saída não está concluída no AppNext (situação: {st.get('status')}): não dá para homologar")
-        r = page.evaluate("""async (id) => {
-          const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
-          const r=[...document.querySelectorAll('*')].find(e=>e.__vue__); const f=[r.__vue__.$root]; let x=null; while(f.length){const y=f.shift(); if(y.$options.methods&&y.$options.methods.submitHomologaNfe){x=y;break;} f.push(...(y.$children||[]));}
-          if (!x || !x.saida || x.saida.id !== id) throw new Error('detalhes da saída não carregaram');
-          await x.enviarSefaz({ lojaId: x.saida.loja.id, usuarioId: x.usuarioLogado.id, saidasId: [x.saida.id] }, 'homologar');
-          // em processamento na SEFAZ: confere de novo por até 60 s
-          for (let k = 0; k < 12 && x.saida.status !== 'Homologada'; k++) {
-            const docs = x.saida.documentosFiscais || [], d = docs[docs.length - 1];
-            if (d && d.status && Number(d.status) !== 100 && Number(d.status) !== 105 && Number(d.status) !== 103) break; // rejeitada: não adianta esperar
-            await espera(5000);
-            try { const e = await x.getRequest(x.getSaidaURL, id); x.saida = { ...e }; } catch (e) { /* tenta de novo */ }
-          }
-          const docs = x.saida.documentosFiscais || [], d = docs[docs.length - 1] || {};
-          return { status: x.saida.status, numero: x.saida.numeroNota, serie: x.saida.serie, chave: d.chave || '', protocolo: d.protocolo || '', cStat: d.status || null, mensagem: d.mensagem || '' };
-        }""", saida_id)
-    else:
-        r = page.evaluate("""(id) => { const r=[...document.querySelectorAll('*')].find(e=>e.__vue__); const f=[r.__vue__.$root]; while(f.length){const x=f.shift(); if(x.$options.methods&&x.$options.methods.submitHomologaNfe){ const docs=x.saida.documentosFiscais||[], d=docs[docs.length-1]||{}; return { status: x.saida.status, numero: x.saida.numeroNota, serie: x.saida.serie, chave: d.chave||'', protocolo: d.protocolo||'', cStat: d.status||null, mensagem: d.mensagem||'' }; } f.push(...(x.$children||[]));} return null; }""", saida_id)
-    try:
-        page.evaluate("() => { const b = document.querySelector('.swal2-confirm'); if (b) b.click(); }")
-    except Exception:  # noqa: BLE001
-        pass
-    log(f"   SEFAZ: {r.get('cStat') or '—'} {r.get('mensagem') or ''}".rstrip())
+        b = page.evaluate(BOTAO_HOMOLOGAR_JS)
+        if not b or not b.get("ok"):
+            raise RuntimeError(f"o botão Homologar não apareceu na saída nº {numero} ({(b or {}).get('n', 0)} encontrados): nada foi transmitido — homologue lá")
+        conf = None
+        for _ in range(20):
+            page.wait_for_timeout(500)
+            conf = page.evaluate(CONFIRMAR_HOMOLOGAR_JS, numero)
+            if conf and conf.get("aberta"):
+                break
+        if not conf or not conf.get("aberta"):
+            raise RuntimeError(f"a janela de confirmação do Homologar não abriu (saída nº {numero}): nada foi transmitido — homologue lá")
+        if not conf.get("ok"):
+            raise RuntimeError(f"a janela pediu para homologar outra nota (\"{conf.get('texto')}\"), não a nº {numero}: cliquei em Voltar, nada foi transmitido")
+        log(f"   ✓ confirmei \"{conf.get('texto')}\"")
+        # espera a SEFAZ: a cada 3 s fecha a janela de resultado (guardando o texto) e lê a situação; a cada 15 s reabre os detalhes
+        voltas = max(1, int(espera_s / 3))
+        for k in range(voltas):
+            page.wait_for_timeout(3000)
+            t = page.evaluate(AVISO_HOMOLOGAR_JS)
+            if t:
+                aviso = t
+                log(f"   AppNext: {t}")
+            if k % 5 == 4:
+                st = abrir_detalhes(page, saida_id, tentativas=15) or st
+            else:
+                st = page.evaluate(DETALHES_JS, saida_id) or st
+            if str(st.get("status")) == "Homologada" or rejeitada(st):
+                break
+        else:
+            st = abrir_detalhes(page, saida_id, tentativas=15) or st
+    r = st
+    log(f"   SEFAZ: {r.get('cStat') or '—'} {r.get('mensagem') or aviso or ''}".rstrip())
     if r.get("status") != "Homologada":
-        raise RuntimeError(f"a SEFAZ não autorizou a NF-e nº {r.get('numero')}: {r.get('mensagem') or 'sem resposta'} — ela ficou CONCLUÍDA no AppNext, sem transmitir: corrija lá e clique em Homologar")
+        if rejeitada(r) or re.search(r"rejei|erro|falha|inv[aá]lid|denegad", aviso or "", re.I):
+            raise RuntimeError(f"a SEFAZ não autorizou a NF-e nº {numero}: {r.get('mensagem') or aviso} — ela ficou CONCLUÍDA no AppNext, sem transmitir: corrija lá e clique em Homologar")
+        raise RuntimeError(f"pedi a homologação da NF-e nº {numero} no AppNext, mas a autorização não apareceu em {espera_s // 60} min: CONFIRA no AppNext (Estoque → Saída de Produtos) se ela foi homologada antes de fazer qualquer coisa — não peça de novo pelo painel")
     log(f"   ✓ NF-e nº {r.get('numero')} autorizada · protocolo {r.get('protocolo')}")
     return r
 

@@ -49,6 +49,18 @@
     if (!r.ok) throw new Error(j.erro || 'Falha.');
     return j;
   }
+  /** NFE-XML-02: pede ao coletor só o XML das notas do dia no AppNext (o "Só XML" de Configurações → Dados e atualização) */
+  const diaSP = (iso) => new Date(iso || Date.now()).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  async function buscarXml(loja, dia, bt) {
+    if (bt) bt.disabled = true;
+    try {
+      const j = await nfeApi('POST', 'nfe/buscar-xml?loja=' + encodeURIComponent(loja), { dia });
+      const d = String(j.dia || dia || '').split('-').reverse().slice(0, 2).join('/');
+      TS.avisar(`Pedi ao coletor as NF-e de ${d} no AppNext. Em alguns minutos elas aparecem em "Notas de saída", com DANFE e XML (atualize a tela).`, { titulo: 'Buscando as notas' });
+    } catch (e) { TS.avisarErro(e); } finally { if (bt) bt.disabled = false; }
+  }
+  const botaoBuscarXml = (loja) => h('button', { type: 'button', class: 'btn nfs-buscar', title: 'Busca agora no AppNext as NF-e emitidas hoje (venda e devolução), sem esperar a próxima coleta — o mesmo "Só XML" de Configurações → Dados e atualização → Histórico. Só lê o AppNext.',
+    onclick: (e) => buscarXml(loja, diaSP(), e.currentTarget) }, '↻ Buscar notas de hoje no AppNext');
   function novaNota(loja) {
     const box = h('div', { class: 'mt nfe-box' });
     let aberto = false, info = null, timer = null, esperandoParc = null, avisoPronta = null;
@@ -121,7 +133,7 @@
       bt.addEventListener('click', () => { aberto = !aberto; pintar(); });
       // a lista mostra só o que ainda pede atenção: nota emitida que já tem DANFE/XML vai para "Notas de saída";
       // teste que já virou nota (ou venceu as 2 horas) some
-      const ras = ((info && info.rascunhos) || []).filter((r) => (r.estado === 'autorizada' ? !r.temXml : r.estado === 'teste' ? !r.emitidaEm && Date.now() - Date.parse(r.fim || r.em) < 2 * 3600e3 : true));
+      const ras = ((info && info.rascunhos) || []).filter((r) => (r.homologadaLa ? false : r.estado === 'autorizada' ? !r.temXml : r.estado === 'teste' ? !r.emitidaEm && Date.now() - Date.parse(r.fim || r.em) < 2 * 3600e3 : true));
       box.replaceChildren(...[
         h('div', { class: 'nfe-topo' }, bt, h('small', { class: 'muted' }, 'Para emitir pelo painel: o robô testa a nota no AppNext (sem salvar), você confere o total e clica em "Emitir NF-e" — ele conclui e transmite à SEFAZ. Se preferir, "Só salvar rascunho" deixa a nota no AppNext para transmitir lá.')),
         info && info.erroGeral ? h('div', { class: 'notice err mt' }, info.erroGeral) : null,
@@ -163,6 +175,7 @@
             docsNfe(r),
             r.estado === 'erro' && podeRefazer(r) ? h('button', { type: 'button', class: 'btn nfe-refazer', title: 'Abre a nota já preenchida com os mesmos dados para ajustar e testar de novo', onclick: (e) => { e.stopPropagation(); refazer(r); } }, '↻ Refazer') : null,
             podeEmitir(r) ? h('button', { type: 'button', class: 'btn primary nfe-emitir', title: 'Concluir e transmitir esta nota à SEFAZ (o robô confere se o total continua o do teste)', onclick: (e) => { e.stopPropagation(); emitirTeste(r); } }, 'Emitir NF-e') : null,
+            r.estado === 'concluida' ? h('button', { type: 'button', class: 'btn nfe-buscar', title: 'Depois de clicar em Homologar no AppNext: busca a nota lá (só o XML do dia do pedido) para ela aparecer em "Notas de saída", com DANFE e XML, e sair desta lista', onclick: (e) => { e.stopPropagation(); buscarXml(loja, diaSP(r.em), e.currentTarget); } }, 'Já homologuei · buscar a nota') : null,
             (r.estado === 'erro' || r.estado === 'concluida') && ult && ult.id === r.id && ult.log && ult.log.length ? h('button', { type: 'button', class: 'btn prc-ver', onclick: (e) => { e.stopPropagation(); verLog(r, ult.log); } }, 'Log') : null) },
         ],
         rows, sortKey: 'quando', pageSize: 8, search: 'Buscar parceiro, vendedor ou quem pediu…', searchKeys: ['parcNome', 'por', 'vendedor'], cls: 'est-t nfe-ras-t',
@@ -490,7 +503,7 @@
     if (!todas.length) {
       return TS.card('Notas de saída', null, h('p', { class: 'muted' }, j.temXml
         ? 'Nenhuma NF-e (modelo 55) nos XMLs guardados desta loja. As NFC-e do caixa ficam em Vendas → Cupons.'
-        : 'O painel ainda não tem os XMLs desta loja. Eles chegam pela coleta de XML (Configurações → Dados e atualização → Importar histórico, com "XML das notas").'));
+        : 'O painel ainda não tem os XMLs desta loja. Eles chegam pela coleta de XML (Configurações → Dados e atualização → Importar histórico, com "XML das notas").'), botaoBuscarXml(loja));
     }
     const noPer = (n) => (f.de == null || n.dia >= f.de) && (f.ate == null || n.dia <= f.ate);
     const FIL = { per: ['No período', noPer], todas: ['Todas', () => true] };
@@ -520,7 +533,7 @@
     const canc = rows.length - ativas.length;
     return TS.cardWithTools('Notas de saída (NF-e)', `NF-e emitidas pela loja, lidas dos XMLs do AppNext. O total soma só as autorizadas${canc ? ` (${fmt.int(canc)} cancelada${canc > 1 ? 's' : ''} fora da soma)` : ''}. Clique no número da nota para ver os itens; "DANFE" abre a nota pronta para imprimir ou salvar em PDF.`,
       h('div', { class: 'est-tools' }, tab.searchBox && (tab.searchBox.classList.add('est-busca'), tab.searchBox),
-        TS.seg(Object.entries(FIL).map(([k, [t, fn]]) => [`${t} (${fmt.int(todas.filter(fn).length)})`, k]), fil, (v) => { state.nfsFil = v; TS.render(); })),
+        TS.seg(Object.entries(FIL).map(([k, [t, fn]]) => [`${t} (${fmt.int(todas.filter(fn).length)})`, k]), fil, (v) => { state.nfsFil = v; TS.render(); }), botaoBuscarXml(loja)),
       tab);
   }
 

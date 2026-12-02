@@ -2044,6 +2044,8 @@ app.get('/api/nfe', async (req, res) => {
   // a nota emitida já tem XML guardado? (então a linha mostra DANFE e XML)
   let rascunhos = NFE.lista(loja.id).slice(0, 100);
   if (rascunhos.some((r) => r.nfe && r.nfe.chave)) { const tem = NFS.chaves(loja.id); rascunhos = rascunhos.map((r) => (r.nfe && r.nfe.chave ? { ...r, temXml: tem.has(r.nfe.chave) } : r)); }
+  // concluída pelo robô e homologada à mão no AppNext: com o XML aqui, a linha sai da lista (a nota está em "Notas de saída")
+  if (rascunhos.some((r) => r.estado === 'concluida')) { const notas = NFS.lista(loja.id).notas; rascunhos = rascunhos.map((r) => { const h = NFE.homologadaLa(r, notas); return h ? { ...r, homologadaLa: h, temXml: true } : r; }); }
   res.json({ cadastros: cad, erroCadastros: NFE.erroCadastros(loja.id), rascunhos, parceiros: NFE.listaParceiros(loja.id).slice(0, 10), robo, podeRobo: COL.ativo(), estoque });
 });
 app.use('/api/nfe', (req, res, next) => (req.method === 'GET' || req.get('X-Painel') === '1' ? next() : res.status(403).json({ erro: 'Pedido inválido.' })));
@@ -2056,6 +2058,22 @@ app.post('/api/nfe/cadastros', express.json({ limit: '2kb' }), async (req, res) 
     if (x.status >= 400) return res.status(x.status === 409 ? 409 : 400).json({ erro: (x.json && x.json.erro) || 'O coletor recusou.' });
   } catch (e) { return res.status(502).json({ erro: 'Não consegui falar com o coletor: ' + C.msgErro(e) }); }
   res.json({ ok: true });
+});
+// NFE-XML-02 (pedido do dono, 02/12/2026): "buscar as notas no AppNext agora" — pede ao coletor só o XML do dia (o mesmo
+// "Só XML" de Configurações → Dados e atualização → Histórico), para a nota homologada à mão no AppNext (ou que o robô
+// deixou concluída) aparecer em Notas de saída com DANFE e XML sem esperar a coleta dos horários. Só lê o AppNext.
+app.post('/api/nfe/buscar-xml', express.json({ limit: '1kb' }), async (req, res) => {
+  const loja = lojaNfe(req, res); if (!loja) return;
+  if (!COL.ativo()) return res.status(400).json({ erro: 'O coletor não está ligado nesta VPS.' });
+  const hoje = C.hojeBR(), dia = /^\d{4}-\d{2}-\d{2}$/.test(String((req.body || {}).dia || '')) ? String(req.body.dia) : hoje;
+  const ms = Date.parse(hoje + 'T12:00:00Z') - Date.parse(dia + 'T12:00:00Z');
+  if (!(ms >= 0 && ms <= 31 * 864e5)) return res.status(400).json({ erro: 'Escolha um dia dos últimos 31 dias.' });
+  try {
+    const x = await COL.historico(loja.id, [{ de: dia, ate: dia }], req.user, 'xml');
+    C.auditar(req.user, 'pediu ao coletor as NF-e do dia no AppNext (só XML)', loja.id, { loja: loja.id, dia, aceito: x.status === 200 });
+    if (x.status === 200) return res.json({ ok: true, dia });
+    return res.status(x.status === 409 ? 409 : 400).json({ erro: (x.json && x.json.erro) || 'O coletor está ocupado agora: as notas chegam na próxima coleta.' });
+  } catch (e) { return res.status(502).json({ erro: 'Não consegui falar com o coletor: ' + C.msgErro(e) }); }
 });
 // emitir a NF-e de venda: a partir de um teste conferido (o robô conclui e homologa; confere se o total é o do teste)
 app.post('/api/nfe/emitir', express.json({ limit: '2kb' }), async (req, res) => {
