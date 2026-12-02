@@ -99,7 +99,7 @@ test('PERF-22: o franqueado consulta o site (só o catálogo público da Tea Sho
 
 test('EST-ABERTO-04 e APP-20: chá aberto perto do prazo e "produto chegou" da Lista de espera chegam ao aparelho de quem usa a tela, uma vez só', async () => {
   // a vendedora anota a cliente esperando o MATE (zerado)
-  const r = await post('vend1', '/api/espera?loja=l1', { loja: 'l1', cliente: { nome: 'Cliente Teste', celular: '62911112222' }, itens: [{ desc: 'MATE LIMAO', cod: '20', qtd: 1 }] });
+  const r = await post('vend1', '/api/espera?loja=l1', { loja: 'l1', cliente: { nome: 'Cliente Teste', celular: '62911112222' }, itens: [{ desc: 'MATE LIMAO', cod: '20', qtd: 1 }], pedir: false }); // só o aviso de chegada (a ⭐ da Lista de espera é o ESP-SUG-01)
   assert.strictEqual(r.status, 200, await r.clone().text());
   // chegou a nota com o MATE hoje
   gravarCompras([...NOTAS, nota('n3', '103', HOJE, '20', 'MATE LIMAO', 1)]);
@@ -155,4 +155,24 @@ test('ZAP-06: a tarefa do robô recebe do server.js o pacote de /api/dados, o es
   assert.ok(r.dispN >= 1, 'o estoque disponível da loja chega (BERRY FIELD e SENCHA no estoque de mentira)');
   assert.strictEqual(r.lotes, true, 'a validade chega como lista de lotes');
   assert.ok(r.clientes >= 0, 'a conta das campanhas da própria tela roda sobre o pacote do servidor');
+});
+
+test('ESP-SUG-01: anotar na Lista de espera com "Pedir no próximo pedido" marca a ⭐ (contagem de clientes, sem o nome); desmarcado não marca; cancelar tira', async () => {
+  const sugDe = async (cod) => ((await (await pedir('dono1', '/api/sugestoes?loja=l1')).json()).itens || []).filter((s) => s.cod === cod && s.st === 'aberta');
+  // BERRY FIELD ainda sem estrela, com 400 g na loja: entra mesmo assim (qualquer produto), sem justificativa
+  assert.strictEqual((await sugDe('10')).length, 0);
+  const r = await post('vend1', '/api/espera?loja=l1', { loja: 'l1', cliente: { nome: 'Fulana Espera', celular: '62933334444' }, itens: [{ desc: 'BERRY FIELD', cod: '10', qtd: 1 }], pedir: true });
+  assert.strictEqual(r.status, 200, await r.clone().text());
+  const j = await r.json();
+  assert.deepStrictEqual(j.estrelas.map((x) => x.desc), ['BERRY FIELD']);
+  const [s] = await sugDe('10');
+  assert.ok(s, 'a estrela apareceu nas Sugestões');
+  assert.strictEqual(s.esperando, 1, 'com quantos clientes esperam');
+  assert.doesNotMatch(JSON.stringify(await (await pedir('dono1', '/api/sugestoes?loja=l1')).json()), /Fulana|33334444/, 'nunca o cliente nas Sugestões');
+  // desmarcado: só a lista de espera, nenhuma estrela
+  const r2 = await post('vend1', '/api/espera?loja=l1', { loja: 'l1', cliente: { nome: 'Beltrana', celular: '62955556666' }, itens: [{ desc: 'SENCHA', cod: '11', qtd: 1 }], pedir: false });
+  assert.deepStrictEqual((await r2.json()).estrelas, []);
+  // cancelar o pedido: ninguém mais espera o BERRY FIELD → a estrela que nasceu da Lista de espera sai
+  assert.strictEqual((await post('vend1', `/api/espera/${j.pedido.id}/cancelar?loja=l1`, { loja: 'l1' })).status, 200);
+  assert.strictEqual((await sugDe('10')).length, 0);
 });

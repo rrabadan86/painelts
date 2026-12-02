@@ -362,6 +362,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | PED-EV-01 | "Data comemorativa" sem escolha abre na próxima data (a que começa antes, entre as que não terminaram), nunca a primeira da lista | `pedido.js` (`eventoPadrao`, `TS.pedidoCalc`) | `pedido-tabela.spec` "abre na PRÓXIMA data" | ✅ |
 | PED-PEND-01 | Pedido: carrinho anterior que falta confirmar e carrinho salvo numa linha no topo, com as mesmas ações do histórico (sem rota nova); no celular, ajustes recolhidos numa linha de resumo; botão da barra "Ir para o carrinho ›" | `pedido.js` (`.ped-pend`, `acaoCarrinho`, `.ped-ctl-rec`) | `carrinho-salvo.spec` (2); `leiaute.spec` "Pedido: ajustes" | ✅ |
 | SUG-TELA-01 | ⭐ Sugestões: confirmação que não some, linha nova em destaque; resposta nova abre na aba dela, diz produto e resultado e o destaque dura a visita; erro da justificativa no campo; "Estoque agora" da vendedora só quando mudou | `sugestoes.js` (`state.sugMsg`, `vis`, `resultadoTxt`) | `sugestoes.spec` "marcar produto…", "aviso de resposta…" | ✅ |
+| ESP-SUG-01 | Lista de espera → ⭐ Sugestões (decisão do dono, 02/12/2026): "⭐ Pedir no próximo pedido" vem marcado ao anotar (o cliente quer comprar); qualquer produto, sem justificativa, uma estrela por produto (o pedido se junta à que já existe, `espera`); a estrela nunca leva nome nem telefone do cliente; as Sugestões mostram "⏳ N clientes esperando"; cancelar o pedido tira a estrela que nasceu da Lista de espera quando ninguém mais espera o produto (nunca a da equipe) | `src/sugestoes.js` (`daEspera`, `tirarEspera`), `src/espera.js` (`pedir`), `server.js` (`POST /api/espera`, cancelar, `GET /api/sugestoes`), `espera.js`, `sugestoes.js` | `sugestoes.test.js` ESP-SUG-01; `cobertura-servidor.test.js` ESP-SUG-01 | ✅ |
 | WPP-EMOJI-01 | Envio manual pelo WhatsApp (campanhas, ficha do cliente, Lista de espera, Orçamento) abre `api.whatsapp.com/send?phone=…&text=…`, não `wa.me/…?text=`: pelo wa.me os emojis chegavam como "��" no celular (acentos passavam). Texto vai bem formado (metade de emoji some, não derruba) | `msgwpp.js` (`linkComTexto`); `clientes.js` (`linkWpp`), `espera.js`, `orcamento.js` | `zapfila.test` WPP-EMOJI-01 | 🟡 (codificação conferida; a entrega no WhatsApp real precisa ser confirmada pelo dono) |
 | EST-PED-CONJ-01 | Venda conjunta do site (mug + infusor): o favorito e o robô aceitam em "Colocar Todos no Carrinho" (decisão do dono), uma vez por produto, e nunca finalizam o pedido; o que veio junto aparece no resultado e o par fica guardado por loja | `carrinho-site.js` `vendaConjunta`; `coletor/nextsoft_pedido.py` `venda_conjunta`; `pedido.js` `progresso`, `conjuntos` | `carrinho-salvo.test` (2); `carrinho-salvo.spec` "Favorito" (janela de mentira) | 🟡 — não testado no site real; a janela foi reproduzida pelo print do dono. O robô em Python não tem teste automático |
 | EST-PED-CONJ-03 | Venda conjunta no Pedido: o que vem junto da mug (par guardado pelo favorito/robô, `PED.conjuntos`) entra no valor do pedido (herói, barra do limite, compras × teto, divisão do valor) e na proporção (na parte do item que vem junto); quantidade = qtd × porUnidade, arredondada para cima; sem par guardado nada muda; não vira linha do carrinho | `pedido.js` (`juntoDe`, `valorLinha`, `calcular`); `server.js` `/api/pedido` e `/api/demo/pedido` (`conjuntos`) | `pedido-conjuntos.test.js`; `pedido-conjuntos.spec.js` | ✅ — no site real depende do par guardado pelo favorito (EST-PED-CONJ-01) |
@@ -956,7 +957,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 60 | 60 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 84 | 78 | 6 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 85 | 79 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 52 | 52 | 0 | 0 |
 | Vendas e métricas (VEN) | 31 | 31 | 0 | 0 |
@@ -964,7 +965,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 71 | 70 | 1 | 0 |
-| **Total** | **628** | **612 (97%)** | **16 (3%)** | **0 (0%)** |
+| **Total** | **629** | **613 (97%)** | **16 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

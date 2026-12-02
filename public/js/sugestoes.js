@@ -187,7 +187,8 @@
     const cols = [
       { key: 'desc', label: 'Produto', align: 'l', sticky: true, wrap: true, title: 'A etiqueta é a situação na loja quando o produto foi marcado: tem, pouco (chá abaixo de 700 g) ou acabou.',
         render: (s) => { const [t, c] = SIT[s.situacao] || ['', '']; const comFoto = (el) => (TS.foto && !(s.agora && /^kg$/i.test(s.agora.un || s.un || '')) ? TS.foto.comMini(el, s.cod, s.desc, { grupo: s.grp }) : el); return comFoto(h('div', { class: 'sug-prod-cel' }, h('b', null, (s.st === 'aberta' ? '⭐ ' : '') + s.desc), ' ', t ? h('span', { class: 'badge ' + c }, t) : null, novo(s) ? h('span', { class: 'badge warn' }, 'novo') : null, TS.grupoProd.marca(s.grp),
-          s.st === 'aberta' && s.equipe > 1 ? h('small', { class: 'muted sug-motivo' }, `${s.equipe} pessoas da equipe pediram`) : null)); } },
+          s.st === 'aberta' && s.equipe > 1 ? h('small', { class: 'muted sug-motivo' }, `${s.equipe} pessoas da equipe pediram`) : null,
+          s.esperando ? h('a', { class: 'ped-prio ped-esp sug-esp', href: '#espera', title: 'Clientes na Lista de espera aguardando este produto (Clientes → Lista de espera). Quando a nota chegar, eles aparecem para avisar.' }, `⏳ ${s.esperando} ${s.esperando === 1 ? 'cliente esperando' : 'clientes esperando'}`) : null)); } },
       { key: 'agora', label: 'Estoque agora', title: d.todos ? 'Quanto tem na loja agora (planilha de estoque do AppNext). A etiqueta da coluna Produto é a situação quando a estrela foi marcada.' : 'Aparece só quando a situação mudou desde que você marcou (ex.: era acabou → agora tem).',
         render: (s) => { const a = s.agora; if (!a) return null; const [t, c] = SIT[a.situacao] || ['', ''];
           // para a vendedora, só quando mudou desde que ela marcou (a etiqueta de quando marcou já está ao lado do nome)

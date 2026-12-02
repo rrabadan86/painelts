@@ -152,3 +152,15 @@ test('Sugestões: aviso de resposta com produto e resultado, na aba certa, que n
   await expect(aviso).toContainText(desc);
   await expect(aba).toContainText('Aguardando entrega');
 });
+
+test('ESP-SUG-01: a Lista de espera anota com "⭐ Pedir no próximo pedido" marcado, e as Sugestões mostram quantos clientes esperam', async ({ page }) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  await page.evaluate(() => { location.hash = '#espera'; });
+  await page.locator('.esp-novo-btn').click();
+  const cx = page.locator('.esp-pedir input[type=checkbox]');
+  await expect(cx).toBeChecked();
+  await expect(page.locator('.esp-pedir')).toContainText('Pedir no próximo pedido');
+  await page.evaluate(() => { location.hash = '#sugestoes'; });
+  await expect(page.locator('.sug-esp').first()).toContainText(/⏳ 2 clientes esperando/);
+  await expect(page.locator('.sug-esp').first()).toHaveAttribute('href', '#espera');
+});

@@ -217,3 +217,34 @@ test('SUG-CARR-02: pedido confirmado fica firme: outro carrinho não leva a espe
   assert.deepStrictEqual(SUG.devolver('l8', null, 'ger'), { ok: 0 });
   assert.deepStrictEqual(SUG.devolver('l8', ['F1'], 'ger'), { ok: 1 }, 'por produto, a pessoa pode dizer que não pediu');
 });
+
+test('ESP-SUG-01: cliente da Lista de espera que quer comprar marca a ⭐ (mesmo com estoque, sem justificativa, sem dado do cliente); cancelar tira', () => {
+  const lid = 'esp1';
+  fs.mkdirSync(path.join(tmp, lid), { recursive: true });
+  // produto com estoque na loja ("tem"): entra sem justificativa — o motivo é o cliente esperando
+  const a = SUG.daEspera(lid, '71194', 'p1', 'vendedora', estoque);
+  assert.ok(a.ok && !a.junto);
+  assert.strictEqual(a.ok.origem, 'espera');
+  assert.strictEqual(a.ok.justificativa, '');
+  assert.strictEqual(a.ok.nome, 'Lista de espera');
+  assert.deepStrictEqual(a.ok.espera, ['p1']);
+  assert.doesNotMatch(JSON.stringify(SUG.ler(lid)), /Raquel|9851/, 'nada do cliente nas sugestões');
+  // outro cliente do mesmo produto: junta na mesma estrela
+  const b = SUG.daEspera(lid, '71194', 'p2', 'gerente', estoque);
+  assert.ok(b.junto);
+  assert.strictEqual(SUG.ler(lid).itens.filter((s) => s.st === 'aberta' && s.cod === '71194').length, 1);
+  assert.deepStrictEqual(SUG.ler(lid).itens[0].espera, ['p1', 'p2']);
+  // estrela que a equipe já tinha marcado: o pedido só se junta, e cancelar nunca tira a estrela da equipe
+  SUG.criar(lid, { cod: '80001' }, 'ana', 'Ana', estoque);
+  assert.ok(SUG.daEspera(lid, '80001', 'p3', 'ana', estoque).junto);
+  SUG.tirarEspera(lid, 'p3');
+  assert.strictEqual(SUG.ler(lid).itens.find((s) => s.cod === '80001').st, 'aberta');
+  // cancelar o 1º: ainda há outro cliente → a estrela fica; cancelar o 2º → sai
+  SUG.tirarEspera(lid, 'p1', () => true);
+  assert.strictEqual(SUG.ler(lid).itens.find((s) => s.cod === '71194').st, 'aberta');
+  assert.deepStrictEqual(SUG.tirarEspera(lid, 'p2').ok, ['71194']);
+  const s = SUG.ler(lid).itens.find((x) => x.cod === '71194');
+  assert.strictEqual(s.st, 'retirada');
+  assert.match(s.retiradaPor, /Lista de espera/);
+  assert.ok(SUG.daEspera(lid, '99999', 'p4', 'x', estoque).erro, 'produto fora do estoque da loja');
+});

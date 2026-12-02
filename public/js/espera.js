@@ -436,6 +436,8 @@
     });
     buscaP.addEventListener('blur', () => setTimeout(() => { sugP.hidden = true; }, 150));
     const obs = h('input', { class: 'f-input', placeholder: 'Ex.: prefere 250 g, só depois do dia 20…' });
+    // ESP-SUG-01 (decisão do dono, 02/12/2026): o cliente quer comprar → o produto ganha a ⭐ para o próximo pedido
+    const pedir = h('input', { type: 'checkbox', checked: true, id: 'esp-pedir' });
     // vendedora: todas as vendedoras da loja (lembra a última escolhida na sessão para anotar vários seguidos)
     const vendNomes = listaVendedoras(d);
     let salvoVend = '';
@@ -459,9 +461,10 @@
       if (TS.demo) { erro.textContent = 'Na apresentação nada é salvo.'; return; }
       salvar.disabled = true;
       try {
-        const r = await api('POST', 'espera', { loja, cliente: cli, itens: f.itens.map(({ desc, cod, qtd, generico }) => ({ desc, cod, qtd, generico })), obs: obs.value, vendedora: vFinal });
+        const r = await api('POST', 'espera', { loja, cliente: cli, itens: f.itens.map(({ desc, cod, qtd, generico }) => ({ desc, cod, qtd, generico })), obs: obs.value, vendedora: vFinal, pedir: pedir.checked });
         if (vFinal) { try { sessionStorage.setItem('esp.vend.' + loja, vFinal); } catch { /* ok */ } }
         aoSalvar(r.pedido);
+        if (r.estrelas && r.estrelas.length) TS.avisar(`⭐ Marcado para o próximo pedido: ${r.estrelas.map((x) => x.desc).join(', ')}. Aparece em Estoque → ⭐ Sugestões${r.estrelas.some((x) => x.junto) ? ' (junto da estrela que já estava lá)' : ''}.`, { titulo: 'Anotado na lista de espera' });
       } catch (e) { erro.textContent = e.message; salvar.disabled = false; }
     } }, 'Salvar na lista de espera');
     return h('div', { class: 'card esp-form mt' },
@@ -471,6 +474,8 @@
       h('div', { class: 'esp-campo esp-dupla' },
         h('label', { class: 'esp-campo' }, h('span', { class: 'f-label' }, 'Vendedora'), vend, vendOutra),
         h('label', { class: 'esp-campo' }, h('span', { class: 'f-label' }, 'Observação (opcional)'), obs)),
+      h('label', { class: 'esp-pedir', for: 'esp-pedir' }, pedir, h('span', null, h('b', null, '⭐ Pedir no próximo pedido'), ' — o cliente quer comprar'),
+        TS.dica('Marcado: o produto entra em Estoque → ⭐ Sugestões para o próximo pedido (se já tiver estrela, o cliente se junta a ela). Desmarque quando o cliente só quer saber quando chega, sem compromisso de compra. Cancelar o pedido aqui tira a estrela, se ninguém mais estiver esperando.')),
       erro,
       h('div', { class: 'esp-acoes' }, salvar, h('button', { type: 'button', class: 'btn', onclick: aoFechar }, 'Fechar')));
   }

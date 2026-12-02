@@ -899,7 +899,14 @@ function sugestoesDemo(lojaId) {
 }
 app.get('/api/demo/sugestoes', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
-  try { const SUGd = require('./src/sugestoes'); res.json({ itens: SUGd.comEstoque(sugestoesDemo(req.query.loja).reverse(), DEMO.estoqueDemo(req.query.loja).estoque, true), todos: true, motivos: SUGd.MOTIVOS }); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+  try {
+    const SUGd = require('./src/sugestoes');
+    // ESP-SUG-01 na apresentação: a primeira estrela aberta vem da Lista de espera, com 2 clientes esperando
+    let marcou = false;
+    const itens = SUGd.comEstoque(sugestoesDemo(req.query.loja).reverse(), DEMO.estoqueDemo(req.query.loja).estoque, true)
+      .map((x) => (!marcou && x.st === 'aberta' && !x.aguardando && (marcou = true) ? { ...x, nome: 'Lista de espera', recado: 'Cliente esperando na Lista de espera', justificativa: '', origem: 'espera', esperando: 2 } : x));
+    res.json({ itens, todos: true, motivos: SUGd.MOTIVOS });
+  } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 app.get('/api/demo/sugestoes/produtos', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
@@ -3292,16 +3299,26 @@ app.use('/api/espera', (req, res, next) => {
 app.post('/api/espera', express.json({ limit: '20kb' }), (req, res) => {
   const loja = lojaEsp(req);
   if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
-  const r = ESP.criar(loja.id, req.body || {}, req.user, ES.atual(loja.id));
+  const est = ES.atual(loja.id);
+  const r = ESP.criar(loja.id, req.body || {}, req.user, est);
   if (r.erro) return res.status(400).json({ erro: r.erro });
   C.auditar(req.user, 'anotou na lista de espera', loja.id, { loja: loja.id, itens: r.ok.itens.map((i) => i.desc).join(', ').slice(0, 200) });
-  res.json({ ok: true, pedido: r.ok });
+  // ESP-SUG-01: cliente quer comprar → o produto ganha a ⭐ para o próximo pedido (um por item; o 1º código do estoque achado)
+  const estrelas = [];
+  if (r.ok.pedir) {
+    const cods = [...new Set(r.ok.itens.map((i) => ESP.codsEstoque(i, est)[0]).filter(Boolean))];
+    for (const cod of cods) { try { const s = SUG.daEspera(loja.id, cod, r.ok.id, req.user, est); if (s.ok) estrelas.push({ desc: s.ok.desc, junto: !!s.junto }); } catch (e) { console.error('[espera → sugestões]', C.msgErro(e)); } }
+    if (estrelas.length) C.auditar(req.user, 'lista de espera: produto marcado para o próximo pedido (⭐)', loja.id, { loja: loja.id, itens: estrelas.map((x) => x.desc).join(', ').slice(0, 200) });
+  }
+  res.json({ ok: true, pedido: r.ok, estrelas });
 });
 app.post('/api/espera/:id/:acao', express.json({ limit: '2kb' }), (req, res) => {
   const loja = lojaEsp(req);
   if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
   const r = ESP.acao(loja.id, String(req.params.id), String(req.params.acao), req.user, req.body || {});
   if (r.erro) return res.status(400).json({ erro: r.erro });
+  // ESP-SUG-01: cancelado → sai das ⭐ (a estrela que nasceu da Lista de espera sai quando ninguém mais espera o produto)
+  if (r.ok.st === 'cancelado') { try { const esp = ESP.resumoPorCod(loja.id); SUG.tirarEspera(loja.id, r.ok.id, (cod) => !!esp[cod]); } catch (e) { console.error('[espera → sugestões]', C.msgErro(e)); } }
   C.auditar(req.user, `lista de espera: ${String(req.params.acao).slice(0, 20)}`, loja.id, { loja: loja.id, id: String(req.params.id) }); // sem dado do cliente
   res.json({ ok: true, pedido: r.ok });
 });
@@ -3330,7 +3347,10 @@ app.get('/api/sugestoes', (req, res) => {
   if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
   try { SUG.avaliarNotas(loja.id, ES.notas(loja.id)); } catch (e) { console.error('[sugestões] notas:', e.message); }
   const todos = decidePedido(req);
-  res.json({ itens: SUG.comEstoque(SUG.lista(loja.id, req.user, todos), ES.atual(loja.id), todos), todos, motivos: SUG.MOTIVOS });
+  // ESP-SUG-01: quantos clientes da Lista de espera esperam o produto (só a contagem, nunca quem)
+  let esp = {}; try { esp = ESP.resumoPorCod(loja.id); } catch { /* sem lista de espera */ }
+  const itens = SUG.comEstoque(SUG.lista(loja.id, req.user, todos), ES.atual(loja.id), todos).map((s) => (s.st === 'aberta' && esp[s.cod] ? { ...s, esperando: esp[s.cod].pedidos } : s));
+  res.json({ itens, todos, motivos: SUG.MOTIVOS });
 });
 // produtos para marcar: só nome e situação (tem / pouco / acabou) — nunca quantidade nem custo
 app.get('/api/sugestoes/produtos', (req, res) => {

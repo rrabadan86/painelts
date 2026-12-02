@@ -4520,3 +4520,7 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .cp-dir { top: calc(var(--fixo, 98px) + 12px); }
   .orc-lado { top: calc(var(--fixo, 0px) + 12px); }
 }
+/* ESP-SUG-01: "Pedir no próximo pedido" na Lista de espera; marca de clientes esperando nas ⭐ Sugestões */
+.esp-pedir { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; font-size: 14px; cursor: pointer; }
+.esp-pedir input { width: 18px; height: 18px; accent-color: var(--green); }
+.sug-esp { display: inline-block; margin-top: 4px; }
