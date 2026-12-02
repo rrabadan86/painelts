@@ -51,6 +51,13 @@
   }
   /** NFE-XML-02: pede ao coletor só o XML das notas do dia no AppNext (o "Só XML" de Configurações → Dados e atualização) */
   const diaSP = (iso) => new Date(iso || Date.now()).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+  /** o que a lista "Notas pedidas ao robô" mostra. NFE-LISTA-02 (decisão do dono, 02/12/2026): só os pedidos de hoje e de
+   *  ontem (dia de Brasília; o que está na fila, sempre); e, deles, só o que ainda pede atenção */
+  TS.nfeRasVisiveis = (lista, agora = Date.now()) => {
+    const ontem = diaSP(agora - 864e5);
+    return lista.filter((r) => (r.estado === 'na_fila' || diaSP(r.em) >= ontem)
+      && (r.homologadaLa ? false : r.estado === 'autorizada' ? !r.temXml : r.estado === 'teste' ? !r.emitidaEm && agora - Date.parse(r.fim || r.em) < 2 * 3600e3 : true));
+  };
   async function buscarXml(loja, dia, bt) {
     if (bt) bt.disabled = true;
     try {
@@ -133,7 +140,7 @@
       bt.addEventListener('click', () => { aberto = !aberto; pintar(); });
       // a lista mostra só o que ainda pede atenção: nota emitida que já tem DANFE/XML vai para "Notas de saída";
       // teste que já virou nota (ou venceu as 2 horas) some
-      const ras = ((info && info.rascunhos) || []).filter((r) => (r.homologadaLa ? false : r.estado === 'autorizada' ? !r.temXml : r.estado === 'teste' ? !r.emitidaEm && Date.now() - Date.parse(r.fim || r.em) < 2 * 3600e3 : true));
+      const ras = TS.nfeRasVisiveis((info && info.rascunhos) || []);
       box.replaceChildren(...[
         h('div', { class: 'nfe-topo' }, bt, h('small', { class: 'muted' }, 'Para emitir pelo painel: o robô testa a nota no AppNext (sem salvar), você confere o total e clica em "Emitir NF-e" — ele conclui e transmite à SEFAZ. Se preferir, "Só salvar rascunho" deixa a nota no AppNext para transmitir lá.')),
         info && info.erroGeral ? h('div', { class: 'notice err mt' }, info.erroGeral) : null,
@@ -183,7 +190,7 @@
         onRowClick: (r) => detalhes(r),
         empty: 'Nenhum rascunho com esse filtro.',
       });
-      return TS.cardWithTools(`Notas pedidas ao robô (${fmt.int(ras.length)})`, 'Só o que ainda pede atenção: teste para emitir, rascunho salvo no AppNext e o que deu erro ("↻ Refazer" vale só no dia do pedido). Nota emitida vai para "Notas de saída", abaixo, com DANFE e XML.',
+      return TS.cardWithTools(`Notas pedidas ao robô (${fmt.int(ras.length)})`, 'Só os pedidos de hoje e de ontem que ainda pedem atenção: teste para emitir, rascunho salvo no AppNext e o que deu erro ("↻ Refazer" vale só no dia do pedido). Nota emitida vai para "Notas de saída", abaixo, com DANFE e XML.',
         h('div', { class: 'est-tools' }, tab.searchBox && (tab.searchBox.classList.add('est-busca'), tab.searchBox),
           TS.seg(Object.entries(FIL).filter(([k]) => k === 'todos' || contaF(k)).map(([k, [t]]) => [`${t} (${fmt.int(contaF(k))})`, k]), fil, (v) => { state.nfeRasFil = v; pintar(); })),
         tab);
