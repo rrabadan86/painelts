@@ -44,6 +44,7 @@
       ['Espaço Gourmet', 'A divisão entre o Espaço Gourmet e a loja.'],
       ['TKM, PMA e IPA', 'As mesmas contas do Resumo.'],
       ['Evolução mensal', 'Cada mês com a variação contra o mesmo mês do ano anterior. Toque no mês para ver os indicadores e as vendedoras.'],
+      ['Média do ano anterior', 'Traço longo dourado no Histórico de faturamento e no gráfico por vendedor: a média do mesmo período do ano passado (364 dias antes, para comparar os mesmos dias da semana; com um mês inteiro no filtro, o mesmo mês do ano passado). No gráfico por vendedor é a média da loja, porque a equipe muda de um ano para o outro. As datas estão no subtítulo.'],
       ['% da meta', 'Embaixo do faturamento de cada mês: vendas da meta (chá aromatizado, chá puro e acessórios, sem Espaço Gourmet) ÷ meta do mês, a mesma conta do Início. Verde bateu, vermelho não bateu, amarelo mês em andamento. No vendedor, contra a meta individual da comissão. Toque no % para ver a conta.'],
     ], [
       ['Por que a evolução mensal compara mês com mês e os quadros não?', 'Os quadros seguem o período dos filtros; a tabela é sempre por mês do calendário.'],

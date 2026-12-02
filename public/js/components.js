@@ -900,6 +900,9 @@
   /** média por posição entre várias séries (ignora vazios) */
   TS.mediaSeries = (series) => (series[0] || []).map((_, k) => { let s = 0, n = 0; for (const d of series) { const v = d[k]; if (v != null && !Number.isNaN(v)) { s += v; n++; } } return n ? s / n : null; });
   /** média dos pontos de uma série (para uma linha reta) */
+  // CMP-ANOANT-01: a média do mesmo período do ano anterior — traço longo dourado (a da loja é o tracejado cinza, a da franquia o pontilhado roxo)
+  TS.DS_ANO_ANT = 'traço longo dourado';
+  TS.dsAnoAnterior = (label, data, cor) => TS.dsMedia(label, data, { borderColor: cor ? TS.alpha(cor, .65) : '#B8860B', backgroundColor: cor ? TS.alpha(cor, .65) : '#B8860B', borderDash: [12, 6], borderWidth: 2, tension: 0 });
   TS.mediaPontos = (d) => { const v = d.filter((x) => x != null && x !== 0); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   TS.axisBRL = { ticks: { callback: (v) => fmt.compact(v) }, grid: { color: '#EEE9DF' }, border: { display: false } };
   TS.axisNum = (f) => ({ ticks: { callback: (v) => f(v) }, grid: { color: '#EEE9DF' }, border: { display: false } });

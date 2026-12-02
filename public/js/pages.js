@@ -893,7 +893,23 @@
     if (dsLoja.length > 1) dsLoja.push(TS.dsMedia('Média das lojas', TS.mediaSeries(dsLoja.map((d) => d.data))));
     else if (dsLoja.length === 1) { const m = TS.mediaPontos(dsLoja[0].data); dsLoja.push(TS.dsMedia({ dia: 'Média diária', semana: 'Média semanal', mes: 'Média mensal' }[B.tipo], dsLoja[0].data.map(() => m), { tension: 0 })); }
     if (temFr && dsLoja.length) dsLoja.push(dsFr(meses.map((k) => fr.hist[String(k)] ?? null)));
-    root.append(h('div', { class: 'mt' }, TS.card('Histórico de faturamento', `${B.porX[0].toUpperCase() + B.porX.slice(1)} e loja · tracejado = média${temFr ? ' · pontilhado = média da franquia (por loja)' : ''} · acompanha o período do filtro`, TS.chart({
+    // CMP-ANOANT-01 (pedido do dono, 02/12/2026): a média do mesmo período do ano anterior (TS.periodosIguais: 364 dias antes,
+    // ou o mesmo mês inteiro), uma linha reta por loja; sem venda lá, a linha não aparece e o subtítulo avisa
+    const datasAnt = pi ? `${fmt.date(TS.dayToIso(pi.ano.de))} a ${fmt.date(TS.dayToIso(pi.ano.ate))}` : '';
+    const prevFat = prevIdx.filter((i) => db.D.grupoC[db.grupoC[i]] !== '');
+    const porLojaAnt = TS.agrupar(prevFat, (i) => db.loja[i]);
+    let antLoja = 0;
+    [...porLoja.keys()].forEach((l, k) => {
+      const idx = porLojaAnt.get(l);
+      if (!idx) return;
+      const m = new Map(); for (const i of idx) { const kk = B.chave(db.day[i]); m.set(kk, (m.get(kk) || 0) + (db.vt[i] || 0)); }
+      const med = TS.mediaPontos([...m.values()]);
+      if (med == null) return;
+      antLoja++;
+      dsLoja.push(TS.dsAnoAnterior(porLoja.size > 1 ? `${db.D.loja[l]} · ano anterior` : `${{ dia: 'Média diária', semana: 'Média semanal', mes: 'Média mensal' }[B.tipo]} do ano anterior`, meses.map(() => med), porLoja.size > 1 ? TS.color(k) : null));
+    });
+    const subAnt = pi ? (antLoja ? ` · ${TS.DS_ANO_ANT} = média do ano anterior (${datasAnt})` : ' · sem dados do ano anterior para comparar') : '';
+    root.append(h('div', { class: 'mt' }, TS.card('Histórico de faturamento', `${B.porX[0].toUpperCase() + B.porX.slice(1)} e loja · tracejado = média${temFr ? ' · pontilhado = média da franquia (por loja)' : ''}${subAnt} · acompanha o período do filtro`, TS.chart({
       type: 'line', data: { labels: meses.map(B.rotulo), datasets: dsLoja },
       options: { plugins: { legend: { display: true }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmt.brl(c.raw)}` } } }, scales: { y: TS.axisBRL, x: TS.axisCat } },
     }))));
@@ -924,7 +940,18 @@
     const mediaLoja = contagem ? TS.mediaSeries(dsV.map((d) => d.data)) : meses.map((m) => (porMesV.get(m) ? TS.indicadores(porMesV.get(m))[met] : null));
     if (dsV.length) dsV.push(TS.dsMedia('Média da loja', mediaLoja));
     if (temFr && dsV.length) dsV.push(dsFr(meses.map((k) => (fr.met[String(k)] || {})[met] ?? null)));
-    root.append(TS.section('Indicadores por vendedor'), TS.cardWithTools(`${B.nome} por vendedor`, `${/^p\d+$/.test(met) ? 'Pacotes de chá vendidos (unidades). ' : ''}Tracejado = média da loja${contagem ? ' (por vendedor)' : ''}.${temFr ? ` Pontilhado = média da franquia${contagem ? ' (por vendedor)' : ''}.` : ''}`,
+    // CMP-ANOANT-01: a média da loja no mesmo período do ano anterior (a equipe muda de um ano para o outro: da loja, não de cada um)
+    const prevV = prevIdx.filter((i) => !I.excluiComparativos.has(db.vend[i]));
+    let medAntV = null;
+    if (prevV.length) {
+      const porB = TS.agrupar(prevV, (i) => B.chave(db.day[i]));
+      medAntV = contagem
+        ? TS.mediaPontos([...porB.values()].map((idx) => TS.mediaPontos([...TS.agrupar(idx, (i) => db.vend[i]).values()].map(valMes))))
+        : TS.indicadores(prevV)[met];
+    }
+    if (dsV.length && medAntV != null && Number.isFinite(medAntV)) dsV.push(TS.dsAnoAnterior('Média da loja no ano anterior', meses.map(() => medAntV)));
+    const subAntV = pi ? (medAntV != null ? ` ${TS.DS_ANO_ANT[0].toUpperCase() + TS.DS_ANO_ANT.slice(1)} = média da loja no ano anterior${contagem ? ' (por vendedor)' : ''} (${datasAnt}).` : ' Sem dados do ano anterior para comparar.') : '';
+    root.append(TS.section('Indicadores por vendedor'), TS.cardWithTools(`${B.nome} por vendedor`, `${/^p\d+$/.test(met) ? 'Pacotes de chá vendidos (unidades). ' : ''}Tracejado = média da loja${contagem ? ' (por vendedor)' : ''}.${temFr ? ` Pontilhado = média da franquia${contagem ? ' (por vendedor)' : ''}.` : ''}${subAntV}`,
       TS.segFolha(METRICAS, met, (v) => { state.compMetrica = v; TS.render(); }, 'Indicador'),
       TS.chart({
         type: 'line', data: { labels: meses.map(B.rotulo), datasets: dsV },
