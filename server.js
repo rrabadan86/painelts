@@ -2044,6 +2044,8 @@ app.get('/api/nfe', async (req, res) => {
   // a nota emitida já tem XML guardado? (então a linha mostra DANFE e XML)
   let rascunhos = NFE.lista(loja.id).slice(0, 100);
   if (rascunhos.some((r) => r.nfe && r.nfe.chave)) { const tem = NFS.chaves(loja.id); rascunhos = rascunhos.map((r) => (r.nfe && r.nfe.chave ? { ...r, temXml: tem.has(r.nfe.chave) } : r)); }
+  // concluída pelo robô e homologada à mão no AppNext: com o XML aqui, a linha sai da lista (a nota está em "Notas de saída")
+  if (rascunhos.some((r) => r.estado === 'concluida')) { const notas = NFS.lista(loja.id).notas; rascunhos = rascunhos.map((r) => { const h = NFE.homologadaLa(r, notas); return h ? { ...r, homologadaLa: h, temXml: true } : r; }); }
   res.json({ cadastros: cad, erroCadastros: NFE.erroCadastros(loja.id), rascunhos, parceiros: NFE.listaParceiros(loja.id).slice(0, 10), robo, podeRobo: COL.ativo(), estoque });
 });
 app.use('/api/nfe', (req, res, next) => (req.method === 'GET' || req.get('X-Painel') === '1' ? next() : res.status(403).json({ erro: 'Pedido inválido.' })));

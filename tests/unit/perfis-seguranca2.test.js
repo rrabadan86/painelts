@@ -23,7 +23,8 @@ const CHAVE_IA = 'sk-ant-api03-' + 'q'.repeat(40) + 'QQ77';
 const CPF_CUPOM = '39053344705', NOME_CUPOM = 'MARIA CUPOM TESTE';
 const CPF_FID = '52998224725', NOME_FID = 'JOANA FIDELIDADE TESTE';
 const MARCA_L2 = 'MARCAL2ZQ'; // aparece só nos dados da loja l2 (franqueado de l1 nunca pode receber)
-const CUSTO = 123.45;
+// 3 casas: nunca coincide com um valor de venda (R$ 123,45 apareceu numa venda fictícia de 02/12/2026 e o PERF-04 acusou vazamento sem haver)
+const CUSTO = 123.457;
 const ORC_ID = 'abcdefabcdef', ESP_ID = 'eeeeeeeeeeee';
 
 let srv, col, colegas = [], euVend = '';

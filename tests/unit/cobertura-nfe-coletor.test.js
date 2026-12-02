@@ -243,14 +243,15 @@ test('COL-06: todo resultado que o robô da NF-e grava usa só os campos que o p
     assert.ok(chamadas.some((ks) => ks.includes(k)), `o robô grava ${k}`);
   }
   // a nota emitida leva número, série, chave e protocolo (o que o painel guarda); a venda devolve as regras por produto
-  assert.match(py, /return \{ status: x\.saida\.status, numero: x\.saida\.numeroNota, serie: x\.saida\.serie, chave: d\.chave \|\| '', protocolo: d\.protocolo \|\| ''/);
+  assert.match(py, /return \{ status: x\.saida\.status, numero: x\.saida\.numeroNota, serie: x\.saida\.serie, chave: d\.chave\|\|'', protocolo: d\.protocolo\|\|''/);
   assert.match(py, /gravar\(\{"ok": True, "emitida": True, "nota": r, "nfe": nf\}\)/);
 });
 
 // ======================================= COL-03: nada grava fora dos fluxos aprovados =======================================
 test('COL-03: nenhum robô clica em Concluir, Homologar, Salvar ou Finalizar fora dos fluxos aprovados (NF-e e inventário), e esses só gravam depois do teste', () => {
   const arqs = fs.readdirSync(COLETOR).filter((f) => f.endsWith('.py'));
-  const GRAVA = /\.formCadastrar\(\)|\.salvarRascunho\(\)|enviarSefaz\(|clicar_visivel\(page, "Salvar"\)/g;
+  // NFE-HOMOLOG-01: o Homologar é o botão da tela + a confirmação da janela (BOTAO_HOMOLOGAR_JS / CONFIRMAR_HOMOLOGAR_JS)
+  const GRAVA = /\.formCadastrar\(\)|\.salvarRascunho\(\)|enviarSefaz\(|evaluate\(BOTAO_HOMOLOGAR_JS\)|evaluate\(CONFIRMAR_HOMOLOGAR_JS|clicar_visivel\(page, "Salvar"\)/g;
   const BOTAO = /(click|clicar\w*|get_by_role|get_by_text|text=|innerText)[^\n]*\b(Salvar|Concluir|Homologar|Finalizar|Excluir|Gravar|Transmitir|Emitir)\b/;
   const codigo = (s) => s.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   const funcoes = (s) => [...s.matchAll(/^def (\w+)\(/gm)].map((m, i, a) => ({ nome: m[1], ini: m.index, fim: i + 1 < a.length ? a[i + 1].index : s.length }));
@@ -266,7 +267,7 @@ test('COL-03: nenhum robô clica em Concluir, Homologar, Salvar ou Finalizar for
   }
   // os únicos pontos que gravam (lista conferida: cada um tem a revisão do painel antes)
   assert.deepEqual(pontos, {
-    'nextsoft_nfe.py': ['homologar', 'devolucao', 'parceiro', 'emitir_venda', 'main'],
+    'nextsoft_nfe.py': ['homologar', 'homologar', 'devolucao', 'parceiro', 'emitir_venda', 'main'],
     'nextsoft_inventario.py': ['main'],
   });
   // em cada fluxo, o "parei antes" do teste (return 0) vem antes do ponto que grava

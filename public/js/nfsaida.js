@@ -121,7 +121,7 @@
       bt.addEventListener('click', () => { aberto = !aberto; pintar(); });
       // a lista mostra só o que ainda pede atenção: nota emitida que já tem DANFE/XML vai para "Notas de saída";
       // teste que já virou nota (ou venceu as 2 horas) some
-      const ras = ((info && info.rascunhos) || []).filter((r) => (r.estado === 'autorizada' ? !r.temXml : r.estado === 'teste' ? !r.emitidaEm && Date.now() - Date.parse(r.fim || r.em) < 2 * 3600e3 : true));
+      const ras = ((info && info.rascunhos) || []).filter((r) => (r.homologadaLa ? false : r.estado === 'autorizada' ? !r.temXml : r.estado === 'teste' ? !r.emitidaEm && Date.now() - Date.parse(r.fim || r.em) < 2 * 3600e3 : true));
       box.replaceChildren(...[
         h('div', { class: 'nfe-topo' }, bt, h('small', { class: 'muted' }, 'Para emitir pelo painel: o robô testa a nota no AppNext (sem salvar), você confere o total e clica em "Emitir NF-e" — ele conclui e transmite à SEFAZ. Se preferir, "Só salvar rascunho" deixa a nota no AppNext para transmitir lá.')),
         info && info.erroGeral ? h('div', { class: 'notice err mt' }, info.erroGeral) : null,
