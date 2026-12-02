@@ -371,3 +371,17 @@ test.describe('regras', () => {
     await expect(bloco.locator('input.vl-val').first()).not.toHaveValue('');
   });
 });
+
+test('NFE-LISTA-02: "Notas pedidas ao robô" só mostra os pedidos de hoje e de ontem (na fila, sempre)', async ({ page }) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.nfeRasVisiveis);
+  const ids = await page.evaluate(() => {
+    const agora = Date.parse('2026-12-02T15:00:00Z'); // 12:00 em Brasília
+    const r = (id, em, estado) => ({ id, em, estado, parceiro: {}, itens: [] });
+    return TS.nfeRasVisiveis([
+      r('hoje', '2026-12-02T14:00:00Z', 'erro'), r('ontem-cedo', '2026-12-01T03:30:00Z', 'ok'), // 00:30 de 01/12 em Brasília
+      r('anteontem-noite', '2026-12-01T02:30:00Z', 'erro'), // 23:30 de 30/11 em Brasília: fora
+      r('velho-rascunho', '2026-11-19T18:00:00Z', 'ok'), r('velho-fila', '2026-11-19T18:00:00Z', 'na_fila'),
+    ], agora).map((x) => x.id);
+  });
+  expect(ids).toEqual(['hoje', 'ontem-cedo', 'velho-fila']);
+});
