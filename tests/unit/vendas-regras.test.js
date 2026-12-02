@@ -371,7 +371,7 @@ test('VEN-12: Resumo de outubro inteiro → "vs. set/26" e "vs. out/25" com as d
 test('VEN-12: Resumo de 28 dias → contra os 28 dias anteriores e os mesmos dias da semana do ano anterior', () => {
   const v = resumo((TS) => { TS.state.f.preset = 'custom'; TS.state.f.de = dia('2026-11-10'); TS.state.f.ate = dia('2026-11-16'); });
   // 10 a 16/11/2026 = 200; 7 dias antes (03 a 09/11) = 0 → some; 364 dias antes (11 a 17/11/2025) = 100
-  assert.deepStrictEqual(v.map((x) => x.txt), ['+100% · ano']);
+  assert.deepStrictEqual(v.map((x) => x.txt), ['+100% vs. 11/11 a 17/11/25'], 'CMP-DATA-01: as datas no texto da linha');
   assert.match(v[0].title, /364 dias antes/);
   assert.match(v[0].title, /11\/11\/2025 a 17\/11\/2025/);
 });
@@ -379,8 +379,16 @@ test('VEN-12: Resumo de 28 dias → contra os 28 dias anteriores e os mesmos dia
 test('VEN-12: Resumo do mês atual → contra o mesmo período do mês anterior e do ano anterior', () => {
   const v = resumo((TS) => TS.aplicarPreset('mes'));
   // 01 a 20/11/2026 = 300; 01 a 20/10/2026 = 500 (10/10 e 15/10); 364 dias antes (02 a 21/11/2025) = 100
-  assert.deepStrictEqual(v.map((x) => x.txt), ['-40% vs. mês anterior', '+200% · ano']);
+  assert.deepStrictEqual(v.map((x) => x.txt), ['-40% vs. 01/10 a 20/10', '+200% vs. 02/11 a 21/11/25']);
   assert.match(v[0].title, /01\/10\/2026 a 20\/10\/2026/, 'só até o último dia com vendas (20/11 → 20/10)');
+});
+
+test('CMP-DATA-01: um dia só mostra o dia da semana e a data comparada (o "ano" é 364 dias antes: terça com terça)', () => {
+  // print do dono de 02/12/2026: "Hoje · 01/12/2026" (terça) dizia "+158% · ano", e a conta era contra terça 02/12/2025
+  const v = resumo((TS) => { TS.state.f.preset = 'custom'; TS.state.f.de = dia('2026-11-10'); TS.state.f.ate = dia('2026-11-10'); });
+  // 10/11/2026 (terça) = 200; o dia anterior (09/11) não vendeu e some; 364 dias antes = terça 11/11/2025 = 100
+  assert.deepStrictEqual(v.map((x) => x.txt), ['+100% vs. ter 11/11/25']);
+  assert.match(v[0].title, /364 dias antes/, 'a explicação continua no title');
 });
 
 // ======================================= APP-08 =======================================

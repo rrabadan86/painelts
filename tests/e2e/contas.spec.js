@@ -129,7 +129,7 @@ test('Período "28 dias" e "vs. ano anterior" pelos mesmos dias da semana', asyn
   const fat = page.locator('main .heroi-col', { hasText: 'Faturamento' }).first();
   await expect(fat.locator('.kpi-vars')).toBeVisible({ timeout: 20000 });
   const linhas = await fat.locator('.kpi-vars > span').evaluateAll((xs) => xs.map((x) => [x.textContent, x.title]));
-  expect(linhas.some(([t, d]) => /· 28 dias$/.test(t) && /^vs\. 28 dias anteriores · comparado com \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}$/.test(d))).toBe(true);
+  expect(linhas.some(([t, d]) => /vs\. \d{2}\/\d{2}(?:\/\d{2})? a \d{2}\/\d{2}(?:\/\d{2})?$/.test(t) && /^vs\. 28 dias anteriores · comparado com \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}$/.test(d))).toBe(true);
 });
 
 test('Regras da loja: piso de dias da meta e mínimo de atendimentos da premiação aparecem com explicação', async ({ page }, info) => {
