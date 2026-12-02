@@ -655,6 +655,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 |---|---|---|---|---|
 | APP-01 | Dados guardados no aparelho (ver SEG-16) | `main.js` | `guardados.spec`; `tests/perfis/seguranca-dados.spec.js` (a mesma regra do SEG-16) | ✅ |
 | APP-02 | Servidor responde 304 quando nada mudou (também na apresentação) | `server.js`; `main.js` | `servidor-app.test.js` (3 testes); `atualizacao.spec.js` | ✅ |
+| CARGA-01 | Quem pede o pacote de `/api/dados` enquanto ele está sendo montado espera essa mesma montagem (pedido do dono, 02/12/2026: "aguenta 100 usuários?"; logo depois de reiniciar, 100 aberturas simultâneas levavam 4,1 s e 670 MB, 300 levavam 11 s e 1,8 GB; agora 0,8 s/204 MB e 2,3 s/244 MB). O registro da montagem não leva o nome da pessoa | `server.js` (`pacote`, `montando`, `montarPacote`) | `servidor-app.test.js` CARGA-01 (30 pedidos ao mesmo tempo → 1 montagem) | ✅ |
 | APP-03 | Compressão brotli/gzip | `server.js` | `servidor-app.test.js` (3 testes) | ✅ |
 | APP-04 | Erro de rede: espera, tenta de novo, mensagem em português | `core.js` `erroDeRede`/`esperarVisivel` | `ia.spec`; `guardados.spec`; `etapa5-diversos.test.js` | ✅ — corrigido, ver M-04 |
 | APP-05 | `TS.aoConfirmar`: aplica ao sair do campo | `main.js` | `esc` "digitar a hora inteira"; `etapa5-diversos.test.js` | ✅ |
@@ -958,8 +959,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 90 | 87 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 69 | 68 | 1 | 0 |
-| **Total** | **623** | **608 (98%)** | **15 (2%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 70 | 69 | 1 | 0 |
+| **Total** | **624** | **609 (98%)** | **15 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
