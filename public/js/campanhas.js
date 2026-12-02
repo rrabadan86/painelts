@@ -76,7 +76,11 @@
   // ---------- critérios ----------
   const SEGS = [['vip', 'VIP'], ['fiel', 'Fiéis'], ['sumido', 'Sumidos'], ['repor', 'Hora de repor'], ['vence', 'Pontos vencendo'], ['novo', 'Novos do mês'], ['uma', 'Uma compra só']];
   const BASE_INTEIRA = 0.3; // acima disto da base com celular, a campanha avisa (decisão do dono)
-  const PADRAO = { ptsMin: '', ptsMax: '', venceDias: '', produto: '', produtos: [], grupo: '', compraDias: '', compraVezes: '', ausMin: '', ausMax: '', visMin: '', visMax: '', compraDe: '', compraAte: '', aniv: '', segs: [], rfm: [], tipos: [], vendedora: '', lojaPref: '', cidade: '', semContato: 30 };
+  const PADRAO = { ptsMin: '', ptsMax: '', venceDias: '', produto: '', produtos: [], grupo: '', compraDias: '', compraVezes: '', ausMin: '', ausMax: '', visMin: '', visMax: '', compraDe: '', compraAte: '', aniv: [], segs: [], rfm: [], tipos: [], vendedora: [], lojaPref: [], cidade: [], semContato: 30 };
+  // CAMP-MULTI-01 (pedido do dono, 02/12/2026): aniversário, vendedora, loja preferida e cidade aceitam mais de uma escolha
+  // (entra quem atende a qualquer uma delas). Campanha antiga guardou um texto só: vira lista de um.
+  const listaF = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map(String).filter(Boolean);
+  TS.campListaFiltro = listaF;
   // tipo de chá pela família do grupo de venda: "CHÁ PRETO AROMATIZADO" e "CHÁ PRETO PURO" → "Chá preto"
   const NAO_TIPO = /ACESS|ENVASAD|ALIMENT|TEA ROOM|TEA MOMENT|CONSUM|MATERIA|SACH|FIDELIDADE|KIT|PRESENTE|EMBALA|LATA|MINITIN|ESPA[ÇC]O GOURMET|COSM/i;
   /** nomes dos motivos do Resumo diário (os mesmos da tela Clientes → Hoje) */
@@ -108,7 +112,8 @@
     const isoOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
     const perDe = isoOk(f.compraDe) ? TS.isoToDay(f.compraDe) : null, perAte = isoOk(f.compraAte) ? TS.isoToDay(f.compraAte) : null;
     const mesHoje = +TS.hojeSP().slice(5, 7); // mês de Brasília (a mesma conta roda no servidor, que pode estar em outro fuso)
-    const mesAniv = f.aniv === 'atual' ? mesHoje : f.aniv === 'proximo' ? (mesHoje % 12) + 1 : num(f.aniv);
+    const mesesAniv = new Set(listaF(f.aniv).map((a) => (a === 'atual' ? mesHoje : a === 'proximo' ? (mesHoje % 12) + 1 : num(a))).filter(Boolean));
+    const vendF = listaF(f.vendedora), lojaF = listaF(f.lojaPref), cidF = new Set(listaF(f.cidade));
     const out = [];
     for (const c of A().universo()) {
       if (!c.wpp || fora.has(c.cpf)) continue;
@@ -126,18 +131,19 @@
       if (num(f.visMax) != null && (c.visitas || 0) > num(f.visMax)) continue;
       // comprou no período (pedido do dono, 24/11/2026): pelo menos uma compra com CPF entre as duas datas (inclusive)
       if (perDe != null || perAte != null) { if (!(c.cupons || []).some((k) => k.day != null && (perDe == null || k.day >= perDe) && (perAte == null || k.day <= perAte))) continue; }
-      if (mesAniv && !(c.nascimento && +c.nascimento.slice(5, 7) === mesAniv && !TS.nomeMsgDe(c))) continue; // o WhatsApp é de outra pessoa: o aniversário não é dela
+      if (mesesAniv.size && !(c.nascimento && mesesAniv.has(+c.nascimento.slice(5, 7)) && !TS.nomeMsgDe(c))) continue; // o WhatsApp é de outra pessoa: o aniversário não é dela
       if (f.segs && f.segs.length && !f.segs.some((t) => c.tags && c.tags.has(t))) continue;
       if (f.rfm && f.rfm.length && !(c.rfm && f.rfm.includes(c.rfm.g))) continue;
       if (f.tipos && f.tipos.length && !f.tipos.some((t) => familiasDe(c).has(t))) continue;
-      if (f.vendedora && c.vendedora !== f.vendedora) continue;
-      if (f.lojaPref) {
+      if (vendF.length && !vendF.includes(c.vendedora)) continue;
+      if (lojaF.length) {
         const pr = TS.lojasDoCliente(c).pref;
         if (!pr) continue;
-        if (f.lojaPref === 'so' ? !(pr.nossa && TS.lojasDoCliente(c).lojas.filter((l) => l.compras).length === 1) : f.lojaPref === 'nossa' ? !pr.nossa : f.lojaPref === 'outra' ? pr.nossa : pr.nome !== f.lojaPref) continue;
+        const ok = (lp) => (lp === 'so' ? pr.nossa && TS.lojasDoCliente(c).lojas.filter((l) => l.compras).length === 1 : lp === 'nossa' ? pr.nossa : lp === 'outra' ? !pr.nossa : pr.nome === lp);
+        if (!lojaF.some(ok)) continue;
       }
       // cidade do cadastro (pedido do dono, 24/11/2026): mesma chave da Lista de clientes (sem acento e sem caixa); '__sem' = sem cidade
-      if (f.cidade && TS.cidadeChave(c.cidade) !== f.cidade) continue;
+      if (cidF.size && !cidF.has(TS.cidadeChave(c.cidade))) continue;
       let qProd = null;
       if (prodOk || grupoId >= 0) {
         qProd = 0;
@@ -683,6 +689,12 @@
     const modelos = A().modelos();
     const campo = (rot, el, dica) => h('label', { class: 'cp-campo' }, h('span', null, rot, dica ? TS.dica(dica) : null), el);
     const inp = (k, ph, tipo = 'number') => { const i = h('input', { class: 'f-input', type: tipo, placeholder: ph, value: f[k] ?? '', min: tipo === 'number' ? 0 : null }); i.addEventListener('input', () => { f[k] = i.value; atualizar(); }); return i; };
+    // várias escolhas (CAMP-MULTI-01): a mesma caixa de marcar da Lista de clientes; vazio = qualquer um
+    const multi = (k, opcoes, vazio) => {
+      const sel = new Set(listaF(f[k]));
+      f[k] = [...sel];
+      return TS.multiSelect({ key: 'camp-' + k, options: opcoes.map(([v, t]) => [t, String(v)]), selected: sel, placeholder: vazio, desmarcado: true, onChange: (s) => { f[k] = [...s]; atualizar(); } });
+    };
     const sel = (k, opcoes) => { const s = h('select', { class: 'f-input' }, ...opcoes.map(([v, t]) => h('option', { value: v, selected: String(f[k]) === String(v) || null }, t))); s.addEventListener('change', () => { f[k] = s.value; atualizar(); }); return s; };
     const nome = h('input', { class: 'f-input', placeholder: 'Ex.: Pontos vencendo em dezembro', value: base ? base.nome + (editando || base.copia || base.pronta ? '' : ' (cópia)') : '' });
     // campanha nova: modelo neutro (o de "Pontos vencendo" supunha um critério de pontos que a campanha nova não tem)
@@ -897,10 +909,10 @@
         linha('Já fez de', num_('visMin', 'mín.'), 'a', num_('visMax', 'máx.'), 'compras', TS.dica('Cupons com CPF em todo o histórico.')),
         linha('Comprou entre', dataF('compraDe'), 'e', dataF('compraAte'), TS.dica('Entra quem fez pelo menos uma compra com CPF entre as duas datas (inclusive). Preencha só uma para "desde" ou "até". Ex.: quem comprou na Black Friday do ano passado. Numa campanha recorrente as datas não andam sozinhas.'))),
       bloco('Perfil', ['aniv', 'vendedora', 'lojaPref', 'cidade'],
-        linha('Faz aniversário em', sel('aniv', [['', 'qualquer mês'], ['atual', 'mês atual'], ['proximo', 'próximo mês'], ...MESES]), TS.dica('"Mês atual" e "Próximo mês" acompanham a data nas campanhas recorrentes.')),
-        linha('Mais atendido por', sel('vendedora', [['', 'qualquer vendedora'], ...vendedoras.map((v) => [v, v])])),
-        linha('Compra mais em', sel('lojaPref', [['', 'qualquer loja'], ['nossa', lojaNome], ['so', `Só ${lojaNome.replace(/^Esta loja/, 'nesta loja')} (não compra em outra)`], ['outra', 'outra loja da rede'], ...lojasRede.map((l) => [l, l])]), TS.dica('Loja onde o cliente mais comprou nos últimos 12 meses (esta loja pelas vendas; as outras pelas compras lançadas no FIXE). "Só nesta loja": não tem compra em outra loja da rede nesse período.')),
-        linha('Mora em', sel('cidade', [['', 'qualquer cidade'], ...cidOpc.cidades.map(([k, nome]) => [k, `${nome} (${fmt.int(cidOpc.cidadeQtd.get(k) || 0)})`]), ...(cidOpc.semCidade ? [[TS.SEM_CIDADE, `sem cidade no cadastro (${fmt.int(cidOpc.semCidade)})`]] : [])]), TS.dica('Cidade do cadastro do cliente no FIXE (maiúsculas e acentos não importam: "TORRES" e "Torres" são a mesma). Quem não tem cidade cadastrada fica em "sem cidade no cadastro". Para pegar quem compra numa loja, use "Compra mais em", que vem das vendas e não depende do cadastro.'))),
+        linha('Faz aniversário em', multi('aniv', [['atual', 'mês atual'], ['proximo', 'próximo mês'], ...MESES], 'qualquer mês'), TS.dica('Marque um ou mais meses: entra quem faz aniversário em qualquer um deles. "Mês atual" e "Próximo mês" acompanham a data nas campanhas recorrentes.')),
+        linha('Mais atendido por', multi('vendedora', vendedoras.map((v) => [v, v]), 'qualquer vendedora'), TS.dica('Marque uma ou mais: entra quem é mais atendido por qualquer uma delas.')),
+        linha('Compra mais em', multi('lojaPref', [['nossa', lojaNome], ['so', `Só ${lojaNome.replace(/^Esta loja/, 'nesta loja')} (não compra em outra)`], ['outra', 'outra loja da rede'], ...lojasRede.map((l) => [l, l])], 'qualquer loja'), TS.dica('Marque uma ou mais: entra quem atende a qualquer uma. Loja onde o cliente mais comprou nos últimos 12 meses (esta loja pelas vendas; as outras pelas compras lançadas no FIXE). "Só nesta loja": não tem compra em outra loja da rede nesse período.')),
+        linha('Mora em', multi('cidade', [...cidOpc.cidades.map(([k, nome]) => [k, `${nome} (${fmt.int(cidOpc.cidadeQtd.get(k) || 0)})`]), ...(cidOpc.semCidade ? [[TS.SEM_CIDADE, `sem cidade no cadastro (${fmt.int(cidOpc.semCidade)})`]] : [])], 'qualquer cidade'), TS.dica('Marque uma ou mais: entra quem mora em qualquer uma. Cidade do cadastro do cliente no FIXE (maiúsculas e acentos não importam: "TORRES" e "Torres" são a mesma). Quem não tem cidade cadastrada fica em "sem cidade no cadastro". Para pegar quem compra numa loja, use "Compra mais em", que vem das vendas e não depende do cadastro.'))),
       bloco('Segmentos', ['segs'], h('small', { class: 'muted' }, 'Entra quem estiver em qualquer um dos marcados. "Hora de repor" + um tipo de chá = a régua de recompra daquele tipo. Passe o mouse (ou toque) em cada um para ver a regra.'),
         segBox, h('small', { class: 'muted cp-seg-dica', 'data-dica': 'primeira' }, '"Uma compra só" é quem comprou uma vez e sumiu há 30 dias ou mais; "Novos do mês" é a primeira compra neste mês. Para a primeira compra de outro período (ex.: quem comprou pela primeira vez em novembro), use em Frequência "Já fez de 1 a 1 compras" e "Comprou entre" as datas.')),
       rfmBox ? bloco('Grupo do cliente (RFM)', ['rfm'], h('small', { class: 'muted' }, 'Pelo comportamento: recência, frequência e valor nos últimos 12 meses. Entra quem estiver em qualquer um dos marcados.'), rfmBox) : null,
@@ -916,7 +928,10 @@
         ausMin: () => (f.ausMin !== '' || f.ausMax !== '' ? `sem comprar ${f.ausMin || 0}${f.ausMax !== '' ? '–' + f.ausMax : '+'} dias` : ''),
         compraDe: () => (f.compraDe || f.compraAte ? `comprou ${f.compraDe ? 'de ' + fmt.date(f.compraDe) : ''}${f.compraAte ? ' até ' + fmt.date(f.compraAte) : ''}`.replace('comprou  até', 'comprou até') : ''),
         visMin: () => (f.visMin !== '' || f.visMax !== '' ? `${f.visMin || 0}${f.visMax !== '' ? '–' + f.visMax : '+'} compras` : ''),
-        aniv: () => (f.aniv ? 'aniversário' : ''), vendedora: () => f.vendedora || '', lojaPref: () => (f.lojaPref ? 'loja preferida' : ''), cidade: () => (f.cidade ? (f.cidade === TS.SEM_CIDADE ? 'sem cidade' : (cidOpc.cidadeNome.get(f.cidade) || f.cidade)) : ''),
+        aniv: () => { const a = listaF(f.aniv); return a.length ? `aniversário: ${a.map((m) => (m === 'atual' ? 'mês atual' : m === 'proximo' ? 'próximo mês' : (MESES.find(([v]) => String(v) === m) || [, m])[1])).join(', ')}` : ''; },
+        vendedora: () => listaF(f.vendedora).join(', '),
+        lojaPref: () => { const n = listaF(f.lojaPref).length; return n ? (n === 1 ? 'loja preferida' : `${n} lojas preferidas`) : ''; },
+        cidade: () => listaF(f.cidade).map((c) => (c === TS.SEM_CIDADE ? 'sem cidade' : (cidOpc.cidadeNome.get(c) || c))).join(', '),
         segs: () => f.segs.map((k) => (SEGS.find(([x]) => x === k) || [, k])[1]).join(', '),
         rfm: () => (TS.RFM ? f.rfm.map((k) => (TS.RFM.por[k] || { nome: k }).nome).join(', ') : ''),
         tipos: () => f.tipos.join(', '),

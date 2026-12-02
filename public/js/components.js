@@ -9,7 +9,9 @@
   // O popup continua aberto enquanto a pessoa marca: a tela é redesenhada a cada mudança,
   // então guardamos qual filtro estava aberto (e a busca/rolagem) e reabrimos o novo igual.
   let msAberto = null; // { key, q, scroll, nenhum }
-  TS.multiSelect = function ({ label, options, selected, onChange, placeholder = 'Todos', key }) {
+  // desmarcado: true (CAMP-MULTI-01, filtros das Campanhas) — vazio aparece com tudo desmarcado e marcar ESCOLHE (o padrão,
+  // da Lista de clientes, mostra "sem filtro" com tudo marcado e o primeiro clique desmarca)
+  TS.multiSelect = function ({ label, options, selected, onChange, placeholder = 'Todos', key, desmarcado = false }) {
     const chave = key || label || placeholder;
     const wrap = h('div', { class: 'ms' });
     const btnText = h('span');
@@ -18,18 +20,18 @@
     const list = h('div', { class: 'ms-list', role: 'listbox' });
     let nenhum = false; // depois de "Limpar": mostra tudo desmarcado (o filtro continua "todos" até marcar algo)
     const todos = () => options.map(([, v]) => v);
-    const marcado = (v) => (nenhum ? false : !selected.size || selected.has(v));
+    const marcado = (v) => (desmarcado ? selected.has(v) : nenhum ? false : !selected.size || selected.has(v));
     const guardar = () => { msAberto = { key: chave, q: search.value, scroll: list.scrollTop, nenhum }; };
     const pop = h('div', { class: 'ms-pop' },
       options.length > 7 ? search : null,
       h('div', { class: 'ms-actions' },
-        h('button', { class: 'link-btn', type: 'button', onclick: () => { nenhum = false; const mudou = selected.size > 0; selected.clear(); refresh(mudou); } }, 'Marcar todos'),
+        desmarcado ? null : h('button', { class: 'link-btn', type: 'button', onclick: () => { nenhum = false; const mudou = selected.size > 0; selected.clear(); refresh(mudou); } }, 'Marcar todos'),
         h('button', { class: 'link-btn', type: 'button', onclick: () => { nenhum = true; const mudou = selected.size > 0; selected.clear(); refresh(mudou); } }, 'Limpar')),
       list);
     wrap.append(btn, pop);
 
     function paintBtn() {
-      if (!selected.size || selected.size === options.length) { btnText.textContent = placeholder; btnText.className = 'muted'; }
+      if (!selected.size || (!desmarcado && selected.size === options.length)) { btnText.textContent = placeholder; btnText.className = 'muted'; }
       else if (selected.size === 1) { const o = options.find(([, v]) => selected.has(v)); btnText.textContent = o ? o[0] : '1 selecionado'; btnText.className = ''; }
       else { btnText.textContent = `${selected.size} selecionados`; btnText.className = ''; }
     }
@@ -42,6 +44,7 @@
         const cb = h('input', { type: 'checkbox' });
         cb.checked = marcado(val);
         cb.addEventListener('change', () => {
+          if (desmarcado) { if (cb.checked) selected.add(val); else selected.delete(val); refresh(true); return; }
           // parte do que está marcado na tela
           const atual = new Set(nenhum ? [] : selected.size ? selected : todos());
           cb.checked ? atual.add(val) : atual.delete(val);
@@ -56,7 +59,7 @@
       list.scrollTop = sc;
     }
     function refresh(changed) {
-      if (selected.size === options.length) selected.clear();
+      if (!desmarcado && selected.size === options.length) selected.clear();
       paintBtn(); paintList();
       if (changed) { if (wrap.classList.contains('open')) guardar(); onChange(selected); }
     }
