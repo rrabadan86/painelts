@@ -245,6 +245,17 @@ async function pacote(lojas, force, perfilDados = 'completo', desde = null) {
   const stale = entradas.map((e) => e.stale).filter(Boolean).join(' | ') || null;
   const at = Math.min(...entradas.map((e) => e.at));
   if (pc && pc.k === k) return { buf: pc.buf || null, gz: pc.gz, br: pc.br, etag: pc.etag, at, stale };
+  // CARGA-01 (02/12/2026): quem chega enquanto o mesmo pacote está sendo montado espera essa montagem, em vez de montar outro
+  // (logo depois de reiniciar, 100 aberturas ao mesmo tempo levavam 4 s e 300 levavam 11 s e 1,8 GB de memória)
+  const voo = chave + '\n' + k;
+  if (!montando.has(voo)) montando.set(voo, montarPacote(lojas, entradas, metaCfgs, perfilDados, desde, chave, k).finally(() => montando.delete(voo)));
+  const r = await montando.get(voo);
+  return { ...r, at, stale };
+}
+const montando = new Map(); // chave do pacote + versão dos dados -> montagem em andamento
+async function montarPacote(lojas, entradas, metaCfgs, perfilDados, desde, chave, k) {
+  const CEL = require('./src/celulares');
+  const t0 = Date.now();
   let data = lojas.length === 1 ? { ...entradas[0].raw } : juntar(entradas.map((e) => e.raw));
   // o número vinculado pelo painel substitui o do FIXE: tela, robô (zapauto) e Lista de espera leem daqui
   data.clientes = CEL.aplicar(data.clientes, Object.assign({}, ...lojas.map((l) => CEL.ler(l.id))));
@@ -264,7 +275,9 @@ async function pacote(lojas, force, perfilDados = 'completo', desde = null) {
     : [null, null];
   const etag = '"' + crypto.createHash('sha1').update(buf).digest('base64').slice(0, 27) + '"';
   lruSet(packCache, chave, { k, buf: gz ? null : buf, gz, br, etag }, 120);
-  return { buf, gz, br, etag, at, stale };
+  // sem nome de pessoa: só as lojas, o tipo de dados (o vendedor fica de fora) e o "desde"
+  console.log(`[dados] pacote montado (${lojas.map((l) => l.id).join(',')} · ${perfilDados.split(':')[0]}${desde ? ' · desde ' + desde : ''}) em ${Date.now() - t0} ms`);
+  return { buf, gz, br, etag };
 }
 
 // fotos de produto vêm direto do site da Tea Shop: só imagens (img-src) e só destes servidores (src/site.js)

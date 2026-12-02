@@ -21,6 +21,7 @@ const BASE = `http://127.0.0.1:${PORTA}`;
 const SENHA = 'senha-teste-123';
 let srv;
 const cookies = {};
+const saida = []; // o que o servidor escreveu no console (CARGA-01 conta as montagens do pacote)
 
 /** pedido HTTP cru (o fetch do Node descomprime sozinho; aqui o teste vê os bytes e os cabeçalhos como chegaram) */
 function cru(url, headers = {}, method = 'GET') {
@@ -56,9 +57,10 @@ before(async () => {
     usuarios: { chefe: { senha, perfil: 'admin', lojas: ['*'], ativo: true }, dono: { senha, perfil: 'franqueado', lojas: ['l1'], ativo: true } },
   }));
   await planilhaClientes(40); // pacote com mais de 1 KB: sai comprimido
-  srv = spawn(process.execPath, ['server.js'], { cwd: RAIZ, stdio: ['ignore', 'ignore', 'pipe'],
+  srv = spawn(process.execPath, ['server.js'], { cwd: RAIZ, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PORT: String(PORTA), DATA_DIR: DADOS, CONFIG_FILE, SESSION_SECRET: 'teste-servidor-app', NODE_ENV: 'test', IA_FALSO: '1', PAINEL_AMBIENTE: '',
       ZAP_URL: '', ZAP_TOKEN: '', COLETOR_URL: '', COLETOR_TOKEN: '', GITHUB_TOKEN: '', UPLOAD_TOKEN: '', COOKIE_SECURE: '' } });
+  srv.stdout.on('data', (x) => saida.push(...String(x).split('\n').filter(Boolean)));
   await require('./_subir')(srv, BASE);
   let ip = 30;
   for (const nome of ['chefe', 'dono']) {
@@ -70,6 +72,26 @@ before(async () => {
 after(async () => {
   if (srv) { const fim = new Promise((ok) => srv.once('exit', ok)); srv.kill(); await fim; }
   fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); // dados temporários do teste: apaga
+});
+
+// ============================================ CARGA-01 ============================================
+test('CARGA-01: 30 pessoas abrindo ao mesmo tempo esperam a mesma montagem do pacote (não montam 30)', async () => {
+  // pacote ainda não montado: um "desde" que nenhum outro teste pede
+  const url = '/api/dados?loja=l1&desde=2020-02-03';
+  const antes = saida.length;
+  const rs = await Promise.all(Array.from({ length: 30 }, () => cru(url, { Cookie: cookies.dono, 'Accept-Encoding': 'br' })));
+  assert.ok(rs.every((r) => r.status === 200), 'todas recebem os dados');
+  assert.strictEqual(new Set(rs.map((r) => r.headers.etag)).size, 1, 'o mesmo pacote para todas');
+  assert.ok(rs.every((r) => r.corpo.equals(rs[0].corpo)));
+  await new Promise((ok) => setTimeout(ok, 200)); // o console chega ao teste um pouco depois
+  const montagens = saida.slice(antes).filter((l) => l.includes('pacote montado') && l.includes('desde 2020-02-03'));
+  assert.strictEqual(montagens.length, 1, montagens.join('\n'));
+  assert.doesNotMatch(montagens[0], /dono/, 'o registro não leva o nome da pessoa');
+  // depois de pronto, quem chega usa o guardado (nenhuma montagem nova)
+  const r = await cru(url, { Cookie: cookies.dono, 'Accept-Encoding': 'br' });
+  assert.strictEqual(r.status, 200);
+  await new Promise((ok) => setTimeout(ok, 200));
+  assert.strictEqual(saida.slice(antes).filter((l) => l.includes('desde 2020-02-03')).length, 1);
 });
 
 // ============================================ APP-02 ============================================
