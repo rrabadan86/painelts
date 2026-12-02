@@ -75,6 +75,41 @@ function criar(id, b, por, nome, estoque) {
   return { ok: s };
 }
 
+/**
+ * ESP-SUG-01 (decisão do dono, 02/12/2026): cliente anotado na Lista de espera com "Pedir no próximo pedido" (ele quer comprar)
+ * marca o produto com a ⭐ — qualquer produto, mesmo com estoque na loja, sem justificativa (o motivo é o cliente esperando).
+ * Já com estrela aberta: o pedido só se junta a ela (`espera`). Nunca leva nome nem telefone do cliente.
+ */
+function daEspera(id, cod, pid, por, estoque) {
+  cod = txt(cod, 30);
+  const it = ((estoque && estoque.itens) || []).find((i) => String(i.cod) === cod);
+  if (!it) return { erro: 'Produto não encontrado no estoque da loja.' };
+  const d = ler(id);
+  const aberta = d.itens.find((s) => s.st === 'aberta' && s.cod === cod);
+  if (aberta) { aberta.espera = [...new Set([...(aberta.espera || []), pid])]; gravar(id, d); return { ok: aberta, junto: true }; }
+  const s = { id: crypto.randomBytes(6).toString('hex'), cod, desc: it.desc, un: it.un || '', por, nome: 'Lista de espera', em: new Date().toISOString(),
+    recado: 'Cliente esperando na Lista de espera', justificativa: '', situacao: situacao(it), st: 'aberta', hist: [], decisao: null, origem: 'espera', espera: [pid] };
+  d.itens.push(s);
+  gravar(id, d);
+  return { ok: s };
+}
+/** o pedido da Lista de espera foi cancelado: sai das estrelas; a que nasceu da Lista de espera sai junto quando ninguém mais
+ *  espera o produto (nem foi pedido ainda). aindaEspera(cod) → outro cliente esperando o mesmo produto */
+function tirarEspera(id, pid, aindaEspera = () => false) {
+  const d = ler(id);
+  const saiu = [];
+  for (const s of d.itens) {
+    if (s.st !== 'aberta' || !(s.espera || []).includes(pid)) continue;
+    s.espera = s.espera.filter((x) => x !== pid);
+    if (s.origem === 'espera' && !s.espera.length && !s.aguardando && !aindaEspera(s.cod)) {
+      Object.assign(s, { st: 'retirada', fimEm: new Date().toISOString(), retiradaPor: 'Lista de espera (pedido cancelado)' });
+      saiu.push(s.cod);
+    }
+  }
+  gravar(id, d);
+  return { ok: saiu };
+}
+
 function retirar(id, sid, por, podeTodos) {
   const d = ler(id);
   const s = d.itens.find((x) => x.id === sid);
@@ -315,4 +350,4 @@ function comEstoque(itens, estoque, todos) {
   });
 }
 
-module.exports = { desfazerPedido, confirmarPedido, devolver, comEstoque, ler, situacao, precisaJustificar, buscar, criar, retirar, decidir, fechar, resultadoCarrinho, avaliarNotas, visto, lista, paraPedido, MOTIVOS, POUCO_KG };
+module.exports = { daEspera, tirarEspera, desfazerPedido, confirmarPedido, devolver, comEstoque, ler, situacao, precisaJustificar, buscar, criar, retirar, decidir, fechar, resultadoCarrinho, avaliarNotas, visto, lista, paraPedido, MOTIVOS, POUCO_KG };

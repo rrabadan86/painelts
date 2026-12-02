@@ -131,6 +131,7 @@
       ['Voltaram para comprar', 'Clientes avisados que compraram depois.'],
     ], [
       ['Posso avisar quem já recebeu outra mensagem?', 'Sim: o aviso de chegada foi pedido pelo cliente. Só "não quer mensagens" trava.'],
+      ['O que faz "⭐ Pedir no próximo pedido"?', 'Vem marcado: o cliente quer comprar, então o produto entra em Estoque → ⭐ Sugestões para quem faz o pedido (se já tiver estrela, o cliente se junta a ela). Desmarque quando ele só quer saber quando chega. Cancelar o pedido tira a estrela, se ninguém mais estiver esperando.'],
     ]],
     ['comissionamento', 'Equipe', 'Comissionamento', 'Metas, comissões, premiações e royalties do mês.', 'Admin, franqueado e gerente com a tela', [
       ['Vendas da meta', 'Chás e acessórios do mês, sem o Espaço Gourmet, com a barra até a meta e a marca de onde deveria estar hoje.'],
@@ -246,6 +247,7 @@
     ['sugestoes', 'Estoque', '⭐ Sugestões', 'Marque com uma estrela o produto que você quer no próximo pedido.', 'Toda a equipe (gerente com a tela)', [
       ['Situação', 'Tem, pouco ou acabou.'],
       ['Resposta', 'Quem faz o pedido decide; a resposta aparece aqui.'],
+      ['⏳ clientes esperando', 'Quantos clientes da Lista de espera aguardam o produto. A estrela de quem é "Lista de espera" veio de um pedido anotado com "Pedir no próximo pedido".'],
     ], []],
     ['dre', 'Resultado', 'Resultado (DRE)', 'A DRE da loja mês a mês: da receita bruta ao resultado líquido.', 'Admin, franqueado e gerente com a tela', [
       ['Receita bruta', 'Vendas pelo preço cheio (Loja e Espaço Gourmet). A taxa de serviço aparece à parte e fica fora.'],
