@@ -4507,3 +4507,16 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .cfg-usu-t tbody > tr.cfg-usu-grupo > td { display: block !important; grid-column: auto !important; }
   .cfg-usu-g-btn .badge { margin-left: 0; }
 }
+
+/* ---------- faixa de filtros e submenu presos ao rolar (computador; FIXO-01, pedido do dono de 02/12/2026) ----------
+   A faixa do período fica logo abaixo da barra do topo e o submenu do grupo (Estoque · Validade · Pedido…) logo abaixo dela.
+   O main.js mede as alturas (--faixa e --fixo = topo + faixa + submenu); o que já grudava na tela usa --fixo para não
+   ficar escondido atrás deles, e o scroll-padding faz o "ver na tabela ›" parar abaixo das barras. No celular nada muda. */
+@media (min-width: 861px) {
+  html { scroll-padding-top: calc(var(--fixo, 64px) + 8px); }
+  .sidebar { position: sticky; top: var(--barra, var(--topo, 64px)); z-index: 25; }
+  #content .submenu { position: sticky; top: var(--sub-top, var(--topo, 64px)); z-index: 20; background: var(--cream); padding-top: 4px; }
+  .inv-fixo { top: calc(var(--fixo, 100px) + 4px); }
+  .cp-dir { top: calc(var(--fixo, 98px) + 12px); }
+  .orc-lado { top: calc(var(--fixo, 0px) + 12px); }
+}

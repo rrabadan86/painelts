@@ -93,6 +93,7 @@
     if (state.page !== 'config' && !content.querySelector('.submenu')) { const sm = TS.subGrupo && TS.subGrupo(state.page); if (sm) content.prepend(sm); }
     TS.botoesExpandir && TS.botoesExpandir(content);
     TS.ajuda && TS.ajuda.marcarTitulo && TS.ajuda.marcarTitulo(content, state.page); // ⓘ da Ajuda ao lado do título (AJUDA-02)
+    TS.medirFixos && TS.medirFixos();
     if (g) restaurar(g);
     if (mesma) {
       window.scrollTo(0, y);
@@ -509,6 +510,22 @@
     if (t.scrollWidth > t.clientWidth + 2) document.body.classList.add('tabs-2l');
   }
   TS.ajustarTopo = ajustarTopo;
+  // FIXO-01 (pedido do dono, 02/12/2026): no computador a faixa de filtros e o submenu ficam presos ao rolar. Mede as alturas
+  // de verdade (a barra do topo pode ter 2 linhas; a faixa cresce com as etiquetas) e põe nas variáveis que o CSS usa.
+  function medirFixos() {
+    const raiz = document.documentElement.style;
+    if (mqGaveta.matches) { for (const v of ['--barra', '--sub-top', '--fixo']) raiz.removeProperty(v); return; }
+    const barra = document.querySelector('.topbar')?.offsetHeight || 64;
+    const sb = document.getElementById('sidebar');
+    const faixa = sb && getComputedStyle(sb).display !== 'none' ? sb.offsetHeight : 0;
+    const sub = content.querySelector('.submenu');
+    raiz.setProperty('--barra', barra + 'px');
+    raiz.setProperty('--sub-top', (barra + faixa) + 'px');
+    raiz.setProperty('--fixo', (barra + faixa + (sub ? sub.offsetHeight : 0)) + 'px');
+  }
+  TS.medirFixos = medirFixos;
+  window.addEventListener('resize', TS.debounce ? TS.debounce(medirFixos, 120) : medirFixos);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(() => medirFixos()); for (const el of [document.querySelector('.topbar'), document.getElementById('sidebar')]) if (el) ro.observe(el); }
   if (document.getElementById('tabs') && TS.sinalRolagem) TS.sinalRolagem(document.getElementById('tabs')); // borda esmaecida quando há abas escondidas
   window.addEventListener('resize', TS.debounce ? TS.debounce(ajustarTopo, 120) : ajustarTopo);
 

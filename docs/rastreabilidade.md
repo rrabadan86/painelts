@@ -117,6 +117,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | NFE-DEV-04 | Devolução sem o id da saída na resposta do AppNext (loja real, 30/11/2026: Nº 153 concluída e o robô parou): procura a saída concluída do mesmo fornecedor (id do parceiro), mesmo total, concluída nos últimos 30 min (data sem fuso = Brasília) e homologa só se houver exatamente uma | `coletor/nextsoft_nfe.py` `devolucao()`, `achar_saida_concluida` | `cobertura-nfe-coletor.test.js` NFE-DEV-04 | ✅ |
 | NFE-HOMOLOG-01 | Homologar como a pessoa (primeira NF-e de venda real, nº 73, 02/12/2026: chamar a transmissão por dentro deixou a saída CONCLUÍDA sem transmitir): botão Homologar da tela → confere o nº na janela "Deseja homologar NF-e nº N" (outro nº = Voltar, nada transmitido) → Homologar → espera "Homologada" ou a rejeição (até 2,5 min); sem resposta, manda conferir no AppNext e nunca pede de novo sozinho | `coletor/nextsoft_nfe.py` (`homologar`, `BOTAO_HOMOLOGAR_JS`, `CONFIRMAR_HOMOLOGAR_JS`, `AVISO_HOMOLOGAR_JS`) | `nfe-homologar.test.js` (AppNext de mentira: autoriza, outra nota, sem resposta, rejeição, já homologada); `cobertura-nfe-coletor` COL-03 | 🟡 (a transmissão real só se confirma na próxima NF-e emitida) |
 | NFE-HOMOLOG-02 | Nota que o robô deixou concluída e a pessoa homologou no AppNext sai de "Notas pedidas ao robô" quando o XML chega (mesmo destinatário, mesmo total, emitida no dia do pedido ou depois, uma só) | `src/nfe.js` (`homologadaLa`), `server.js` (`GET /api/nfe`), `nfsaida.js` | `nfe-homologar.test.js` NFE-HOMOLOG-02 | ✅ |
+| NFE-XML-02 | "↻ Buscar notas de hoje no AppNext" (Notas de saída) e "Já homologuei · buscar a nota" (linha concluída do robô) pedem ao coletor só o XML do dia; quem tem Notas fiscais, últimos 31 dias, auditado (pedido do dono, 02/12/2026) | `server.js` (`POST /api/nfe/buscar-xml`), `nfsaida.js` (`buscarXml`) | `etapa5-nfe-franquia.test.js` NFE-XML-02 | ✅ |
 | DEV-XML-01 | NF-e de devolução autorizada: o painel pede na hora ao coletor o XML do dia (como a venda), também com a tela fechada (rotina de 2 min); a nota vinculada e o e-mail saem em minutos, sem esperar a coleta dos horários | `server.js` `conferirDevolucao`, rotina das devoluções | `cobertura-nfe-coletor.test.js` DEV-XML-01 | ✅ |
 | DEV-EMAIL-LOG-01 | Envio do e-mail da devolução (e falha) no log do servidor (só a quantidade de destinatários) e no Histórico de alterações; a etiqueta mostra quando e o ⓘ para quem | `server.js` `enviarDevolucao`; `public/js/devolucao.js` | `cobertura-nfe-coletor.test.js` DEV-EMAIL-LOG-01 | ✅ |
 | DEV-FOTO-01 | Devolução: foto do danificado por "📷 Tirar foto" (abre a câmera, `capture="environment"`, uma por vez) ou "🖼 Da galeria" (várias) — no Android novo o seletor de várias fotos só mostrava a galeria | `public/js/devolucao.js` | `devolucao-foto.spec.js` DEV-FOTO-01 | ✅ |
@@ -658,6 +659,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | APP-01 | Dados guardados no aparelho (ver SEG-16) | `main.js` | `guardados.spec`; `tests/perfis/seguranca-dados.spec.js` (a mesma regra do SEG-16) | ✅ |
 | APP-02 | Servidor responde 304 quando nada mudou (também na apresentação) | `server.js`; `main.js` | `servidor-app.test.js` (3 testes); `atualizacao.spec.js` | ✅ |
 | CARGA-01 | Quem pede o pacote de `/api/dados` enquanto ele está sendo montado espera essa mesma montagem (pedido do dono, 02/12/2026: "aguenta 100 usuários?"; logo depois de reiniciar, 100 aberturas simultâneas levavam 4,1 s e 670 MB, 300 levavam 11 s e 1,8 GB; agora 0,8 s/204 MB e 2,3 s/244 MB). O registro da montagem não leva o nome da pessoa | `server.js` (`pacote`, `montando`, `montarPacote`) | `servidor-app.test.js` CARGA-01 (30 pedidos ao mesmo tempo → 1 montagem) | ✅ |
+| FIXO-01 | Computador: a faixa de filtros e o submenu do grupo ficam presos ao rolar (embaixo da barra do topo); o que grudava usa `--fixo`; celular sem mudança (pedido do dono, 02/12/2026) | `styles.css` (FIXO-01), `main.js` (`medirFixos`) | `filtros-topo.spec.js` FIXO-01 | ✅ |
 | APP-03 | Compressão brotli/gzip | `server.js` | `servidor-app.test.js` (3 testes) | ✅ |
 | APP-04 | Erro de rede: espera, tenta de novo, mensagem em português | `core.js` `erroDeRede`/`esperarVisivel` | `ia.spec`; `guardados.spec`; `etapa5-diversos.test.js` | ✅ — corrigido, ver M-04 |
 | APP-05 | `TS.aoConfirmar`: aplica ao sair do campo | `main.js` | `esc` "digitar a hora inteira"; `etapa5-diversos.test.js` | ✅ |
@@ -949,7 +951,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Perfis e permissões (PERF) | 34 | 34 | 0 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
 | IA (IA) | 16 | 16 | 0 | 0 |
-| NF-e, devolução e notas de entrada (NFE) | 61 | 57 | 4 | 0 |
+| NF-e, devolução e notas de entrada (NFE) | 62 | 58 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 60 | 60 | 0 | 0 |
@@ -961,8 +963,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 90 | 87 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 70 | 69 | 1 | 0 |
-| **Total** | **626** | **610 (97%)** | **16 (3%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 71 | 70 | 1 | 0 |
+| **Total** | **628** | **612 (97%)** | **16 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

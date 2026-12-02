@@ -13,6 +13,12 @@ function rodar(cenario) {
 import sys, types, json, os
 pw = types.ModuleType('playwright'); api = types.ModuleType('playwright.sync_api'); api.sync_playwright = None; api.TimeoutError = Exception
 sys.modules['playwright'] = pw; sys.modules['playwright.sync_api'] = api
+# o GitHub não instala as bibliotecas do coletor (dotenv, openpyxl): módulos de mentira quando faltam (só as funções do homologar rodam)
+for nome, attrs in (('dotenv', {'load_dotenv': lambda *a, **k: None}), ('openpyxl', {'Workbook': object}), ('openpyxl.styles', {'Font': object, 'Alignment': object})):
+    try:
+        __import__(nome)
+    except ImportError:
+        m = types.ModuleType(nome); m.__dict__.update(attrs); sys.modules[nome] = m
 sys.path.insert(0, ${JSON.stringify(path.join(RAIZ, 'coletor'))})
 import nextsoft_nfe as N
 N.log = lambda t: None
