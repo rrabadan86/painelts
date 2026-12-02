@@ -272,12 +272,24 @@
    * - outros períodos: os mesmos dias da semana 364 dias antes e as mesmas datas no mês anterior (até o último dia com vendas).
    * Cada um leva `txt` (o rótulo) e `dica` (as datas exatas da comparação).
    */
+  /** as datas da comparação no texto curto da linha (CMP-DATA-01, pedido do dono de 02/12/2026: "+158% · ano" não dizia
+   *  com qual dia; no celular não dá para passar o mouse): um dia → "ter 02/12/25"; vários → "02/11 a 08/11". O ano só
+   *  aparece quando é outro que o do período escolhido (`anoRef`). */
+  const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  TS.datasCurtas = function (de, ate, anoRef) {
+    const iso = (d) => TS.dayToIso(d), dm = (d) => `${iso(d).slice(8, 10)}/${iso(d).slice(5, 7)}`, aa = (d) => '/' + iso(d).slice(2, 4);
+    const outroAno = (d) => iso(d).slice(0, 4) !== String(anoRef);
+    if (de === ate) return `${DSEM[new Date(de * 864e5).getUTCDay()]} ${dm(de)}${outroAno(de) ? aa(de) : ''}`;
+    if (iso(de).slice(0, 4) !== iso(ate).slice(0, 4)) return `${dm(de)}${aa(de)} a ${dm(ate)}${aa(ate)}`;
+    return `${dm(de)} a ${dm(ate)}${outroAno(ate) ? aa(ate) : ''}`;
+  };
   TS.periodosIguais = function (de, ate) {
     const db = TS.db;
     if (de == null) return null;
     const fim = Math.max(de, Math.min(ate ?? db.maxDay, db.maxDay));
     const dt = (d) => fmt.date(TS.dayToIso(d));
-    const com = (x, txt) => ({ ...x, txt, dica: `comparado com ${dt(x.de)} a ${dt(x.ate)}` });
+    const anoRef = TS.dayToIso(fim).slice(0, 4);
+    const com = (x, txt, curto) => ({ ...x, txt, dica: `comparado com ${dt(x.de)} a ${dt(x.ate)}`, curto: curto ? 'vs. ' + TS.datasCurtas(x.de, x.ate, anoRef) : null });
     const ym = TS.mesInteiroDoFiltro(de, ate);
     if (ym) {
       const d0 = new Date(de * 864e5), y = d0.getUTCFullYear(), m = d0.getUTCMonth();
@@ -288,7 +300,7 @@
     // ano anterior = 364 dias antes (52 semanas): segunda compara com segunda, sábado com sábado
     const anoAntes = (d) => d - 364;
     const mesAntes = (day) => { const d = new Date(day * 86400000), y = d.getUTCFullYear(), m = d.getUTCMonth() - 1; const ult = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return Math.floor(Date.UTC(y, m, Math.min(d.getUTCDate(), ult)) / 86400000); };
-    return { mesInteiro: null, ano: com({ de: anoAntes(de), ate: anoAntes(fim) }, 'vs. ano anterior'), mes: com({ de: mesAntes(de), ate: mesAntes(fim) }, 'vs. mês anterior') };
+    return { mesInteiro: null, ano: com({ de: anoAntes(de), ate: anoAntes(fim) }, 'vs. ano anterior', true), mes: com({ de: mesAntes(de), ate: mesAntes(fim) }, 'vs. mês anterior', true) };
   };
   /** a conta do faturamento embaixo do número (FAT-DESC-01, pedido do dono de 25/11/2026): preço cheio − descontos = faturamento.
    *  idx = as linhas do período; a mesma conta do Resultado (receita bruta − descontos concedidos). */
@@ -311,7 +323,7 @@
   };
   TS.linhasVar = (...ls) => {
     const v = ls.filter((l) => l && l[1] != null && l[1] !== 0 && l[0] != null);
-    return v.length ? h('span', { class: 'kpi-vars' }, ...v.map(([a, b, txt, dica]) => { const c = varCurta(txt); const t = txt === 'vs. ano anterior' ? TS.DICA_ANO : c !== txt ? txt : null; return h('span', { title: [t, dica].filter(Boolean).join(' · ') || null }, TS.deltaSpan(a / b - 1), ' ' + c); })) : null;
+    return v.length ? h('span', { class: 'kpi-vars' }, ...v.map(([a, b, txt, dica, curto]) => { const c = curto || varCurta(txt); const t = txt === 'vs. ano anterior' ? TS.DICA_ANO : c !== txt ? txt : null; return h('span', { title: [t, dica].filter(Boolean).join(' · ') || null }, TS.deltaSpan(a / b - 1), ' ' + c); })) : null;
   };
 
   /**
@@ -593,6 +605,8 @@
     // mês inteiro: compara com o mês anterior inteiro e o mesmo mês do ano anterior inteiro (CMP-MES-01)
     const pa = pi && pi.mesInteiro ? pi.mes : periodoAnterior();
     if (pa && !pa.dica) pa.dica = `comparado com ${fmt.date(TS.dayToIso(pa.de))} a ${fmt.date(TS.dayToIso(pa.ate))}`;
+    // as datas no texto da linha (CMP-DATA-01); mês inteiro continua "vs. out/26"
+    if (pa && !pa.curto && !(pi && pi.mesInteiro)) pa.curto = 'vs. ' + TS.datasCurtas(pa.de, pa.ate, TS.dayToIso(Math.max(state.f.de, Math.min(state.f.ate ?? TS.db.maxDay, TS.db.maxDay))).slice(0, 4));
     let prev = null;
     if (pa) {
       const pidx = TS.filtrar({ de: pa.de, ate: pa.ate });
@@ -604,7 +618,7 @@
       const ia = TS.filtrar({ de: pi.ano.de, ate: pi.ano.ate });
       if (ia.length) prevAno = { ...TS.indicadores(ia), kg: ia.reduce((s, i) => s + kgCha(i), 0) };
     }
-    const d = (a, b, k) => TS.linhasVar(prev && b ? [a, b, pa.txt.replace('mesmo período do ', ''), pa.dica] : null, prevAno && k ? [a, prevAno[k], pi.ano.txt, pi.ano.dica] : null);
+    const d = (a, b, k) => TS.linhasVar(prev && b ? [a, b, pa.txt.replace('mesmo período do ', ''), pa.dica, pa.curto] : null, prevAno && k ? [a, prevAno[k], pi.ano.txt, pi.ano.dica, pi.ano.curto] : null);
     // redesenho: o "como está" num cartão-herói (faturamento, atendimentos e a projeção do mês) e os indicadores de venda
     // numa grade de apoio logo abaixo — os mesmos números de antes, cada um uma vez
     const proj = TS.periodoUmMes() && TS.dayToIso(state.f.de).slice(8) === '01'
@@ -806,7 +820,7 @@
     // mês anterior: as mesmas datas um mês antes (a mesma conta do Resumo com "Mês atual")
     const mesIdx = pi ? TS.filtrar({ usarTamanho: true, de: pi.mes.de, ate: pi.mes.ate }) : [];
     const indMes = mesIdx.length ? TS.indicadores(mesIdx) : null;
-    const vars = (k) => TS.linhasVar(indPrev ? [indAll[k], indPrev[k], pi.ano.txt, pi.ano.dica] : null, indMes ? [indAll[k], indMes[k], pi.mes.txt, pi.mes.dica] : null) || 'sem dados para comparar';
+    const vars = (k) => TS.linhasVar(indPrev ? [indAll[k], indPrev[k], pi.ano.txt, pi.ano.dica, pi.ano.curto] : null, indMes ? [indAll[k], indMes[k], pi.mes.txt, pi.mes.dica, pi.mes.curto] : null) || 'sem dados para comparar';
     // redesenho: herói com faturamento, atendimentos e a divisão Espaço Gourmet × loja; os indicadores de venda abaixo
     root.append(TS.heroi([
       { rot: 'Faturamento', num: fmt.brl0(indAll.vt), linhas: [vars('vt')], dica: 'Faturamento do período. Com um mês inteiro no filtro, comparado com o mesmo mês do ano anterior inteiro e com o mês anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior (364 dias antes) e com as mesmas datas do mês anterior. Passe o dedo ou o mouse na comparação para ver as datas.' },

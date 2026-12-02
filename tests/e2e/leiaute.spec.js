@@ -61,9 +61,11 @@ test('Vendas → Resumo: variações curtas com a frase completa no title e nenh
   const fat = page.locator('.heroi-col', { hasText: 'Faturamento' }).first();
   await expect(fat.locator('.kpi-vars')).toBeVisible({ timeout: 20000 });
   const linhas = await fat.locator('.kpi-vars > span').evaluateAll((xs) => xs.map((x) => [x.textContent, x.title]));
-  expect(linhas.some(([t, dica]) => /· \d+ dias$/.test(t) && /^vs\. \d+ dias anteriores · comparado com /.test(dica))).toBe(true); // CMP-MES-01: com as datas
-  // "· ano" = os mesmos dias da semana, 364 dias antes (a frase completa diz isso)
-  expect(linhas.some(([t, dica]) => /· ano$/.test(t) && /^vs\. ano anterior: o mesmo período 364 dias antes/.test(dica))).toBe(true);
+  // CMP-DATA-01: o texto da linha diz as datas comparadas ("vs. 03/11 a 30/11"); a frase completa fica no title
+  const DATAS = /vs\. (?:(?:dom|seg|ter|qua|qui|sex|sáb) )?\d{2}\/\d{2}(?:\/\d{2})?(?: a \d{2}\/\d{2}(?:\/\d{2})?)?$/;
+  expect(linhas.some(([t, dica]) => DATAS.test(t) && /^vs\. \d+ dias anteriores · comparado com /.test(dica))).toBe(true); // CMP-MES-01: com as datas
+  // o ano = os mesmos dias da semana, 364 dias antes (a frase completa diz isso)
+  expect(linhas.some(([t, dica]) => DATAS.test(t) && /^vs\. ano anterior: o mesmo período 364 dias antes/.test(dica))).toBe(true);
   // 2ª passada (23/11/2026): os 5 indicadores de apoio (TKM, PMA, IPA, chá, EG) são linhas dentro do herói, sem quadros soltos;
   // cada um com o número e a variação curta embaixo do rótulo (a frase completa no title)
   const apoio = page.locator('.heroi .vp2-apoio .linhas-num li');
@@ -71,7 +73,7 @@ test('Vendas → Resumo: variações curtas com a frase completa no title e nenh
   await expect(page.locator('main .g-kpi')).toHaveCount(0);
   const tkm = apoio.filter({ hasText: 'Ticket médio (TKM)' });
   await expect(tkm.locator('.linhas-num-v')).toContainText('R$');
-  expect(await tkm.locator('.kpi-vars > span').evaluateAll((xs) => xs.some((x) => /· ano$/.test(x.textContent) && /^vs\. ano anterior/.test(x.title)))).toBe(true);
+  expect(await tkm.locator('.kpi-vars > span').evaluateAll((xs) => xs.some((x) => /vs\. [\d/ a]+$/.test(x.textContent) && /^vs\. ano anterior/.test(x.title)))).toBe(true);
   // tabela por vendedor sem rolar para o lado: os tipos de chá ficam embaixo do total, na mesma célula
   await expect(page.locator('#rs-vend')).toContainText('Chá (kg) por tipo');
   if (info.project.name.endsWith('computador')) expect(await page.locator('#rs-vend .table-wrap').first().evaluate((w) => w.scrollWidth - w.clientWidth)).toBeLessThanOrEqual(1);
