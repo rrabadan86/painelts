@@ -26,10 +26,10 @@ TS.DICAS = {
   // ---------- Comparativos ----------
   'Evolução mensal': 'Cada mês comparado com o mesmo mês do ano anterior. Mês em andamento: compara os mesmos dias (ex.: 1 a 13 com 1 a 13). Abra o mês para ver os anos e os vendedores.',
   'Mix de vendas por vendedor': 'Como o faturamento de cada vendedor se divide entre chá aromatizado, chá puro e acessórios. A última barra é a média da loja.',
-  'Histórico de faturamento': 'Faturamento ao longo do período do filtro: por dia (até 45 dias), por semana (até ~6 meses) ou por mês. A linha tracejada é a média.',
+  'Histórico de faturamento': 'Faturamento ao longo do período do filtro: por dia (até 45 dias), por semana (até ~6 meses) ou por mês. A linha tracejada é a média; o traço longo dourado é a média do mesmo período do ano anterior (364 dias antes, para comparar os mesmos dias da semana; com um mês inteiro no filtro, o mesmo mês do ano passado).',
   'Mês a mês por vendedor': 'O indicador escolhido para cada vendedor, agrupado pelo período do filtro (até 45 dias: por dia; até ~6 meses: por semana; mais: por mês). A linha tracejada é a média da loja.',
   'Semana a semana por vendedor': 'O indicador escolhido para cada vendedor, semana a semana (segunda a domingo), no período do filtro. A linha tracejada é a média da loja.',
-  'Dia a dia por vendedor': 'O indicador escolhido para cada vendedor, dia a dia, no período do filtro. A linha tracejada é a média da loja.',
+  'Dia a dia por vendedor': 'O indicador escolhido para cada vendedor, dia a dia, no período do filtro. A linha tracejada é a média da loja; o traço longo dourado é a média da loja no mesmo período do ano anterior (da loja, não de cada vendedor: a equipe muda de um ano para o outro).',
   'Pacotes por tamanho': 'Quantos pacotes de cada gramatura cada vendedor vendeu. A última coluna é a média da loja por vendedor.',
   // ---------- Comissionamento ----------
   'Comissão por vendedor': 'Comissão calculada pelas regras da loja (Configurações → Lojas → Metas e comissão) sobre as vendas de cada vendedor no período.',
