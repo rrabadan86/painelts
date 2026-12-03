@@ -32,3 +32,6 @@ button.link:hover { background: none; color: #1F3D2B; }
 .credito { margin: 0; text-align: center; font-size: 13px; color: #56635B; letter-spacing: .2px; }
 .credito b { color: #1F3D2B; font-weight: 600; }
 .credito a { color: #2C5234; font-weight: 600; }
+/* PLANO-FIM-01: botão do contato do desenvolvedor quando o plano do franqueado foi encerrado */
+.btn-contato { display: block; margin-top: 8px; text-align: center; padding: 10px 14px; border-radius: 10px; border: 1px solid #2C5234; color: #2C5234; font-weight: 600; text-decoration: none; }
+.btn-contato:hover { background: #2C5234; color: #fff; }

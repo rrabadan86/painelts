@@ -108,6 +108,7 @@ before(async () => {
       // PERF-01: estes nunca entram
       inativo: u('gerente', ['l1'], { ativo: false, telas: ['resumo'], telasV: 8 }),
       vencido: g(['resumo'], { acessoAte: ontem }),
+      franq_vencido: u('franqueado', ['l1'], { acessoAte: ontem }), // PLANO-FIM-01
       semloja: u('gerente', ['nao-existe'], { telas: ['resumo'], telasV: 8 }),
       // SEG-06: senha antiga em texto puro vira scrypt no primeiro login
       antigo: g(['resumo'], { senha: 'plain$' + SENHA }),
@@ -141,7 +142,8 @@ after(async () => {
 
 // ================================================================ PERF ================================================================
 test('PERF-01: inativo, fora do prazo ou sem loja não entra; o perfil vem do cadastro, nunca do pedido', async () => {
-  for (const [nome, motivo] of [['inativo', /e=1/], ['vencido', /e=expirou/], ['semloja', /e=1/], ['ninguem', /e=1/]]) {
+  // PLANO-FIM-01: o franqueado fora do prazo vê "plano encerrado, fale com o desenvolvedor"; os outros perfis, "acesso terminou"
+  for (const [nome, motivo] of [['inativo', /e=1/], ['vencido', /e=expirou/], ['franq_vencido', /e=plano&ate=\d{4}-\d{2}-\d{2}/], ['semloja', /e=1/], ['ninguem', /e=1/]]) {
     const x = await entrar(nome);
     assert.strictEqual(x.cookie, null, `${nome} ganhou sessão`);
     assert.match(x.para, motivo, `${nome}: para onde voltou (${x.para})`);
@@ -674,4 +676,14 @@ test('SEG-12: toda rota que grava exige X-Painel: 1 (varredura de todas as rotas
     if (r.status !== 403 || !/inválid/i.test(erro)) passou.push(`${m} ${url} → ${r.status} ${erro}`);
   }
   assert.deepStrictEqual(passou, [], 'rotas que não recusaram o pedido sem X-Painel');
+});
+
+test('PLANO-FIM-01: a tela de entrar mostra o contato do desenvolvedor (o do site público) e o texto do plano encerrado', async () => {
+  const r = await fetch(BASE + '/login/contato.json');
+  assert.strictEqual(r.status, 200, 'rota pública (sem sessão)');
+  const j = await r.json();
+  assert.ok('contato' in j);
+  const js = fs.readFileSync(path.join(__dirname, '../../public/login.js'), 'utf8');
+  assert.match(js, /e === 'plano' \? 'Seu plano do painel foi encerrado'/);
+  assert.match(js, /Entre em contato com o desenvolvedor para renovar/);
 });

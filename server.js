@@ -412,7 +412,8 @@ app.post('/login', express.urlencoded({ extended: false }), async (req, res) => 
   // verifica sempre com scrypt assíncrono em tempo constante (mesmo se o usuário não existir ou estiver inativo)
   const senhaOk = await C.confereSenhaAsync(pass, u && u.ativo ? u.senha : null);
   if (u && u.ativo && senhaOk) {
-    if (C.expirado(u)) { attempts.delete(ip); attempts.delete(chaveU); return res.redirect('/login?e=expirou&ate=' + u.acessoAte); }
+    // PLANO-FIM-01 (decisão do dono, 03/12/2026): o franqueado vê "plano encerrado, fale com o desenvolvedor"; os outros, o de sempre
+    if (C.expirado(u)) { attempts.delete(ip); attempts.delete(chaveU); return res.redirect('/login?e=' + (u.perfil === 'franqueado' ? 'plano' : 'expirou') + '&ate=' + u.acessoAte); }
     if (C.lojasDoUsuario(user).length || u.perfil === 'admin') {
       attempts.delete(ip); attempts.delete(chaveU);
       // senha antiga ainda em texto puro: passa a ser guardada com scrypt
@@ -1104,6 +1105,8 @@ function arquivoLogo(id) {
   for (const e of Object.keys(LOGO_EXT)) { const f = path.join(C.pastaLoja(id), `logo.${e}`); if (fs.existsSync(f)) return { f, tipo: LOGO_EXT[e] }; }
   return null;
 }
+// PLANO-FIM-01: o botão "Falar com o desenvolvedor" da tela de entrar (o mesmo contato do site público, SITE_CONTATO no .env)
+app.get('/login/contato.json', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ contato: siteContato() || null }); });
 app.get('/marca/:id.json', (req, res) => {
   const l = C.get().lojas.find((x) => x.id === String(req.params.id).toLowerCase());
   if (!l) return res.status(404).json({});
