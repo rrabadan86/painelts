@@ -157,3 +157,15 @@ test('PASSADA-2: Evolução mensal no celular — com um mês aberto, a lista co
   await expect(card.locator('.evm .evm-mes').first()).toHaveAttribute('aria-expanded', 'true');
   expect(await rolamDeLado(card), 'nada rola de lado com o mês aberto').toEqual([]);
 });
+
+test('EVM-FECHAR-01: Evolução mensal no celular — tocar de novo no mês aberto recolhe (antes abria e não fechava mais)', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('celular'), 'regra do celular');
+  const erros = []; page.on('pageerror', (e) => erros.push(e.message));
+  const card = await evolucaoMob(page);
+  const mes = () => card.locator('.evm .evm-mes').first();
+  await mes().locator('.lmob-nome').tap();
+  await expect(mes()).toHaveAttribute('aria-expanded', 'true');
+  await mes().locator('.lmob-nome').tap();
+  await expect(mes()).toHaveAttribute('aria-expanded', 'false');
+  expect(erros).toEqual([]);
+});
