@@ -446,56 +446,85 @@
      * mês tem um ano só; quem não vendeu vira uma linha "N sem vendas". No computador a árvore continua igual.
      */
     function arvoreMensalMob() {
+      // EVM-MOB-02 (mockup aprovado pelo dono em 03/12/2026): total no topo, meta como barrinha fina (o texto abre a janela),
+      // mês aberto marcado pela faixa verde à esquerda (sem caixa dentro de caixa), 4 indicadores em quadradinhos, vendedoras
+      // com a barrinha da meta individual, "Recolher" no fim do mês aberto, um mês aberto por vez e o seletor
+      // Faturamento / Cupons / TKM para o número principal de cada linha
       const lista = h('div', { class: 'lmob evm' });
       const wrapM = h('div', { class: 'table-wrap lmob-w evm-w' }, lista);
+      const MET = { vt: fmt.brl0, cupons: fmt.int, tkm: fmt.brl };
+      const met = () => (MET[state.evmMet] ? state.evmMet : 'vt');
       const varEl = (a, p, k) => { const pv = p ? p[k] : null; if (!pv) return null; const d = a[k] / pv - 1; return h('span', { class: d > 0 ? 'up' : d < 0 ? 'down' : 'muted' }, (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + fmt.pct(Math.abs(d))); };
+      /** texto do % da meta (botão que abre a janela) + barrinha; x = meta individual de um vendedor */
+      const metaMob = (mt, v) => {
+        if (!mt) return { txt: null, barra: null };
+        const x = v != null ? mt.vend.get(v) : mt;
+        if (!x) return { txt: null, barra: null };
+        const s = x.pct >= 1 ? 'ok' : mt.fechado ? 'nao' : 'and';
+        const base = v != null ? seloVend(mt, v) : seloMeta(mt);
+        base.classList.add('evm-meta');
+        base.textContent = x.pct >= 1 ? `${fmt.pct(x.pct)} ✓` : `${fmt.pct(x.pct)} ${mt.fechado || v != null ? 'da meta' : 'até hoje'}`;
+        const barra = h('div', { class: `evm-barra ${s}`, 'aria-hidden': 'true' }, h('i', { style: { width: Math.min(100, x.pct * 100) + '%' } }),
+          v == null && !mt.fechado && mt.esperado != null ? h('u', { style: { left: Math.min(100, mt.esperado * 100) + '%' }, title: 'Onde a loja deveria estar hoje' }) : null);
+        return { txt: base, barra };
+      };
       const anosTodos = new Set(base.map((i) => db.year[i]));
       const ordem = [...meses].sort((x, z) => { const ux = Math.max(...porMes.get(x).map((i) => db.year[i])), uz = Math.max(...porMes.get(z).map((i) => db.year[i])); return uz - ux || z - x; });
       function paintM() {
         lista.textContent = '';
+        const k = met(), fm = MET[k];
+        if (meses.length) {
+          const t = ind(base), yms = new Set(base.map((i) => db.ym[i]));
+          const antYms = [...yms].map((x) => `${+x.slice(0, 4) - 1}${x.slice(4)}`);
+          const idxAnt = antYms.some((x) => yms.has(x)) ? [] : [...yms].flatMap((x) => prevIdx(x) || []);
+          const pt = idxAnt.length ? ind(idxAnt) : null;
+          lista.append(h('div', { class: 'lmob-total evm-total' },
+            h('div', null, h('small', null, 'Total do período'), h('b', null, fm(t[k]))),
+            h('div', { class: 'evm-total-d' }, varEl(t, pt, k), h('small', null, pt ? `antes ${fm(pt[k])}` : null), h('small', null, `${fmt.int(t.cupons)} cupons · TKM ${fmt.brl(t.tkm)}`))));
+        }
         for (const m of ordem) {
           const idxM = porMes.get(m), kM = 'm' + m;
           const anos = TS.agrupar(idxM, (i) => db.year[i]);
           const yMax = Math.max(...anos.keys()), ym = `${yMax}-${String(m).padStart(2, '0')}`, d = diasDoMes(ym);
           const a = ind(anos.get(yMax)), p = prevDe(ym), open = aberto.has(kM);
-          const rot = `${TS.MESES_LONGOS[m - 1]}${anosTodos.size > 1 ? ' ' + yMax : ''}${d.parcial ? ` · ${d.lo === d.hi ? 'dia ' + d.lo : `dias ${d.lo} a ${d.hi}`}` : ''}`;
+          const parcial = d.parcial ? ` · ${d.lo === d.hi ? 'dia ' + d.lo : `${d.lo} a ${d.hi}`}` : '';
+          const mm = metaMob(TS.metaMes(ym));
           const cab = h('div', { class: 'lmob-it evm-mes' + (open ? ' aberta' : ''), role: 'button', tabindex: '0', 'aria-expanded': String(open) },
-            h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, rot, h('span', { class: 'evm-chev' }, open ? ' ▾' : ' ▸')), h('span', { class: 'lmob-val' }, fmt.brl0(a.vt))),
-            h('div', { class: 'lmob-l2' }, varEl(a, p, 'vt'), p ? h('span', null, `antes ${fmt.brl0(p.vt)}`) : h('span', null, 'sem o ano anterior para comparar'), seloMeta(TS.metaMes(ym))));
-          const alternar = () => { open ? fechar(kM) : aberto.add(kM); paintM(); };
+            h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, `${TS.MESES_LONGOS[m - 1]}${anosTodos.size > 1 ? ' ' + yMax : ''}`, parcial ? h('small', { class: 'evm-parc' }, parcial) : null, open ? h('span', { class: 'evm-chev' }, ' ▴') : null), h('span', { class: 'lmob-val' }, fm(a[k]))),
+            h('div', { class: 'evm-l2' }, h('span', null, varEl(a, p, k), p ? h('span', { class: 'muted' }, ` · antes ${fm(p[k])}`) : h('span', { class: 'muted' }, 'sem o ano anterior')), mm.txt),
+            mm.barra);
+          const alternar = () => { if (open) fechar(kM); else { aberto.clear(); aberto.add(kM); } paintM(); };
           cab.addEventListener('click', alternar);
           TS.teclado ? TS.teclado(cab, alternar) : null;
           if (open) {
             const ind4 = [['cupons', 'Cupons', fmt.int], ['tkm', 'TKM', fmt.brl], ['pma', 'PMA', fmt.brl], ['ipa', 'IPA', fmt.n2]];
-            cab.append(h('div', { class: 'evm-mini' }, ...ind4.map(([k, lab, fm]) => h('div', null, h('small', null, lab), h('b', null, fm(a[k])), varEl(a, p, k)))));
+            cab.append(h('div', { class: 'evm-mini' }, ...ind4.map(([kk, lab, f]) => h('div', null, h('small', null, lab), h('b', null, f(a[kk])), varEl(a, p, kk)))));
             const grupo = multiLoja ? (i) => db.loja[i] : (i) => db.vend[i];
             const nomeDe = multiLoja ? (g) => db.D.loja[g] : (g) => TS.msgWpp.nomeProprio(db.D.vendedor[g]) || db.D.vendedor[g];
-            const filhos = [...TS.agrupar(anos.get(yMax), grupo)].map(([g, gi]) => ({ g, a: ind(gi) })).sort((x, z) => z.a.vt - x.a.vt);
+            const filhos = [...TS.agrupar(anos.get(yMax), grupo)].map(([g, gi]) => ({ g, a: ind(gi) })).sort((x, z) => z.a[k] - x.a[k]);
             const comVenda = filhos.filter((x) => x.a.vt > 0 || x.a.cupons > 0), semVenda = filhos.length - comVenda.length;
+            if (comVenda.length) cab.append(h('div', { class: 'evm-sec' }, multiLoja ? 'Lojas' : 'Vendedoras'));
             for (const x of comVenda) {
               const px = prevDe(ym, (i) => grupo(i) === x.g);
               const mtX = TS.metaMes(ym, multiLoja ? { loja: x.g } : undefined);
-              cab.append(h('div', { class: 'evm-sub' }, h('span', null, `${nomeDe(x.g)} · ${fmt.int(x.a.cupons)} ${x.a.cupons === 1 ? 'cupom' : 'cupons'}`, multiLoja ? seloMeta(mtX) : seloVend(mtX, x.g)), h('span', null, fmt.brl0(x.a.vt), ' ', varEl(x.a, px, 'vt'))));
+              const mv = multiLoja ? metaMob(mtX) : metaMob(mtX, x.g);
+              cab.append(h('div', { class: 'evm-sub' },
+                h('div', { class: 'lmob-l1' }, h('span', { class: 'evm-sub-n' }, nomeDe(x.g), h('small', null, ` · ${fmt.int(x.a.cupons)} ${x.a.cupons === 1 ? 'cupom' : 'cup.'}`)), h('b', null, fm(x.a[k]))),
+                h('div', { class: 'evm-l2' }, h('span', null, varEl(x.a, px, k)), mv.txt), mv.barra));
             }
             if (semVenda) cab.append(h('div', { class: 'evm-sub muted' }, `${semVenda} sem vendas`));
-            for (const y of [...anos.keys()].filter((y) => y !== yMax).sort((x, z) => z - x)) cab.append(h('div', { class: 'evm-sub' }, h('span', null, String(y)), h('span', null, fmt.brl0(ind(anos.get(y)).vt))));
+            for (const y of [...anos.keys()].filter((y) => y !== yMax).sort((x, z) => z - x)) cab.append(h('div', { class: 'evm-sub evm-ano' }, h('span', null, String(y)), h('b', null, fm(ind(anos.get(y))[k]))));
+            cab.append(h('button', { type: 'button', class: 'evm-rec', onclick: (e) => { e.stopPropagation(); fechar(kM); paintM(); cab.scrollIntoView({ block: 'nearest' }); } }, 'Recolher ▴'));
           }
           lista.append(cab);
         }
         if (!meses.length) lista.append(h('div', { class: 'muted lmob-vazio' }, 'Sem dados.'));
-        else {
-          const t = ind(base), yms = new Set(base.map((i) => db.ym[i]));
-          const antYms = [...yms].map((x) => `${+x.slice(0, 4) - 1}${x.slice(4)}`);
-          const idxAnt = antYms.some((x) => yms.has(x)) ? [] : [...yms].flatMap((x) => prevIdx(x) || []);
-          const pt = idxAnt.length ? ind(idxAnt) : null;
-          lista.append(h('div', { class: 'lmob-it lmob-total' }, h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, 'Total do período'), h('span', { class: 'lmob-val' }, fmt.brl0(t.vt))),
-            h('div', { class: 'lmob-l2' }, varEl(t, pt, 'vt'), pt ? h('span', null, `antes ${fmt.brl0(pt.vt)}`) : null, h('span', null, `${fmt.int(t.cupons)} cupons · TKM ${fmt.brl(t.tkm)}`))));
-        }
       }
       paintM();
-      wrapM.tools = h('div', { class: 'table-tools' },
-        h('button', { type: 'button', class: 'btn', onclick: () => { for (const m of meses) aberto.add('m' + m); paintM(); } }, 'Abrir todos'),
-        h('button', { type: 'button', class: 'btn', onclick: () => { aberto.clear(); paintM(); } }, 'Recolher'));
+      wrapM.tools = h('div', { class: 'table-tools evm-tools' },
+        TS.seg([['Faturamento', 'vt', 'O número principal de cada mês: faturamento'], ['Cupons', 'cupons', 'O número principal de cada mês: cupons (atendimentos)'], ['TKM', 'tkm', 'O número principal de cada mês: ticket médio']],
+          met(), (v) => { state.evmMet = v; paintM(); }),
+        h('button', { type: 'button', class: 'btn evm-todos', onclick: (e) => { const todos = meses.every((m) => aberto.has('m' + m)); aberto.clear(); if (!todos) for (const m of meses) aberto.add('m' + m); e.currentTarget.textContent = todos ? 'Abrir todos' : 'Recolher'; paintM(); } }, meses.length && meses.every((m) => aberto.has('m' + m)) ? 'Recolher' : 'Abrir todos'));
       return wrapM;
     }
     const cols = [['vt', 'Faturamento', fmt.brl], ['cupons', 'Cupons', fmt.int], ['tkm', 'TKM', fmt.brl], ['pma', 'PMA', fmt.brl], ['ipa', 'IPA', fmt.n2]];
@@ -879,7 +908,7 @@
       },
     });
     root.append(h('div', { class: 'mt', id: 'cp-evol' },
-      TS.cardWithTools('Evolução mensal', `Clique em + no mês para ver os anos e no ano para ver ${new Set(base.map((i) => db.loja[i])).size > 1 ? 'as lojas e, na loja, os vendedores' : 'os vendedores'} · variação contra o mesmo mês do ano anterior (mês incompleto: mesmos dias)`,
+      TS.cardWithTools('Evolução mensal', TS.ehCelular() ? 'Toque no mês para ver os indicadores e as vendedoras · variação contra o mesmo mês do ano anterior (mês incompleto: mesmos dias) · a barrinha é o % da meta' : `Clique em + no mês para ver os anos e no ano para ver ${new Set(base.map((i) => db.loja[i])).size > 1 ? 'as lojas e, na loja, os vendedores' : 'os vendedores'} · variação contra o mesmo mês do ano anterior (mês incompleto: mesmos dias)`,
         tabM.tools, tabM)));
     root.append(h('div', { class: 'mt' }, TS.card('Mix de vendas por vendedor', `% do faturamento de chás e acessórios · no fim: média da loja${temFr && fr.mix ? ' e da franquia' : ''}`, mixChart)));
 

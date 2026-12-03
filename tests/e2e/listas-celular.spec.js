@@ -42,7 +42,7 @@ test('LMOB-02: Comparativos → Evolução mensal: uma linha por mês; tocar abr
   await expect(mes.locator('.evm-mini')).toHaveCount(0);
   await mes.click();
   await expect(evol.locator('.evm-mes').first().locator('.evm-mini')).toContainText('TKM');
-  await expect(evol.locator('.evm-mes').first().locator('.evm-sub').first()).toContainText(/\d+ cupo(m|ns)/); // "1 cupom" no dia 1º
+  await expect(evol.locator('.evm-mes').first().locator('.evm-sub').first()).toContainText(/\d+ cup(om|\.)/); // "1 cupom" no dia 1º; "N cup." (EVM-MOB-02)
   await expect(evol.locator('.lmob-total')).toContainText('Total do período');
   await semRolarDeLado(page);
   expect(erros).toEqual([]);

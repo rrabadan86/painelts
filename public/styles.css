@@ -4080,14 +4080,42 @@ body.em-homolog .topbar { box-shadow: inset 0 -4px 0 var(--gold); }
 .lmob-zero.lmob-total { font-weight: 400; padding-top: 10px; }
 /* Comparativos → Evolução mensal no celular (LMOB-02) */
 .evm-mes { cursor: pointer; }
-.evm-mes.aberta { background: var(--cream-2); margin: 0; padding-left: 8px; padding-right: 8px; border-radius: 8px; } /* sem margem negativa: passava 12 px da lista no celular (PASSADA-2) */
+.evm-mes.aberta { border-left: 4px solid var(--green); padding-left: 10px; padding-right: 2px; background: var(--cream); } /* EVM-MOB-02: faixa à esquerda, sem caixa dentro de caixa; sem margem negativa (PASSADA-2) */
+.lmob-nome small.evm-parc { display: inline; color: var(--muted); font-weight: 400; font-size: 13px; }
+.evm-l2 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; margin-top: 2px; min-width: 0; }
+.evm-l2 > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.evm .meta-selo.evm-meta { background: none; padding: 0; margin: 0; font-size: 12px; flex: none; }
+.evm .meta-selo.evm-meta.ok { color: var(--good-t); }
+.evm .meta-selo.evm-meta.nao { color: var(--bad-t); }
+.evm .meta-selo.evm-meta.and { color: var(--gold-t); }
+.evm-barra { position: relative; height: 5px; margin-top: 7px; background: var(--line); border-radius: 3px; }
+.evm-barra::after { content: ''; position: absolute; right: -1px; top: -3px; width: 2px; height: 11px; background: var(--muted); border-radius: 1px; }
+.evm-barra i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+.evm-barra.ok i { background: var(--good); }
+.evm-barra.nao i { background: var(--bad); }
+.evm-barra.and i { background: #D9A53A; }
+.evm-barra u { position: absolute; top: -2px; width: 2px; height: 9px; background: var(--ink); opacity: .45; text-decoration: none; }
+.evm-total { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; background: var(--cream-2); border-radius: 10px; padding: 10px 12px; margin-bottom: 6px; }
+.evm-total small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.evm-total b { font-size: 19px; }
+.evm-total-d { text-align: right; font-size: 13px; font-weight: 600; min-width: 0; }
+.evm-sec { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 12px 0 0; }
+.evm-rec { display: block; margin: 8px auto 0; background: none; border: 0; color: var(--green); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; cursor: pointer; }
+.evm-tools { flex-wrap: nowrap; }
+.evm-tools .seg button { padding-left: 9px; padding-right: 9px; }
+.evm-tools .evm-todos { white-space: nowrap; padding-left: 10px; padding-right: 10px; }
 .evm-chev { color: var(--muted); font-size: 12px; }
-.evm-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; margin: 10px 0 4px; }
-.evm-mini div { font-size: 12px; color: var(--muted); min-width: 0; }
+.evm-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 12px 0 4px; }
+.evm-mini div { font-size: 11.5px; color: var(--muted); min-width: 0; text-align: center; background: var(--white, #fff); border: 1px solid var(--line); border-radius: 8px; padding: 6px 2px; }
 .evm-mini small { display: block; }
 .evm-mini b { display: block; font-size: 13.5px; color: var(--ink); }
-.evm-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 7px 0 0; margin-top: 7px; border-top: 1px dashed var(--line); }
-.evm-sub span:last-child { font-weight: 600; white-space: nowrap; }
+.evm-sub { font-size: 14px; padding: 8px 0 2px; margin-top: 6px; border-top: 1px dashed var(--line); }
+.evm-sec + .evm-sub { border-top: 0; margin-top: 0; }
+.evm-sub .lmob-l1 b { white-space: nowrap; }
+.evm-sub-n { min-width: 0; overflow-wrap: anywhere; }
+.evm-sub-n small { color: var(--muted); }
+.evm-sub.muted, .evm-ano { font-size: 13px; }
+.evm-ano { display: flex; justify-content: space-between; }
 /* Celular: filtro em botão com folha de opções e downloads no menu ⤓ (TS.folha/TS.botaoFolha/TS.menuBaixar; FOLHA-01, 24/11/2026) */
 .fbot { position: relative; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 7px 28px 7px 11px; font: inherit; color: var(--ink); cursor: pointer; min-width: 0; }
 .fbot-r { display: block; font-size: 12px; color: var(--muted); }
@@ -4399,7 +4427,6 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .meta-selo.nao { background: var(--bad-l); color: var(--bad-t); }
 .meta-selo.and { background: var(--gold-l); color: var(--gold-t); }
 .meta-selo:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
-.evm-sub .meta-selo { margin: 0 0 0 6px; }
 .meta-j { max-width: 460px; display: grid; gap: 10px; }
 .meta-j h3 { margin: 0; }
 .meta-j-pct { font-size: 32px; font-weight: 700; line-height: 1.1; }

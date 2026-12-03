@@ -169,3 +169,35 @@ test('EVM-FECHAR-01: Evolução mensal no celular — tocar de novo no mês aber
   await expect(mes()).toHaveAttribute('aria-expanded', 'false');
   expect(erros).toEqual([]);
 });
+
+test('EVM-MOB-02: Evolução mensal no celular — total no topo, barrinha da meta, um mês aberto por vez, "Recolher" no fim e Faturamento/Cupons/TKM', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('celular'), 'regra do celular');
+  const erros = []; page.on('pageerror', (e) => erros.push(e.message));
+  const card = await evolucaoMob(page);
+  const lista = card.locator('.evm');
+  // o total do período é o primeiro item da lista
+  await expect(lista.locator('> *').first()).toHaveClass(/evm-total/);
+  await expect(lista.locator('.evm-total')).toContainText('Total do período');
+  // cada mês com meta tem a barrinha e o texto da meta (que continua abrindo a janela)
+  const m0 = lista.locator('.evm-mes').first(), m1 = lista.locator('.evm-mes').nth(1);
+  await expect(m1.locator('.evm-barra')).toHaveCount(1);
+  await expect(m1.locator('.meta-selo.evm-meta')).toContainText('%');
+  // abrir um mês fecha o outro
+  await m0.locator('.lmob-nome').tap();
+  await expect(m0).toHaveAttribute('aria-expanded', 'true');
+  await lista.locator('.evm-mes').nth(1).locator('.lmob-nome').tap();
+  await expect(lista.locator('.evm-mes').first()).toHaveAttribute('aria-expanded', 'false');
+  const ab = lista.locator('.evm-mes').nth(1);
+  await expect(ab).toHaveAttribute('aria-expanded', 'true');
+  await expect(ab.locator('.evm-sec')).toBeVisible();
+  // "Recolher" no fim do mês aberto
+  await ab.locator('.evm-rec').tap();
+  await expect(lista.locator('.evm-mes[aria-expanded="true"]')).toHaveCount(0);
+  // o seletor troca o número principal: Cupons mostra os cupons do mês (sem "R$")
+  const val = () => lista.locator('.evm-mes').nth(1).locator('.lmob-val').innerText();
+  expect(await val()).toMatch(/R\$/);
+  await card.locator('.evm-tools .seg button', { hasText: 'Cupons' }).tap();
+  await expect.poll(val).not.toMatch(/R\$/);
+  expect(await rolamDeLado(card), 'nada rola de lado').toEqual([]);
+  expect(erros).toEqual([]);
+});
