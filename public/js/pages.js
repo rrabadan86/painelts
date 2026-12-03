@@ -436,6 +436,9 @@
     const rotAno = (y, ym) => { const d = diasDoMes(ym); return d.parcial ? `${y} (dias ${d.lo} a ${d.hi})` : String(y); };
     // várias lojas: Mês → Ano → Loja → Vendedor
     const multiLoja = new Set(base.map((i) => db.loja[i])).size > 1;
+    // EVM-FECHAR-01 (print do dono, 03/12/2026): antes de sair para o celular — declarada depois do return, ela ficava fora
+    // de alcance e o toque para recolher o mês dava erro (abria e não fechava mais)
+    const fechar = (chave) => { for (const k of [...aberto]) if (k === chave || k.startsWith(chave + '|')) aberto.delete(k); };
     if (TS.ehCelular()) return arvoreMensalMob();
     /**
      * Celular (padrão de listas aprovado pelo dono em 24/11/2026, LMOB-02): uma linha por mês com o faturamento, a variação e o
@@ -520,7 +523,6 @@
       return h('td', { class: 'tree-v', 'data-l': lab, title: pv != null ? `${cmp.dica}: ${fm(av)} contra ${fm(pv)}` : null }, fm(a[k]),
         pv != null ? h('small', { class: 'tree-var' }, h('span', { class: d == null ? 'muted' : d > 0 ? 'pos' : d < 0 ? 'neg' : 'muted' }, d == null ? '—' : fmt.delta(d)), h('span', { class: 'tree-ant' }, ' · ' + fm(pv))) : null);
     }
-    const fechar = (chave) => { for (const k of [...aberto]) if (k === chave || k.startsWith(chave + '|')) aberto.delete(k); };
 
     function paint() {
       tbl.textContent = '';
