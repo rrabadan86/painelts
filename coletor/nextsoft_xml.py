@@ -108,11 +108,25 @@ def ler_nota(conteudo: bytes):
         "serie": _txt(ide, "serie"),
         "mod": _txt(ide, "mod"),
         "data": dh[:10],
+        "hora": hora_emissao(dh),
         "cpf": re.sub(r"\D", "", cpf) or None,
         "cnpj": re.sub(r"\D", "", cnpj) or None,
         "nome": nome[:80] or None,
         "valor": float(_txt(inf, "vNF") or 0) or None,
     }
+
+
+def hora_emissao(dh):
+    """HORA-XML-01: 'HH:MM' de Brasília a partir do dhEmi (ex.: 2026-12-02T09:47:12-03:00); vazio sem hora"""
+    m = re.match(r"^\d{4}-\d{2}-\d{2}T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$", str(dh or "").strip())
+    if not m:
+        return ""
+    h, mi, tz = int(m.group(1)), int(m.group(2)), m.group(3)
+    if tz:  # leva para -03:00 (Brasília, sem horário de verão)
+        off = 0 if tz == "Z" else (1 if tz[0] == "+" else -1) * (int(tz[1:3]) * 60 + int(tz[-2:]))
+        t = (h * 60 + mi - off - 180) % (24 * 60)
+        h, mi = t // 60, t % 60
+    return f"{h:02d}:{mi:02d}"
 
 
 def ler_zip(dados: bytes, notas: dict, brutos: list = None, _nivel: int = 0, _acum: list = None):

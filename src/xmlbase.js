@@ -68,7 +68,8 @@ function importar(id, arquivo) {
     cnpj = cnpj && !/^0+$/.test(cnpj) ? cnpj : null;
     if (!cpf && !cnpj) continue;
     const chave = String(n.chave || `${n.mod}-${n.serie}-${cupom}`).slice(0, 60);
-    b.notas[chave] = { c: cupom, d: n.data, cpf, cnpj, n: n.nome ? String(n.nome).slice(0, 80) : null, m: String(n.mod || ''), s: String(n.serie || '') };
+    const hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(n.hora || '')) ? String(n.hora) : null; // HORA-XML-01
+    b.notas[chave] = { c: cupom, d: n.data, cpf, cnpj, n: n.nome ? String(n.nome).slice(0, 80) : null, m: String(n.mod || ''), s: String(n.serie || ''), ...(hora ? { h: hora } : {}) };
     novas++;
   }
   b.importacoes = [{ em: new Date().toISOString(), de: j.de, ate: j.ate, total: j.total ?? null, comDoc: novas, removidas }, ...(b.importacoes || [])].slice(0, 30);
@@ -111,6 +112,9 @@ function ler(id) {
   const b = lerBase(id);
   const porCupom = new Map();
   const nomes = new Map();
+  // HORA-XML-01: hora de emissão (minuto do dia) por data|cupom, para a venda que veio sem a hora do relatório do AppNext
+  const horas = new Map();
+  for (const n of Object.values(b.notas)) if (n.h && (n.m === '65' || !horas.has(n.d + '|' + n.c))) horas.set(n.d + '|' + n.c, +n.h.slice(0, 2) * 60 + +n.h.slice(3, 5));
   for (const n of Object.values(b.notas)) {
     let doc = n.cpf || n.cnpj;
     if (!doc) continue;
@@ -122,7 +126,7 @@ function ler(id) {
     if (!atual || (atual.m !== '65' && n.m === '65')) porCupom.set(k, { cpf: doc, cupom: n.c, m: n.m, data: n.d });
     if (n.n && !nomes.has(doc)) nomes.set(doc, n.n);
   }
-  const val = { xml: [...porCupom.values()].map(({ cpf, cupom, data }) => ({ cpf, cupom, data, loja: '' })), nomes, importacoes: b.importacoes || [] };
+  const val = { xml: [...porCupom.values()].map(({ cpf, cupom, data }) => ({ cpf, cupom, data, loja: '' })), nomes, horas, importacoes: b.importacoes || [] };
   if (st) lerCache.set(f, { mtimeMs: st.mtimeMs, size: st.size, val });
   return val;
 }
