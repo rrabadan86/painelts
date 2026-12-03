@@ -1410,11 +1410,27 @@
   }
   const naoConta = (i) => (naoContaTxt(i) ? ' · não conta' : '');
   const naoContaEl = (i) => { const t = naoContaTxt(i); return t ? h('small', { class: 'muted', title: t }, ' · não conta') : null; };
+  /** HORA-ORDEM-01: cupons do dia pela hora; o que veio sem hora fica na ordem do número, junto do vizinho que tem hora
+   *  (antes ia para o fim da lista: o cupom 9030, o primeiro do dia, aparecia depois do 9046) */
+  function ordemDoDia(cups) {
+    const porNum = [...cups].sort((a, b) => a.num - b.num);
+    const chave = new Map();
+    let ant = null;
+    porNum.forEach((c, k) => {
+      if (c.min != null) { chave.set(c, c.min); ant = c.min; return; }
+      const prox = porNum.slice(k + 1).find((x) => x.min != null);
+      chave.set(c, ant != null ? ant + 0.5 : prox ? prox.min - 0.5 : 9999);
+    });
+    return [...cups].sort((a, b) => chave.get(a) - chave.get(b) || a.num - b.num);
+  }
+  TS.cupomOrdemDoDia = ordemDoDia;
   function arvoreCupons(idx, cliDe) {
     const db = TS.db;
     const aberto = (state.cupAberto ||= new Set());
     let q = '', limite = 31, nfe = new Map();
     const hhmm = (m) => (m == null ? '' : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+    const SEM_HORA = 'O AppNext não mandou a hora desta venda (nem o XML da nota, que o painel usa quando o relatório vem sem ela). O cupom fica na ordem do número.';
+    const horaCel = (m) => (m == null ? h('span', { class: 'muted', title: SEM_HORA }, 'sem hora') : hhmm(m));
     // monta dias e cupons uma vez
     const dias = new Map();
     for (const i of idx) {
@@ -1467,7 +1483,7 @@
       const filtra = q || state.cupSoDesc;
       const lista = filtra ? ordem.filter((dia) => [...dia.cupons.values()].some(cupOk)) : ordem;
       for (const dia of lista) {
-        const cups = [...dia.cupons.values()].filter(cupOk).sort((a, b) => (a.min ?? 9999) - (b.min ?? 9999) || a.num - b.num);
+        const cups = ordemDoDia([...dia.cupons.values()].filter(cupOk));
         const vt = filtra ? cups.reduce((s, c) => s + c.vt, 0) : dia.vt, qtd = filtra ? cups.reduce((s, c) => s + c.qtd, 0) : dia.qtd;
         const dd = filtra ? cups.reduce((s, c) => s + c.desc, 0) : dia.desc;
         const nC = filtra ? cups.filter((c) => c.conta).length : dia.nCup;
@@ -1484,8 +1500,8 @@
           const nf = nfe.get(c.num + '|' + dia.d);
           tb.append(h('tr', { class: 'lv1' }, h('td', { class: 'l sticky-col tree-l n1' }, h('span', { class: 'tree-cell' }, btn(kC, 'cupom ' + c.num), h('span', null, nf ? h('span', null, 'Nota fiscal ', h('button', { type: 'button', class: 'cpf-link', title: `NF-e ${nf.numero}${nf.natOp ? ' · ' + nf.natOp : ''}${nf.dest && nf.dest.nome ? ' · ' + nf.dest.nome : ''}. Clique para ver a nota, o XML e o DANFE.`, onclick: (e) => { e.stopPropagation(); if (TS.abrirNFe) TS.abrirNFe(nf.chave); } }, String(c.num)), varias ? h('small', { class: 'muted' }, ` · ${c.loja}`) : null)
               : h('span', null, `Cupom ${c.num}`, varias ? h('small', { class: 'muted' }, ` · ${c.loja}`) : null),
-              mob([hhmm(c.min), [...c.vend].join(', ') || null, cliDe && cliDe(c.itens[0]) ? docCupom(cliDe(c.itens[0])) : null, `${fmt.int(c.qtd)} ${c.qtd === 1 ? 'item' : 'itens'}`], valorDesc(c.vt, c.desc))))),
-            h('td', { class: 'l' }, hhmm(c.min)), cliDe ? h('td', { class: 'l' }, docCupom(cliDe(c.itens[0]))) : null, h('td', { class: 'l' }, [...c.vend].join(', ') || '—'), h('td'), h('td'), h('td', null, fmt.int(c.qtd)), h('td', null, valorDesc(c.vt, c.desc))));
+              mob([c.min == null ? 'sem hora' : hhmm(c.min), [...c.vend].join(', ') || null, cliDe && cliDe(c.itens[0]) ? docCupom(cliDe(c.itens[0])) : null, `${fmt.int(c.qtd)} ${c.qtd === 1 ? 'item' : 'itens'}`], valorDesc(c.vt, c.desc))))),
+            h('td', { class: 'l' }, horaCel(c.min)), cliDe ? h('td', { class: 'l' }, docCupom(cliDe(c.itens[0]))) : null, h('td', { class: 'l' }, [...c.vend].join(', ') || '—'), h('td'), h('td'), h('td', null, fmt.int(c.qtd)), h('td', null, valorDesc(c.vt, c.desc))));
           if (!aberto.has(kC)) continue;
           for (const i of c.itens) {
             tb.append(h('tr', { class: 'lv2' + (casa(i) ? '' : ' fora') }, h('td', { class: 'l sticky-col tree-l n2 wrap' }, h('span', { class: 'tree-cell' }, h('span', { class: 'tree-sp' }), h('span', null, db.D.descricao[db.desc[i]], naoContaEl(i),

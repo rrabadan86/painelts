@@ -516,6 +516,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | CUP-01 | Vendas → Cupons (pedido do dono, 23/11/2026): cupons, itens e valor da tela (herói, totais da árvore e da lista) pela conta oficial `TS.metricas`; linha de taxa, item a R$ 0,01 e consumível sem controle aparecem marcados "não conta" e ficam fora dos totais | `pages.js` (`TS.pages.cupons`, `arvoreCupons`, `naoContaTxt`); `core.js` `TS.metricas` | `contas.spec` CUP-01 | ✅ |
 | CUP-MOB-01 | Cupons no celular (aprovado pelo dono, 24/11/2026): uma coluna só — dia com cupons, itens e total; cupom com hora, vendedora, CPF e itens embaixo do número e o valor à direita; item com o nome inteiro, vendedora e grupo embaixo e "qtd × valor" à direita; nada sai da tela; no computador a tabela continua com as colunas | `public/js/pages.js` (`arvoreCupons`, `mob`); `styles.css` (`.cup-mob`) | `novidades-cupons.spec` CUP-MOB-01 | ✅ |
 | CUP-DESC-01 | Cupons (mockup aprovado pelo dono, 01/12/2026): dia, cupom, item e total com o valor pago e, embaixo, o preço cheio riscado e o desconto (R$ e %); item com o preço de cada unidade ("2 × R$ 5,90"); herói "Valor pago" com preço cheio − descontos; no celular em linhas, sem coluna nova no computador | `public/js/pages.js` (`valorDesc`, `descLinha`, `unidadeTxt`, `arvoreCupons`, `TS.pages.cupons`); `styles.css` (`.cup-val`) | `cupons-desconto.spec` CUP-DESC-01; `contas.spec` CUP-01 | ✅ |
+| HORA-XML-01 | Venda que veio do relatório do AppNext sem a hora ganha a hora de emissão do XML da nota (dhEmi, em Brasília), só quando estava vazia; nunca troca uma hora que já existe (cupom 9030 do dono, 02/12/2026) | `coletor/nextsoft_xml.py` (`hora_emissao`), `src/xmlbase.js` (`h`, `horas`), `src/sources.js` | `hora-xml.test.js` HORA-XML-01 | ✅ |
+| HORA-ORDEM-01 | Vendas → Cupons: cupom sem hora fica na ordem do número, junto do vizinho com hora (antes ia para o fim do dia), e mostra "sem hora" com a explicação | `pages.js` (`ordemDoDia`, `horaCel`) | `hora-xml.test.js` HORA-ORDEM-01 | ✅ |
 | CUP-DESC-02 | Filtro "Só cupons com desconto (N)" nos dois modos (por dia e cupom, lista de itens), com o estado no botão (`aria-pressed`) | `chipSoDesc`, `state.cupSoDesc` (pages.js) | `cupons-desconto.spec` CUP-DESC-02 | ✅ |
 | CONF-DEMO-01 | Conferência na apresentação: o exemplo de caixa fechado depois da meia-noite aparece em qualquer data | `public/js/conferencia.js`; `src/demo.js` | `conferencia.test` CONF-DEMO-01 | ✅ |
 | NUM-01 | Faturamento, atendimentos, TKM, PMA e IPA iguais no Resumo, Cupons, Comparativos e Promoção (28 dias e mês) e à conta oficial | `core.js` `TS.metricas`, `contas.js` | `contas.spec` | ✅ |
@@ -963,12 +965,12 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Estoque, inventário, lotes e pedido (EST) | 85 | 79 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 53 | 53 | 0 | 0 |
-| Vendas e métricas (VEN) | 31 | 31 | 0 | 0 |
+| Vendas e métricas (VEN) | 33 | 33 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 91 | 88 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 71 | 70 | 1 | 0 |
-| **Total** | **632** | **616 (97%)** | **16 (3%)** | **0 (0%)** |
+| **Total** | **634** | **618 (97%)** | **16 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

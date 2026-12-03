@@ -119,6 +119,7 @@ const NOVIDADES = [
   { id: '2026-12-02-notas-robo-dois-dias', data: '2026-12-02', titulo: 'Lista do robô das notas mais curta', texto: 'Em Notas fiscais, "Notas pedidas ao robô" mostra só os pedidos de hoje e de ontem.', para: ['admin', 'franqueado', 'gerente'], tela: 'notas' },
   { id: '2026-12-02-campanha-varias-escolhas', data: '2026-12-02', titulo: 'Campanhas: escolher mais de um', texto: 'Ao criar uma campanha, em Perfil dá para marcar vários meses de aniversário, várias vendedoras, várias lojas e várias cidades. Entra quem atende a qualquer uma das escolhas.', para: ['admin', 'franqueado', 'gerente'], tela: 'clientes' },
   { id: '2026-12-02-media-ano-anterior', data: '2026-12-02', titulo: 'Comparativos: média do ano anterior nos gráficos', texto: 'Em Vendas → Comparativos, o Histórico de faturamento e o gráfico por vendedor ganharam uma linha dourada com a média do mesmo período do ano passado. As datas comparadas aparecem embaixo do título.', para: ['admin', 'franqueado', 'gerente'], tela: 'comparativos' },
+  { id: '2026-12-03-cupom-sem-hora', data: '2026-12-03', titulo: 'Cupons: hora que faltava', texto: 'Em Vendas → Cupons, o cupom que vinha do AppNext sem a hora ficava no fim do dia. Agora o painel usa a hora da nota fiscal do cupom e, sem ela, coloca o cupom na ordem do número, marcado "sem hora".', para: ['admin', 'franqueado', 'gerente'], tela: 'cupons' },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;

@@ -205,6 +205,9 @@ async function loadLoja(loja) {
     // clientes sem cadastro ganham pelo menos o nome que veio na nota
     const conhecidos = new Set(out.clientes.map((c) => c.cpf));
     for (const [cpf, nome] of x.nomes) if (!conhecidos.has(cpf) && cpf.length === 11) out.clientes.push({ cpf, nome, celular: '', nascimento: null, email: '', cidade: '' });
+    // HORA-XML-01 (cupom 9030 do dono, 02/12/2026): o relatório de vendas do AppNext às vezes vem sem a hora de um cupom;
+    // o XML da nota tem a hora de emissão (dhEmi). Só preenche o que veio vazio, nunca troca uma hora que já existe.
+    if (x.horas && x.horas.size) for (const v of out.vendas) if (v.min == null) { const m = x.horas.get(v.data + '|' + Number(v.cupom)); if (m != null) v.min = m; }
   }
   // Cada loja tem a própria planilha Xml: se as vendas são de uma loja só, os cupons com CPF
   // são dessa loja, qualquer que seja a cidade escrita no Xml.
