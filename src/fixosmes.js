@@ -15,7 +15,7 @@ const CT = require('../public/js/contas');
 const YM = /^20\d\d-(0[1-9]|1[0-2])$/;
 /** linhas CALCULADAS do Resultado que também aceitam o valor real do mês (pedido do dono, 23/11/2026: "eu não consigo editar
  *  Simples Nacional? Royalties? MKT? Deveria poder"): o valor lançado substitui o calculado pelo % naquele mês (DRE-CALC-01) */
-const CALC = { '@simples': 'Simples Nacional', '@maquininha': 'Maquininha', '@royalties': 'Royalties', '@marketing': 'Marketing', '@financeiro': 'Resultado financeiro', '@difal': 'DIFAL não recuperável', '@comissao': 'Comissões e premiações' };
+const CALC = { '@simples': 'Simples Nacional', '@maquininha': 'Maquininha', '@royalties': 'Royalties', '@marketing': 'Marketing', '@financeiro': 'Resultado financeiro', '@difal': 'DIFAL não recuperável', '@difalst': 'DIFAL-ST', '@comissao': 'Comissões e premiações' };
 // linhas calculadas que também mudam o % "daqui para frente" ou em "todos os meses" (PCT-ESC-01): limite do % (ou do fator)
 const PCT_LIM = { '@simples': 50, '@maquininha': 50, '@royalties': 5, '@marketing': 5 };
 // resultado financeiro (DRE-FIN-01): o único que aceita valor negativo (juros e tarifas pagos); positivo = rendimentos

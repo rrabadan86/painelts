@@ -219,6 +219,16 @@ test('DRE-FIN-01: resultado financeiro aceita negativo (juros, tarifas) e positi
   assert.strictEqual((await lancados())['@financeiro']['2026-10'].valor, -85.4);
 });
 
+test('DIFAL-ST-01: o servidor aceita o valor do DIFAL-ST no mês (zero ou mais) e só quem tem o Resultado lança', async () => {
+  const F = require('../../src/fixosmes');
+  assert.deepStrictEqual(F.validar({ nome: '@difalst', ym: '2026-10', valor: 210.5 }, [], '2026-11-25').ok, { nome: '@difalst', ym: '2026-10', valor: 210.5 });
+  assert.ok(F.validar({ nome: '@difalst', ym: '2026-10', valor: -1 }, [], '2026-11-25').erro, 'negativo não');
+  const r = await lancar('dono', { loja: 'l1', nome: '@difalst', ym: '2026-10', valor: 210.5 });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual((await lancados())['@difalst']['2026-10'].valor, 210.5);
+  assert.strictEqual((await lancar('vend', { loja: 'l1', nome: '@difalst', ym: '2026-10', valor: 1 })).status, 403);
+});
+
 test('PCT-ESC-01: Simples "daqui para frente" muda o % de Configurações e guarda o antigo; royalties guardam o fator; comissões só no mês', async () => {
   let r = await lancar('dono', { loja: 'l1', nome: '@simples', ym: '2026-06', escopo: 'diante', pct: 7.5 });
   assert.strictEqual(r.status, 200, await r.clone().text());

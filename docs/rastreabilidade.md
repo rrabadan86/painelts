@@ -494,6 +494,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | RES-TAXA-01 | Resultado (pedido do dono, 23/11/2026): "Faturamento total" = Loja + Espaço Gourmet + Taxa de serviço (10%), a taxa destacada (fora da base); "− Repassada à equipe" e "= Faturamento" (o mesmo de sempre, base do Simples e dos royalties). O ⓘ do Faturamento total mostra a conta com a taxa fora (hoje) e dentro da base (Simples e royalties a mais) para comparar com o boleto e levar ao contador. A exportação para o contador continua igual | `dre.js` `LINHAS` (bruto/parte/taxa/repasse), `dicaTotal`, `somarLinha` (`gorjImp`, `royEg`) | `dre-receita.spec` RES-TAXA-01 | ✅ |
 | RES-ROY-01 | Royalties do Resultado = calculado sobre as vendas − descontos da franquia daquele mês de referência (devoluções compensadas nos royalties com o mês escolhido + prêmios de fidelidade lançados como desconto nos royalties); linhas "royalties" (calculado − descontos) e "marketing" e o ⓘ com a origem de cada desconto. Compensação antiga sem mês não entra. Devolução compensada em nota de entrada não mexe nos royalties | `src/contafranquia.js` `descontosRoyalties`; `server.js` (GET `/api/resultado/descontos-royalties`, quem tem a tela Resultado; demo com um mês de exemplo); `dre.js` (`buscarDescRoy`, `royCalc`/`royDesc`, `dicaRoy`) | `contafranquia.test` RES-ROY-01; `dre-receita.spec` RES-ROY-01 | ✅ |
 | DRE-CALC-01 | Resultado (pedido do dono, 23/11/2026: "eu não consigo editar Simples? Royalties? MKT? Deveria poder"): Simples Nacional, Maquininha, royalties e marketing (estes dois agora em linhas separadas abaixo de "Royalties + marketing") aceitam o valor REAL do mês (DAS, extrato, boleto) — clicar no valor abre a janela com o calculado, o lançado e o histórico calculado × lançado (diferença); o lançado vale só naquele mês (✎, quem e quando), entra na projeção sem crescer com as vendas, no A pagar e na planilha do contador; nos royalties o boleto lançado já vem com os descontos da franquia; "Voltar ao calculado" apaga. Linha "✎ Para lançar o valor real de um mês, clique no valor…" embaixo dos títulos | `src/fixosmes.js` (`CALC`: @simples, @maquininha, @royalties, @marketing); `estoque.js` `deducoes` (`royS`, `mkt`); `dre.js` (`lancCalc`, `CALC`, `celCalc`, `janelaCalc`, `DICA_EDITAR`) | `dre-calc.test` DRE-CALC-01; `dre-receita.spec` DRE-CALC-01 | ✅ |
+| DIFAL-ST-01 | Resultado (pedido do dono e de um franqueado, 04/12/2026): a linha "DIFAL-ST" (ICMS da substituição tributária das compras de outro estado, pago em guia e não recuperável no Simples) fica dentro do CMV, logo depois do "DIFAL não recuperável"; o valor da guia é lançado no mês (zero ou mais, ✎, quem tem o Resultado), soma no CMV e tira do lucro bruto; as linhas calculadas têm o mesmo recuo das linhas-filhas (no celular o DIFAL parecia fora do CMV) | `dre.js` (`degraus`: `difalSt`; `CALC.difalst`; linha em `LINHAS`); `src/fixosmes.js` (`CALC['@difalst']`); `styles.css` (`.dre-calc` com o recuo do `.dre-filho`) | `dre-mes.test` DIFAL-ST-01; `dre-mes.spec` DIFAL-ST-01; `contas.spec` (CMV = custo + acertos + DIFAL + DIFAL-ST) | ✅ |
 
 ## 12. Vendas e métricas (VEN)
 
@@ -973,13 +974,13 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 85 | 79 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
-| Resultado e rentabilidade (RES) | 62 | 62 | 0 | 0 |
+| Resultado e rentabilidade (RES) | 63 | 63 | 0 | 0 |
 | Vendas e métricas (VEN) | 33 | 33 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 91 | 88 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 71 | 70 | 1 | 0 |
-| **Total** | **643** | **627 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **644** | **628 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

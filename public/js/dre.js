@@ -163,13 +163,16 @@
     r.deducoes = (r.desc || 0) + r.imp;
     r.recLiq = r.fat - r.imp;
     r.difal = r.lanc && r.lanc.difal ? r.lanc.difal.valor : 0;
+    // DIFAL-ST (DIFAL-ST-01, pedido do dono e de um franqueado, 04/12/2026): o ICMS da substituição tributária das compras de
+    // outro estado, pago em guia à parte e não recuperável no Simples; lançado no mês, entra no CMV como o DIFAL
+    r.difalSt = r.lanc && r.lanc.difalst ? r.lanc.difalst.valor : 0;
     // CMV pelo estoque quando o mês tem as duas fotos (CMV-EST-01): estoque inicial + compras − estoque final;
     // sem elas, o custo das vendas + as perdas conhecidas. A diferença para o custo das vendas = perdas e acertos.
     // As devoluções à franquia NÃO são descontadas (CMV-DEV-01, decisão do dono de 25/11/2026): o crédito delas já volta
     // uma vez nos royalties ou no desconto da nota de compra; descontar aqui contava a mesma devolução duas vezes.
     r.cmvEst = r.est ? r.est.ini.valor + r.est.compras - r.est.fim.valor : null;
     r.acertos = r.cmvEst != null && r.cmv != null ? r.cmvEst - r.cmv : r.perdas || 0;
-    r.cmvTot = r.cmv == null ? null : r.cmv + r.acertos + r.difal;
+    r.cmvTot = r.cmv == null ? null : r.cmv + r.acertos + r.difal + r.difalSt;
     r.lucroBruto = r.cmvTot == null ? null : r.recLiq - r.cmvTot;
     r.varTot = r.maq + r.roy + r.com + r.varPct;
     r.contrib = r.lucroBruto == null ? null : r.lucroBruto - r.varTot;
@@ -220,7 +223,7 @@
       + 'Compare os royalties com o boleto da franquia. Sobre o imposto, confirme com o contador como a loja registra a taxa.';
   }
   /** linhas calculadas que aceitam o valor real do mês (DRE-CALC-01): chave → rótulo e o calculado do mês */
-  const CALC = { simples: ['Simples Nacional', (m) => m.impCalc], maquininha: ['Maquininha', (m) => m.maqCalc], royalties: ['Royalties', (m) => (m.royS || 0) - (m.royDesc || 0)], marketing: ['Marketing', (m) => m.mkt], financeiro: ['Resultado financeiro', () => 0], difal: ['DIFAL não recuperável', () => 0], comissao: ['Comissões e premiações', (m) => m.comCalc] };
+  const CALC = { simples: ['Simples Nacional', (m) => m.impCalc], maquininha: ['Maquininha', (m) => m.maqCalc], royalties: ['Royalties', (m) => (m.royS || 0) - (m.royDesc || 0)], marketing: ['Marketing', (m) => m.mkt], financeiro: ['Resultado financeiro', () => 0], difal: ['DIFAL não recuperável', () => 0], difalst: ['DIFAL-ST', () => 0], comissao: ['Comissões e premiações', (m) => m.comCalc] };
   /** a linha calculada k: [rótulo, calculado do mês]; custo em % = 'pct:<nome>' (PCT-ESC-01) */
   const calcInfo = (k) => CALC[k] || (String(k).startsWith('pct:') ? [k.slice(4), (m) => (m.pctCalc && m.pctCalc[k.slice(4)]) || 0] : null);
   /** linhas cujo % muda "daqui para frente" / "em todos os meses": a chave guardada e o % atual do mês (PCT-ESC-01) */
@@ -293,12 +296,13 @@
     ['Descontos concedidos', (m) => m.desc, 'filho', 'Descontos dados no caixa (a diferença entre o preço cheio e o que o cliente pagou)'],
     ['Simples Nacional', (m) => m.imp, 'calc', (m) => dicaCalc(m, 'simples', '% do Simples (Configurações → Lojas → Estoque e margem) sobre as vendas. No Simples, o IRPJ e a CSLL já estão no DAS'), null, null, 'simples'],
     ['= Receita líquida', (m) => m.recLiq, 'base', 'Receita bruta − descontos − Simples. Sem a taxa de serviço e a entrega e sem itens a R$ 0,01 (resgates e brindes): o faturamento do Resumo menos o Simples'],
-    ['− CMV (custo das mercadorias vendidas)', (m) => m.cmvTot, 'menos', (m) => (m.cmvEst != null ? 'Pela conta do estoque: estoque inicial + compras − estoque final (+ DIFAL). As linhas de baixo mostram a conta e a diferença para o custo do que saiu vendido.' : 'Custo dos produtos vendidos + perdas conhecidas (+ DIFAL). Sem a foto do estoque deste mês (o painel guarda a foto na virada de cada mês).')],
+    ['− CMV (custo das mercadorias vendidas)', (m) => m.cmvTot, 'menos', (m) => (m.cmvEst != null ? 'Pela conta do estoque: estoque inicial + compras − estoque final (+ DIFAL e DIFAL-ST). As linhas de baixo mostram a conta e a diferença para o custo do que saiu vendido.' : 'Custo dos produtos vendidos + perdas conhecidas (+ DIFAL e DIFAL-ST). Sem a foto do estoque deste mês (o painel guarda a foto na virada de cada mês).')],
     ['Custo dos produtos vendidos', (m) => m.cmv, 'filho', (m) => 'Custo dos produtos vendidos (chá pelo kg + saco e etiquetas). Mês passado: o custo que cada produto tinha na data da venda (notas de compra e histórico de custos do painel; antes do primeiro custo conhecido vale o mais antigo, estimado). Mês em andamento: o custo de hoje do AppNext. Vendas sem custo no estoque entram pelo mesmo % das outras (estimado)' + (m.premios ? ` Inclui ${fmt.brl(m.premios)} de prêmios da fidelidade e brindes que saíram a R$ 0,01 (custo dividido com a franquia: a parte dela volta no desconto dos royalties ou do pedido).` : '')],
     ['Perdas e acertos de estoque', (m) => m.acertos, 'filho', (m) => (m.cmvEst != null
       ? `Pela conta do estoque: (estoque inicial + compras − estoque final) − custo das vendas = ${fmt.brl(m.acertos)}. Inclui as perdas que o painel conhece (${fmt.brl(m.perdas || 0)}: vencidos e faltas do inventário)${m.est && m.est.devolucoes ? `, as devoluções à franquia emitidas pelo painel (${fmt.brl(m.est.devolucoes)}: a mercadoria saiu do estoque; o crédito volta uma vez só, nos royalties ou no desconto da nota de compra)` : ''} e o que sumiu sem explicação (${fmt.brl(m.acertos - (m.perdas || 0) - ((m.est && m.est.devolucoes) || 0))}: erro de lançamento, nota com entrada errada, custo errado no AppNext, furto). Se crescer, é sinal para olhar.`
       : `Sem a foto do estoque deste mês: só as perdas que o painel conhece. ` + 'O que a loja pagou e não vai vender, a custo: (1) lote VENCIDO que ainda está no estoque (chá a granel, envasados e alimentação), no mês em que a validade venceu (saldo do lote × custo do kg ou da unidade, os lotes da tela Validade); (2) faltas do INVENTÁRIO: contagens aplicadas no AppNext no mês, pelo saldo dos ajustes (contado − sistema) × custo — sobra compensa falta, e só o saldo negativo do mês entra. Na projeção ficam as perdas de agora (não crescem com as vendas). "—" = o painel não conseguiu ler as perdas')],
     ['DIFAL não recuperável', (m) => m.difal, 'calc', 'DIFAL das compras de outro estado (pago em guia, não vem na nota): clique no valor de um mês para lançar', null, null, 'difal'],
+    ['DIFAL-ST', (m) => m.difalSt, 'calc', 'ICMS da substituição tributária (DIFAL-ST) das compras de outro estado: pago em guia à parte, não vem no custo da nota e no Simples não é recuperado. Entra no CMV. Clique no valor de um mês para lançar o valor da guia', null, null, 'difalst'],
     ...(temEst ? [
       ['Pela conta do estoque: estoque inicial', (m) => (m.est ? m.est.ini.valor : null), 'estq', (m) => (m.est ? `Estoque a custo em ${fmt.date(m.est.ini.dia)}${m.est.ini.aprox ? ' (a foto mais próxima da virada do mês)' : ''}${m.est.ini.rec ? ' · reconstruído pelo Extrato de estoque do AppNext (movimentos desde então, custo de cada data)' : ''}` : 'Sem a foto do estoque deste mês')],
       ['(+) Compras do mês', (m) => (m.est ? m.est.compras : null), 'estq', (m) => dicaCompras(m)],

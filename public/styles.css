@@ -4016,13 +4016,15 @@ details.inv-p2-como ol { margin-top: 8px; }
    do servidor de testes ela ficava 8 px escondida e o "lançar o valor do mês" era clicado fora da vista — CLIQUE-VISTA-01) */
 @media (max-width: 760px) {
   .dre-t td:first-child, .dre-t th:first-child { white-space: normal; min-width: 110px; max-width: 140px; }
-  .dre-t tr.dre-filho td:first-child { padding-left: 24px; }
+  .dre-t tr.dre-filho td:first-child, .dre-t tr.dre-calc td:first-child { padding-left: 24px; }
   .dre-t tr.dre-estq td:first-child { padding-left: 28px; }
   .dre-t tr.dre-estqf td:first-child { padding-left: 40px; }
 }
-/* Resultado: royalties e marketing como linhas abaixo de "Royalties + marketing", com o valor real do mês editável (DRE-CALC-01) */
+/* Resultado: royalties e marketing como linhas abaixo de "Royalties + marketing", com o valor real do mês editável (DRE-CALC-01);
+   o mesmo recuo das linhas-filhas (DIFAL e DIFAL-ST ficam alinhados com o custo das vendas dentro do CMV, DIFAL-ST-01) */
 .dre-t tr.dre-calc td { font-size: 13px; color: #3D4A42; }
-.dre-t tr.dre-calc td:first-child { padding-left: 36px; }
+.dre-t tr.dre-calc td:first-child { padding-left: 40px; }
+@media (max-width: 760px) { .dre-t tr.dre-calc td:first-child { padding-left: 24px; } }
 .dre-dica-edit { margin: 0 0 8px; font-size: 13px; }
 
 /* HOMOLOG-01: faixa do painel de homologação (fixa embaixo, por cima de tudo, sem mexer na barra do topo) */
