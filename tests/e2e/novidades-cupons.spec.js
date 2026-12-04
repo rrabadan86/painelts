@@ -33,7 +33,9 @@ test('CUP-MOB-01: Cupons — no celular, cupom em duas linhas com o valor à dir
   await t.locator('tr.lv0 .tree-btn').first().click();
   const cup = t.locator('tr.lv1').first();
   await cup.locator('.tree-btn').click();
-  const item = t.locator('tr.lv2').first();
+  // o item que conta (linha de taxa ou item a R$ 0,01 sai "· não conta", sem o preço de cada unidade: na apresentação,
+  // conforme a hora, o 1º item do 1º cupom era a taxa de serviço e o teste falhava — achado no main em 04/12/2026)
+  const item = t.locator('tr.lv2').filter({ hasNotText: 'não conta' }).first();
   if (info.project.name.endsWith('celular')) {
     await expect(cup.locator('.cup-mob')).toBeVisible();
     await expect(cup.locator('.cup-mob-v')).toContainText('R$');
