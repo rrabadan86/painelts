@@ -266,7 +266,7 @@
     ]],
     ['config', 'Configurações', 'Configurações', 'Lojas, usuários, mensagens, metas e os acessos da loja.', 'Só admin e franqueado', [
       ['Configuração guiada', 'Os acessos que faltam para a loja, passo a passo.'],
-      ['Usuários', 'Quem entra no painel e quais telas cada um vê. No topo: ativos, quem precisa de atenção (nunca entrou ou acesso vencendo), acesso com prazo e desativados; tocar no número filtra. A lista vem por loja (ou lista única), com busca e abas por perfil.'],
+      ['Usuários', 'Quem entra no painel e quais telas cada um vê. No topo: ativos, quem precisa de atenção (nunca entrou ou acesso vencendo), acesso com prazo e desativados; tocar no número filtra. A lista vem por loja (ou lista única), com busca e abas por perfil. O "E-mail da conta Google" de cada pessoa libera o "Entrar com o Google" na tela de entrar (a senha continua valendo); um e-mail é de um usuário só.'],
       ['Dados e atualização', 'Quando os dados chegaram e o botão para atualizar agora.'],
       ['Auto-conferência das contas', 'Na aba Erros e conferência: toda madrugada o painel refaz as contas com os dados de verdade de cada loja (vendas, faturamento do mês, meta de hoje, projeção, lotes × estoque, reservas) e diz se elas fecham. "Conferir agora" refaz na hora. Conta que não fecha vira aviso no Início.'],
       ['Erros no servidor', 'Só para o administrador, na mesma aba: os erros de código do servidor dos últimos 7 dias (sem dado pessoal), com o arquivo, a rota e quantas vezes. O erro novo vira aviso no Início.'],

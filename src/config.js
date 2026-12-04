@@ -102,6 +102,8 @@ function normalizar(cfg) {
       acessoAte: /^\d{4}-\d{2}-\d{2}$/.test(v.acessoAte || '') ? v.acessoAte : null,
       // senha provisória: no próximo login a pessoa cria a própria senha antes de usar o painel
       trocarSenha: v.trocarSenha === true,
+      // e-mail da conta Google do "Entrar com o Google" (GOOGLE-02); ausente = só entra com a senha
+      email: require('./googlelogin').normalizarEmail(v.email) || undefined,
       senhaTrocadaEm: typeof v.senhaTrocadaEm === 'string' ? v.senhaTrocadaEm : null,
       // aumenta quando a senha muda ou o admin encerra as sessões: os cookies antigos deixam de valer
       sessao: Number.isInteger(v.sessao) && v.sessao >= 0 ? v.sessao : 0,

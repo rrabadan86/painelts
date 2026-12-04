@@ -402,7 +402,7 @@ function estadoDemo() {
   const usuarios = [
     { nome: 'apresentacao', perfil: 'admin', lojas: ['*'], ativo: true, criadoEm: '2024-01-01T12:00:00.000Z', ultimoAcesso: agoraD.toISOString() },
     { nome: 'franqueado.exemplo', perfil: 'franqueado', lojas: LOJAS.map((L) => L.id), ativo: true, criadoEm: '2024-01-01T12:00:00.000Z', ultimoAcesso: ha(30) },
-    { nome: 'gerente.centro', perfil: 'gerente', lojas: ['demo-centro'], telas: ['resumo', 'comparativos', 'clientes', 'mapa', 'pedido'], ativo: true, criadoEm: '2024-03-01T12:00:00.000Z', ultimoAcesso: ha(4) },
+    { nome: 'gerente.centro', perfil: 'gerente', lojas: ['demo-centro'], telas: ['resumo', 'comparativos', 'clientes', 'mapa', 'pedido'], email: 'gerente.centro@exemplo.com', ativo: true, criadoEm: '2024-03-01T12:00:00.000Z', ultimoAcesso: ha(4) },
     { nome: 'vendedora.parque', perfil: 'vendedor', lojas: ['demo-parque'], vendedor: (lojas[1].vendedores[0] || {}).nome || '', ativo: true, criadoEm: '2024-05-01T12:00:00.000Z', ultimoAcesso: ha(50) },
   ].map((u) => ({ telas: undefined, vendedor: undefined, acessoAte: null, expirado: false, trocarSenha: false, senhaTrocadaEm: null, ...u }));
   const auditoria = [

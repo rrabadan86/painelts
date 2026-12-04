@@ -35,3 +35,9 @@ button.link:hover { background: none; color: #1F3D2B; }
 /* PLANO-FIM-01: botão do contato do desenvolvedor quando o plano do franqueado foi encerrado */
 .btn-contato { display: block; margin-top: 8px; text-align: center; padding: 10px 14px; border-radius: 10px; border: 1px solid #2C5234; color: #2C5234; font-weight: 600; text-decoration: none; }
 .btn-contato:hover { background: #2C5234; color: #fff; }
+
+/* GOOGLE-03: Entrar com o Google (a senha continua de reserva) */
+.ou { text-align: center; color: #6b7268; font-size: 13px; margin: 14px 0 10px; }
+.btn-google { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 44px; padding: 10px 14px; border: 1px solid #c9cfc6; border-radius: 10px; background: #fff; color: #1f2a22; font-weight: 600; text-decoration: none; }
+.btn-google:hover, .btn-google:focus-visible { border-color: #2C5234; outline: none; box-shadow: 0 0 0 2px rgba(44, 82, 52, .2); }
+.btn-google .g { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #c9cfc6; font-weight: 700; font-size: 13px; color: #4285F4; }

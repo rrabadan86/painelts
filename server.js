@@ -431,6 +431,57 @@ app.post('/login', express.urlencoded({ extended: false }), async (req, res) => 
   const lojaQ = String(req.body.loja || '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
   res.redirect('/login?e=1' + (lojaQ ? '&loja=' + lojaQ : ''));
 });
+// ---------- entrar com o Google (GOOGLE-01…06, decisão do dono, 04/12/2026; src/googlelogin.js) ----------
+// o Google só confirma o e-mail; entra quem tem esse e-mail no cadastro e passa nas mesmas travas da senha (que continua de reserva)
+const GL = require('./src/googlelogin');
+const G_COOKIE = 'ts_g', G_PATH = '/login/google', G_MIN = 10;
+const mascaraEmail = (e) => { const [a, d] = String(e || '').split('@'); return d ? `${a.slice(0, 1)}***@${d}` : ''; }; // auditoria sem o e-mail inteiro
+app.get('/login/google', (req, res) => {
+  if (!GL.configurado()) return res.redirect('/login?e=google-off');
+  if (tooMany(req.ip)) return res.redirect('/login?e=limite');
+  const state = GL.aleatorio(), nonce = GL.aleatorio(), exp = Date.now() + G_MIN * 60e3;
+  const val = `${state}.${nonce}.${exp}`;
+  res.cookie(G_COOKIE, `${val}.${sign(val)}`, { httpOnly: true, sameSite: 'lax', secure: SECURE_COOKIE, maxAge: G_MIN * 60e3, path: G_PATH });
+  res.set('Cache-Control', 'no-store').redirect(GL.urlInicio(state, nonce));
+});
+app.get('/login/google/volta', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const ip = req.ip;
+  const bruto = cookies(req)[G_COOKIE] || '';
+  res.clearCookie(G_COOKIE, { httpOnly: true, sameSite: 'lax', secure: SECURE_COOKIE, path: G_PATH });
+  if (!GL.configurado()) return res.redirect('/login?e=google-off');
+  if (req.query.error) return res.redirect('/login'); // a pessoa desistiu na tela do Google
+  if (tooMany(ip)) return res.redirect('/login?e=limite');
+  const [state, nonce, exp, sig] = bruto.split('.');
+  const val = `${state}.${nonce}.${exp}`;
+  const assinado = !!(sig && safeEq(sig, sign(val)));
+  if (!assinado || !(Number(exp) > Date.now()) || !state || !safeEq(String(req.query.state || ''), state) || !req.query.code) {
+    falhou(ip);
+    return res.redirect('/login?e=google-erro');
+  }
+  let email;
+  try { email = await GL.emailDoCodigo(String(req.query.code), nonce); } catch (e) {
+    falhou(ip);
+    console.error('[login google]', C.msgErro(e));
+    return res.redirect('/login?e=google-erro');
+  }
+  const cfg = C.get();
+  const user = GL.usuarioDoEmail(cfg.usuarios, email);
+  const u = user ? cfg.usuarios[user] : null;
+  if (!u || !u.ativo) {
+    falhou(ip);
+    C.auditar('sistema', 'tentou entrar pelo Google com um e-mail sem cadastro', 'login', { email: mascaraEmail(email) });
+    return res.redirect('/login?e=google-sem');
+  }
+  // as mesmas travas da senha: prazo (PLANO-FIM-01 para o franqueado) e loja
+  if (C.expirado(u)) return res.redirect('/login?e=' + (u.perfil === 'franqueado' ? 'plano' : 'expirou') + '&ate=' + u.acessoAte);
+  if (!(C.lojasDoUsuario(user).length || u.perfil === 'admin')) { falhou(ip); return res.redirect('/login?e=1'); }
+  attempts.delete(ip);
+  C.registrarAcesso(user);
+  C.auditar(user, 'entrou pelo Google', 'login', {});
+  res.cookie('ts_sess', makeToken(user), { httpOnly: true, sameSite: 'lax', secure: SECURE_COOKIE, maxAge: SESSION_HOURS * 3600e3 });
+  res.redirect(u.trocarSenha ? '/trocar-senha?primeiro=1' : '/');
+});
 app.post('/logout', (req, res) => {
   if (!mesmaOrigemForm(req)) return res.status(403).type('text/plain; charset=utf-8').send('Origem inválida.');
   const s = readToken(cookies(req).ts_sess);
@@ -1106,7 +1157,7 @@ function arquivoLogo(id) {
   return null;
 }
 // PLANO-FIM-01: o botão "Falar com o desenvolvedor" da tela de entrar (o mesmo contato do site público, SITE_CONTATO no .env)
-app.get('/login/contato.json', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ contato: siteContato() || null }); });
+app.get('/login/contato.json', (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ contato: siteContato() || null, google: GL.configurado() }); }); // GOOGLE-03: o botão só aparece configurado
 app.get('/marca/:id.json', (req, res) => {
   const l = C.get().lojas.find((x) => x.id === String(req.params.id).toLowerCase());
   if (!l) return res.status(404).json({});
