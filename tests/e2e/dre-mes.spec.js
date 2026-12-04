@@ -122,6 +122,27 @@ test('FIXO-ESC-01: novo valor de um custo fixo — só o mês, deste mês em dia
   expect(erros).toEqual([]);
 });
 
+// FIXO-ZERO-01 (achado pelo dono em 04/12/2026): zerar um custo "daqui para frente" não pode tirar o custo dos meses de antes
+test('FIXO-ZERO-01: zerar um custo fixo de um mês em diante mantém o valor antigo nos meses de antes', async ({ page }) => {
+  await abrir(page);
+  const mesAMes = () => page.locator('.card', { has: page.locator('.card-title, h2, h3', { hasText: /^Mês a mês/ }) }).last();
+  await mesAMes().locator('tr.dre-grupo', { hasText: 'Sistemas' }).locator('td').first().click();
+  const yms = await mesAMes().locator('td.dre-edit[data-fixo="Sistemas"]').evaluateAll((tds) => [...new Set(tds.map((t) => t.dataset.ym))].sort());
+  const [antes, meio] = [yms[0], yms[1]];
+  const sis = (ym) => page.evaluate(async (ym) => { const M = await TS.custosLoja(); const x = TS.dreCalcular(M).find((m) => m.ym === ym).fixosMes.find((f) => f.nome === 'Sistemas' && !f.pontual); return x ? x.valor : null; }, ym);
+  const valorAntes = await sis(antes);
+  expect(valorAntes).toBeGreaterThan(0);
+  await mesAMes().locator(`td.dre-edit[data-fixo="Sistemas"][data-ym="${meio}"]`).first().click();
+  const jan = page.locator('.dre-fixo-jan');
+  await jan.locator('.dre-fixo-campo').fill('0');
+  await jan.locator('.dre-esc-op', { hasText: /em diante/ }).click();
+  await jan.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(jan).toHaveCount(0);
+  expect(await sis(antes), 'o mês de antes continua com o valor antigo').toBe(valorAntes);
+  expect(await sis(meio)).toBe(0);
+  await expect(mesAMes().locator(`td.dre-edit[data-fixo="Sistemas"][data-ym="${antes}"]`).first()).toBeVisible();
+});
+
 // RES-PARTES-01 (pedido do dono, 25/11/2026): a receita da Loja abre em Chás a granel, Envasados, Acessórios e Outros
 test('RES-PARTES-01: a linha Loja abre em chás a granel, envasados, acessórios e outros, que somam a loja', async ({ page }) => {
   const erros = [];

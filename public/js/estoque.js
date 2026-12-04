@@ -170,7 +170,13 @@
     const pSimples = (cfg.simplesPct || 0) / 100, pCartao = (cfg.cartaoPct || 0) / 100;
     // outros custos da loja (Configurações): % das vendas, ou R$ por mês dividido pelas vendas do mês
     // (no mês em andamento, só a parte dos dias que já passaram: o custo fica proporcional às vendas até agora)
-    const OUTROS = (cfg.outros || []).filter((x) => x.valor > 0);
+    // custo com padrão zero continua quando tem valor em algum mês: o lançado no Resultado ou o padrão antigo guardado por um
+    // "daqui para frente" (FIXO-ZERO-01, achado pelo dono em 04/12/2026: zerar uma pessoa a partir de fev/26 sumia com ela dos
+    // meses de antes, que guardam o valor antigo em '@ate')
+    const LANC0 = (cfg.fixosMes && typeof cfg.fixosMes === 'object') ? cfg.fixosMes : {};
+    const temValorGuardado = (x) => { const m = LANC0[x.nome]; if (!m || typeof m !== 'object') return false;
+      return Object.entries(m).some(([k, v]) => (k === '@ate' ? Array.isArray(v) && v.some((e) => e && +e.valor > 0) : /^\d{4}-\d{2}$/.test(k) && v && +v.valor > 0)); };
+    const OUTROS = (cfg.outros || []).filter((x) => x.valor > 0 || temValorGuardado(x));
     const fatMes = new Map();
     const fatDoMes = (ym, aplica) => {
       const k = ym + '|' + aplica;
