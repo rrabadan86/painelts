@@ -1430,6 +1430,7 @@
     const detalhe = (u) => [
       u.perfil === 'gerente' ? (u.telas ? `${u.telas.length} tela(s)${u.telas.includes('clientes') ? ' · vê clientes' : ''}` : 'telas padrão') : '',
       u.robo ? '🤖 robô do WhatsApp' : '', u.perfil === 'franqueado' && u.conversas === false ? 'sem Conversas' : '',
+      u.email ? 'entra com o Google' : '', // GOOGLE-02 (o e-mail inteiro fica só na edição)
     ].filter(Boolean).join(' · ');
     function linha(u, editar) {
       const lojas = u.lojas.includes('*') ? 'Todas' : u.lojas.map(curto).join(' + ');
@@ -1506,6 +1507,8 @@
     const lojasBox = h('div', { class: 'cfg-checks' });
     const vendSel = h('select', { class: 'f-input' });
     const senha = inp({ type: 'text', autocomplete: 'new-password', placeholder: novo ? 'mínimo 8 caracteres' : 'em branco = mantém a atual' });
+    // GOOGLE-02: o e-mail da conta Google com que a pessoa entra ("Entrar com o Google"); a senha continua de reserva
+    const email = inp({ type: 'email', value: u && u.email ? u.email : '', placeholder: 'ex.: nome@gmail.com (opcional)', autocomplete: 'off', inputmode: 'email', 'aria-label': 'E-mail da conta Google' });
     const ativo = h('input', { type: 'checkbox', checked: !u || u.ativo || null, disabled: (u && u.nome === est.usuario) || null });
     const campoLojas = campo('Lojas', lojasBox);
     // prazo de acesso, em DIAS a partir de hoje (ACESSO-DIAS-01, decisão do dono de 25/11/2026: ex.: 14 dias de teste)
@@ -1607,6 +1610,7 @@
     senha.addEventListener('input', () => { if (senha.value) trocar.checked = true; });
     return h('div', { class: 'card cfg-form cfg-user-form' }, h('div', { class: 'card-title' }, novo ? 'Novo usuário' : `Editar ${u.nome}`),
       h('div', { class: 'cfg-grid' }, campo('Usuário (login)', nome), campo('Perfil', perfil),
+        campo('E-mail da conta Google', email, 'Com ele a pessoa usa "Entrar com o Google" na tela de entrar. A senha continua valendo. Em branco = só entra com a senha.'),
         campo(novo ? 'Senha' : 'Nova senha', h('div', { class: 'cfg-inline' }, senha, gerar), 'Anote e envie para a pessoa: ela não aparece de novo.'),
         h('div', { class: 'cfg-campo' },
           h('label', { class: 'cfg-check' }, ativo, h('span', null, 'Usuário ativo (pode entrar)')),
@@ -1615,7 +1619,7 @@
       campoPrazo, campoLojas, campoVend, campoTelas, campoWpp,
       h('div', { class: 'cfg-acoes' },
         acao(novo ? 'Criar usuário' : 'Salvar', async () => {
-          const corpo = { perfil: perfil.value, lojas: [...marcadas], vendedor: vendSel.value, ativo: ativo.checked, trocarSenha: trocar.disabled ? undefined : trocar.checked, senha: senha.value || undefined, acessoDias: meses.value.trim() === '' || proprio || soAdminPrazo ? undefined : Math.round(+meses.value), telas: perfil.value === 'gerente' ? CAT.flatMap((g) => g.telas.filter((t) => t.gerente === 'escolha' && telasSel.has(t.id)).map((t) => t.id)) : undefined };
+          const corpo = { perfil: perfil.value, lojas: [...marcadas], vendedor: vendSel.value, ativo: ativo.checked, trocarSenha: trocar.disabled ? undefined : trocar.checked, senha: senha.value || undefined, email: email.value.trim(), acessoDias: meses.value.trim() === '' || proprio || soAdminPrazo ? undefined : Math.round(+meses.value), telas: perfil.value === 'gerente' ? CAT.flatMap((g) => g.telas.filter((t) => t.gerente === 'escolha' && telasSel.has(t.id)).map((t) => t.id)) : undefined };
           if (souAdmin) { corpo.robo = cbRobo.checked; corpo.conversas = cbConv.checked; }
           if (novo) { await api('POST', '/usuarios', { nome: nome.value.trim().toLowerCase(), ...corpo }); abertos.delete('novoUser'); }
           else { await api('PUT', `/usuarios/${encodeURIComponent(u.nome)}`, corpo); state.cfgEdit = null; }

@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const C = require('./config');
+const GL = require('./googlelogin');
 const B = require('./base');
 const XB = require('./xmlbase');
 const CAD = require('./cadastro');
@@ -203,7 +204,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
       if (nome === '*') return false;
       if (req.perfil === 'admin') return true;
       return ['gerente', 'vendedor'].includes(u.perfil) && u.lojas.length && u.lojas.every((l) => minhas.has(l));
-    }).map(([nome, u]) => ({ nome, perfil: u.perfil, lojas: u.lojas, vendedor: u.vendedor, telas: u.telas, robo: C.podeRoboU(u, cfg), conversas: C.podeConversasU(u), ativo: u.ativo, acessoAte: u.acessoAte || null, expirado: C.expirado(u), trocarSenha: !!u.trocarSenha, senhaTrocadaEm: u.senhaTrocadaEm || null, criadoEm: u.criadoEm, ultimoAcesso: acessos[nome] || null }))
+    }).map(([nome, u]) => ({ nome, perfil: u.perfil, lojas: u.lojas, vendedor: u.vendedor, telas: u.telas, robo: C.podeRoboU(u, cfg), conversas: C.podeConversasU(u), ativo: u.ativo, email: u.email || '', acessoAte: u.acessoAte || null, expirado: C.expirado(u), trocarSenha: !!u.trocarSenha, senhaTrocadaEm: u.senhaTrocadaEm || null, criadoEm: u.criadoEm, ultimoAcesso: acessos[nome] || null }))
       .sort((a, b) => a.nome.localeCompare(b.nome));
   }
 
@@ -933,6 +934,9 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     if (perfil === 'vendedor' && dados.lojas.length !== 1) return 'O vendedor fica em uma loja só.';
     if (perfil === 'vendedor' && !dados.vendedor) return 'Escolha qual vendedor (nome no sistema) é esta pessoa.';
     if (perfil === 'gerente' && dados.telas && !dados.telas.length) return 'Libere pelo menos uma tela para o gerente.';
+    if (dados.email === null) return 'E-mail inválido. Use o e-mail da conta Google da pessoa (ex.: nome@gmail.com) ou deixe em branco.';
+    // um e-mail é de um usuário só (é ele que diz quem entra pelo Google)
+    if (dados.email) { const dono = GL.usuarioDoEmail(cfg.usuarios, dados.email); if (dono && cfg.usuarios[dono] !== alvoAtual) return 'Este e-mail já está em outro usuário.'; }
     return null;
   }
   const limparDados = (b) => ({
@@ -946,6 +950,8 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     // robô do WhatsApp (franqueado e gerente) e Conversas (franqueado): quem decide é o admin (ZAP-PERM-01/02); ver `wppSoAdmin`
     robo: ['franqueado', 'gerente'].includes(b.perfil) ? b.robo === true : undefined,
     conversas: b.perfil === 'franqueado' && b.conversas === false ? false : undefined,
+    // GOOGLE-02: e-mail do "Entrar com o Google" ('' = sem; null = inválido, recusado em validarUsuario)
+    email: GL.normalizarEmail(b.email) || (GL.normalizarEmail(b.email) === null ? null : undefined),
   });
   /** robô e Conversas só o admin muda: para os outros, fica como estava (usuário novo: robô desligado, Conversas liberada) */
   function wppSoAdmin(req, d, alvo) {
@@ -992,7 +998,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
         cfg.usuarios[nome] = { senha: hash, ...d, trocarSenha: req.body.trocarSenha !== false, criadoEm: new Date().toISOString(), novidadesVisto: require('./novidades').ultimoId() || undefined }; // quem chega agora não vê as novidades antigas (NOV-02)
       });
     } catch (e) { return res.status(400).json({ erro: C.msgErro(e) }); }
-    aud(req, 'criou usuário', nome, { perfil: d.perfil, lojas: d.lojas, roboWhatsapp: d.robo ? 'liberado' : undefined, conversas: d.conversas === false ? 'tiradas' : undefined, acessoAte: d.acessoAte || 'sem prazo', trocarSenha: req.body.trocarSenha !== false, loja: lojaUnicaAud(d.lojas) });
+    aud(req, 'criou usuário', nome, { perfil: d.perfil, lojas: d.lojas, roboWhatsapp: d.robo ? 'liberado' : undefined, conversas: d.conversas === false ? 'tiradas' : undefined, emailGoogle: d.email ? 'definido' : undefined, acessoAte: d.acessoAte || 'sem prazo', trocarSenha: req.body.trocarSenha !== false, loja: lojaUnicaAud(d.lojas) });
     res.json({ ok: true });
   });
 
@@ -1033,7 +1039,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     });
     aud(req, 'alterou usuário', nome, { perfil: d.perfil, lojas: d.lojas, telas: d.telas, ativo: d.ativo,
       roboWhatsapp: !!d.robo !== C.podeRoboU(alvo) ? (d.robo ? 'liberado' : 'tirado') : undefined,
-      conversas: (d.conversas !== false) !== (alvo.conversas !== false) && d.perfil === 'franqueado' ? (d.conversas === false ? 'tiradas' : 'liberadas') : undefined, acessoAte: d.acessoAte !== (alvo.acessoAte || null) ? d.acessoAte || 'sem prazo' : undefined, senha: senha ? 'redefinida' : undefined, trocarSenha: typeof req.body.trocarSenha === 'boolean' && req.body.trocarSenha !== !!alvo.trocarSenha ? req.body.trocarSenha : undefined, loja: lojaUnicaAud(d.lojas) });
+      conversas: (d.conversas !== false) !== (alvo.conversas !== false) && d.perfil === 'franqueado' ? (d.conversas === false ? 'tiradas' : 'liberadas') : undefined, acessoAte: d.acessoAte !== (alvo.acessoAte || null) ? d.acessoAte || 'sem prazo' : undefined, senha: senha ? 'redefinida' : undefined, emailGoogle: (d.email || '') !== (alvo.email || '') ? (d.email ? 'definido' : 'tirado') : undefined, trocarSenha: typeof req.body.trocarSenha === 'boolean' && req.body.trocarSenha !== !!alvo.trocarSenha ? req.body.trocarSenha : undefined, loja: lojaUnicaAud(d.lojas) });
     pacoteLimpar();
     res.json({ ok: true });
   });
