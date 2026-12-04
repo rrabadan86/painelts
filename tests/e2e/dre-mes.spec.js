@@ -204,6 +204,34 @@ test('DRE-FIN-01: lançar o resultado financeiro do mês muda o resultado líqui
   await expect(page.locator('.dre-t').first().locator('tr.dre-tot')).toContainText('Resultado líquido');
 });
 
+// DIFAL-ST-01 (pedido do dono e de um franqueado, 04/12/2026): a linha DIFAL-ST fica dentro do CMV, logo depois do DIFAL,
+// alinhada com as outras linhas do CMV; o valor lançado no mês soma no CMV e tira do lucro bruto
+test('DIFAL-ST-01: lançar o DIFAL-ST do mês soma no CMV e tira do lucro bruto', async ({ page }) => {
+  await abrir(page);
+  const t = page.locator('.dre-t').first();
+  const linhas = await t.locator('tr').evaluateAll((trs) => trs.map((tr) => (tr.querySelector('td') || {}).textContent || ''));
+  const i = linhas.findIndex((x) => x.startsWith('DIFAL-ST'));
+  expect(i, 'a linha DIFAL-ST aparece').toBeGreaterThan(0);
+  expect(linhas[i - 1]).toContain('DIFAL não recuperável');
+  const cmv = linhas.findIndex((x) => x.includes('CMV (custo'));
+  const lb = linhas.findIndex((x) => x.includes('Lucro bruto'));
+  expect(i > cmv && i < lb, 'dentro do CMV').toBe(true);
+  // mesmo recuo do "Custo dos produtos vendidos"
+  const recuo = (txt) => t.locator('tr', { hasText: txt }).first().locator('td').first().evaluate((td) => getComputedStyle(td).paddingLeft);
+  expect(await recuo('DIFAL-ST')).toBe(await recuo('Custo dos produtos vendidos'));
+  const antes = await page.evaluate(async () => { const M = await TS.custosLoja(); const m = TS.dreCalcular(M).pop(); return { cmv: m.cmvTot, lb: m.lucroBruto }; });
+  await t.locator('td.dre-edit[data-calc="difalst"]').first().click();
+  const jan = page.locator('.dre-fixo-jan');
+  await expect(jan).toContainText('DIFAL-ST');
+  await jan.locator('.dre-fixo-campo').fill('123,45');
+  await jan.getByRole('button', { name: 'Salvar', exact: true }).click();
+  await expect(jan).toHaveCount(0);
+  const r = await page.evaluate(async () => { const M = await TS.custosLoja(); const m = TS.dreCalcular(M).pop(); return { st: m.difalSt, cmv: m.cmvTot, lb: m.lucroBruto }; });
+  expect(r.st).toBe(123.45);
+  expect(r.cmv).toBeCloseTo(antes.cmv + 123.45, 2);
+  expect(r.lb).toBeCloseTo(antes.lb - 123.45, 2);
+});
+
 // CMV-EST-01: mês com as duas fotos do estoque usa a conta do contador; a diferença para o custo das vendas = perdas e acertos
 test('CMV-EST-01, CMV-DEV-01, CMV-FORN-01: CMV pelo estoque no mês fechado com as fotos; o mês em andamento fica pelo custo das vendas', async ({ page }) => {
   await abrir(page);
@@ -211,7 +239,7 @@ test('CMV-EST-01, CMV-DEV-01, CMV-FORN-01: CMV pelo estoque no mês fechado com 
     const M = await TS.custosLoja();
     const ms = TS.dreCalcular(M);
     const f = ms.filter((m) => m.est), atual = ms[ms.length - 1];
-    return { n: f.length, ok: f.every((m) => Math.abs(m.cmvTot - (m.est.ini.valor + m.est.compras - m.est.fim.valor + m.difal)) < 0.01 && Math.abs(m.acertos - (m.cmvEst - m.cmv)) < 0.01), atualSemEst: !atual.est, ym: f.length ? f[f.length - 1].ym : null };
+    return { n: f.length, ok: f.every((m) => Math.abs(m.cmvTot - (m.est.ini.valor + m.est.compras - m.est.fim.valor + m.difal + m.difalSt)) < 0.01 && Math.abs(m.acertos - (m.cmvEst - m.cmv)) < 0.01), atualSemEst: !atual.est, ym: f.length ? f[f.length - 1].ym : null };
   });
   expect(r.n).toBeGreaterThan(0);
   expect(r.ok).toBe(true);
