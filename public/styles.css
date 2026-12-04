@@ -4081,8 +4081,8 @@ body.em-homolog .topbar { box-shadow: inset 0 -4px 0 var(--gold); }
 .lmob-w { max-height: none !important; }
 .lmob-zero.lmob-total { font-weight: 400; padding-top: 10px; }
 /* Comparativos → Evolução mensal no celular (LMOB-02) */
-.evm-mes { cursor: pointer; }
-.evm-mes.aberta { border-left: 4px solid var(--green); padding-left: 10px; padding-right: 2px; background: var(--cream); } /* EVM-MOB-02: faixa à esquerda, sem caixa dentro de caixa; sem margem negativa (PASSADA-2) */
+.evm-mes { cursor: pointer; padding-left: 12px; padding-right: 12px; } /* EVM-MOB-03: folga dos dois lados também nos meses fechados */
+.evm-mes.aberta { border-left: 4px solid var(--green); padding-left: 12px; padding-right: 12px; background: var(--cream); } /* EVM-MOB-02: faixa à esquerda, sem caixa dentro de caixa; sem margem negativa (PASSADA-2); folga à direita igual à da esquerda e à do total (EVM-MOB-03, pedido do dono 04/12/2026: os valores colavam na borda) */
 .lmob-nome small.evm-parc { display: inline; color: var(--muted); font-weight: 400; font-size: 13px; }
 .evm-l2 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12.5px; margin-top: 2px; min-width: 0; }
 .evm-l2 > span:first-child { min-width: 0; overflow-wrap: anywhere; }
