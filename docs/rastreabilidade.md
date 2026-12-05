@@ -481,6 +481,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | GOOGLE-05 | Não entra: e-mail sem cadastro ou de usuário desativado (auditoria com o e-mail mascarado), e-mail não verificado, outro aplicativo, emissor, nonce ou state trocado, sem o cookie, código recusado; as travas da senha valem igual (prazo — PLANO-FIM-01 para o franqueado —, loja, senha provisória pede a troca) | `server.js` (`/login/google/volta`) | `googlelogin.test` GOOGLE-05 | ✅ |
 | GOOGLE-06 | Configuração só no `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` https terminando em `/login/google/volta`); sem as três, nada de Google; o endereço de teste da troca do código só com NODE_ENV=test. Não passa pela trava da homologação: não envia nada, só confirma quem entra | `src/googlelogin.js` (`cfg`, `tokenUrl`), `.env.example` | `googlelogin.test` GOOGLE-06 | ✅ |
 | EVM-MOB-02 | Comparativos → Evolução mensal no celular no layout aprovado pelo dono (mockup de 03/12/2026): total do período no topo; o % da meta como texto (abre a janela) e barrinha fina em cada mês e em cada vendedora; mês aberto com a faixa verde à esquerda, os 4 indicadores em quadradinhos e "Recolher ▴" no fim; um mês aberto por vez; seletor Faturamento / Cupons / TKM para o número principal; "Abrir todos" vira "Recolher" | `pages.js` (`arvoreMensalMob`, `metaMob`), `styles.css` (`.evm-*`) | `etapa5-vendas.spec.js` EVM-MOB-02; `listas-celular.spec` LMOB-02 | ✅ |
+| EVM-MOB-03 | Evolução mensal no celular (pedido do dono, 04/12/2026: "o lado direito está muito grudado na borda"): cada mês, aberto ou fechado, tem 12 px de folga dos dois lados, a mesma do quadro do total | `styles.css` (`.evm-mes`, `.evm-mes.aberta`) | `etapa5-vendas.spec` EVM-MOB-02, EVM-MOB-03 (folga ≥ 10 px no mês aberto e no fechado) | ✅ |
 | META-EVO-01 | % da meta na Evolução mensal (pedido do dono, 26/11/2026, opção B): embaixo do faturamento de cada mês (e de cada ano e loja ao abrir) uma etiqueta "🎯 N% da meta" — vendas da meta do mês inteiro (aromatizado + puro + acessórios, sem Espaço Gourmet) ÷ meta do mês (`TS.metaCalc`), com as lojas do filtro e sem os outros filtros; verde bateu, vermelho não bateu, amarelo em andamento ("até hoje"); no vendedor, contra a meta individual da comissão (`R.comissionamento`); clicar abre a janela com meta, vendas da meta, faltou/sobrou, faturamento, o mesmo mês do ano anterior, vendedores na meta e, no mês em andamento, o esperado, o ritmo e o por dia | `public/js/extras.js` (`TS.metaMes`), `public/js/pages.js` (`seloMeta`, `seloVend`, `janelaMeta`, `arvoreMensal`) | `meta-evolucao.spec` META-EVO-01 | ✅ |
 | META-CFG-01 | Configurações → loja → Metas em tabela por ano (pedido do dono, 26/11/2026): do primeiro mês com venda até 2 meses à frente (no mínimo dezembro do ano atual), um botão por ano; cada mês com a meta (digitar só para mudar aquele mês; em cinza a que vale), de onde vem (digitada com "usar a automática/padrão", automática com o mês do ano anterior, padrão), vendas da meta e % atingido (a conta da Evolução mensal, `TS.metaMes`; sem os dados da loja na memória, `vendasMetaMes` do servidor, `IND.vendasMetaPorMes` = `CT.resumo`); o mês em andamento com a marca do esperado e o ritmo; total do ano; automática e padrão numa linha em cima; campo redesenha ao sair (`TS.aoConfirmar`) | `public/js/config.js` (`blocoMetas`), `src/indicadores.js` (`vendasMetaPorMes`), `src/admin-api.js` | `metas-config.spec` META-CFG-01 | ✅ |
 | FAT-DESC-01 | Resumo → Faturamento mostra a conta embaixo do número (pedido do dono, 25/11/2026): vendas pelo preço cheio − descontos dados (quantos cupons e % do preço cheio) = faturamento; a mesma conta do Resultado (receita bruta − descontos concedidos); sem desconto no período, a conta não aparece | `public/js/pages.js` (`TS.contaDescontos`); `public/styles.css` (`.fat-conta`) | `contas.spec` FAT-DESC-01 | ✅ |
@@ -975,13 +976,13 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 85 | 79 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
-| Resultado e rentabilidade (RES) | 64 | 64 | 0 | 0 |
+| Resultado e rentabilidade (RES) | 65 | 65 | 0 | 0 |
 | Vendas e métricas (VEN) | 33 | 33 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 91 | 88 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 71 | 70 | 1 | 0 |
-| **Total** | **645** | **629 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **646** | **630 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

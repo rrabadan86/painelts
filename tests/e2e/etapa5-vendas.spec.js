@@ -170,7 +170,7 @@ test('EVM-FECHAR-01: Evolução mensal no celular — tocar de novo no mês aber
   expect(erros).toEqual([]);
 });
 
-test('EVM-MOB-02: Evolução mensal no celular — total no topo, barrinha da meta, um mês aberto por vez, "Recolher" no fim e Faturamento/Cupons/TKM', async ({ page }, info) => {
+test('EVM-MOB-02, EVM-MOB-03: Evolução mensal no celular — total no topo, barrinha da meta, um mês aberto por vez, "Recolher" no fim e Faturamento/Cupons/TKM', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('celular'), 'regra do celular');
   const erros = []; page.on('pageerror', (e) => erros.push(e.message));
   const card = await evolucaoMob(page);
@@ -190,6 +190,12 @@ test('EVM-MOB-02: Evolução mensal no celular — total no topo, barrinha da me
   const ab = lista.locator('.evm-mes').nth(1);
   await expect(ab).toHaveAttribute('aria-expanded', 'true');
   await expect(ab.locator('.evm-sec')).toBeVisible();
+  // EVM-MOB-03 (pedido do dono, 04/12/2026): no mês aberto, os valores da direita não colam na borda (folga ≥ 10 px)
+  const folga = await ab.evaluate((el) => { const r = el.getBoundingClientRect(); const v = el.querySelector('.lmob-val'); return r.right - v.getBoundingClientRect().right; });
+  expect(folga, 'folga à direita do mês aberto').toBeGreaterThanOrEqual(10);
+  const folgaF = await lista.locator('.evm-mes').nth(2).evaluate((el) => el.getBoundingClientRect().right - el.querySelector('.lmob-val').getBoundingClientRect().right);
+  expect(folgaF, 'folga à direita do mês fechado').toBeGreaterThanOrEqual(10);
+  if (process.env.PRINTS_DIR) await page.screenshot({ path: require('path').join(process.env.PRINTS_DIR, 'evm-aberto.png') });
   // "Recolher" no fim do mês aberto
   await ab.locator('.evm-rec').tap();
   await expect(lista.locator('.evm-mes[aria-expanded="true"]')).toHaveCount(0);

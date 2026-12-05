@@ -125,6 +125,7 @@ const NOVIDADES = [
   { id: '2026-12-04-entrar-google', data: '2026-12-04', titulo: 'Entrar com o Google', texto: 'Em Configurações → Usuários, cada pessoa pode ter o e-mail da conta Google. Com ele, ela entra pelo botão "Entrar com o Google" na tela de entrar, sem digitar a senha. A senha continua valendo de reserva.', para: ['admin', 'franqueado'] },
   { id: '2026-12-04-difal-st', data: '2026-12-04', titulo: 'DIFAL-ST no CMV do Resultado', texto: 'No Resultado, o CMV ganhou a linha DIFAL-ST, logo depois do DIFAL: clique no valor do mês para lançar a guia da substituição tributária das compras de outro estado. O valor soma no CMV e sai do lucro bruto.', para: ['admin', 'franqueado', 'gerente'], tela: 'dre' },
   { id: '2026-12-04-fixo-zero', data: '2026-12-04', titulo: 'Despesa zerada daqui para frente', texto: 'No Resultado, zerar uma despesa fixa a partir de um mês (ex.: alguém que saiu) não tira mais a despesa dos meses de antes: eles continuam com o valor que valia.', para: ['admin', 'franqueado', 'gerente'], tela: 'dre' },
+  { id: '2026-12-04-evolucao-folga', data: '2026-12-04', titulo: 'Comparativos no celular: valores com folga', texto: 'Na Evolução mensal do celular, os valores da direita de cada mês não ficam mais colados na borda.', para: ['admin', 'franqueado', 'gerente'], tela: 'comparativos' },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;
