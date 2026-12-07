@@ -126,6 +126,7 @@ const NOVIDADES = [
   { id: '2026-12-04-difal-st', data: '2026-12-04', titulo: 'DIFAL-ST no CMV do Resultado', texto: 'No Resultado, o CMV ganhou a linha DIFAL-ST, logo depois do DIFAL: clique no valor do mês para lançar a guia da substituição tributária das compras de outro estado. O valor soma no CMV e sai do lucro bruto.', para: ['admin', 'franqueado', 'gerente'], tela: 'dre' },
   { id: '2026-12-04-fixo-zero', data: '2026-12-04', titulo: 'Despesa zerada daqui para frente', texto: 'No Resultado, zerar uma despesa fixa a partir de um mês (ex.: alguém que saiu) não tira mais a despesa dos meses de antes: eles continuam com o valor que valia.', para: ['admin', 'franqueado', 'gerente'], tela: 'dre' },
   { id: '2026-12-04-evolucao-folga', data: '2026-12-04', titulo: 'Comparativos no celular: valores com folga', texto: 'Na Evolução mensal do celular, os valores da direita de cada mês não ficam mais colados na borda.', para: ['admin', 'franqueado', 'gerente'], tela: 'comparativos' },
+  { id: '2026-12-07-semana-anterior', data: '2026-12-07', titulo: 'Filtro "Semana anterior"', texto: 'Nos filtros de período há o atalho "Semana anterior": a semana passada inteira, de segunda a domingo.', para: ['admin', 'franqueado', 'gerente', 'vendedor'] },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;

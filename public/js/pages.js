@@ -6,7 +6,7 @@
 
   // ======================= PERÍODO =======================
   const PRESETS = [
-    ['Hoje', 'hoje'], ['Ontem', 'ontem'], ['Semana atual', 'semana'], ['Mês atual', 'mes'], ['Mês anterior', 'mesAnt'], ['28 dias', '30d'], ['Ano atual', 'ano'], ['12 meses', '12m'], ['Tudo', 'tudo'],
+    ['Hoje', 'hoje'], ['Ontem', 'ontem'], ['Semana atual', 'semana'], ['Semana anterior', 'semanaAnt'], ['Mês atual', 'mes'], ['Mês anterior', 'mesAnt'], ['28 dias', '30d'], ['Ano atual', 'ano'], ['12 meses', '12m'], ['Tudo', 'tudo'],
   ];
   TS.PRESETS = PRESETS;
   /** "Mês atual", "Mês anterior" e "Ano atual" pelo calendário de Brasília (PER-CAL-01, decisão do dono 01/12/2026: no dia 1º,
@@ -24,6 +24,8 @@
     if (p === 'hoje') { f.de = TS.todayDay(); f.ate = f.de; }
     else if (p === 'ontem') { f.de = TS.todayDay() - 1; f.ate = f.de; } // o dia anterior ao de hoje (Brasília)
     else if (p === 'semana') { const hj = TS.todayDay(); const wd = (new Date(hj * 86400000).getUTCDay() + 6) % 7; f.de = hj - wd; f.ate = f.de + 6; } // segunda a domingo
+    // a semana passada inteira, de segunda a domingo (SEM-ANT-01, pedido do dono 07/12/2026)
+    else if (p === 'semanaAnt') { const hj = TS.todayDay(); const wd = (new Date(hj * 86400000).getUTCDay() + 6) % 7; f.de = hj - wd - 7; f.ate = f.de + 6; }
     else if (p === 'mes') { f.de = d(yH, mH, 1); f.ate = ateDe(f.de); }
     else if (p === 'mesAnt') { f.de = d(yH, mH - 1, 1); f.ate = d(yH, mH, 0); }
     // "28 dias" (4 semanas inteiras: mesma quantidade de cada dia da semana; a chave continua '30d' por causa do estado salvo)
@@ -62,6 +64,7 @@
     if (f.preset === 'hoje') return `Hoje · ${fmt.date(TS.dayToIso(f.de))}`;
     if (f.preset === 'ontem') return `Ontem · ${fmt.date(TS.dayToIso(f.de))}`;
     if (f.preset === 'semana') return `Semana atual · ${fmt.date(TS.dayToIso(f.de))} a ${fmt.date(TS.dayToIso(f.ate))}`;
+    if (f.preset === 'semanaAnt') return `Semana anterior · ${fmt.date(TS.dayToIso(f.de))} a ${fmt.date(TS.dayToIso(f.ate))}`;
     if (f.de == null && f.ate == null) return 'Todo o histórico';
     return `${fmt.date(TS.dayToIso(f.de ?? TS.db.minDay))} a ${fmt.date(TS.dayToIso(f.ate ?? TS.db.maxDay))}`;
   };
@@ -227,6 +230,7 @@
     if (f.preset === 'mes' || f.preset === 'mesAnt') return { de: shift(f.de, -1), ate: f.preset === 'mesAnt' ? f.de - 1 : shift(fim, -1), txt: 'vs. mesmo período do mês anterior' };
     if (f.preset === 'hoje' || f.preset === 'ontem') return { de: f.de - 7, ate: f.de - 7, txt: 'vs. mesmo dia da semana passada' };
     if (f.preset === 'semana') { const ateReal = Math.min(f.ate, Math.max(TS.db.maxDay, f.de)); return { de: f.de - 7, ate: ateReal - 7, txt: 'vs. mesmos dias da semana passada' }; }
+    if (f.preset === 'semanaAnt') return { de: f.de - 7, ate: f.ate - 7, txt: 'vs. a semana anterior a ela' };
     if (f.preset === 'anomes' && f.ano && f.mes) return { de: shift(f.de, -12), ate: shift(fim, -12), txt: 'vs. mesmo mês do ano anterior' };
     if (f.preset === 'anomes' && f.ano) return { de: shift(f.de, -12), ate: shift(fim, -12), txt: 'vs. ano anterior' };
     if (f.preset === 'ano') return { de: shift(f.de, -12), ate: shift(fim, -12), txt: 'vs. mesmo período do ano anterior' };
@@ -1037,7 +1041,7 @@
     // do início do período até o fim do mês. Para "Hoje" é a mesma Meta de hoje do Início.
     const iniMes = TS.isoToDay(umMes + '-01');
     // hoje/ontem/semana são sempre um período menor que o mês, mesmo começando no dia 1º (no dia 1º, "Hoje" mostrava a meta do mês)
-    const perParcial = state.f.de > iniMes || ['hoje', 'ontem', 'semana'].includes(state.f.preset);
+    const perParcial = state.f.de > iniMes || ['hoje', 'ontem', 'semana', 'semanaAnt'].includes(state.f.preset);
     const baseMes = perParcial ? TS.filtrar({ de: iniMes }) : base;
     const baseSemVendMes = perParcial ? TS.filtrar({ de: iniMes, ignorar: ['vendedores'] }) : baseSemVend;
     const res = R().comissionamento({ base: baseMes, baseSemVend: baseSemVendMes, metaLoja: meta, vendBonus: c.vendBonus, ym: TS.metaPeriodo().ym, ate: ateDia });
@@ -1167,7 +1171,7 @@
     const esperado = pEsp && pEsp.n ? (pEsp.d / pEsp.n) * 100 : null;
     const projCom = mensal ? TS.heroiProjecao(vendido, meta || null, ymMeta, 'Projeção do mês', { base: 'meta', ate: state.f.ate }) : null;
     // o nome segue o filtro (pedido do dono, 24/11/2026: "com Hoje, seria a meta do dia"): Hoje → meta de hoje; Ontem; semana
-    const NOME_PER = { hoje: ['hoje', 'Meta de hoje'], ontem: ['ontem', 'Meta de ontem'], semana: ['na semana', 'Meta da semana'] }[state.f.preset] || ['no período', 'Meta do período'];
+    const NOME_PER = { hoje: ['hoje', 'Meta de hoje'], ontem: ['ontem', 'Meta de ontem'], semana: ['na semana', 'Meta da semana'], semanaAnt: ['na semana anterior', 'Meta da semana anterior'] }[state.f.preset] || ['no período', 'Meta do período'];
     const colPer = per ? {
       rot: `Vendas da meta ${NOME_PER[0]}`, num: fmt.brl0(per.vendido), estado: per.meta ? (per.vendido >= per.meta ? 'bom' : null) : null,
       barra: per.meta ? { pct: (per.vendido / per.meta) * 100, rotulo: `${fmt.pct(per.vendido / per.meta, 0)} da ${NOME_PER[1].toLowerCase()}` } : null,
