@@ -157,3 +157,17 @@ test('FIXO-01: computador — ao rolar, a faixa de filtros fica embaixo da barra
     expect(m.fixo).toBe(0);
   }
 });
+
+// SEM-ANT-01 (pedido do dono, 07/12/2026): atalho "Semana anterior" — a semana passada inteira, de segunda a domingo
+test('SEM-ANT-01: o atalho "Semana anterior" escolhe a semana passada inteira, de segunda a domingo', async ({ page }, info) => {
+  await abrir(page);
+  await ir(page, 'resumo');
+  if (info.project.name.endsWith('celular')) await page.locator('#btnFiltros').click();
+  const chip = page.locator('#sidebar .chip', { hasText: 'Semana anterior' });
+  await chip.click();
+  await expect(page.locator('#sidebar .chip.on', { hasText: 'Semana anterior' })).toHaveCount(1);
+  const r = await page.evaluate(() => { const f = TS.state.f, hj = TS.todayDay(); const wd = (d) => new Date(d * 864e5).getUTCDay();
+    const segAtual = hj - ((wd(hj) + 6) % 7); return { preset: f.preset, seg: wd(f.de), dom: wd(f.ate), dias: f.ate - f.de, fimAntes: f.ate === segAtual - 1, txt: TS.periodoTexto() }; });
+  expect(r).toMatchObject({ preset: 'semanaAnt', seg: 1, dom: 0, dias: 6, fimAntes: true });
+  expect(r.txt).toMatch(/^Semana anterior · \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}$/);
+});
