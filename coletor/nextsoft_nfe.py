@@ -407,25 +407,63 @@ def id_da_resposta(resp):
     return m.group(0) if m and m.group(0) != "00000000-0000-0000-0000-000000000000" else None
 
 
-def achar_saida_concluida(page, parceiro_nome, total, parceiro_id=None, minutos=None):
+# NFE-ACHAR-01 (NF-e nº 74, loja real 07/12/2026): a saída foi concluída e o robô "não achou ela para homologar". A busca
+# antiga decidia na primeira leitura, mesmo com a lista do AppNext ainda vazia (carrega depois da tela), e só olhava o nome do
+# parceiro em campos adivinhados. Agora: espera a lista carregar, procura o parceiro (id ou nome) em qualquer campo da saída,
+# aceita o total e a data nos formatos que o AppNext usar e devolve um diagnóstico só com os NOMES dos campos (nunca valores).
+# Continua exigindo EXATAMENTE uma candidata. O trecho fica entre os marcadores para o teste rodar o mesmo JS.
+# --- JS-ACHAR-SAIDA (início) ---
+ACHAR_SAIDA_JS = r"""(a) => {
+  const r = [...document.querySelectorAll('*')].find((e) => e.__vue__); if (!r) return null;
+  const f = [r.__vue__.$root];
+  while (f.length) {
+    const x = f.shift();
+    if (x.$options && x.$options.methods && x.$options.methods.initDatatable && Array.isArray(x.saidas)) {
+      const lista = x.saidas;
+      if (!lista.length) return { ok: true, carregada: false, n: 0, base: 0, lidas: 0 };
+      const txt = (v) => { try { return (typeof v === 'object' && v ? JSON.stringify(v) : String(v ?? '')).toUpperCase(); } catch (e) { return ''; } };
+      const nome = String(a.nome || '').toUpperCase().trim().slice(0, 12), pid = String(a.pid || '').toUpperCase();
+      const valor = (s) => { for (const k of ['valorTotalNota', 'valorTotal', 'vlTotal', 'totalNota', 'total', 'valor']) { const n = Number(s[k]); if (s[k] != null && s[k] !== '' && Number.isFinite(n)) return n; } return NaN; };
+      const quando = (s) => {
+        const d = String(s.dataConclusao || s.dataSaida || s.dataHoraSaida || s.dataEmissao || '');
+        const m = /^(\d{2})\/(\d{2})\/(\d{4})[ T]*(\d{2}):(\d{2})(?::(\d{2}))?/.exec(d); // 07/12/2026 17:54:39 (dia/mês, hora de Brasília)
+        if (m) return Date.parse(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:${m[6] || '00'}-03:00`);
+        return Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(d) || !/T\d/.test(d) ? d : d + '-03:00'); // sem fuso = hora de Brasília
+      };
+      const recente = (s) => { if (!a.min) return true; const t = quando(s); if (!Number.isFinite(t)) return false; /* sem data: não arrisca */ return Date.now() - t < a.min * 60000 && Date.now() - t > -5 * 60000; };
+      const base = lista.filter((s) => /CONCLU/.test(txt(s.status ?? s.situacao ?? s.statusDescricao)) && Math.abs(valor(s) - a.total) < 0.011 && recente(s));
+      const cands = base.filter((s) => { const t = txt(s); return (pid && t.includes(pid)) || (nome.length >= 3 && t.includes(nome)); });
+      return { ok: true, carregada: true, id: cands.length === 1 ? (cands[0].id || null) : null, n: cands.length, base: base.length, lidas: lista.length, chaves: Object.keys(lista[0]).slice(0, 40) };
+    }
+    f.push(...(x.$children || []));
+  }
+  return null;
+}"""
+# --- JS-ACHAR-SAIDA (fim) ---
+
+
+def achar_saida_concluida(page, parceiro_nome, total, parceiro_id=None, minutos=None, espera_s=45):
     """sem o id na resposta: a saída concluída deste parceiro com este total, na lista do AppNext.
-    Só devolve se houver EXATAMENTE uma candidata e o nome do parceiro vier: na dúvida (duas saídas iguais, sem parceiro),
+    Só devolve se houver EXATAMENTE uma candidata e o parceiro (id ou nome) vier: na dúvida (duas saídas iguais, sem parceiro),
     não homologa nada — quem decide é a pessoa, no AppNext (homologar a nota errada transmite à SEFAZ uma nota que ninguém revisou)."""
     if not str(parceiro_nome or "").strip() and not str(parceiro_id or "").strip():
         return None
     page.evaluate("() => { location.hash = '#/estoque/saida-produto'; }")
-    for _ in range(30):
+    arg = {"nome": parceiro_nome or "", "pid": str(parceiro_id or ""), "min": minutos or 0, "total": float(total or 0)}
+    ult = None
+    for _ in range(espera_s):
         page.wait_for_timeout(1000)
-        r = page.evaluate("""(a) => { const r=[...document.querySelectorAll('*')].find(e=>e.__vue__); if(!r) return null; const f=[r.__vue__.$root]; while(f.length){const x=f.shift(); if(x.$options.methods&&x.$options.methods.initDatatable&&Array.isArray(x.saidas)){
-          const pidDe = (s) => String(s.parceiroId || (s.parceiro && s.parceiro.id) || '');
-          const recente = (s) => { if (!a.min) return true; const d = String(s.dataConclusao || s.dataSaida || ''); const t = Date.parse(/[zZ]|[+-]\\d\\d:?\\d\\d$/.test(d) || !/T\\d/.test(d) ? d : d + '-03:00'); /* data sem fuso = hora de Brasília (o AppNext) */ return Number.isFinite(t) && Date.now() - t < a.min * 60000 && Date.now() - t > -5 * 60000; };
-          const cands = x.saidas.filter((s) => /conclu/i.test(String(s.status)) && Math.abs(Number(s.valorTotalNota) - a.total) < 0.011 && recente(s)
-            && (a.pid ? pidDe(s) === a.pid : String((s.parceiro && (s.parceiro.nome || s.parceiro.razaoSocial || s.parceiro.nomeFantasia)) || '').toUpperCase().includes(String(a.nome).toUpperCase().slice(0, 12))));
-          cands.sort((p, q) => String(q.dataSaida).localeCompare(String(p.dataSaida)));
-          return { ok: true, id: cands[0] ? cands[0].id : null, n: cands.length }; } f.push(...(x.$children||[]));} return null; }""", {"nome": parceiro_nome or "", "pid": str(parceiro_id or ""), "min": minutos or 0, "total": float(total or 0)})
-        if r and r.get("ok"):
-            return r.get("id") if r.get("n") == 1 else None
-    return None
+        ult = page.evaluate(ACHAR_SAIDA_JS, arg)
+        if ult and ult.get("ok") and ult.get("carregada"):
+            break
+    if not ult or not ult.get("carregada"):
+        log("   ✗ a lista de Saída de Produtos não carregou para achar a saída concluída")
+        return None
+    log(f"   procurando a saída: {ult.get('lidas')} na lista · {ult.get('base')} concluída(s) com este total · {ult.get('n')} deste parceiro")
+    if ult.get("n") != 1 or not ult.get("id"):
+        log(f"   (campos da lista do AppNext: {', '.join(ult.get('chaves') or [])})")
+        return None
+    return ult.get("id")
 
 
 # NFE-HOMOLOG-01 (primeira NF-e de venda real, 02/12/2026): chamar a função de transmitir do AppNext por dentro deixava a
@@ -886,7 +924,7 @@ def emitir_venda(page, pedido, r, t0):
         # sem resposta de erro: o AppNext pode ter concluído depois do tempo — conferir antes de tentar de novo (senão vira nota em dobro)
         raise RuntimeError("o AppNext não confirmou a conclusão da saída a tempo: CONFIRA em Estoque → Saída de Produtos se ela foi concluída antes de emitir de novo (nada foi homologado)")
     log("   ✓ o AppNext concluiu a saída")
-    sid = id_da_resposta(resp) or achar_saida_concluida(page, r.get("parceiro"), r["total"])
+    sid = id_da_resposta(resp) or achar_saida_concluida(page, r.get("parceiro"), r["total"], parceiro_id=pedido.get("parceiroId"), minutos=30)
     if not sid:
         gravar({"ok": False, "concluida": True, "nota": r, "erro": "a saída foi CONCLUÍDA no AppNext, mas não achei ela para homologar: homologue lá (Estoque → Saída de Produtos)"})
         return 1

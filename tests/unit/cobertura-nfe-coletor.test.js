@@ -427,17 +427,8 @@ test('NFE-DEV-04: devolução sem o id na resposta acha a saída concluída (for
   const dev = py.slice(py.indexOf('def devolucao('), py.indexOf('\ndef ', py.indexOf('def devolucao(') + 5));
   assert.match(dev, /achar_saida_concluida\(page, None, r\["total"\], parceiro_id=r\.get\("parceiroId"\), minutos=30\)/);
   const fn = py.slice(py.indexOf('def achar_saida_concluida('), py.indexOf('\ndef ', py.indexOf('def achar_saida_concluida(') + 5));
-  assert.match(fn, /r\.get\("n"\) == 1/, 'só com exatamente uma candidata');
-  assert.match(fn, /a\.pid \? pidDe\(s\) === a\.pid/, 'pelo id do fornecedor');
-  assert.match(fn, /'-03:00'/, 'data sem fuso = hora de Brasília');
-  // a conta do "recente" roda no navegador: confere aqui com as datas do AppNext (sem fuso, hora de Brasília)
-  const js = fn.match(/const recente = \(s\) => \{([\s\S]*?)\};\n/)[1].replace(/\\\\/g, '\\');
-  const recente = new Function('a', 's', 'Date', js);
-  const agora = Date.parse('2026-11-30T11:50:00Z'); // 08:50 em Brasília
-  const D = Object.assign((x) => new Date(x), { parse: Date.parse, now: () => agora });
-  assert.strictEqual(recente({ min: 30 }, { dataConclusao: '2026-11-30T08:46:29' }, D), true, '4 min atrás');
-  assert.strictEqual(recente({ min: 30 }, { dataConclusao: '2026-11-30T07:27:00' }, D), false, 'mais de 30 min');
-  assert.strictEqual(recente({ min: 30 }, { dataConclusao: '' }, D), false, 'sem data: não arrisca');
+  assert.match(fn, /ult\.get\("n"\) != 1/, 'só com exatamente uma candidata');
+  assert.match(fn, /page\.evaluate\(ACHAR_SAIDA_JS, arg\)/, 'o mesmo JS que o nfe-achar-saida.test.js roda (fornecedor, total, 30 min, datas sem fuso = Brasília)');
 });
 
 // DEV-XML-01 e DEV-EMAIL-LOG-01 (pedido do dono, 30/11/2026): NF-e de devolução autorizada → o painel pede na hora ao coletor

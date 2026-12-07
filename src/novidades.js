@@ -128,6 +128,7 @@ const NOVIDADES = [
   { id: '2026-12-04-evolucao-folga', data: '2026-12-04', titulo: 'Comparativos no celular: valores com folga', texto: 'Na Evolução mensal do celular, os valores da direita de cada mês não ficam mais colados na borda.', para: ['admin', 'franqueado', 'gerente'], tela: 'comparativos' },
   { id: '2026-12-07-semana-anterior', data: '2026-12-07', titulo: 'Filtro "Semana anterior"', texto: 'Nos filtros de período há o atalho "Semana anterior": a semana passada inteira, de segunda a domingo.', para: ['admin', 'franqueado', 'gerente', 'vendedor'] },
   { id: '2026-12-07-nfe-produto-novo', data: '2026-12-07', titulo: 'Nova NF-e: produto novo na busca', texto: 'Produto que chegou numa nota depois da última leitura dos cadastros do AppNext agora aparece na busca da Nova NF-e, com o aviso para tocar em "Atualizar cadastros" e procurar de novo.', para: ['admin', 'franqueado', 'gerente'], tela: 'notas' },
+  { id: '2026-12-07-nfe-homologar', data: '2026-12-07', titulo: 'NF-e: o robô acha a nota para homologar', texto: 'Depois de concluir a NF-e no AppNext, o robô espera a lista de saídas carregar para achar a nota e homologar. Antes ele às vezes parava com "não achei ela para homologar".', para: ['admin', 'franqueado', 'gerente'], tela: 'notas' },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;

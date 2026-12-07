@@ -120,6 +120,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | NFE-XML-02 | "↻ Buscar notas de hoje no AppNext" (Notas de saída) e "Já homologuei · buscar a nota" (linha concluída do robô) pedem ao coletor só o XML do dia; quem tem Notas fiscais, últimos 31 dias, auditado (pedido do dono, 02/12/2026) | `server.js` (`POST /api/nfe/buscar-xml`), `nfsaida.js` (`buscarXml`) | `etapa5-nfe-franquia.test.js` NFE-XML-02 | ✅ |
 | NFE-LISTA-02 | "Notas pedidas ao robô" mostra só os pedidos de hoje e de ontem (dia de Brasília); o que está na fila sempre aparece; o histórico continua guardado (decisão do dono, 02/12/2026) | `nfsaida.js` (`TS.nfeRasVisiveis`) | `regras.spec.js` NFE-LISTA-02 | ✅ |
 | NFE-CAD-01 | Nova NF-e: a busca de produto também mostra o que está na planilha de estoque e ainda não estava nos cadastros lidos do AppNext (produto novo de nota recente), com o aviso para tocar em "↻ Atualizar cadastros" (só os produtos dos cadastros vão para a nota); sem "null" embaixo do parceiro (pedido do dono, 07/12/2026) | `server.js` (`GET /api/nfe` → `estoque.nomes`), `nfsaida.js` (`TS.nfeBuscarProd`) | `regras.spec.js` NFE-CAD-01 | ✅ |
+| NFE-ACHAR-01 | Sem o id na resposta do AppNext, o robô espera a lista de Saída de Produtos carregar e acha a saída concluída pelo parceiro (id ou nome, em qualquer campo), total e data dos últimos 30 min (formato dd/mm/aaaa da tela); só homologa com exatamente uma candidata; o log diz quantas leu e, sem achar, os nomes dos campos da lista (nunca valores) (NF-e nº 74, loja real 07/12/2026) | `coletor/nextsoft_nfe.py` (`ACHAR_SAIDA_JS`, `achar_saida_concluida`) | `nfe-achar-saida.test.js` NFE-ACHAR-01 | ✅ |
 | DEV-XML-01 | NF-e de devolução autorizada: o painel pede na hora ao coletor o XML do dia (como a venda), também com a tela fechada (rotina de 2 min); a nota vinculada e o e-mail saem em minutos, sem esperar a coleta dos horários | `server.js` `conferirDevolucao`, rotina das devoluções | `cobertura-nfe-coletor.test.js` DEV-XML-01 | ✅ |
 | DEV-EMAIL-LOG-01 | Envio do e-mail da devolução (e falha) no log do servidor (só a quantidade de destinatários) e no Histórico de alterações; a etiqueta mostra quando e o ⓘ para quem | `server.js` `enviarDevolucao`; `public/js/devolucao.js` | `cobertura-nfe-coletor.test.js` DEV-EMAIL-LOG-01 | ✅ |
 | DEV-FOTO-01 | Devolução: foto do danificado por "📷 Tirar foto" (abre a câmera, `capture="environment"`, uma por vez) ou "🖼 Da galeria" (várias) — no Android novo o seletor de várias fotos só mostrava a galeria | `public/js/devolucao.js` | `devolucao-foto.spec.js` DEV-FOTO-01 | ✅ |
@@ -971,7 +972,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Perfis e permissões (PERF) | 34 | 34 | 0 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
 | IA (IA) | 16 | 16 | 0 | 0 |
-| NF-e, devolução e notas de entrada (NFE) | 64 | 60 | 4 | 0 |
+| NF-e, devolução e notas de entrada (NFE) | 65 | 61 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 60 | 60 | 0 | 0 |
@@ -984,7 +985,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 71 | 70 | 1 | 0 |
-| **Total** | **648** | **632 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **649** | **633 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
