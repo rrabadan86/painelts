@@ -2325,6 +2325,8 @@ body.com-camada .ped-barra { display: none; }
 .nfe-sug { display: grid; gap: 2px; }
 .nfe-sug-i { text-align: left; background: #f6f4ee; border: 1px solid #e6e1d4; border-radius: 8px; padding: 6px 8px; cursor: pointer; }
 .nfe-sug-i:hover { background: #ece8dc; }
+.nfe-sug-fora { display: grid; gap: 4px; margin-top: 4px; padding: 8px; border-radius: 8px; background: var(--gold-l); color: var(--gold-t); }
+.nfe-sug-x { padding: 4px 8px; border-radius: 8px; background: #fff; border: 1px dashed #e6e1d4; color: var(--dark); }
 .nfe-escolhido { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
 .nfe-check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 .nfe-itens { display: grid; gap: 6px; }

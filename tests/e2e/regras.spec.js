@@ -60,6 +60,17 @@ test.describe('regras', () => {
     expect(await page.locator('.prc-drawer').innerText(), 'texto "null" na nota').not.toMatch(/(^|\s)(null|undefined|NaN)(\s|$)/);
   });
 
+  test('NFE-CAD-01: busca de produto da NF-e acha o produto novo do estoque e pede para atualizar os cadastros', async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const cad = [{ id: 'a', codigo: '65320', nome: 'Mug Super Jumbo Boho', preco: 221.9 }];
+      const est = { qtd: { 65320: 2, 74107: 1 }, nomes: { 65320: 'Mug Super Jumbo Boho', 74107: 'Tea For One Indian Boho' } };
+      const nome = TS.nfeBuscarProd('boho', cad, est), cod = TS.nfeBuscarProd('74107', cad, est);
+      return { achou: nome.achou.map((x) => x.codigo), fora: nome.fora.map((x) => x.codigo + ':' + x.qtd), cod: cod.fora.map((x) => x.nome),
+        curto: TS.nfeBuscarProd('b', cad, est).fora.length, semEst: TS.nfeBuscarProd('boho', cad, null).fora.length };
+    });
+    expect(r).toEqual({ achou: ['65320'], fora: ['74107:1'], cod: ['Tea For One Indian Boho'], curto: 0, semEst: 0 });
+  });
+
   test('DANFE abre com o código de barras da chave', async ({ page, context }) => {
     await page.evaluate(() => { location.hash = '#nfsaida'; });
     const href = await page.locator('.nf-saida a', { hasText: 'DANFE' }).first().getAttribute('href');

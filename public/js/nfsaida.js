@@ -43,6 +43,20 @@
   const ESTADO_NFE = { na_fila: ['na fila do robô', 'nfe-st-fila'], ok: ['rascunho salvo no AppNext', 'nfe-st-ok'], teste: ['teste ok: tudo conferiu (nada foi salvo)', 'nfe-st-fila'], erro: ['não foi salvo', 'nfe-st-erro'],
     autorizada: ['NF-e autorizada pela SEFAZ', 'nfe-st-ok nfe-st-aut'], concluida: ['concluída, NÃO transmitida', 'nfe-st-erro'] };
   const ESQ = (x) => String(x ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  /** busca de produto da NF-e (NFE-CAD-01): `achou` = produtos dos cadastros lidos do AppNext (s\u00f3 eles podem ir para a nota);
+   *  `fora` = produtos da planilha de estoque que n\u00e3o estavam nos cadastros quando foram lidos (ex.: produto novo que chegou
+   *  numa nota depois da leitura) \u2014 aparecem com o aviso para atualizar os cadastros, sem dar para escolher */
+  TS.nfeBuscarProd = (texto, produtos, estoque) => {
+    const t = String(texto || '').trim(), q = ESQ(t);
+    if (q.length < 2) return { achou: [], fora: [] };
+    const bate = (cod, nome) => cod === t || cod.startsWith(t) || ESQ(nome).includes(q);
+    const achou = (produtos || []).filter((x) => bate(String(x.codigo), x.nome)).slice(0, 10);
+    const noCad = new Set((produtos || []).map((x) => String(x.codigo)));
+    const nomes = (estoque && estoque.nomes) || {};
+    const fora = Object.keys(nomes).filter((c) => !noCad.has(c) && bate(c, nomes[c])).slice(0, Math.max(0, 10 - achou.length))
+      .map((c) => ({ codigo: c, nome: nomes[c], qtd: estoque.qtd ? estoque.qtd[c] : null }));
+    return { achou, fora };
+  };
   async function nfeApi(metodo, rota, corpo) {
     const r = await fetch(TS.api(rota), { method: metodo, credentials: 'same-origin', headers: metodo === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: corpo ? JSON.stringify(corpo) : undefined });
     const j = await r.json().catch(() => ({}));
@@ -319,7 +333,7 @@
         });
         parcBox.replaceChildren(h('label', null, 'Parceiro'), inp, sug,
           h('button', { type: 'button', class: 'link-btn nfe-novo-parc', disabled: !!vivo || !info.podeRobo || null, onclick: () => formParceiro((rid) => { esperandoParc = rid; carregar(); }) }, '＋ Cadastrar parceiro novo'),
-          blocoParceiros());
+          ...[blocoParceiros()].filter(Boolean));
       };
       pintarParc();
       // ---- vendedor e pagamento
@@ -356,10 +370,12 @@
       const busca = h('input', { class: 'f-input', placeholder: 'Adicionar produto: nome ou código…', autocomplete: 'off' });
       const sugP = h('div', { class: 'nfe-sug' });
       busca.addEventListener('input', () => {
-        const q = ESQ(busca.value);
-        const achou = q.length < 2 ? [] : cad.produtos.filter((x) => x.codigo === busca.value.trim() || ESQ(x.nome).includes(q) || x.codigo.startsWith(busca.value.trim())).slice(0, 10);
+        const { achou, fora } = TS.nfeBuscarProd(busca.value, cad.produtos, ESTQ);
         sugP.replaceChildren(...achou.map((x) => h('button', { type: 'button', class: 'nfe-sug-i', onclick: () => { form.itens.push({ produtoId: x.id, codigo: x.codigo, nome: x.nome, un: x.un, qtd: 1, preco: x.preco }); busca.value = ''; sugP.replaceChildren(); pintarItens(); busca.focus(); } },
-          h('b', null, x.nome), h('small', { class: 'muted' }, ` cód. ${x.codigo} · ${fmt.brl(x.preco)}`))));
+          h('b', null, x.nome), h('small', { class: 'muted' }, ` cód. ${x.codigo} · ${fmt.brl(x.preco)}`))),
+          ...(fora.length ? [h('div', { class: 'nfe-sug-fora' }, h('small', null, `No estoque, mas ainda não estava no AppNext quando os cadastros foram lidos (${quandoTZ(cad.em)}). Toque em "↻ Atualizar cadastros" lá em cima e procure de novo:`),
+            ...fora.map((x) => h('div', { class: 'nfe-sug-x' }, h('b', null, x.nome), h('small', { class: 'muted' }, ` cód. ${x.codigo}${x.qtd != null ? ' · estoque ' + fmt.n2(x.qtd).replace(/,00$/, '') : ''}`))))] : []),
+          ...(ESQ(busca.value).trim().length >= 2 && !achou.length && !fora.length ? [h('small', { class: 'muted' }, 'Nenhum produto com esse nome ou código. Cadastrou agora no AppNext? Toque em "↻ Atualizar cadastros".')] : []));
       });
       pintarItens();
       const msg = h('div', { class: 'muted' });

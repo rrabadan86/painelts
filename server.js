@@ -2101,7 +2101,9 @@ app.get('/api/nfe', async (req, res) => {
   const cad = NFE.cadastros(loja.id);
   // estoque da última planilha do AppNext: a tela avisa na hora o produto da nota sem estoque suficiente (o AppNext recusa ao concluir)
   const est = ES.atual(loja.id);
-  const estoque = est && est.itens ? { em: est.em, qtd: Object.fromEntries(est.itens.map((i) => [String(i.cod), Number(i.qtd) || 0])) } : null;
+  const estoque = est && est.itens ? { em: est.em, qtd: Object.fromEntries(est.itens.map((i) => [String(i.cod), Number(i.qtd) || 0])),
+    // nomes: a busca de produto acha também o que está no estoque e ainda não estava nos cadastros lidos (NFE-CAD-01)
+    nomes: Object.fromEntries(est.itens.filter((i) => i.nome).map((i) => [String(i.cod), String(i.nome)])) } : null;
   // a nota emitida já tem XML guardado? (então a linha mostra DANFE e XML)
   let rascunhos = NFE.lista(loja.id).slice(0, 100);
   if (rascunhos.some((r) => r.nfe && r.nfe.chave)) { const tem = NFS.chaves(loja.id); rascunhos = rascunhos.map((r) => (r.nfe && r.nfe.chave ? { ...r, temXml: tem.has(r.nfe.chave) } : r)); }
