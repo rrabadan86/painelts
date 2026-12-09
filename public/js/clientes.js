@@ -794,7 +794,7 @@
     risco: { nome: '⚠️ Em risco', modelo: 'Sentimos sua falta', peso: 90, dica: 'Cliente bom que está demorando mais que o normal para voltar (grupo "Em risco" da análise RFM).' },
     aniv: { nome: '🎂 Aniversário', modelo: 'Aniversário', peso: 80, dica: 'Faz aniversário nos próximos dias (data do cadastro).' },
     repor: { nome: '🍵 Hora de repor', modelo: 'Hora de repor', peso: 70, dica: 'Pelo ritmo de compra do cliente, o chá dele já deve estar acabando.' },
-    validade: { nome: '🍃 Chá dele perto da validade', peso: 60, dica: 'O chá favorito (ou o último que comprou) tem lote na loja vencendo em menos de 60 dias (Estoque → Validade): dá para oferecer com condição especial.', texto: 'Oi, {nome}! O {chaoferta} que você gosta está com condição especial esta semana na {loja} 🍵 Quer que a gente separe um pacote para você?' },
+    validade: { nome: '🍃 Chá dele perto da validade', peso: 60, dica: 'O chá favorito tem lote na loja vencendo em menos de 60 dias (Estoque → Validade): dá para oferecer com condição especial.', texto: 'Oi, {nome}! O {chaoferta} que você gosta está com condição especial esta semana na {loja} 🍵 Quer que a gente separe um pacote para você?' },
     vence: { nome: '★ Pontos vencendo', modelo: 'Pontos vencendo', peso: 50, dica: 'Tem pontos do programa de fidelidade (FIXE) vencendo em breve.' },
     atencao: { nome: '👀 Precisa de atenção', modelo: 'Novidades', peso: 40, dica: 'Cliente médio que começou a espaçar as compras (grupo "Precisa de atenção" da análise RFM).' },
   };
@@ -895,6 +895,15 @@
    * mensagem cita um chá sem estoque (chá a granel: menos de 100 g) sai. val = TS.validade.dados (lotes), disp = TS.estoqueDisp.
    * → { itens: [{ c, ms, oferta, peso }], foraSemEstoque, contatadosHoje }
    */
+  /** chá que o motivo "perto da validade" pode oferecer (VAL-OFERTA-01, decisão do dono 09/12/2026): só o FAVORITO.
+   *  O último chá comprado só entra sem favorito e com a compra nos últimos 90 dias — antes, um chá comprado uma vez
+   *  há mais de um ano saía como "o chá que você tanto adora". */
+  const OFERTA_ULTIMO_DIAS = 90;
+  function chasDaOferta(c, hojeD) {
+    if (c.chaFavorito) return [c.chaFavorito];
+    return c.chaUltimo && c.ultimaCha != null && hojeD - c.ultimaCha <= OFERTA_ULTIMO_DIAS ? [c.chaUltimo] : [];
+  }
+  TS.chasDaOferta = chasDaOferta;
   function hojeItens(val, disp) {
       // chás perto da validade (Estoque → Validade): nome normalizado → dias
       const perto = new Map();
@@ -902,7 +911,7 @@
       const semTam = (t) => TS.norm(String(t || '')).replace(/\s*[-–]?\s*\d+\s*(g|gr|grs|gramas)\b.*$/, '').trim();
       // trava: não oferecer produto que a loja não tem (estoque 0 no AppNext e nenhuma nota de entrada depois do estoque)
       let foraSemEstoque = 0;
-      const hojeIso = TS.hojeSP();
+      const hojeIso = TS.hojeSP(), hojeD = TS.todayDay();
       let contatadosHoje = 0;
       const itens = [];
       for (const c of TS.cli.lista) {
@@ -914,7 +923,7 @@
         if (c.tags.has('aniv')) ms.push('aniv');
         if (c.tags.has('repor')) ms.push('repor');
         let oferta = null;
-        for (const t of [c.chaFavorito, c.chaUltimo]) { const x = t && perto.get(semTam(t)); if (x) { oferta = x.desc; break; } }
+        for (const t of chasDaOferta(c, hojeD)) { const x = perto.get(semTam(t)); if (x) { oferta = x.desc; break; } }
         if (oferta) ms.push('validade');
         if (c.tags.has('vence')) ms.push('vence');
         if (!ms.length) continue;
