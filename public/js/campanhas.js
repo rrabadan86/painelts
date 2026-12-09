@@ -605,7 +605,7 @@
     atencao: 'Oi, {nome}! {apresentacao} 😊 Temos novidades na loja e lembrei de você. Posso te mandar as opções?',
   };
   const DICA_MOTIVO = {
-    validade: 'O chá favorito (ou o último) do cliente tem lote vencendo em menos de 60 dias. {chaoferta} = esse chá.',
+    validade: 'O chá favorito do cliente tem lote vencendo em menos de 60 dias. {chaoferta} = esse chá.',
     vence: 'Parte dos pontos do programa de fidelidade vence logo.',
     repor: 'Pelo ritmo de compra, o chá dele já deve estar acabando.',
     aniv: 'Faz aniversário nos próximos 7 dias.',
