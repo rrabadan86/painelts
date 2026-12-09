@@ -111,14 +111,14 @@
       ['Cada quadro segue os mesmos filtros?', 'Não: a linha embaixo de cada seção diz a quais filtros ela responde.'],
     ]],
     ['campanhas', 'Clientes', 'Campanhas', 'Monte uma lista de clientes, escreva a mensagem, envie e veja quem voltou a comprar.', 'Admin, franqueado e gerente com a tela Clientes', [
-      ['Faturamento do retorno', 'Compras de quem recebeu a mensagem, do dia seguinte ao envio até o fim do prazo da campanha. Cada compra conta uma vez, mesmo se a pessoa recebeu duas campanhas.'],
+      ['Faturamento do retorno', 'Compras de quem recebeu a mensagem, depois da hora do envio (no mesmo dia, se a venda tem hora) até o fim do prazo da campanha. Cada compra conta uma vez, mesmo se a pessoa recebeu duas campanhas.'],
       ['Voltaram', 'Clientes que receberam e compraram dentro do prazo. Toque no número (ou no faturamento) para ver quem voltou: uma linha por cliente, com CPF, campanha recebida, há quantos dias estava sem comprar quando voltou, total e cada compra (data, cupom, valor e os dias desde a compra anterior e desde a mensagem); tocando no cliente, abre a ficha.'],
       ['Taxa de retorno', 'Voltaram ÷ receberam, só com quem já teve o prazo inteiro. Comparada com quem ficou sem mensagem.'],
       ['Grupo de comparação', 'Nas listas com 50 clientes ou mais, 10% ficam sem mensagem: mostra quanto a mensagem fez diferença.'],
       ['Não enviadas', 'Quem saiu da fila sem receber, com o motivo (sem WhatsApp, já recebeu, não quer…).'],
     ], [
       ['O robô manda sozinho?', 'Só nas campanhas marcadas "Enviar pelo robô", no horário e no ritmo das configurações, com as mesmas travas do envio manual.'],
-      ['Compra no mesmo dia do envio conta?', 'Não: o painel não sabe se foi antes ou depois da mensagem.'],
+      ['Compra no mesmo dia do envio conta?', 'Sim, se foi depois da hora em que a mensagem saiu (pela hora da venda no AppNext). Antes da mensagem, ou venda sem hora, não conta.'],
     ]],
     ['conversas', 'Clientes', 'Conversas', 'As conversas do WhatsApp da loja, ligadas aos clientes.', 'Só admin e franqueado', [
       ['N sem resposta', 'Mensagens do cliente depois da última resposta da loja. Agradecimento, "ok", emoji, figurinha e pedido para parar não contam.'],

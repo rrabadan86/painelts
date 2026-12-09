@@ -292,7 +292,7 @@
     return feitas;
   }
 
-  /** retorno: quem comprou DEPOIS do envio (do dia seguinte até N dias depois; cupons com CPF). A conta é a de campretorno.js */
+  /** retorno: quem comprou DEPOIS do envio (depois da hora do envio — no mesmo dia, se a venda tem hora — até N dias depois; cupons com CPF). A conta é a de campretorno.js */
   const cuponsDe = (cpf) => { const c = TS.cli.porCPF && TS.cli.porCPF.get(cpf); return c ? c.cupons : []; };
   const retorno = (item, janela) => TS.campRetorno.retornoItem(item, cuponsDe(item.cpf), janela, dia());
   const pctVoltou = (g) => (g.taxa == null ? '—' : fmt.pct(g.taxa, 0));
@@ -313,7 +313,7 @@
     const verQuem = r.volt ? h('button', { type: 'button', class: 'link-btn cp-ret-ver', onclick: () => janelaVoltaram(r, perTxt) }, `ver os ${fmt.int(r.volt)} que voltaram ›`) : null;
     const heroi = TS.heroi([
       { rot: 'Faturamento do retorno', num: r.volt ? btnNum(fmt.brl0(r.vt), 'Faturamento do retorno') : fmt.brl0(r.vt),
-        dica: `Soma das compras (cupom com CPF ou ligado pelo FIXE) de quem recebeu a mensagem e voltou do dia seguinte ao envio até o fim do prazo da campanha, inclusive de quem ainda está no prazo.\n\n${unica}\n\nNão é tudo "da campanha": parte compraria de qualquer jeito (veja a taxa de retorno × quem não recebeu).`,
+        dica: `Soma das compras (cupom com CPF ou ligado pelo FIXE) de quem recebeu a mensagem e voltou depois do envio (no mesmo dia, se a venda tem hora; senão do dia seguinte) até o fim do prazo da campanha, inclusive de quem ainda está no prazo.\n\n${unica}\n\nNão é tudo "da campanha": parte compraria de qualquer jeito (veja a taxa de retorno × quem não recebeu).`,
         linhas: [`${fmt.int(g.campanhas)} ${g.campanhas === 1 ? 'campanha' : 'campanhas'} · ${perTxt}`, r.volt ? `ticket ${fmt.brl0(r.vt / r.volt)} por cliente que voltou` : null, ir] },
       { rot: 'Voltaram', num: r.volt ? btnNum(fmt.int(r.volt), 'Voltaram') : fmt.int(r.volt),
         dica: `Clientes que receberam pelo menos uma mensagem e compraram dentro do prazo. Toque no número para ver quem voltou, a campanha que recebeu e cada compra.\n\n${unica}`,
@@ -409,7 +409,7 @@
       cols: [
         { key: 'k', label: 'Variação', align: 'l', render: (l) => h('span', null, `${l.k}`, melhor && melhor.k === l.k ? h('span', { class: 'cli-tag t-repor' }, ' melhor até agora') : null) },
         { key: 'texto', label: 'Mensagem', align: 'l', render: (l) => h('small', { class: 'cp-var-txt' }, l.texto.length > 110 ? l.texto.slice(0, 110) + '…' : l.texto) },
-        { key: 'env', label: 'Enviadas', fmt: fmt.int }, { key: 'pct', label: 'Voltaram', title: 'Voltaram ÷ enviadas cujo prazo já fechou (compra do dia seguinte ao envio em diante). Entre parênteses: quantos voltaram de quantos já fecharam. "poucos dados" = menos de 10 com o prazo fechado.', render: (l) => (l.pct == null ? h('span', { class: 'muted' }, l.aberto ? 'ainda no prazo' : '—') : h('span', null, `${fmt.pct(l.pct, 0)} (${fmt.int(l.volt)} de ${fmt.int(l.fech)})`, l.fech < 10 ? h('small', { class: 'muted' }, ' poucos dados') : null)), sortVal: (l) => l.pct ?? -1 },
+        { key: 'env', label: 'Enviadas', fmt: fmt.int }, { key: 'pct', label: 'Voltaram', title: 'Voltaram ÷ enviadas cujo prazo já fechou (compra depois do envio: no mesmo dia se a venda tem hora, senão do dia seguinte em diante). Entre parênteses: quantos voltaram de quantos já fecharam. "poucos dados" = menos de 10 com o prazo fechado.', render: (l) => (l.pct == null ? h('span', { class: 'muted' }, l.aberto ? 'ainda no prazo' : '—') : h('span', null, `${fmt.pct(l.pct, 0)} (${fmt.int(l.volt)} de ${fmt.int(l.fech)})`, l.fech < 10 ? h('small', { class: 'muted' }, ' poucos dados') : null)), sortVal: (l) => l.pct ?? -1 },
         { key: 'vt', label: 'Faturamento', fmt: fmt.brl0 },
       ], rows: linhas, sortKey: 'k', sortDir: 'asc',
     }));
@@ -433,7 +433,7 @@
       cols: [
         { key: 'nome', label: 'Grupo', align: 'l', wrap: true, render: (x) => h('span', null, h('b', null, x.nome), x.det ? h('small', { class: 'muted cp-cel' }, x.det) : null) },
         { key: 'n', label: 'Clientes com prazo fechado', title: `Clientes cujo prazo de ${camp.janela} dias já acabou. Para quem recebeu, o prazo conta do dia do envio; para o grupo de comparação, do dia em que a lista foi criada. "no prazo" = ainda podem voltar (não entram no %).` },
-        { key: 'taxa', label: 'Voltaram', title: `Compraram (cupom com CPF) do dia seguinte até ${camp.janela} dias depois ÷ clientes com prazo fechado. Na linha do efeito: a diferença, em pontos percentuais (p.p.).`, render: (x) => (x.forte ? h('b', { class: x.cls }, x.taxa) : x.taxa) },
+        { key: 'taxa', label: 'Voltaram', title: `Compraram (cupom com CPF) depois do envio (no mesmo dia, se a venda tem hora) até ${camp.janela} dias depois ÷ clientes com prazo fechado. Na linha do efeito: a diferença, em pontos percentuais (p.p.).`, render: (x) => (x.forte ? h('b', { class: x.cls }, x.taxa) : x.taxa) },
         { key: 'gasto', label: 'Gasto médio por cliente', title: 'Soma das compras no prazo ÷ todos os clientes do grupo com prazo fechado (quem não voltou conta como R$ 0). Na linha do efeito: quanto cada cliente que recebeu gastou a mais do que quem não recebeu. Efeito × clientes que receberam = vendas a mais estimadas.', render: (x) => (x.forte ? h('b', { class: x.cls }, x.gasto) : x.gasto) },
       ], rows, cartao: true,
     }));
@@ -539,7 +539,7 @@
         { key: 'pend', label: 'Pendentes', fmt: fmt.int, title: 'Clientes da lista que ainda não receberam (nem saíram da fila).' },
         { key: 'naoenv', label: 'Não enviadas', title: 'Clientes desta lista que saíram da fila sem receber: puladas (sem WhatsApp, já recebeu, sem celular…) e "não quer". Toque no número para ver quem e por quê.',
           render: (x) => (x.naoenv ? h('button', { type: 'button', class: 'link-btn cp-ne-link', title: 'Ver as não enviadas desta campanha', onclick: (e) => { e.stopPropagation(); state.cpNE = { mot: '', camp: x.nome }; state.cpVisao = 'naoenv'; pintarLista(corpo, lista, []); } }, fmt.int(x.naoenv)) : '0') },
-        { key: 'voltou', label: 'Voltaram', title: 'Voltaram ÷ enviadas cujo prazo de retorno já fechou (compraram com CPF do dia seguinte ao envio até o prazo da campanha). "ainda no prazo" = ninguém com o prazo fechado ainda.',
+        { key: 'voltou', label: 'Voltaram', title: 'Voltaram ÷ enviadas cujo prazo de retorno já fechou (compraram com CPF depois do envio — no mesmo dia, se a venda tem hora — até o prazo da campanha). "ainda no prazo" = ninguém com o prazo fechado ainda.',
           render: (x) => h('span', null, pctVoltou(x.s.rec), h('small', { class: 'muted cp-cel' }, x.s.rec.taxa == null && x.s.rec.abertos ? 'ainda no prazo' : `em ${x.c.janela} dias`)) },
       ],
       rows: rowsC, sortKey: 'em', sortDir: 'desc', cartao: true,
