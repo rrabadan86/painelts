@@ -1453,7 +1453,18 @@
     let filtroT = FILTROS[state.estSit] ? state.estSit : 'repor';
     const codRepor = new Set(repor.map((r) => r.cod));
     FILTROS.repor[1] = (r) => codRepor.has(r.cod) && !r.foraLinha;
-    const conta = (k) => todos.filter(FILTROS[k][1]).length;
+    // filtros Grupo e Subgrupo (ESTQ-GRP-01, pedido do dono 09/12/2026): os mesmos do Pedido → Produtos
+    // (grupo = o do filtro das Vendas por TS.grupoProd.filtro; subgrupo = o do cadastro de preços por TS.grupoProd.cadastroPorEstoque)
+    const cadEst = TS.grupoProd.cadastroPorEstoque((tabela && tabela.itens) || (TS.demo ? tabelaDemo(M, estoque) : []), M.custoCadastro);
+    for (const r of todos) {
+      const cs = cadEst.get(String(r.cod)) || {};
+      r.subCad = cs.sub || '';
+      r.gpTxt = TS.grupoProd.filtro(r.cod, r.produto, r.it.un === 'Kg', cs.grupo || tabGrp.get(String(r.cod)) || '');
+    }
+    const fxE = state.estFx || (state.estFx = { gp: '', sb: '' });
+    const subDe = (r) => r.subCad || 'sem';
+    const passaFx = (r, sem) => (sem === 'gp' || !fxE.gp || r.gpTxt === fxE.gp) && (sem === 'sb' || !fxE.sb || subDe(r) === fxE.sb);
+    const conta = (k) => todos.filter((r) => FILTROS[k][1](r) && passaFx(r)).length;
     const podePed = (TS.telasEstoque || []).includes('pedido');
     // notas de entrada lançadas depois da planilha de estoque: o saldo delas ainda não está aqui
     // (conta única em notasdepois.js, a mesma que o Pedido usa para descontar o que já chegou — EST-07)
@@ -1528,10 +1539,13 @@
     const busca = h('input', { class: 'f-input est-busca', type: 'search', placeholder: 'Buscar qualquer produto (nome, código ou grupo)…', value: state.estBusca || '', autocomplete: 'off' });
     const tabBoxT = h('div');
     const infoBusca = h('small', { class: 'muted est-busca-info' });
+    const fxBox = h('div', { class: 'est-fxs' });
     const ORD = { repor: 'est', falta: 'perdaDia', sobrando: 'sobraValor', parados: 'valor', liquidar: 'valor', saldo: 'valor', todos: 'produto' };
     function montarT() {
       const q = ESQ(busca.value), qd = busca.value.replace(/\D/g, '');
-      const rows = q ? todos.filter((r) => ESQ(r.produto).includes(q) || ESQ(grpDe(r)).includes(q) || (qd && String(r.cod).includes(qd))) : todos.filter(FILTROS[filtroT][1]);
+      const base = q ? todos.filter((r) => ESQ(r.produto).includes(q) || ESQ(grpDe(r)).includes(q) || ESQ(r.subCad).includes(q) || (qd && String(r.cod).includes(qd))) : todos.filter(FILTROS[filtroT][1]);
+      const rows = base.filter((r) => passaFx(r));
+      pintarFx(base, rows.length);
       infoBusca.textContent = !q ? '' : rows.length ? `${fmt.int(rows.length)} ${rows.length === 1 ? 'produto encontrado' : 'produtos encontrados'} entre todos os ${fmt.int(todos.length)} (a busca procura em todos, qualquer que seja o filtro)` : '';
       segT.classList.toggle('est-seg-off', !!q);
       let cols = (!q && COLS_ABA[filtroT]) || COLS_ABA.todos;
@@ -1555,7 +1569,31 @@
         empty: q ? 'Nenhum produto com esse nome ou código na planilha de estoque do AppNext.' : { repor: 'Nada para repor agora. 👏', falta: 'Nenhum produto zerado que vendia. 👏', sobrando: 'Nenhum produto com saldo demais. 👏', parados: 'Nada parado. 👏', saldo: 'Nenhum produto com saldo.', todos: 'Nenhum produto.' }[filtroT],
       }));
     }
-    const segT = TS.segFolha(Object.entries(FILTROS).map(([k, [t, , dica]]) => [`${t} (${fmt.int(conta(k))})`, k, dica]), filtroT, (v) => { filtroT = v; state.estSit = v; if (busca.value) { busca.value = ''; state.estBusca = ''; } montarT(); }, 'Mostrar');
+    const novoSegT = () => TS.segFolha(Object.entries(FILTROS).map(([k, [t, , dica]]) => [`${t} (${fmt.int(conta(k))})`, k, dica]), filtroT, (v) => { filtroT = v; state.estSit = v; if (busca.value) { busca.value = ''; state.estBusca = ''; } montarT(); }, 'Mostrar');
+    let segT = novoSegT();
+    // trocar Grupo/Subgrupo refaz as contagens das abas (cada aba conta só o que passa nos filtros)
+    const aoFiltrar = () => { const novo = novoSegT(); segT.replaceWith(novo); segT = novo; montarT(); };
+    const DICA_GP = 'Os mesmos grupos do filtro das Vendas e do Pedido (CHÁ AROMATIZADO junta todos os aromatizados; no chá a granel, o dos pacotes dele). Produto que nunca vendeu entra pelo grupo do cadastro, já convertido; sem nenhum dos dois, fica em "sem grupo".';
+    const DICA_SB = 'Subgrupo do cadastro de preços do AppNext (no chá a granel, o dos pacotes dele), o mesmo do Pedido. Sem cadastro, fica em "sem subgrupo".';
+    // o número de cada opção conta a aba (ou a busca) com o outro filtro aplicado
+    function pintarFx(base, nRows) {
+      const sel = (chave, rot, opcoes, valorDe, dica) => {
+        const n = (v) => base.filter((r) => passaFx(r, chave) && valorDe(r) === v).length;
+        return h('select', { class: 'f-input est-fx' + (fxE[chave] ? ' on' : ''), 'aria-label': rot, title: dica, 'data-fx': chave, onchange: (x) => { fxE[chave] = x.target.value; aoFiltrar(); } },
+          h('option', { value: '' }, `${rot}: todos`),
+          opcoes.filter(([v]) => n(v) || fxE[chave] === v).map(([v, t]) => h('option', { value: v, selected: fxE[chave] === v || null }, `${rot}: ${t} (${fmt.int(n(v))})`)));
+      };
+      const ord = (sem) => (x, y) => (x === sem) - (y === sem) || x.localeCompare(y, 'pt-BR');
+      const gps = [...new Set(base.filter((r) => passaFx(r, 'gp')).map((r) => r.gpTxt))].sort(ord('sem grupo'));
+      const sbs = [...new Set(base.filter((r) => passaFx(r, 'sb')).map(subDe))].sort(ord('sem'));
+      fxBox.replaceChildren(...[
+        sel('gp', 'Grupo', gps.map((v) => [v, v]), (r) => r.gpTxt, DICA_GP), TS.dica(DICA_GP),
+        sbs.length > 1 || fxE.sb ? sel('sb', 'Subgrupo', sbs.map((v) => [v, v === 'sem' ? 'sem subgrupo' : v]), subDe, DICA_SB) : null,
+        sbs.length > 1 || fxE.sb ? TS.dica(DICA_SB) : null,
+        fxE.gp || fxE.sb ? h('button', { type: 'button', class: 'btn est-fx-limpa', onclick: () => { fxE.gp = ''; fxE.sb = ''; aoFiltrar(); } }, '✕ Tirar filtros') : null,
+        fxE.gp || fxE.sb ? h('span', { class: 'muted est-fx-n' }, `${fmt.int(nRows)} ${nRows === 1 ? 'produto' : 'produtos'}`) : null,
+      ].filter(Boolean));
+    }
     let tBusca = null;
     busca.addEventListener('input', () => { clearTimeout(tBusca); tBusca = setTimeout(() => { state.estBusca = busca.value; montarT(); }, 200); });
     montarT();
@@ -1584,7 +1622,7 @@
     const cardT = TS.cardWithTools('Produtos',
       `Todos os ${fmt.int(todos.length)} produtos da planilha do AppNext; clique no nome do chá para ver os lotes. Reposição pelo ritmo dos últimos 30 dias ajustado pela época do ano (coluna Previsão/dia) · entrega em ${ent} dias · pedido para ${cob} dias de venda. Chás a granel em kg (inclui o consumo de saco kraft e etiquetas). Parado = com saldo e sem venda há ${cfg.paradoDias}+ dias. Perdendo venda = zerado que vendia (estimativa pela venda dos ${TS.ruptura.JANELA} dias antes de zerar). Sobrando = vende, mas o saldo dura mais de ${TS.ruptura.FATOR_EXCESSO * H} dias. ${FRASE_COB}`,
       csv,
-      h('div', { class: 'est-tools est-p2-tools' }, busca, segT),
+      h('div', { class: 'est-tools est-p2-tools' }, busca, segT, fxBox),
       h('div', null, infoBusca, avisoNotas, tabBoxT, minRes));
     cardT.id = 'est-tabela';
     put(E, h('div', { class: 'mt' }, cardT));

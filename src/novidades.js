@@ -129,6 +129,7 @@ const NOVIDADES = [
   { id: '2026-12-07-semana-anterior', data: '2026-12-07', titulo: 'Filtro "Semana anterior"', texto: 'Nos filtros de período há o atalho "Semana anterior": a semana passada inteira, de segunda a domingo.', para: ['admin', 'franqueado', 'gerente', 'vendedor'] },
   { id: '2026-12-07-nfe-produto-novo', data: '2026-12-07', titulo: 'Nova NF-e: produto novo na busca', texto: 'Produto que chegou numa nota depois da última leitura dos cadastros do AppNext agora aparece na busca da Nova NF-e, com o aviso para tocar em "Atualizar cadastros" e procurar de novo.', para: ['admin', 'franqueado', 'gerente'], tela: 'notas' },
   { id: '2026-12-07-nfe-homologar', data: '2026-12-07', titulo: 'NF-e: o robô acha a nota para homologar', texto: 'Depois de concluir a NF-e no AppNext, o robô espera a lista de saídas carregar para achar a nota e homologar. Antes ele às vezes parava com "não achei ela para homologar".', para: ['admin', 'franqueado', 'gerente'], tela: 'notas' },
+  { id: '2026-12-09-estoque-grupo', data: '2026-12-09', titulo: 'Estoque: filtro por grupo e subgrupo', texto: 'Na tabela de Produtos do Estoque dá para filtrar por Grupo e Subgrupo, como no Pedido. As abas mostram quantos produtos de cada uma ficam com o filtro.', para: ['admin', 'franqueado', 'gerente'], tela: 'estoque' },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;

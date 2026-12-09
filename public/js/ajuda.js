@@ -201,6 +201,7 @@
       ['Para repor', 'Produtos abaixo do mínimo.'],
       ['Estoque a custo', 'Valor do estoque, com o parado e o que sobra.', C],
       ['Abas', 'O que repor, Perdendo venda, Parados, Sobrando, Com saldo e Todos.'],
+      ['Grupo e Subgrupo', 'Filtram a tabela de Produtos, como no Pedido: o grupo é o mesmo do filtro das Vendas e o subgrupo vem do cadastro de preços do AppNext. As abas passam a contar só o filtrado.'],
       ['Fora de linha', 'Indisponível no site de pedidos há 90 dias ou mais: liquidar.'],
       ['Livre', 'Saldo − 🔒 reservado para encomenda. Para repor, Dura e Pedir usam o livre, e o Pedir soma o que falta da encomenda.'],
       ['Cobertura', 'A meta de estoque desta tela (decide Para repor e Sobrando). O tamanho do pedido segue os dias do Pedido.'],
