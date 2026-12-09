@@ -3746,6 +3746,13 @@ button.pilula-sit-btn:focus-visible { outline: 2px solid var(--green); outline-o
 .card-head .est-p2-csv span { font-size: 12px; }
 .card-head .est-p2-csv + .exp-btn, .card-head .est-p2-acoes-dir + .exp-btn { margin-left: 0; }
 .est-p2-tools { margin: 0 0 10px; justify-content: flex-start; }
+.est-fxs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; flex-basis: 100%; min-width: 0; }
+.est-fxs:empty { display: none; }
+.est-fx { width: auto; max-width: 300px; min-width: 0; padding: 6px 10px; font-size: 13px; }
+.est-fx.on { border-color: var(--green); background: var(--good-l); font-weight: 600; }
+.est-fx-limpa { padding: 5px 10px; font-size: 12.5px; }
+.est-fx-n { font-size: 12.5px; }
+@media (max-width: 760px) { .est-fx { flex: 1 1 calc(100% - 40px); max-width: none; } }
 #est-tabela .est-minres { margin: 10px 0 0; }
 .est-p2-saz-linha { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
 .est-p2-saz-linha .est-saz-res { margin: 0; flex: 1 1 320px; min-width: 0; font-size: 14px; }

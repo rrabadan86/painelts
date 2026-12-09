@@ -667,20 +667,22 @@
     function cadastroDasLinhas(ls) {
       const itens = (e.tabela && e.tabela.itens) || [];
       if (!itens.length || !M.custoCadastro) return;
-      const porEst = new Map(); // código do estoque → [{ g, margem, preco, custo, sub }]
+      const porEst = new Map(); // código do estoque → [{ g, margem, preco, custo }]
       for (const t of itens) {
         if (!(t.preco > 0.011)) continue; // R$ 0,01 = preço simbólico
         const c = M.custoCadastro(t.cod, t.desc);
-        if (!c || !c.it) { if (t.sub || t.grupo) { const k = 's:' + String(t.cod); porEst.set(k, [{ sub: t.sub || '', grupo: t.grupo || '' }]); } continue; }
+        if (!c || !c.it) continue;
         const k = String(c.it.cod);
-        (porEst.get(k) || porEst.set(k, []).get(k)).push({ g: c.kg ? c.g : null, margem: (t.preco - c.custo) / t.preco, preco: t.preco, custo: c.custo, sub: t.sub || '', grupo: t.grupo || '' });
+        (porEst.get(k) || porEst.set(k, []).get(k)).push({ g: c.kg ? c.g : null, margem: (t.preco - c.custo) / t.preco, preco: t.preco, custo: c.custo });
       }
+      // subgrupo e grupo do cadastro: a mesma conta do Estoque (TS.grupoProd.cadastroPorEstoque, ESTQ-GRP-01)
+      const cadSub = TS.grupoProd.cadastroPorEstoque(itens, M.custoCadastro);
       const media = (xs) => xs.reduce((a, x) => a + x.margem, 0) / xs.length;
       for (const r of ls) {
         const ps = porEst.get(String(r.cod)) || [];
-        const sub = (ps.find((x) => x.sub) || porEst.get('s:' + String(r.cod))?.[0] || {}).sub || '';
-        r.sub = sub;
-        r.grp = (ps.find((x) => x.grupo) || porEst.get('s:' + String(r.cod))?.[0] || {}).grupo || '';
+        const cs = cadSub.get(String(r.cod)) || {};
+        r.sub = cs.sub || '';
+        r.grp = cs.grupo || '';
         const com = ps.filter((x) => x.margem != null && isFinite(x.margem));
         if (!com.length) { r.margemPac = null; r.margemTxt = ''; continue; }
         if (r.it.un === 'Kg') {
@@ -720,7 +722,7 @@
     // o grupo mostrado é o do AppNext (CHÁ VERDE AROMATIZADO: definição única em grupoprod.js) e o do filtro é o mesmo do filtro das Vendas (CHÁ AROMATIZADO);
     // produto sem venda usa o grupo do cadastro de preços; sem cadastro fica sem grupo (nunca a parte do pedido: um expositor
     // em kg apareceria como "Chás a granel")
-    if (!R._cad) { R._cad = true; cadastroDasLinhas(R.linhas); for (const r of R.linhas) { const g = TS.grupoProd.de(r.cod, r.produto, r.it && r.it.un === 'Kg'); r.grpTxt = (g && g.grupo) || r.grp || ''; r.gpTxt = (g && g.grupoVendas) || TS.grupoProd.vendasDe(r.grp) || 'sem grupo'; } }
+    if (!R._cad) { R._cad = true; cadastroDasLinhas(R.linhas); for (const r of R.linhas) { const g = TS.grupoProd.de(r.cod, r.produto, r.it && r.it.un === 'Kg'); r.grpTxt = (g && g.grupo) || r.grp || ''; r.gpTxt = TS.grupoProd.filtro(r.cod, r.produto, r.it && r.it.un === 'Kg', r.grp); } }
     // página e ordem da tabela sobrevivem quando a tela se redesenha (mudar uma quantidade não volta para a 1ª página);
     // a linha que mudou de aba com a alteração fica onde está até trocar de aba ou de filtro (não some da frente)
     const chaveVista = filtro + '|' + JSON.stringify(fx);

@@ -298,6 +298,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | Código | Regra | Onde está garantida | Teste | Cobertura |
 |---|---|---|---|---|
 | EST-01 | Estoque em tabela única; busca em todos os produtos | `estoque.js` | `estoque.spec` | ✅ |
+| ESTQ-GRP-01 | Estoque → Produtos filtra por Grupo (o do filtro das Vendas, `TS.grupoProd.filtro`) e Subgrupo (cadastro de preços, `TS.grupoProd.cadastroPorEstoque`, a mesma conta do Pedido); as abas contam só o filtrado (pedido do dono, 09/12/2026) | `estoque.js`, `grupoprod.js`, `pedido.js` | `estoque.spec` ESTQ-GRP-01 | ✅ |
 | EST-02 | Quadros do topo filtram a tabela | `estoque.js` | `estoque-regras.test` EST-02 (conta); `estoque.spec` (clique) | ✅ |
 | EST-03 | Quanto repor: previsão × (entrega + cobertura) − estoque, com época do ano | `estoque.js` (~841-899) | `estoque-regras.test` EST-03 | ✅ |
 | EST-04 | Situação: acabou / falta antes da entrega / abaixo do mínimo / pedir / OK (produto com saldo que nunca vendeu fica só em Parados: o mínimo do AppNext não pede reposição — decisão do dono, 27/11/2026) | `estoque.js` | `estoque-regras.test` EST-04 | ✅ |
@@ -977,7 +978,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 60 | 60 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 85 | 79 | 6 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 86 | 80 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 65 | 65 | 0 | 0 |
 | Vendas e métricas (VEN) | 34 | 34 | 0 | 0 |
@@ -985,7 +986,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 71 | 70 | 1 | 0 |
-| **Total** | **649** | **633 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **650** | **634 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

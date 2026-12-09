@@ -78,12 +78,32 @@
   /** grupo do produto para mostrar: o das vendas ou, sem venda, o do cadastro de preços (`cadastro`); '' quando não há */
   const texto = (cod, desc, kg, cadastro) => { const g = doPainel().de(cod, desc, kg); return (g && g.grupo) || cadastro || ''; };
 
-  const API = { montar, ESQ };
+  /** subgrupo e grupo do cadastro de preços (`itens` = e.tabela.itens) por código do ESTOQUE (ESTQ-GRP-01): o pacote de chá vai
+   *  para o chá a granel dele pelo `custoCadastro` do motor de custos; sem par, o próprio código. Preço de R$ 0,01 não conta.
+   *  → Map(cod → { sub, grupo }), o primeiro não vazio de cada um (a mesma ordem que o Pedido sempre usou) */
+  function cadastroPorEstoque(itens, custoCadastro) {
+    const m = new Map();
+    for (const t of itens || []) {
+      if (!(t.preco > 0.011) || (!t.sub && !t.grupo)) continue;
+      const c = custoCadastro ? custoCadastro(t.cod, t.desc) : null;
+      for (const k of [c && c.it ? String(c.it.cod) : null, String(t.cod)].filter(Boolean)) {
+        const x = m.get(k) || m.set(k, { sub: '', grupo: '' }).get(k);
+        if (!x.sub && t.sub) x.sub = String(t.sub);
+        if (!x.grupo && t.grupo) x.grupo = String(t.grupo);
+      }
+    }
+    return m;
+  }
+
+  const API = { montar, ESQ, cadastroPorEstoque };
   if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
   const DICA = 'Grupo do produto no AppNext, como ele sai nas vendas (no chá a granel, o dos pacotes dele). Produto que ainda não vendeu mostra o grupo do cadastro de preços, se tiver.';
   /** linha pequena com o grupo, para pôr embaixo do nome do produto (null quando não há grupo) */
   const marca = (g) => (g ? TS.h('small', { class: 'est-tam grp-prod', title: DICA }, g) : null);
   /** devolve a coluna do nome com o grupo embaixo; `grupoDe(linha)` dá o texto do grupo */
   const coluna = (col, grupoDe) => ({ ...col, render: (r) => { const el = col.render ? col.render(r) : r[col.key], m = marca(grupoDe(r)); return m ? TS.h('span', null, el, m) : el; } });
-  TS.grupoProd = { ...API, de: (cod, desc, kg) => doPainel().de(cod, desc, kg), vendasDe: (g) => doPainel().vendasDe(g), texto, marca, coluna, DICA };
+  /** grupo do FILTRO (o mesmo do filtro das Vendas, ex.: CHÁ AROMATIZADO): pela venda; sem venda, o grupo do cadastro convertido;
+   *  sem nenhum, 'sem grupo'. Usado pelo Pedido e pelo Estoque (ESTQ-GRP-01) */
+  const filtro = (cod, desc, kg, cadastro) => { const g = doPainel().de(cod, desc, kg); return (g && g.grupoVendas) || doPainel().vendasDe(cadastro) || 'sem grupo'; };
+  TS.grupoProd = { ...API, de: (cod, desc, kg) => doPainel().de(cod, desc, kg), vendasDe: (g) => doPainel().vendasDe(g), texto, filtro, marca, coluna, DICA };
 })();

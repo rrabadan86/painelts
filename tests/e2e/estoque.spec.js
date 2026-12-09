@@ -49,3 +49,34 @@ test('Estoque: tabela única — filtros, busca em todos os produtos, quadros qu
   const larga = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(larga).toBeLessThanOrEqual(1);
 });
+
+// ESTQ-GRP-01 (pedido do dono, 09/12/2026): Grupo e Subgrupo na tabela de Produtos do Estoque, como no Pedido
+test('ESTQ-GRP-01: Estoque → Produtos filtra por grupo e subgrupo e as abas contam só o filtrado', async ({ page }) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  await page.evaluate(() => { TS.state.estSit = 'todos'; TS.state.estFx = null; location.hash = '#estoque'; });
+  const card = page.locator('#est-tabela');
+  await expect(card.locator('select[data-fx="gp"]')).toBeVisible();
+  const linhas = () => card.locator('tbody tr:not(.t-vazio-tr), .lmob-it').count();
+  const opGp = await card.locator('select[data-fx="gp"] option').allInnerTexts();
+  expect(opGp[0]).toBe('Grupo: todos');
+  // escolhe o primeiro grupo de verdade: a tabela e a contagem diminuem e a opção diz quantos são
+  const op = opGp.find((t) => /\(\d+\)$/.test(t) && !/sem grupo/.test(t));
+  const n = Number(op.match(/\((\d+)\)$/)[1]);
+  const valor = op.replace(/^Grupo: /, '').replace(/ \(\d+\)$/, '');
+  await card.locator('select[data-fx="gp"]').selectOption(valor);
+  await expect(card.locator('.est-fx-n')).toHaveText(`${n} ${n === 1 ? 'produto' : 'produtos'}`);
+  await expect(card.locator('select[data-fx="gp"]')).toHaveClass(/\bon\b/);
+  // a aba "Todos" conta o mesmo número
+  expect((await nomesOpcoes(page, card.locator('.est-tools'))).find((t) => /Todos/.test(t))).toContain(`(${n})`);
+  if (n <= 40) expect(await linhas()).toBe(n);
+  // subgrupo: as opções contam dentro do grupo escolhido
+  const sb = card.locator('select[data-fx="sb"]');
+  if (await sb.count()) {
+    const opSb = (await sb.locator('option').allInnerTexts()).slice(1);
+    const soma = opSb.reduce((a, t) => a + Number((t.match(/\((\d+)\)$/) || [0, 0])[1]), 0);
+    expect(soma).toBe(n);
+  }
+  await card.locator('.est-fx-limpa').click();
+  await expect(card.locator('.est-fx-n')).toHaveCount(0);
+  await expect(card.locator('select[data-fx="gp"]')).toHaveValue('');
+});
