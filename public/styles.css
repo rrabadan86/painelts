@@ -4826,3 +4826,39 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   body.nav-rec .sidebar > .loja-sel[hidden] { display: none; }
 }
 @media print { .layout, .demo-bar { margin-left: 0 !important; } }
+
+/* NAV-MOB-01 (opção B aprovada pelo dono, 10/12/2026): no celular o menu é a barra fixa embaixo, como nos aplicativos; as pílulas
+   do topo saem. Tudo o que era fixo no pé da tela sobe a altura da barra (--bmob). */
+.bmob { display: none; }
+@media (max-width: 860px) {
+  body.com-bmob { --bmob: calc(60px + env(safe-area-inset-bottom)); --topo: 60px; }
+  body.com-bmob .topbar #tabs { display: none; }
+  .bmob { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; background: #fff; border-top: 1px solid var(--line);
+    padding: 4px 4px env(safe-area-inset-bottom); box-shadow: 0 -4px 16px rgba(31, 61, 43, .06); }
+  .bmob-it { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); text-decoration: none; cursor: pointer; padding: 2px 0; }
+  .bmob-it span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bmob-it .nav-ico { display: block; width: 22px; height: 22px; padding: 3px 16px; border-radius: 14px; box-sizing: content-box; }
+  .bmob-it.on { color: var(--dark); font-weight: 700; }
+  .bmob-it.on .nav-ico { background: var(--gold-l); color: var(--dark); }
+  .bmob-it:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; border-radius: 10px; }
+  body.bmob-teclado .bmob, body.com-camada .bmob { display: none; }
+  body.com-bmob:not(.bmob-teclado) .content { padding-bottom: calc(var(--bmob) + 24px); }
+  body.com-bmob:not(.bmob-teclado):has(.ia-fab) .content { padding-bottom: calc(var(--bmob) + 88px); }
+  body.com-bmob:not(.bmob-teclado) .ia-fab { bottom: calc(var(--bmob) + 12px); }
+  body.com-bmob.com-ped-barra:not(.bmob-teclado) .ia-fab { bottom: calc(var(--bmob) + 84px); }
+  body.com-bmob:not(.bmob-teclado) .ped-barra { bottom: var(--bmob); padding-bottom: 10px; }
+  body.com-bmob:not(.bmob-teclado) :is(.toast, .aviso-versao, .hj-desfazer) { bottom: calc(var(--bmob) + 14px); }
+  body.com-bmob:not(.bmob-teclado) .cp-resumo-fixo { bottom: calc(var(--bmob) + 8px); }
+  body.com-bmob:not(.bmob-teclado) .faixa-homolog { bottom: var(--bmob); }
+  /* folha "Mais": os outros grupos com as telas deles */
+  .bmob-corpo { overflow-y: auto; margin: 0 -4px; padding: 0 4px 4px; }
+  .bmob-g + .bmob-g { margin-top: 14px; }
+  .bmob-gt { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 10px 2px 8px; }
+  .bmob-gt .nav-ico { display: block; width: 16px; height: 16px; }
+  .bmob-lk { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bmob-lk :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
+    background: #fff; font: inherit; font-size: 15px; color: var(--dark); text-decoration: none; cursor: pointer; }
+  .bmob-lk .on { border-color: var(--gold); background: var(--gold-l); font-weight: 700; }
+}
+@media print { .bmob { display: none !important; } }

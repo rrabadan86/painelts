@@ -601,6 +601,7 @@
     Produtos: 'M20 13l-7 7-9-9V4h7zM7.5 7.5h.01',
     Estoque: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
     Resultado: 'M4 4h16v16H4zM8 15l3-3 2 2 4-5',
+    Mais: 'M3.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M17.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
     'Configurações': 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
   };
   function icone(nome) {
@@ -625,6 +626,60 @@
       const tela = state.page === 'config' ? 'Configurações' : ROTULO[pg] || '';
       cam.replaceChildren(...(g && g[1].length > 1 ? [h('span', { class: 'cam-g' }, g[0]), h('span', { class: 'cam-sep', 'aria-hidden': 'true' }, '›')] : []), h('b', { 'aria-current': 'page' }, tela));
     }
+    barraMob(g);
+  }
+  /** NAV-MOB-01 (opção B aprovada pelo dono, 10/12/2026): no celular o menu é a barra fixa embaixo, como nos aplicativos — até 4 grupos
+   *  (Início, Vendas, Clientes e Estoque primeiro, os que a pessoa tem) e "Mais", que abre a folha com os outros grupos, as telas deles,
+   *  Configurações e Ajuda. Com até 5 grupos, todos na barra e sem "Mais". As telas do grupo continuam no submenu do alto da tela. */
+  const BARRA_PREF = ['Início', 'Vendas', 'Clientes', 'Estoque'];
+  // com o teclado aberto (campo de texto em foco) a barra sai, para não ficar por cima do que se digita
+  const ehCampoTexto = (el) => el && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(el.type)));
+  document.addEventListener('focusin', (e) => { if (ehCampoTexto(e.target)) document.body.classList.add('bmob-teclado'); });
+  document.addEventListener('focusout', (e) => { if (ehCampoTexto(e.target)) document.body.classList.remove('bmob-teclado'); });
+  function gruposDaBarra() {
+    const G = TS.GRUPOS || [];
+    if (G.length <= 5) return { barra: G, mais: [] };
+    const barra = BARRA_PREF.map((n) => G.find(([nome]) => nome === n)).filter(Boolean);
+    for (const g of G) if (barra.length < 4 && !barra.includes(g)) barra.push(g);
+    barra.sort((a, b) => G.indexOf(a) - G.indexOf(b));
+    return { barra, mais: G.filter((g) => !barra.includes(g)) };
+  }
+  function abrirMais() {
+    const { mais } = gruposDaBarra();
+    const fundo = h('div', { class: 'cp-modal-bg folha-bg bmob-folha-bg' });
+    const fechar = () => fundo.remove();
+    fundo.addEventListener('click', (e) => { if (e.target === fundo || e.target.closest('a')) fechar(); });
+    fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') { fechar(); document.getElementById('bmobMais')?.focus(); } });
+    const grupo = (nome, links, rot = nome) => h('div', { class: 'bmob-g' }, h('div', { class: 'bmob-gt' }, icone(nome), rot), h('div', { class: 'bmob-lk' }, links));
+    const corpo = mais.map(([nome, ps]) => grupo(nome, ps.map((p) => h('a', { href: '#' + p, class: p === state.page ? 'on' : null, 'aria-current': p === state.page ? 'page' : null }, ROTULO[p]))));
+    const extra = [];
+    if (document.getElementById('menuConfig')) extra.push(h('a', { href: '#config', class: state.page === 'config' ? 'on' : null }, 'Configurações'));
+    if (TS.ajuda && TS.ajuda.abrir) extra.push(h('button', { type: 'button', onclick: () => { fechar(); TS.ajuda.abrir(); } }, '❓ Ajuda'));
+    if (extra.length) corpo.push(grupo('Configurações', extra, 'Painel'));
+    fundo.append(h('div', { class: 'folha bmob-folha', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mais telas' },
+      h('div', { class: 'folha-puxa', 'aria-hidden': 'true' }),
+      h('div', { class: 'folha-cab' }, h('h3', null, 'Mais telas'), h('button', { type: 'button', class: 'folha-x', 'aria-label': 'Fechar', onclick: fechar }, '✕')),
+      h('div', { class: 'bmob-corpo' }, corpo)));
+    document.body.append(fundo);
+    (fundo.querySelector('.bmob-lk a, .bmob-lk button'))?.focus({ preventScroll: true });
+  }
+  function barraMob(gAtual) {
+    let bar = document.getElementById('barraMob');
+    const { barra, mais } = gruposDaBarra();
+    if (!barra.length) { if (bar) bar.remove(); document.body.classList.remove('com-bmob'); return; }
+    if (!bar) { bar = h('nav', { class: 'bmob', id: 'barraMob', 'aria-label': 'Menu' }); document.body.append(bar); }
+    document.body.classList.add('com-bmob');
+    const naBarra = gAtual && barra.includes(gAtual);
+    const itens = barra.map(([nome, ps]) => {
+      const on = gAtual && gAtual[0] === nome;
+      return h('a', { href: '#' + ps[0], class: 'bmob-it' + (on ? ' on' : ''), 'aria-current': on ? 'page' : null, 'data-grupo': nome }, icone(nome), h('span', null, nome));
+    });
+    if (mais.length) {
+      const on = !naBarra;
+      itens.push(h('button', { type: 'button', id: 'bmobMais', class: 'bmob-it' + (on ? ' on' : ''), 'aria-haspopup': 'dialog', onclick: abrirMais },
+        icone('Mais'), h('span', null, 'Mais')));
+    }
+    bar.replaceChildren(...itens);
   }
   TS.marcarMenu = marcarMenu;
   // menu recolhido (só os ícones): sozinho abaixo de 1440 px (as telas de duas colunas precisam da largura); a pessoa pode abrir ou recolher pelo botão e o painel lembra neste aparelho
