@@ -101,7 +101,8 @@ test('DESP-CAB-01: custos da loja — o cabeçalho fica preso no topo ao rolar a
     // computador: a linha com os nomes das colunas; celular: a faixa da 1ª categoria (cada campo do cartão já tem o nome em cima)
     const cab = cel ? t.querySelector('tbody tr.est-cat-cab') : t.querySelector('thead th');
     const c = cab.getBoundingClientRect();
-    const barra = document.querySelector('.topbar').getBoundingClientRect().bottom;
+    // NAV-LAT-01: no computador o menu é a coluna da esquerda e o que fica no alto é a linha do caminho (#sidebar)
+    const barra = document.querySelector(cel ? '.topbar' : '#sidebar').getBoundingClientRect().bottom;
     const el = document.elementFromPoint(c.left + 12, c.top + c.height / 2);
     const w = t.closest('.table-wrap');
     return { cabTop: c.top, cabAlto: c.height, barra, primeiro: itens[0].getBoundingClientRect().top,

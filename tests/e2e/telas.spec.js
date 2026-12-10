@@ -109,10 +109,10 @@ for (const tela of TELAS) {
 
 test('menu: cada grupo abre e o submenu marca a tela', async ({ page }) => {
   await abrirApresentacao(page);
-  const grupos = await page.locator('#tabs a').count();
+  const grupos = await page.locator('#tabs > a[data-grupo]').count();
   expect(grupos).toBeGreaterThanOrEqual(6);
   for (let i = 0; i < grupos; i++) {
-    const a = page.locator('#tabs a').nth(i);
+    const a = page.locator('#tabs > a[data-grupo]').nth(i);
     await a.click();
     await expect(a).toHaveClass(/active/);
   }

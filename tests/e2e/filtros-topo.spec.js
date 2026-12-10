@@ -12,28 +12,55 @@ const ir = async (page, tela) => {
 };
 const caixa = (page, sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, width: r.width, height: r.height }; }, sel);
 
-test('computador: a faixa de filtros fica no topo e o conteúdo usa a largura toda', async ({ page }, info) => {
+test('computador: a linha do caminho fica no alto, o menu na esquerda e o conteúdo usa o resto da largura (NAV-LAT-01)', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('computador'), 'só no computador');
   await abrir(page);
-  for (const largura of [1366, 1100]) {
+  for (const largura of [1500, 1366, 1100]) {
     await page.setViewportSize({ width: largura, height: 900 });
     await ir(page, 'estoque'); // redesenha a tela já na largura nova (os gráficos acompanham)
     await ir(page, 'resumo');
-    const faixa = await caixa(page, '#sidebar'), conteudo = await caixa(page, '#content');
+    const faixa = await caixa(page, '#sidebar'), conteudo = await caixa(page, '#content'), menu = await caixa(page, '.topbar');
     expect(faixa.bottom).toBeLessThanOrEqual(conteudo.top + 1); // em cima, não ao lado
     expect(faixa.height).toBeLessThan(140);
-    // moldura do redesenho: o conteúdo é uma coluna de até 1360 px, centralizada (sem coluna de filtros ao lado)
-    expect(conteudo.left).toBeLessThanOrEqual(Math.max(0, (largura - 1360) / 2) + 1);
-    expect(conteudo.width).toBeGreaterThan(Math.min(largura, 1360) - 20);
+    // o menu é a coluna da esquerda: aberto a partir de 1440 px, abaixo disso só com os ícones; o conteúdo começa depois dele
+    expect(menu.left).toBe(0);
+    expect(menu.height).toBeGreaterThan(800);
+    expect(menu.width).toBe(largura >= 1440 ? 232 : 68);
+    expect(Math.abs(faixa.left - menu.width)).toBeLessThanOrEqual(1);
+    expect(conteudo.left).toBeGreaterThanOrEqual(menu.width - 1);
+    expect(conteudo.width).toBeGreaterThan(largura - menu.width - 20);
+    await expect(page.locator('#caminho')).toHaveText(/Vendas\s*›\s*Resumo/);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: 'a página não rola para o lado em ' + largura + ' px' }).toBeLessThanOrEqual(0);
   }
-  const faixa = page.locator('#sidebar');
-  await expect(faixa.locator('.chip', { hasText: '28 dias' })).toBeVisible();
-  await expect(faixa.locator('input[type=date]')).toHaveCount(2);
+  // o período é um botão com o atalho e as datas; os atalhos e as datas abrem por cima
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await ir(page, 'estoque');
+  await ir(page, 'resumo');
+  const per = page.locator('#btnPeriodo');
+  await expect(per).toHaveText(/\d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}/);
+  await expect(page.locator('#popPeriodo')).toBeHidden();
+  await per.click();
+  await expect(page.locator('#popPeriodo')).toBeVisible();
+  await expect(page.locator('#popPeriodo .chip', { hasText: '28 dias' })).toBeVisible();
+  await expect(page.locator('#popPeriodo input[type=date]')).toHaveCount(2);
+  await page.locator('#popPeriodo .chip', { hasText: 'Mês anterior' }).click();
+  await page.waitForFunction(() => TS.state.f.preset === 'mesAnt');
+  await expect(page.locator('#popPeriodo')).toBeHidden(); // o atalho aplica e fecha
+  await expect(page.locator('#btnPeriodo')).toHaveText(/Mês anterior · \d{2}\/\d{2}\/\d{4} a/);
   await expect(page.locator('#btnMaisFiltros')).toBeVisible();
   await expect(page.locator('#btnMaisFiltros')).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#maisFiltros')).toBeHidden();
   await expect(page.locator('#btnFiltros')).toBeHidden(); // o botão da gaveta é só do celular
+  // as telas do grupo ficam embaixo do grupo no menu (o submenu do alto some); recolhido, o submenu volta
+  await expect(page.locator('#tabs .nav-sub a.on')).toHaveText('Resumo');
+  await expect(page.locator('#content .submenu')).toBeHidden();
+  await page.locator('#btnRecolher').click();
+  await expect(page.locator('body')).toHaveClass(/nav-rec/);
+  await expect(page.locator('#content .submenu')).toBeVisible();
+  await expect(page.locator('#tabs .nav-sub')).toBeHidden();
+  await page.locator('#btnRecolher').click();
+  await expect(page.locator('body')).not.toHaveClass(/nav-rec/);
+  await page.evaluate(() => localStorage.removeItem('teashop.menuRecolhido'));
 });
 
 test('computador: "Mais filtros" abre, filtra, mostra a etiqueta e o contador, e "Limpar" volta', async ({ page }, info) => {
@@ -82,24 +109,26 @@ test('computador: "Mais filtros" abre, filtra, mostra a etiqueta e o contador, e
   await expect(page.locator('#btnMaisFiltros .fx-n')).toHaveCount(0);
 });
 
-test('computador: tela de um filtro só não tem coluna nem "Mais filtros"; tela sem filtro não tem faixa', async ({ page }, info) => {
+test('computador: tela de um filtro só não tem "Mais filtros"; tela sem filtro só tem o caminho', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('computador'), 'só no computador');
   await abrir(page);
   for (const tela of ['estoque', 'pedido']) {
     await ir(page, tela);
-    const faixa = await caixa(page, '#sidebar'), conteudo = await caixa(page, '#content');
+    const faixa = await caixa(page, '#sidebar');
     expect(faixa.height).toBeGreaterThan(0);
     expect(faixa.height).toBeLessThan(70);
-    expect(conteudo.left).toBeLessThanOrEqual(4); // coluna de até 1360 px centralizada: em 1366 sobram 3 px de cada lado
     await expect(page.locator('#sidebar input[placeholder="Ex.: earl grey"]')).toBeVisible();
     await expect(page.locator('#btnMaisFiltros')).toHaveCount(0);
+    await expect(page.locator('#btnPeriodo')).toHaveCount(0);
     await expect(page.locator('#sidebar .f-uso')).toHaveCount(0); // o aviso de contexto virou o ⓘ ao lado do rótulo
     await expect(page.locator('#sidebar .f-label .dica-i')).toHaveCount(1);
   }
   for (const tela of ['inventario', 'campanhas', 'inicio']) {
     await ir(page, tela);
-    await expect(page.locator('#sidebar')).toBeHidden();
-    expect((await caixa(page, '#content')).width).toBeGreaterThan(1340);
+    await expect(page.locator('#caminho')).toBeVisible();
+    await expect(page.locator('#filtros')).toBeHidden();
+    await expect(page.locator('#btnLimpar')).toBeHidden();
+    expect((await caixa(page, '#content')).width).toBeGreaterThan(1366 - 68 - 20);
   }
 });
 
@@ -121,8 +150,8 @@ test('celular: os filtros continuam na gaveta, sem faixa nem "Mais filtros"', as
 test('PER-ONTEM: atalho "Ontem" no período — o dia anterior ao de hoje, comparado com o mesmo dia da semana passada', async ({ page }, info) => {
   await abrir(page);
   await ir(page, 'resumo');
-  if (info.project.name.endsWith('celular')) await page.locator('#btnFiltros').click();
-  const chip = page.locator(info.project.name.endsWith('celular') ? '.chip' : '#sidebar .chip', { hasText: /^Ontem$/ }).first();
+  await page.locator(info.project.name.endsWith('celular') ? '#btnFiltros' : '#btnPeriodo').click();
+  const chip = page.locator('#sidebar .chip', { hasText: /^Ontem$/ }).first();
   await expect(chip).toBeVisible();
   await chip.click();
   const r = await page.evaluate(() => ({ de: TS.state.f.de, ate: TS.state.f.ate, hoje: TS.todayDay(), txt: TS.periodoTexto(), preset: TS.state.f.preset }));
@@ -132,8 +161,10 @@ test('PER-ONTEM: atalho "Ontem" no período — o dia anterior ao de hoje, compa
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test('FIXO-01: computador — ao rolar, a faixa de filtros fica embaixo da barra e o submenu embaixo dela; celular não prende', async ({ page }, info) => {
+test('FIXO-01: computador — ao rolar, a linha do caminho fica no alto (e o submenu embaixo dela com o menu recolhido); celular não prende', async ({ page }, info) => {
   await abrir(page);
+  const pc = info.project.name.endsWith('computador');
+  if (pc) await page.evaluate(() => localStorage.removeItem('teashop.menuRecolhido')); // abaixo de 1440 px o menu fica recolhido e o submenu aparece no alto
   await ir(page, 'resumo');
   await page.waitForTimeout(500);
   await page.mouse.wheel(0, 1500);
@@ -143,8 +174,8 @@ test('FIXO-01: computador — ao rolar, a faixa de filtros fica embaixo da barra
     const r = (s) => document.querySelector(s).getBoundingClientRect();
     return { barra: r('.topbar').bottom, faixa: r('#sidebar'), sub: r('#content .submenu'), fixo: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fixo')) || 0 };
   });
-  if (info.project.name.endsWith('computador')) {
-    expect(Math.abs(m.faixa.top - m.barra)).toBeLessThanOrEqual(1);
+  if (pc) {
+    expect(Math.abs(m.faixa.top)).toBeLessThanOrEqual(1); // NAV-LAT-01: o menu é a coluna da esquerda; a linha do caminho gruda no alto
     expect(Math.abs(m.sub.top - m.faixa.bottom)).toBeLessThanOrEqual(1);
     expect(Math.abs(m.fixo - m.sub.bottom)).toBeLessThanOrEqual(2); // o que gruda embaixo deles (e o "ver na tabela ›") usa --fixo
     // o painel "Mais filtros" abre por cima do conteúdo mesmo com a página rolada
@@ -162,7 +193,7 @@ test('FIXO-01: computador — ao rolar, a faixa de filtros fica embaixo da barra
 test('SEM-ANT-01: o atalho "Semana anterior" escolhe a semana passada inteira, de segunda a domingo', async ({ page }, info) => {
   await abrir(page);
   await ir(page, 'resumo');
-  if (info.project.name.endsWith('celular')) await page.locator('#btnFiltros').click();
+  await page.locator(info.project.name.endsWith('celular') ? '#btnFiltros' : '#btnPeriodo').click();
   const chip = page.locator('#sidebar .chip', { hasText: 'Semana anterior' });
   await chip.click();
   await expect(page.locator('#sidebar .chip.on', { hasText: 'Semana anterior' })).toHaveCount(1);

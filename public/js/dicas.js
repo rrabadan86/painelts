@@ -45,6 +45,8 @@ TS.DICAS = {
   'Você vendeu': 'Suas vendas no período.',
   'A receber (estimado)': 'Comissão e premiação estimadas pelo que foi vendido até agora. O valor final sai no fechamento do mês.',
   'Sua loja × rede': 'Seus indicadores comparados com a média das outras lojas da rede, sem identificar nenhuma.',
+  // ---------- Moldura (NAV-LAT-01) ----------
+  'Período': 'Os dias que as telas mostram. No computador, toque no botão 📅 para escolher um atalho (Hoje, Mês atual, 28 dias…) ou as duas datas.',
   // ---------- Promoção ----------
   'Período atual × anterior': 'Compara o período escolhido com os mesmos dias imediatamente antes dele (quantidade de dias em Filtros → Promoção).',
   'TKM antes e durante': 'Ticket médio de cada vendedor antes e durante o período. A última coluna é o TKM da loja.',

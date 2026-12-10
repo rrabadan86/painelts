@@ -103,14 +103,17 @@ test('Início com todas as lojas: uma linha explica que os avisos de cada loja a
   await expect(page.locator('main .vd-lojas')).toBeVisible();
 });
 
-test('Início e Resultado não mostram a lateral de filtros; Estoque continua mostrando', async ({ page }, info) => {
+test('Início e Resultado não mostram os filtros; Estoque continua mostrando', async ({ page }, info) => {
   await abrir(page);
-  const lateral = () => page.evaluate(() => [getComputedStyle(document.getElementById('sidebar')).display, getComputedStyle(document.getElementById('btnFiltros')).display]);
+  const cel = info.project.name.endsWith('celular');
+  // celular: a gaveta inteira some; computador (NAV-LAT-01): a linha do caminho fica, só os filtros somem dela
+  const lateral = () => page.evaluate((c) => [getComputedStyle(document.getElementById(c ? 'sidebar' : 'filtros')).display, getComputedStyle(document.getElementById('btnFiltros')).display], cel);
   for (const t of ['inicio', 'dre']) { await ir(page, t); expect(await lateral()).toEqual(['none', 'none']); }
+  if (!cel) await expect(page.locator('#caminho')).toBeVisible();
   await ir(page, 'estoque');
   const [s, b] = await lateral();
   expect(s).not.toBe('none');
-  if (info.project.name.endsWith('celular')) expect(b).not.toBe('none');
+  if (cel) expect(b).not.toBe('none');
 });
 
 test('Rentabilidade: abas internas lembradas e brinde a R$ 0,01 fora da margem de cada produto', async ({ page }) => {

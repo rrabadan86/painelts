@@ -103,6 +103,7 @@
   function renderTela() {
     document.querySelectorAll('#tabs a').forEach((a) => a.classList.toggle('active', a.dataset.page === state.page || (a.dataset.grupo || '').split(',').includes(state.page === 'nfsaida' || state.page === 'creditos' ? 'notas' : state.page)));
     ajustarTopo();
+    marcarMenu();
     const ativa = document.querySelector('#tabs a.active');
     if (ativa && ativa.scrollIntoView) { const t = document.getElementById('tabs'); if (t.scrollWidth > t.clientWidth) t.scrollTo({ left: ativa.offsetLeft - 12, behavior: 'smooth' }); }
     document.body.classList.toggle('pg-config', state.page === 'config');
@@ -192,9 +193,19 @@
     if (!foco) return;
     if (maisAberto) { const alvo = pop.querySelector('select, input, button'); if (alvo) alvo.focus(); } else bt.focus();
   }
+  // NAV-LAT-01: o período fica num botão ("📅 Mês atual · 01/12 a 10/12 ▾") que abre os atalhos e as datas por cima
+  let perAberto = false;
+  function abrirPeriodo(abrir, foco) {
+    perAberto = !!abrir;
+    const bt = document.getElementById('btnPeriodo'), pop = document.getElementById('popPeriodo');
+    if (!bt || !pop) return;
+    pop.hidden = !perAberto; bt.setAttribute('aria-expanded', String(perAberto));
+    if (!foco) return;
+    if (perAberto) { const alvo = pop.querySelector('.chip.on, .chip, input'); if (alvo) alvo.focus(); } else bt.focus();
+  }
   function montarFaixa() {
     const box = document.getElementById('filtros');
-    if (state.page !== maisPagina) { maisAberto = false; maisPagina = state.page; }
+    if (state.page !== maisPagina) { maisAberto = false; perAberto = false; maisPagina = state.page; }
     let itens = [...box.children];
     if (itens.length === 1 && itens[0].tagName === 'DIV' && !itens[0].className) itens = [...itens[0].children]; // Clientes entrega tudo numa caixa só
     const grupos = itens.filter((e) => e.classList.contains('f-group'));
@@ -218,10 +229,32 @@
     const tags = ativos.map((a) => h('span', { class: 'fx-tag' }, h('span', null, `${a.nome}: ${a.texto}`),
       h('button', { type: 'button', 'aria-label': `Tirar o filtro ${a.nome}`, title: 'Tirar este filtro', onclick: () => { a.limpar(); TS.render(); document.getElementById('btnMaisFiltros')?.focus(); } }, '✕')));
     // ordem fixa (período, botão + painel, etiquetas): o campo em que a pessoa digita continua no mesmo lugar quando a tela é redesenhada
-    box.replaceChildren(...[periodo, resto.length ? h('div', { class: 'fx-mais' }, bt, pop) : null, h('div', { class: 'fx-tags' }, tags)].filter(Boolean));
+    let per = null;
+    if (periodo) {
+      // o texto sai do próprio bloco (vale também para o período próprio dos Clientes): atalho marcado + as duas datas
+      const br = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
+      const [d1, d2] = [...periodo.querySelectorAll('input[type=date]')].map((i) => br(i.value));
+      const atalho = periodo.querySelector('.chip.on')?.textContent.trim();
+      const datas = d1 && d2 ? (d1 === d2 ? d1 : `${d1} a ${d2}`) : d1 ? `desde ${d1}` : d2 ? `até ${d2}` : '';
+      const txt = [atalho, datas].filter(Boolean).join(' · ') || 'Todo o histórico';
+      const popP = h('div', { class: 'fx-pop fx-pop-per', id: 'popPeriodo', role: 'dialog', 'aria-label': 'Período', hidden: !perAberto }, periodo);
+      // escolher um atalho já aplica e fecha; nas datas o painel fica aberto até a pessoa sair (Esc ou clique fora)
+      popP.addEventListener('click', (e) => { if (e.target.closest('.chip')) perAberto = false; }, true);
+      per = h('div', { class: 'fx-per' },
+        h('button', { type: 'button', class: 'fx-btn fx-per-btn', id: 'btnPeriodo', 'aria-haspopup': 'dialog', 'aria-controls': 'popPeriodo', 'aria-expanded': String(perAberto), title: 'Período: ' + txt + '. Toque para trocar.', onclick: () => abrirPeriodo(!perAberto, true) },
+          h('span', { 'aria-hidden': 'true' }, '📅'), h('span', { class: 'fx-per-txt' }, txt), h('span', { 'aria-hidden': 'true', class: 'fx-seta' }, '▾')),
+        popP);
+    }
+    box.replaceChildren(...[per, resto.length ? h('div', { class: 'fx-mais' }, bt, pop) : null, h('div', { class: 'fx-tags' }, tags)].filter(Boolean));
   }
-  document.addEventListener('click', (e) => { if (maisAberto && !e.target.closest('.fx-mais')) abrirMais(false); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && maisAberto) abrirMais(false, true); });
+  document.addEventListener('click', (e) => {
+    if (maisAberto && !e.target.closest('.fx-mais')) abrirMais(false);
+    if (perAberto && !e.target.closest('.fx-per') && e.target.isConnected) abrirPeriodo(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && maisAberto) abrirMais(false, true);
+    if (e.key === 'Escape' && perAberto) abrirPeriodo(false, true);
+  });
   mqGaveta.addEventListener('change', () => { maisAberto = false; document.body.classList.remove('filters-open'); if (TS.db) TS.render(); });
 
   // ---------- estado na URL/localStorage (filtros lembrados) ----------
@@ -506,22 +539,22 @@
   function ajustarTopo() {
     const t = document.getElementById('tabs');
     if (!t) return;
-    document.body.classList.remove('tabs-2l');
-    if (t.scrollWidth > t.clientWidth + 2) document.body.classList.add('tabs-2l');
+    document.body.classList.remove('tabs-2l'); // NAV-LAT-01: no computador o menu é a coluna da esquerda; no celular as pílulas já ficam na 2ª linha
   }
   TS.ajustarTopo = ajustarTopo;
   // FIXO-01 (pedido do dono, 02/12/2026): no computador a faixa de filtros e o submenu ficam presos ao rolar. Mede as alturas
   // de verdade (a barra do topo pode ter 2 linhas; a faixa cresce com as etiquetas) e põe nas variáveis que o CSS usa.
   function medirFixos() {
     const raiz = document.documentElement.style;
-    if (mqGaveta.matches) { for (const v of ['--barra', '--sub-top', '--fixo']) raiz.removeProperty(v); return; }
-    const barra = document.querySelector('.topbar')?.offsetHeight || 64;
+    if (mqGaveta.matches) { for (const v of ['--barra', '--sub-top', '--fixo', '--topo']) raiz.removeProperty(v); return; }
+    const barra = 0; // NAV-LAT-01: no computador a barra é a coluna da esquerda; a linha do caminho (faixa) fica no alto
     const sb = document.getElementById('sidebar');
     const faixa = sb && getComputedStyle(sb).display !== 'none' ? sb.offsetHeight : 0;
     const sub = content.querySelector('.submenu');
     raiz.setProperty('--barra', barra + 'px');
     raiz.setProperty('--sub-top', (barra + faixa) + 'px');
     raiz.setProperty('--fixo', (barra + faixa + (sub ? sub.offsetHeight : 0)) + 'px');
+    raiz.setProperty('--topo', (barra + faixa) + 'px'); // cabeçalhos presos (top: var(--topo)) ficam logo abaixo da linha do caminho
   }
   TS.medirFixos = medirFixos;
   window.addEventListener('resize', TS.debounce ? TS.debounce(medirFixos, 120) : medirFixos);
@@ -548,7 +581,10 @@
       ['Resultado', grupoEst.filter((p) => p === 'dre')],
     ].map(([nome, ps]) => [nome, ps.filter((p) => PAGES.includes(p))]).filter(([, ps]) => ps.length);
     TS.GRUPOS = G;
-    tabs.replaceChildren(...G.map(([nome, ps]) => h('a', { href: '#' + ps[0], 'data-page': ps[0], 'data-grupo': ps.join(',') }, ps.length === 1 ? ROTULO[ps[0]] : nome)));
+    // NAV-LAT-01: no computador o menu é a coluna da esquerda (ícone + nome; as telas do grupo aberto embaixo dele);
+    // no celular continuam as pílulas do topo (o ícone some pelo CSS)
+    tabs.replaceChildren(...G.map(([nome, ps]) => { const rot = ps.length === 1 ? ROTULO[ps[0]] : nome;
+      return h('a', { href: '#' + ps[0], 'data-page': ps[0], 'data-grupo': ps.join(','), title: rot }, icone(nome), h('span', { class: 'nav-txt' }, rot)); }));
     // Configurações fica no menu da conta (nome no canto direito)
     if (temConfig && !document.getElementById('menuConfig')) {
       document.getElementById('userPop').prepend(h('a', { class: 'user-item', id: 'menuConfig', href: '#config', role: 'menuitem', onclick: () => { document.getElementById('userPop').hidden = true; } }, '⚙ Configurações'));
@@ -557,12 +593,65 @@
     const ordem = G.flatMap(([, ps]) => ps);
     PAGES = [...ordem, ...PAGES.filter((p) => !ordem.includes(p))];
   }
+  const ICO = {
+    'Início': 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
+    Vendas: 'M4 20V10M10 20V4M16 20v-8M22 20H2',
+    Clientes: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 7.5M22 21a7 7 0 0 0-4-6.3',
+    Equipe: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21v-1a7 7 0 0 1 14 0v1M12 15v3',
+    Produtos: 'M20 13l-7 7-9-9V4h7zM7.5 7.5h.01',
+    Estoque: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
+    Resultado: 'M4 4h16v16H4zM8 15l3-3 2 2 4-5',
+    'Configurações': 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
+  };
+  function icone(nome) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '20'); svg.setAttribute('height', '20'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'nav-ico');
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', ICO[nome] || ICO['Início']); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.8'); p.setAttribute('stroke-linecap', 'round'); p.setAttribute('stroke-linejoin', 'round');
+    svg.append(p);
+    return svg;
+  }
+  /** NAV-LAT-01: as telas do grupo aberto embaixo dele no menu da esquerda e o caminho ("Estoque › Pedido") na linha de cima */
+  function marcarMenu() {
+    const tabs = document.getElementById('tabs');
+    if (!tabs) return;
+    tabs.querySelectorAll('.nav-sub').forEach((e) => e.remove());
+    const pg = state.page === 'nfsaida' || state.page === 'creditos' ? 'notas' : state.page;
+    const g = TS.GRUPOS.find(([, ps]) => ps.includes(pg));
+    const ativa = tabs.querySelector('a.active');
+    if (g && g[1].length > 1 && ativa) ativa.after(h('div', { class: 'nav-sub', role: 'group', 'aria-label': g[0] }, g[1].map((p) => h('a', { href: '#' + p, class: p === pg ? 'on' : null, 'aria-current': p === pg ? 'page' : null }, ROTULO[p]))));
+    const cam = document.getElementById('caminho');
+    if (cam) {
+      const tela = state.page === 'config' ? 'Configurações' : ROTULO[pg] || '';
+      cam.replaceChildren(...(g && g[1].length > 1 ? [h('span', { class: 'cam-g' }, g[0]), h('span', { class: 'cam-sep', 'aria-hidden': 'true' }, '›')] : []), h('b', { 'aria-current': 'page' }, tela));
+    }
+  }
+  TS.marcarMenu = marcarMenu;
+  // menu recolhido (só os ícones): sozinho abaixo de 1440 px (as telas de duas colunas precisam da largura); a pessoa pode abrir ou recolher pelo botão e o painel lembra neste aparelho
+  const mqEstreito = matchMedia('(max-width: 1439px)');
+  const chaveRec = 'teashop.menuRecolhido';
+  function aplicarRecolhido() {
+    let pref = null;
+    try { pref = localStorage.getItem(chaveRec); } catch { /* navegação privada */ }
+    const rec = pref === null ? mqEstreito.matches : pref === '1';
+    document.body.classList.toggle('nav-rec', rec);
+    const b = document.getElementById('btnRecolher');
+    if (b) { const t = rec ? 'Abrir o menu' : 'Recolher o menu'; b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-expanded', String(!rec)); }
+    TS.medirFixos && TS.medirFixos();
+  }
+  document.getElementById('btnRecolher')?.addEventListener('click', () => {
+    const rec = !document.body.classList.contains('nav-rec');
+    try { localStorage.setItem(chaveRec, rec ? '1' : '0'); } catch { /* navegação privada */ }
+    aplicarRecolhido();
+  });
+  mqEstreito.addEventListener('change', aplicarRecolhido);
+  aplicarRecolhido();
   /** submenu do grupo da tela (quando o grupo tem mais de uma tela) */
   TS.subGrupo = (atual) => {
     if (atual === 'nfsaida' || atual === 'creditos') atual = 'notas'; // Notas fiscais → Saída fica dentro de Notas fiscais
     const g = TS.GRUPOS.find(([, ps]) => ps.includes(atual));
     if (!g || g[1].length < 2) return document.createDocumentFragment();
-    return TS.ativoVisivel(h('nav', { class: 'submenu', 'aria-label': g[0] }, g[1].map((p) => h('a', { href: '#' + p, class: p === atual ? 'on' : null, 'aria-current': p === atual ? 'page' : null }, ROTULO[p]))));
+    return TS.ativoVisivel(h('nav', { class: 'submenu submenu-grupo', 'aria-label': g[0] }, g[1].map((p) => h('a', { href: '#' + p, class: p === atual ? 'on' : null, 'aria-current': p === atual ? 'page' : null }, ROTULO[p]))));
   };
 
   /** abas conforme o perfil */
