@@ -91,6 +91,8 @@ test('IA: análise do dia — manchete no topo do Início, completa no ✨ (aba)
   await expect(g.locator('.ia-eu').first()).toContainText('Sobre a análise do dia');
   await page.keyboard.press('Escape');
   // aberta de novo depois de lida: começa em Perguntar
+  // (no celular o ✨ some enquanto a tela rola para baixo — VIS-06 — e abrir a análise rolou a página até a linha, que a barra de baixo cobria: rolar para cima traz ele de volta)
+  if (info.project.name.endsWith('celular')) { await page.mouse.wheel(0, -1500); await expect(bt).toBeInViewport(); }
   await bt.click();
   await expect(page.locator('.ia-gaveta .ia-abas .seg button.on')).toHaveText('Perguntar');
   await page.keyboard.press('Escape');

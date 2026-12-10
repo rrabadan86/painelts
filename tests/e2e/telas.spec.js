@@ -107,8 +107,17 @@ for (const tela of TELAS) {
   });
 }
 
-test('menu: cada grupo abre e o submenu marca a tela', async ({ page }) => {
+test('menu: cada grupo abre e o submenu marca a tela', async ({ page }, info) => {
   await abrirApresentacao(page);
+  if (info.project.name.endsWith('celular')) {
+    // NAV-MOB-01: no celular o menu é a barra de baixo (as pílulas do topo saem)
+    await expect(page.locator('#tabs')).toBeHidden();
+    const itens = page.locator('#barraMob a.bmob-it');
+    const n = await itens.count();
+    expect(n).toBeGreaterThanOrEqual(4);
+    for (let i = 0; i < n; i++) { await itens.nth(i).click(); await expect(itens.nth(i)).toHaveClass(/\bon\b/); }
+    return;
+  }
   const grupos = await page.locator('#tabs > a[data-grupo]').count();
   expect(grupos).toBeGreaterThanOrEqual(6);
   for (let i = 0; i < grupos; i++) {
