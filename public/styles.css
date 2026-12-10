@@ -2446,7 +2446,7 @@ body.com-camada .ped-barra { display: none; }
 .vl-dias, .vl-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 /* a linha pequena embaixo do valor quebra (a tabela da Validade não pode rolar para o lado a 1100 px, mesmo com o "📣 Campanha") */
 .vl-tabela .vl-sub, .vl-tabela .vl-dias { white-space: normal; }
-.vl-lote { width: 120px; text-transform: uppercase; padding: 5px 8px; }
+.vl-lote { width: 104px; text-transform: uppercase; padding: 5px 8px; }
 .vl-lote.vl-vazio { border-color: var(--gold); background: #FFFCF2; }
 .vl-val { width: 150px; padding: 4px 8px; }
 .vl-val-box { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
@@ -4723,3 +4723,106 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .clq-ver { display: none; }
 }
 .clq-num.neg { color: var(--bad); }
+
+/* ---------- NAV-LAT-01: menu na lateral e filtros na linha do caminho (mockup aprovado pelo dono em 10/12/2026) ----------
+   Computador: a barra do topo vira a coluna verde da esquerda (marca, grupos com ícone, as telas do grupo aberto embaixo dele,
+   loja, atualização e a conta no pé). Abaixo de 1440 px (ou pelo botão ‹) fica recolhida, só com os ícones, e aí o submenu do grupo
+   volta para o alto da tela. A faixa de filtros virou a linha do caminho: "Estoque › Pedido" à esquerda e, à direita, o período
+   num botão, "Mais filtros" e "Limpar". Celular (até 860 px): nada muda (pílulas no topo e gaveta de filtros). */
+.nav-ico, .nav-rec-btn, .nav-sub, .caminho, .nav-menu-btn { display: none; }
+@media (min-width: 861px) {
+  :root { --lat: 232px; }
+  body.nav-rec { --lat: 68px; }
+  .topbar {
+    position: fixed; top: 0; left: 0; bottom: 0; width: var(--lat); height: auto; z-index: 30;
+    flex-direction: column; align-items: stretch; gap: 0; padding: 14px 10px 12px; overflow: hidden;
+  }
+  body.em-homolog .topbar { bottom: 30px; }
+  .layout, .demo-bar { margin-left: var(--lat); }
+  .layout { min-height: 100vh; }
+  .brand { padding: 2px 6px 14px; border-bottom: 1px solid rgba(255,255,255,.1); margin-bottom: 10px; min-width: 0; }
+  .brand > div { min-width: 0; }
+  .nav-rec-btn { display: inline-grid; place-items: center; margin-left: auto; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #BFD3C1; cursor: pointer; flex: none; }
+  .nav-rec-btn:hover { background: rgba(255,255,255,.1); color: #fff; }
+  .nav-rec-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .tabs { flex: 1 1 auto; flex-direction: column; gap: 2px; overflow-x: hidden; overflow-y: auto; min-height: 0; padding: 0; margin: 0; border: 0; }
+  .tabs a, body.tabs-2l .tabs a { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 10px; background: transparent; color: #DCE7DD; font-weight: 600; font-size: 14px; position: relative; }
+  .tabs a:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .tabs a.active { background: rgba(255,255,255,.1); color: #fff; }
+  .tabs a.active::before { content: ''; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--gold); }
+  .tabs a.active .nav-ico { color: var(--gold); }
+  .nav-ico { display: block; flex: none; }
+  .nav-txt { overflow: hidden; text-overflow: ellipsis; }
+  .nav-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px 22px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,.14); }
+  .tabs .nav-sub a { padding: 7px 10px; font-size: 13px; font-weight: 500; color: #BFD3C1; border-radius: 8px; }
+  .tabs .nav-sub a:hover { color: #fff; }
+  .tabs .nav-sub a.on { color: var(--gold); font-weight: 700; background: transparent; }
+  .topbar-right { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 10px; margin-top: 8px; border-top: 1px solid rgba(255,255,255,.1); }
+  .topbar-right > .script-wrap, .topbar-right > .icon-btn { align-self: flex-start; }
+  .topbar-right > .user-wrap { align-self: stretch; }
+  .loja-sel { max-width: none; width: 100%; }
+  .updated { text-align: left; padding: 0 4px; }
+  .user-btn { width: 100%; }
+  .user-nome { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* os menus do pé (conta, atualização, sistema) abrem ao lado da coluna, para cima */
+  .topbar .script-pop { position: fixed; left: calc(var(--lat) + 8px); right: auto; top: auto; bottom: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  /* recolhido: só os ícones (o nome vem no title) */
+  body.nav-rec .brand > div, body.nav-rec .brand-mark, body.nav-rec .nav-txt, body.nav-rec .nav-sub,
+  body.nav-rec .updated, body.nav-rec .loja-sel, body.nav-rec .user-nome, body.nav-rec .user-btn > span[aria-hidden] { display: none; }
+  body.nav-rec .brand { justify-content: center; padding-left: 0; padding-right: 0; }
+  body.nav-rec .nav-rec-btn { margin: 0; transform: rotate(180deg); }
+  body.nav-rec .tabs a { justify-content: center; padding: 10px 0; }
+  body.nav-rec .topbar-right { align-items: center; }
+  body.nav-rec .topbar-right > .script-wrap, body.nav-rec .topbar-right > .icon-btn, body.nav-rec .topbar-right > .user-wrap { align-self: center; }
+  body.nav-rec .user-btn { width: auto; padding: 4px; }
+  /* aberto, as telas do grupo estão no menu: o submenu do alto da tela some; recolhido, ele volta */
+  body:not(.nav-rec):not(.nav-gaveta) #content .submenu-grupo { display: none; }
+  /* linha do caminho: sempre à vista (com ou sem filtros), presa no alto ao rolar */
+  .sidebar, body.fx-vazia .sidebar, body.pg-semfiltros .sidebar, body.pg-config .sidebar, body.pg-minha .sidebar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; position: sticky; top: 0; z-index: 25;
+    padding: 10px max(24px, calc((100% - 1360px) / 2 + 24px)); background: #fff; border-bottom: 1px solid var(--line); min-height: 52px;
+  }
+  .caminho { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; order: 0; font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .caminho b { color: var(--dark); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+  .cam-sep { color: var(--muted); }
+  #filtros { display: contents; }
+  #filtros > .fx-per { order: 1; position: relative; flex: none; }
+  #filtros > .f-group { order: 1; flex: none; margin: 0; }
+  #filtros > .fx-mais { order: 2; margin-left: 0; align-self: center; }
+  .sidebar-head { order: 3; align-self: center; }
+  body.fx-vazia .sidebar-head, body.pg-semfiltros .sidebar-head, body.pg-config .sidebar-head, body.pg-minha .sidebar-head,
+  body.fx-vazia #filtros, body.pg-semfiltros #filtros, body.pg-config #filtros, body.pg-minha #filtros { display: none; }
+  #filtros > .fx-tags { order: 4; flex-basis: 100%; justify-content: flex-end; }
+  .fx-per-btn { max-width: 380px; }
+  .fx-per-txt { overflow: hidden; text-overflow: ellipsis; }
+  .fx-seta { color: var(--muted); font-size: 11px; }
+  .fx-pop.fx-pop-per { display: block; width: min(560px, calc(100vw - var(--lat) - 48px)); padding: 12px 16px 16px; }
+  .fx-pop.fx-pop-per[hidden] { display: none; }
+  .fx-pop-per > .f-group { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+  .fx-pop-per .f-label { margin: 0; display: inline-flex; align-items: center; }
+  .fx-pop-per .chips { margin: 0; }
+  .fx-pop-per .f-row { display: flex; gap: 8px; }
+  .fx-pop-per .f-row input[type=date] { width: 150px; height: 34px; }
+  .faixa-homolog { left: var(--lat); }
+  /* recolhido (janelas até 1439 px): margens laterais de 16 px, para as tabelas caberem sem rolar de lado (RD-EST-02 a 1100 px) */
+  body.nav-rec .content { padding-left: 16px; padding-right: 16px; }
+  body.nav-rec .sidebar { padding-left: max(16px, calc((100% - 1360px) / 2 + 16px)); padding-right: max(16px, calc((100% - 1360px) / 2 + 16px)); }
+  /* janela de 861 a 1199 px: o menu fica fora da tela e abre por cima pelo ☰ (o conteúdo usa a largura toda) */
+  body.nav-gaveta { --lat: 0px; }
+  body.nav-gaveta .topbar { width: 232px; transform: translateX(-102%); transition: transform .2s; z-index: 60; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+  body.nav-gaveta:not(.menu-aberto) .topbar { visibility: hidden; }
+  body.nav-gaveta.menu-aberto .topbar { transform: none; }
+  body.nav-gaveta.menu-aberto .scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
+  body.nav-gaveta .topbar .script-pop { left: 240px; }
+  body.nav-gaveta .nav-menu-btn { display: inline-grid; order: 0; flex: none; margin-left: -6px; }
+  body.nav-gaveta .nav-rec-btn svg { transform: none; }
+  body.nav-gaveta .content { padding-left: 16px; padding-right: 16px; }
+  body.nav-gaveta .sidebar { padding-left: 16px; padding-right: 16px; }
+  body.nav-gaveta .sidebar > .loja-sel { display: block; }
+  body.nav-gaveta .sidebar > .loja-sel[hidden] { display: none; }
+  /* menu recolhido: o seletor de loja fica no começo da linha do caminho */
+  .sidebar > .loja-sel { order: 0; flex: none; width: auto; max-width: 240px; }
+  body.nav-rec .sidebar > .loja-sel { display: block; }
+  body.nav-rec .sidebar > .loja-sel[hidden] { display: none; }
+}
+@media print { .layout, .demo-bar { margin-left: 0 !important; } }

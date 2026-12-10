@@ -987,8 +987,8 @@
           { key: 'vt', label: 'Faturamento', title: 'Valor vendido do produto no período (sem taxa de serviço).', fmt: fmt.brl },
           { key: 'margem', label: 'Margem bruta', title: 'Lucro bruto (venda − Simples − custo) ÷ faturamento.', fmt: (v) => fmt.pct(v) },
           { key: 'contrib', label: 'Contri\u00ADbuição', title: 'Margem de contribuição em reais: lucro bruto − despesas variáveis (comissão, royalties, maquininha e custos em %).', fmt: fmt.brl, cls: (r) => (r.contrib < 0 ? 'miss' : '') },
-          { key: 'margemContrib', label: '% con\u00ADtrib.', title: 'Clique para ver toda a conta', fmt: (v) => fmt.pct(v), render: (r) => h('button', { type: 'button', class: 'est-conta neg', title: 'Clique para ver toda a conta', onclick: (e) => abrirLiq(e, r) }, fmt.pct(r.margemContrib)), sortVal: (r) => r.margemContrib },
-          { key: 'margemLiq', label: 'Margem com fixos', title: 'Com os custos fixos rateados (informativa)', fmt: (v) => fmt.pct(v) },
+          // a margem com fixos (informativa) fica embaixo, na mesma célula: com uma coluna a mais a tabela rolava de lado a 1100 px (RD-EST-02)
+          { key: 'margemContrib', label: '% con\u00ADtrib.', title: 'Margem de contribuição em % do faturamento (clique para ver toda a conta). Embaixo, a margem com os custos fixos rateados (informativa).', fmt: (v) => fmt.pct(v), render: (r) => h('span', null, h('button', { type: 'button', class: 'est-conta neg', title: 'Clique para ver toda a conta', onclick: (e) => abrirLiq(e, r) }, fmt.pct(r.margemContrib)), r.margemLiq != null ? h('small', { class: 'est-tam' }, 'com fixos', h('br'), fmt.pct(r.margemLiq)) : null), sortVal: (r) => r.margemContrib },
           { key: 'motivo', label: 'Principal motivo', align: 'l', wrap: true, title: 'A parte do preço que mais passa da média da loja (custo, embalagem, comissão, royalties, Simples, maquininha, custos em %) ou o desconto, quando ele pesa mais.' },
         ],
         rows: baixos, sortKey: 'margemContrib', sortDir: 'asc', maxHeight: '360px', cls: 'est-t est-t-larga',

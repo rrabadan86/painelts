@@ -23,6 +23,9 @@
         <div class="brand-name">Tea Shop</div>
         <div class="brand-sub">Painel de vendas</div>
       </div>
+      <button type="button" class="nav-rec-btn" id="btnRecolher" aria-label="Recolher o menu" title="Recolher o menu" aria-expanded="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
     </div>
     <nav class="tabs" id="tabs" aria-label="Páginas">
     </nav>
@@ -60,6 +63,10 @@
 
   <div class="layout">
     <aside class="sidebar" id="sidebar" aria-label="Filtros">
+      <button type="button" class="icon-btn dark nav-menu-btn" id="btnMenu" aria-label="Abrir o menu" title="Menu" aria-expanded="false" aria-controls="tabs">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <nav class="caminho" id="caminho" aria-label="Você está em"></nav>
       <div class="sidebar-head">
         <span>Filtros</span>
         <button class="link-btn" id="btnLimpar">Limpar</button>
