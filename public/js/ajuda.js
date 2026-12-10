@@ -112,7 +112,7 @@
     ]],
     ['campanhas', 'Clientes', 'Campanhas', 'Monte uma lista de clientes, escreva a mensagem, envie e veja quem voltou a comprar.', 'Admin, franqueado e gerente com a tela Clientes', [
       ['Faturamento do retorno', 'Compras de quem recebeu a mensagem, depois da hora do envio (no mesmo dia, se a venda tem hora) até o fim do prazo da campanha. Cada compra conta uma vez, mesmo se a pessoa recebeu duas campanhas.'],
-      ['Voltaram', 'Clientes que receberam e compraram dentro do prazo. Toque no número (ou no faturamento) para ver quem voltou: uma linha por cliente, com CPF, campanha recebida, há quantos dias estava sem comprar quando voltou, total e cada compra (data, cupom, valor e os dias desde a compra anterior e desde a mensagem); tocando no cliente, abre a ficha.'],
+      ['Voltaram', 'Clientes que receberam e compraram dentro do prazo. Toque no número (ou no faturamento) para ver quem voltou: uma linha por cliente, com CPF, campanha recebida, quantos dias depois da mensagem comprou (🛒, verde até 3 dias, amarelo de 4 a 7, azul 8 ou mais), há quantos dias estava sem comprar quando voltou, total e as compras em linha do tempo (mensagem com dia e hora → dias depois → compra com dia, hora, cupom e valor); no topo, em até quantos dias a metade dos clientes comprou e quantos em cada faixa. Tocando no cliente, abre a ficha.'],
       ['Taxa de retorno', 'Voltaram ÷ receberam, só com quem já teve o prazo inteiro. Comparada com quem ficou sem mensagem.'],
       ['Grupo de comparação', 'Nas listas com 50 clientes ou mais, 10% ficam sem mensagem: mostra quanto a mensagem fez diferença.'],
       ['Não enviadas', 'Quem saiu da fila sem receber, com o motivo (sem WhatsApp, já recebeu, não quer…).'],

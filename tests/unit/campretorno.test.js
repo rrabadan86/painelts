@@ -200,5 +200,7 @@ test('CAMP-RET-LISTA-01: a lista de quem voltou tem uma linha por compra contada
   assert.strictEqual(new Set(l.map((x) => x.cpf)).size, g.rec.volt);
   // a compra é da campanha que chegou primeiro
   assert.deepStrictEqual(l.filter((x) => x.cpf === '1').map((x) => [x.campanha, x.cupom, x.vt]).sort(), [['Sumidos', '501', 100], ['Sumidos', '777', 50]]);
-  assert.deepStrictEqual(l.find((x) => x.cpf === '2'), { cpf: '2', campanha: 'Sumidos', envio: E, day: E + 5, cupom: 'A9', vt: 70 });
+  assert.deepStrictEqual(l.find((x) => x.cpf === '2'), { cpf: '2', campanha: 'Sumidos', envio: E, envioEm: EM, day: E + 5, em: null, cupom: 'A9', vt: 70 });
+  // CAMP-RET-APOS-01: a compra leva a hora do envio (para a linha do tempo) e a da venda quando o cupom tem
+  assert.ok(l.every((x) => 'envioEm' in x && 'em' in x));
 });

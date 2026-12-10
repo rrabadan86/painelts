@@ -124,7 +124,7 @@
         g.n++;
         if (contados.size) {
           g.volt++;
-          for (const [k, x] of contados) { g.vt += k.vt || 0; g.compras.push({ cpf, campanha: x.camp, envio: x.e, day: k.day, cupom: k.cupom != null ? String(k.cupom) : '', vt: k.vt || 0 }); }
+          for (const [k, x] of contados) { g.vt += k.vt || 0; g.compras.push({ cpf, campanha: x.camp, envio: x.e, envioEm: x.it.em, day: k.day, em: k.em || null, cupom: k.cupom != null ? String(k.cupom) : '', vt: k.vt || 0 }); }
         }
         if (fechado) { g.fechados++; if (voltFech) g.voltFech++; }
       }

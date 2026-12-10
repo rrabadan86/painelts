@@ -59,10 +59,30 @@ test('CAMP-RET-LISTA-01: tocar no faturamento ou no "voltaram" abre quem voltou,
   await expect(jan.locator('tbody tr, .lmob-it')).toHaveCount(conta.volt);
   const det = jan.locator('details.cp-volt-det').first();
   await det.locator('summary').click();
-  await expect(det.locator('.cp-volt-l li').first()).toContainText('cupom');
-  // CAMP-RET-DIAS-01: há quantos dias estava sem comprar (ou primeira compra) e quantos dias depois da mensagem
-  await expect(det.locator('.cp-volt-dias').first()).toContainText(/(depois da compra anterior|primeira compra) · \d+ dias? depois da mensagem/);
+  // CAMP-RET-APOS-01: as compras abrem em linha do tempo — a mensagem, quantos dias depois e a compra com o cupom
+  await expect(det.locator('.cp-tl-msg').first()).toContainText('Mensagem');
+  await expect(det.locator('.cp-tl-buy').first()).toContainText('cupom');
+  await expect(det.locator('.cp-tl-gap').first()).toHaveText(/no mesmo dia|\d+ dias? depois/);
+  // CAMP-RET-DIAS-01: há quantos dias estava sem comprar (ou primeira compra)
+  await expect(det.locator('.cp-volt-dias').first()).toHaveText(/depois da compra anterior|primeira compra/);
   await expect(jan).toContainText(/\d+ dias?|primeira compra/);
+  // CAMP-RET-APOS-01: cada cliente com a etiqueta de quantos dias depois da mensagem comprou e, no topo, em até quantos dias a metade comprou
+  const pil = jan.locator('.cp-pil-rap, .cp-pil-sem, .cp-pil-len');
+  await expect(pil).toHaveCount(conta.volt);
+  await expect(pil.first()).toHaveText(/🛒 (no mesmo dia|\d+ dias? depois)/);
+  const tempo = jan.locator('.cp-tempo');
+  await expect(tempo).toContainText('para a metade dos clientes');
+  const med = await page.evaluate(async () => {
+    const l = await TS.campanhasDaLoja();
+    const cup = (cpf) => { const c = TS.cli.porCPF.get(cpf); return c ? c.cupons : []; };
+    const g = TS.campRetorno.geral(l, cup, TS.todayDay(), TS.cliApi.noPeriodo());
+    const pri = new Map(); for (const k of g.rec.compras) { const a = pri.get(k.cpf); if (!a || k.day < a.day) pri.set(k.cpf, k); }
+    const ds = [...pri.values()].map((k) => Math.max(0, k.day - k.envio)).sort((a, b) => a - b);
+    return ds[Math.floor((ds.length - 1) / 2)];
+  });
+  await expect(tempo).toHaveAttribute('data-mediana', String(med));
+  const leg = await tempo.locator('.cp-tempo-leg span').allTextContents();
+  expect(leg.reduce((s, t) => s + Number(t.replace(/\D+/g, ' ').trim().split(' ').pop()), 0), 'a legenda soma os clientes').toBe(conta.volt);
   // a conta: a compra anterior do cliente é a última antes da compra (qualquer compra da ficha)
   const conf = await page.evaluate(async () => {
     const l = await TS.campanhasDaLoja();
