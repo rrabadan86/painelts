@@ -1157,10 +1157,139 @@
       dsLoja.push(TS.dsAnoAnterior(porLoja.size > 1 ? `${db.D.loja[l]} · ano anterior` : `${{ dia: 'Média diária', semana: 'Média semanal', mes: 'Média mensal' }[B.tipo]} do ano anterior`, meses.map(() => med), porLoja.size > 1 ? TS.color(k) : null));
     });
     const subAnt = pi ? (antLoja ? ` · ${TS.DS_ANO_ANT} = média do ano anterior (${datasAnt})` : ' · sem dados do ano anterior para comparar') : '';
-    root.append(h('div', { class: 'mt' }, TS.card('Histórico de faturamento', `${B.porX[0].toUpperCase() + B.porX.slice(1)} e loja · tracejado = média${temFr ? ' · pontilhado = média da franquia (por loja)' : ''}${subAnt} · acompanha o período do filtro`, TS.chart({
-      type: 'line', data: { labels: meses.map(B.rotulo), datasets: dsLoja },
-      options: { plugins: { legend: { display: true }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmt.brl(c.raw)}` } } }, scales: { y: TS.axisBRL, x: TS.axisCat } },
-    }))));
+    // HIST-CUSTO-01 (mockups aprovados pelo dono em 10/12/2026): "Faturamento | Custo | Os dois" — custo e os dois só para quem
+    // vê custo, com uma loja escolhida (o custo vem do estoque da loja, TS.custosLoja); a conta é TS.custoVendas (custovendas.js)
+    const podeCustoH = !!(TS.eu && TS.eu.pode && (TS.eu.pode.configurar || TS.eu.pode.custos)) && TS.eu.perfil !== 'vendedor' && !!state.loja && state.loja !== 'todas';
+    const modoH = podeCustoH && ['custo', 'dois'].includes(state.histModo) ? state.histModo : 'fat';
+    const segH = podeCustoH ? TS.seg([
+      ['Faturamento', 'fat', 'O faturamento por período e loja, com as médias'],
+      ['CMV', 'custo', 'CMV (custo das mercadorias vendidas): o custo dos produtos que saíram nas vendas, pelo custo do dia da venda, com a média, o ano anterior e o markup'],
+      ['Os dois', 'dois', 'Faturamento e CMV na mesma barra: o que sobra entre os dois é o lucro bruto antes das despesas'],
+    ], modoH, (v) => { state.histModo = v; TS.render(); }) : null;
+    if (segH) segH.classList.add('hist-modo');
+    const porX = B.porX[0].toUpperCase() + B.porX.slice(1);
+    let cardH;
+    if (modoH === 'fat') {
+      cardH = TS.cardWithTools('Histórico de faturamento', `${porX} e loja · tracejado = média${temFr ? ' · pontilhado = média da franquia (por loja)' : ''}${subAnt} · acompanha o período do filtro`, segH, TS.chart({
+        type: 'line', data: { labels: meses.map(B.rotulo), datasets: dsLoja },
+        options: { plugins: { legend: { display: true }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmt.brl(c.raw)}` } } }, scales: { y: TS.axisBRL, x: TS.axisCat } },
+      }));
+    } else {
+      const titH = modoH === 'dois' ? 'Faturamento e CMV' : 'Histórico do CMV';
+      const mot = TS._histMotor && TS._histMotor.loja === state.loja && TS._histMotor.db === TS.db ? TS._histMotor : null;
+      if (!mot) {
+        const loja = state.loja, dbRef = TS.db;
+        const pronto = (M) => { TS._histMotor = { loja, db: dbRef, M }; if (state.page === 'comparativos' && state.loja === loja) TS.render(); };
+        TS.custosLoja().then(pronto).catch(() => pronto(null));
+        cardH = TS.cardWithTools(titH, 'CMV: custo dos produtos que saíram nas vendas', segH, h('div', { class: 'muted hist-carregando' }, 'Calculando o CMV…'));
+      } else if (!mot.M) {
+        cardH = TS.cardWithTools(titH, 'CMV: custo dos produtos que saíram nas vendas', segH, h('div', { class: 'notice' }, 'Ainda não há o estoque desta loja no painel: sem ele não dá para achar o CMV.'));
+      } else cardH = cartaoCustoH(mot.M, modoH, titH);
+    }
+    root.append(h('div', { class: 'mt', id: 'cp-hist' }, cardH));
+
+    function cartaoCustoH(M, modo, tit) {
+      const CV = (idxs) => TS.custoVendas.calcular({
+        idx: idxs, chave: (i) => B.chave(db.day[i]), vt: (i) => db.vt[i] || 0, custo: (i) => M.custo(i), conta: (i) => TS.contaFat(i),
+        centavo: (i) => TS.contas.ehCentavo(db.vu[i]) && !I.taxaServico.has(db.desc[i]),
+        nome: (i) => db.D.descricao[db.desc[i]], qtd: (i) => TS.qtdItem(i), dia: (i) => db.day[i],
+      });
+      const r = CV(base), rp = prevIdx.length ? CV(prevIdx) : null;
+      const bal = (k) => r.baldes.get(k) || null;
+      const tot = meses.map((k) => (bal(k) && bal(k).fat ? bal(k).total : null));
+      const fatS = meses.map((k) => (bal(k) ? bal(k).fat : null));
+      const temEst = r.tot.est > 0.005;
+      const VERDE = '#2C5234', CLARO = '#CFE0CB', VERM = '#B5452B';
+      const pctTxt = (x) => (x == null ? '—' : fmt.pct(x));
+      const difPP = rp && rp.tot.pct != null && r.tot.pct != null ? (r.tot.pct - rp.tot.pct) * 100 : null;
+      const mkNum = (t) => (t && t.total > 0.005 ? t.fat / t.total : null);
+      const mkTxt = (t) => { const m = mkNum(t); return m == null ? '—' : `${m.toFixed(2).replace('.', ',')}×`; };
+      const difMk = rp && mkNum(rp.tot) != null && mkNum(r.tot) != null ? mkNum(r.tot) - mkNum(rp.tot) : null;
+      const datasAntTxt = pi ? `${fmt.date(TS.dayToIso(pi.ano.de))} a ${fmt.date(TS.dayToIso(pi.ano.ate))}` : '';
+      const item = (rot, val, extra, attrs) => h('span', { class: 'hist-r', ...(attrs || {}) }, h('span', null, rot), h('b', null, val, extra || null));
+      const dicaH = TS.dica(`CMV (custo das mercadorias vendidas) = o que saiu do estoque nas vendas, a preço de custo: nos meses passados, o custo de cada produto no dia da venda (notas de compra e histórico de custos); no mês em andamento, o custo de hoje do AppNext — a mesma conta do Resultado e da Rentabilidade.\n\nPrêmios e brindes que saíram a R$ 0,01 entram no custo (saíram do estoque), como no Resultado.\n\nVenda de produto com custo R$ 0,00 no AppNext entra pelo mesmo % de custo das outras vendas do ${B.tipo === 'mes' ? 'mês' : B.tipo === 'semana' ? 'semana' : 'dia'} (estimado).\n\nMarkup = faturamento ÷ CMV: quantas vezes o custo a loja vendeu (2,50× = cada R$ 1,00 de custo virou R$ 2,50 de venda). É o mesmo número que o % ao contrário: CMV de 40% = markup 2,50×.\n\nEste CMV é o das vendas. No Resultado, o mês fechado com as fotos do estoque usa o CMV pelo estoque, que inclui também as perdas e acertos — por isso os dois podem diferir.${rp ? `\n\nAno anterior (${datasAntTxt}): CMV ${fmt.brl(rp.tot.total)}, ${pctTxt(rp.tot.pct)} do faturamento, markup ${mkTxt(rp.tot)}.` : ''}`);
+      const resumo = h('div', { class: 'hist-resumo' },
+        modo === 'dois' ? item('Faturamento', fmt.brl(r.tot.fat)) : null,
+        item(modo === 'dois' ? 'CMV' : 'CMV no período', fmt.brl(r.tot.total), null, { 'data-custo-total': String(Math.round(r.tot.total * 100) / 100) }),
+        item(modo === 'dois' ? 'CMV / faturamento' : '% do faturamento', pctTxt(r.tot.pct),
+          difPP != null ? h('span', { class: `hist-pp ${difPP > 0 ? 'neg' : difPP < 0 ? 'pos' : 'muted'}`, title: `No ano anterior (${datasAntTxt}): ${pctTxt(rp.tot.pct)}` }, ` ${difPP > 0 ? '▲' : difPP < 0 ? '▼' : ''} ${fmt.n1(Math.abs(difPP))} p.p.${TS.ehCelular() ? '' : ' vs. ano anterior'}`) : null),
+        item('Markup', mkTxt(r.tot), difMk != null && Math.abs(difMk) >= 0.005 ? h('span', { class: `hist-pp ${difMk > 0 ? 'pos' : 'neg'}`, title: `No ano anterior (${datasAntTxt}): ${mkTxt(rp.tot)}` }, ` ${difMk > 0 ? '▲' : '▼'} ${fmt.n2(Math.abs(difMk))}${TS.ehCelular() ? '' : ' vs. ano anterior'}`) : null, { 'data-markup': mkNum(r.tot) == null ? '' : String(Math.round(mkNum(r.tot) * 100) / 100), title: 'Faturamento ÷ CMV' }),
+        modo === 'custo' && r.tot.semV > 0 ? item('Sem custo cadastrado', fmt.brl(r.tot.semV), h('span', { class: 'hist-pp muted' }, `${TS.ehCelular() ? '' : ' de venda'} (${pctTxt(r.tot.fat ? r.tot.semV / r.tot.fat : null)})`)) : null);
+      resumo.firstChild.firstChild.append(dicaH); // o ⓘ com a conta fica no primeiro rótulo
+      // a dica de cada ponto: custo, %, a parte estimada e o faturamento
+      const linhasDica = (k) => {
+        const b = bal(k); if (!b) return [];
+        const l = [];
+        if (modo === 'custo') l.push(`Faturamento: ${fmt.brl(b.fat)}`);
+        l.push(`Markup: ${mkTxt(b)}`);
+        if (modo === 'dois') l.push(`Sobra: ${fmt.brl(b.fat - b.total)}`);
+        if (b.est > 0.005) l.push(`Custo estimado (vendas sem custo): ${fmt.brl(b.est)} de ${fmt.brl(b.semV)} de venda`);
+        if (b.premios > 0.005) l.push(`Prêmios e brindes a R$ 0,01: ${fmt.brl(b.premios)}`);
+        return l;
+      };
+      // no celular, as datas na horizontal e menos rótulos (como no mockup)
+      const eixoX = TS.ehCelular() ? { ...TS.axisCat, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 5 } } : TS.axisCat;
+      let grafico;
+      if (modo === 'custo') {
+        const ds = [{ label: 'CMV', data: tot, borderColor: VERDE, backgroundColor: TS.alpha(VERDE, .12), fill: false, tension: .2, pointRadius: 3, spanGaps: false }];
+        if (temEst) ds.push({ label: 'Parte estimada (vendas sem custo)', _est: true, data: meses.map((k) => (bal(k) && bal(k).fat ? bal(k).total - bal(k).est : null)), borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, fill: '-1', backgroundColor: TS.alpha(VERM, .25), tension: .2 });
+        const med = TS.mediaPontos(tot);
+        if (med != null) ds.push(TS.dsMedia({ dia: 'Média diária', semana: 'Média semanal', mes: 'Média mensal' }[B.tipo], tot.map(() => med), { tension: 0 }));
+        if (rp) {
+          const medAnt = TS.mediaPontos([...rp.baldes.values()].filter((b) => b.fat).map((b) => b.total));
+          if (medAnt != null) ds.push(TS.dsAnoAnterior(`${{ dia: 'Média diária', semana: 'Média semanal', mes: 'Média mensal' }[B.tipo]} do ano anterior`, tot.map(() => medAnt)));
+        }
+        grafico = TS.chart({
+          type: 'line', data: { labels: meses.map(B.rotulo), datasets: ds }, ariaLabel: 'Gráfico do CMV por período',
+          options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: true }, tooltip: { filter: (it) => !it.dataset._est, callbacks: {
+            label: (c) => (c.datasetIndex === 0 ? `CMV: ${fmt.brl(c.raw)} (${pctTxt(bal(meses[c.dataIndex]) && bal(meses[c.dataIndex]).pct)} do faturamento)` : `${c.dataset.label}: ${fmt.brl(c.raw)}`),
+            afterBody: (its) => linhasDica(meses[its[0].dataIndex]),
+          } } }, scales: { y: { ...TS.axisBRL, beginAtZero: true }, x: eixoX } },
+        });
+      } else {
+        const celular = TS.ehCelular();
+        const pctTopo = { id: 'pctTopo', afterDatasetsDraw(ch) {
+          if (celular) return;
+          const meta = ch.getDatasetMeta(1); if (!meta || meta.hidden) return;
+          const ctx = ch.ctx; ctx.save(); ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = '#24302A'; ctx.textAlign = 'center';
+          meta.data.forEach((el, k) => { const b = bal(meses[k]); if (b && b.fat > 0 && b.pct != null) ctx.fillText(fmt.pct(b.pct, 0), el.x, el.y - 5); });
+          ctx.restore();
+        } };
+        grafico = TS.chart({
+          type: 'bar', ariaLabel: 'Gráfico de faturamento e CMV por período',
+          data: { labels: meses.map(B.rotulo), datasets: [
+            { label: 'CMV', data: tot, backgroundColor: VERDE, grouped: false, barPercentage: .42, categoryPercentage: .85, order: 1, borderRadius: 3 },
+            { label: 'Faturamento', data: fatS, backgroundColor: CLARO, grouped: false, barPercentage: .7, categoryPercentage: .85, order: 2, borderRadius: 4 },
+          ] },
+          plugins: [pctTopo],
+          options: { layout: { padding: { top: 16 } }, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: true }, tooltip: { callbacks: {
+            label: (c) => (c.datasetIndex === 0 ? `CMV: ${fmt.brl(c.raw)} · ${pctTxt(bal(meses[c.dataIndex]) && bal(meses[c.dataIndex]).pct)}` : `Faturamento: ${fmt.brl(c.raw)}`),
+            afterBody: (its) => linhasDica(meses[its[0].dataIndex]),
+          } } }, scales: { y: { ...TS.axisBRL, beginAtZero: true }, x: eixoX } },
+        });
+      }
+      // produtos com custo R$ 0,00: o aviso com a lista (para corrigir o custo no AppNext)
+      let aviso = null;
+      if (r.semCusto.length) {
+        const n = r.semCusto.length;
+        const linhas = r.semCusto.slice(0, 30).map((x) => {
+          const cod = db.D.cod ? String(db.D.cod[db.cod[x.idx]] ?? '') : '';
+          const grp = TS.grupoProd && TS.grupoProd.texto ? TS.grupoProd.texto(cod, x.nome, false) : '';
+          return h('div', { class: 'hist-sc-l' },
+            h('span', null, h('b', null, x.nome), h('small', null, [grp, `${fmt.int(x.qtd)} ${x.qtd === 1 ? 'vendido' : 'vendidos'}`, `última venda ${fmt.date(TS.dayToIso(x.ultimo)).slice(0, 5)}`].filter(Boolean).join(' · '))),
+            h('span', { class: 'hist-sc-v' }, fmt.brl(x.venda), h('small', null, 'de venda · custo R$ 0,00')));
+        });
+        aviso = h('details', { class: 'notice warn hist-semcusto' },
+          h('summary', null, h('b', null, `${n} ${n === 1 ? 'produto vendeu' : 'produtos venderam'} sem custo cadastrado no AppNext`),
+            ` (${fmt.brl(r.tot.semV)} de venda, ${pctTxt(r.tot.fat ? r.tot.semV / r.tot.fat : null)} do faturamento). Entram no CMV pelo mesmo % das outras vendas: ${fmt.brl(r.tot.est)} estimados, a mesma regra do Resultado. `,
+            h('span', { class: 'link-btn' }, `Ver ${n === 1 ? 'o produto' : `os ${n} produtos`} ›`)),
+          h('div', { class: 'hist-sc' }, ...linhas, n > 30 ? h('small', { class: 'muted' }, `… e mais ${n - 30}`) : null));
+      }
+      const sub = modo === 'dois'
+        ? `${porX} · barra clara = faturamento, barra escura = CMV (custo dos produtos vendidos) · % em cima = CMV ÷ faturamento · o que sobra entre as duas é o lucro bruto antes das despesas`
+        : `${porX} · CMV = custo dos produtos que saíram nas vendas, pelo custo do dia da venda · tracejado = média${rp ? ` · dourado = média do ano anterior (${datasAntTxt})` : ''}`;
+      return TS.cardWithTools(tit, sub, segH, h('div', { class: 'hist-custo', 'data-modo': modo }, resumo, grafico, aviso));
+    }
 
 
     // ---- indicadores mensais por vendedor

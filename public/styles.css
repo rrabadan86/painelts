@@ -4648,3 +4648,28 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .evo-tools { width: 100%; }
   .t.tree.evd tr.evd-vazio { display: flex; justify-content: space-between; }
 }
+
+/* HIST-CUSTO-01 — Histórico "Faturamento | Custo | Os dois" (mockups aprovados pelo dono em 10/12/2026) */
+.hist-resumo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; font-size: 14px; color: var(--muted); margin: 4px 0 10px; }
+.hist-resumo b { color: var(--dark); }
+.hist-resumo .pos, .hist-resumo .neg { font-weight: 600; font-size: 13px; }
+.hist-carregando { padding: 30px 0; text-align: center; }
+.hist-semcusto { margin-top: 12px; }
+.hist-semcusto summary { cursor: pointer; list-style: none; }
+.hist-semcusto summary::-webkit-details-marker { display: none; }
+.hist-semcusto[open] .link-btn { display: none; }
+.hist-sc { margin-top: 10px; border-top: 1px solid var(--line); }
+.hist-sc-l { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--ink, inherit); }
+.hist-sc-l > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.hist-sc-l small { display: block; color: var(--muted); font-size: 12px; }
+.hist-sc-v { text-align: right; white-space: nowrap; }
+@media (max-width: 860px) {
+  .hist-resumo { display: grid; grid-template-columns: 1fr; gap: 2px; }
+  .hist-sc-v { white-space: normal; }
+}
+.hist-r > span:first-child { margin-right: 4px; }
+.hist-r b .hist-pp { font-weight: 600; font-size: 13px; }
+@media (max-width: 860px) {
+  .hist-r { display: flex; justify-content: space-between; gap: 8px; }
+  .hist-r b { text-align: right; }
+}
