@@ -134,4 +134,20 @@ test.describe('Clientes → Hoje', () => {
     await semVazar(page, page.locator('main'));
     expect(erros).toEqual([]);
   });
+  test('LARG-MOB-02: no celular, texto comprido sem espaço (nome, motivo, mensagem) não empurra o WhatsApp para fora do cartão', async ({ page }, info) => {
+    test.skip(!info.project.name.endsWith('celular'), 'só no celular');
+    await page.evaluate(() => { location.hash = '#hoje'; });
+    const card = page.locator('.hj-card');
+    await expect(card.locator('.hj-item').first()).toBeVisible();
+    // o print do dono (10/12/2026): a lista crescia até a palavra mais comprida dos dados de verdade
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll('.hj-item .hj-nome, .hj-item .hj-mot, .hj-item .hj-det, .hj-item .hj-msg')) el.append(' ' + 'X'.repeat(40));
+    });
+    const fora = await page.evaluate(() => {
+      const c = document.querySelector('.hj-card').getBoundingClientRect();
+      return [...document.querySelectorAll('.hj-item, .hj-wpp')].filter((e) => e.getBoundingClientRect().right > Math.min(c.right, innerWidth) + 1).length;
+    });
+    expect(fora, 'itens ou botões passando da borda do cartão').toBe(0);
+    await semVazar(page, card);
+  });
 });
