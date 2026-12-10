@@ -809,10 +809,15 @@
    *  cada vendedora pelas HORAS dela na escala de hoje (TS.escalaTurnos, mapa.js); sem escala, partes iguais entre quem
    *  não está de férias — a conta é TS.metaDia.dividir (metadia.js). Vendas da meta = chá aromatizado, chá puro e
    *  acessórios, sem Espaço Gourmet: a mesma base da meta e do Comissionamento. Não muda a meta do mês nem a comissão. */
-  function cartaoMetaDia() {
+  /**
+   * A conta da meta de um dia (EVO-DIA-01: a mesma do cartão do Início, usada também pelo "Dia a dia" da Evolução mensal):
+   * (meta do mês − vendas da meta do dia 1 até a véspera) ÷ dias de loja aberta do dia até o fim do mês.
+   * → null (sem meta) | { iso, ym, meta, ateOntem, restam, falta, metaHoje, aberta, cfg, ultimo, idxDia, vendHoje, idx, soma }
+   */
+  function metaDoDia(hojeD) {
     const db = TS.db;
     if (!db || !db.n || !TS.metaCalc) return null;
-    const hojeD = TS.todayDay(), hojeIso = TS.dayToIso(hojeD), ym = hojeIso.slice(0, 7);
+    const hojeIso = TS.dayToIso(hojeD), ym = hojeIso.slice(0, 7);
     const meta = TS.metaCalc(ym).valor;
     if (!meta) return null;
     const ini = TS.isoToDay(ym + '-01');
@@ -821,16 +826,46 @@
     const idx = (de, ate) => TS.filtrar({ de, ate, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).filter(naMeta);
     const soma = (ii) => ii.reduce((s, i) => s + (db.vt[i] || 0), 0);
     const ateOntem = hojeD > ini ? soma(idx(ini, hojeD - 1)) : 0;
-    const hojeIdx = db.maxDay >= hojeD ? idx(hojeD, hojeD) : [];
-    // dias de loja aberta que faltam no mês (com hoje): horário de funcionamento da loja e feriados fechados
+    const idxDia = db.maxDay >= hojeD ? idx(hojeD, hojeD) : [];
+    // dias de loja aberta que faltam no mês (com o dia): horário de funcionamento da loja e feriados fechados
     const cfg = (db.metas || []).find((m) => m.id === state.loja) || null;
     const ultimo = TS.isoToDay(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10));
     let restam = 0;
     for (let d = hojeD; d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) restam++; // o mesmo "dia de loja aberta" da projeção
     const falta = Math.max(0, meta - ateOntem);
-    const metaHoje = restam ? falta / restam : falta;
+    return { iso: hojeIso, ym, meta, ateOntem, restam, falta, metaHoje: restam ? falta / restam : falta, aberta: TS.lojaAberta(cfg, hojeIso), cfg, ultimo, idxDia, vendHoje: soma(idxDia), idx, soma };
+  }
+  /** a divisão da meta de um dia entre as vendedoras (a mesma do cartão do Início): quem teve 3% das vendas da meta nos 30 dias
+   *  anteriores, pelas horas da escala daquele dia (sem escala, partes iguais) → { DV, part, semNome } */
+  function partesDoDia(r, hojeD) {
+    const db = TS.db;
+    const part = new Map();
+    for (const i of r.idx(hojeD - 30, hojeD - 1)) { const v = db.D.vendedor[db.vend[i]]; if (v) part.set(v, (part.get(v) || 0) + (db.vt[i] || 0)); }
+    const tot30 = [...part.values()].reduce((a, b) => a + b, 0);
+    const souVend = TS.eu && TS.eu.perfil === 'vendedor';
+    const semV = (v) => /^SEM VENDEDOR$/i.test(String(v).trim());
+    const quemVende = [...part].filter(([v, x]) => !semV(v) && x / tot30 >= 0.03).map(([v]) => v);
+    // horas de cada pessoa na escala do dia (a vendedora não recebe a escala dos colegas: partes iguais)
+    const esc = !souVend && TS.escalaTurnos && TS.equipe ? TS.escalaTurnos(r.iso, r.iso) : null;
+    let horas = null, semNome = [];
+    if (esc) {
+      const par = TS.equipe.calc.casarNomes(esc.pessoas, [...part.keys()].filter((v) => !semV(v)));
+      horas = esc.turnos.filter((t) => par.has(t.nome)).map((t) => [par.get(t.nome), TS.equipe.calc.liquido(t)]);
+      semNome = [...new Set(esc.turnos.filter((t) => !par.has(t.nome)).map((t) => t.nome))];
+    }
+    const DV = TS.metaDia.dividir({ meta: r.metaHoje, pessoas: quemVende, horas, semEscala: souVend ? 'sem-acesso' : 'nao-lancada', ferias: (r.cfg && r.cfg.ferias) || [], hoje: r.iso });
+    return { DV, part, semNome };
+  }
+  TS.metaDoDia = (day) => (state.loja && state.loja !== 'todas' ? metaDoDia(day) : null);
+  TS.metaDoDia.partes = (r, day) => partesDoDia(r, day);
+  function cartaoMetaDia() {
+    const db = TS.db;
+    const hojeD = TS.todayDay();
+    const r = metaDoDia(hojeD);
+    if (!r) return null;
+    const { meta, ateOntem, restam, falta, metaHoje, cfg, ultimo, idxDia: hojeIdx } = r;
     // a loja não abre hoje e não vendeu nada hoje (META-FECHADA-01; com venda, ela abriu): sem meta do dia nem divisão; hoje fora de `restam`, então metaHoje é a do próximo dia aberto
-    if (!hojeIdx.length && !(db.maxDay >= hojeD && TS.filtrar({ de: hojeD, ate: hojeD, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).length) && !TS.lojaAberta(cfg, hojeIso)) {
+    if (!hojeIdx.length && !(db.maxDay >= hojeD && TS.filtrar({ de: hojeD, ate: hojeD, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).length) && !r.aberta) {
       let prox = null;
       for (let d = hojeD + 1; d <= ultimo && prox == null; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) prox = d;
       return h('div', { class: 'card md-card', 'data-fechada': '1' },
@@ -841,26 +876,12 @@
           h('div', { class: 'md-num' }, h('b', null, 'Loja fechada hoje'),
             h('small', null, prox != null ? `no próximo dia aberto (${TS.dayToIso(prox).slice(8)}/${TS.dayToIso(prox).slice(5, 7)}): ${fmt.brl0(metaHoje)}` : 'sem outro dia de loja aberta neste mês'))));
     }
-    const vendHoje = soma(hojeIdx);
-    // quem vende na loja: quem teve pelo menos 3% das vendas da meta nos últimos 30 dias
-    const part = new Map();
-    for (const i of idx(hojeD - 30, hojeD - 1)) { const v = db.D.vendedor[db.vend[i]]; if (v) part.set(v, (part.get(v) || 0) + (db.vt[i] || 0)); }
-    const tot30 = [...part.values()].reduce((a, b) => a + b, 0);
+    const vendHoje = r.vendHoje;
+    const { DV, semNome } = partesDoDia(r, hojeD);
     const hojeV = new Map();
     for (const i of hojeIdx) { const v = db.D.vendedor[db.vend[i]]; if (v) hojeV.set(v, (hojeV.get(v) || 0) + (db.vt[i] || 0)); }
     const souVend = TS.eu && TS.eu.perfil === 'vendedor';
     const eu = souVend ? String(TS.eu.vendedor || '').toUpperCase() : null;
-    const semV = (v) => /^SEM VENDEDOR$/i.test(String(v).trim());
-    const quemVende = [...part].filter(([v, x]) => !semV(v) && x / tot30 >= 0.03).map(([v]) => v);
-    // horas de cada pessoa na escala de hoje (a vendedora não recebe a escala dos colegas: partes iguais)
-    const esc = !souVend && TS.escalaTurnos && TS.equipe ? TS.escalaTurnos(hojeIso, hojeIso) : null;
-    let horas = null, semNome = [];
-    if (esc) {
-      const par = TS.equipe.calc.casarNomes(esc.pessoas, [...part.keys()].filter((v) => !semV(v)));
-      horas = esc.turnos.filter((t) => par.has(t.nome)).map((t) => [par.get(t.nome), TS.equipe.calc.liquido(t)]);
-      semNome = [...new Set(esc.turnos.filter((t) => !par.has(t.nome)).map((t) => t.nome))];
-    }
-    const DV = TS.metaDia.dividir({ meta: metaHoje, pessoas: quemVende, horas, semEscala: souVend ? 'sem-acesso' : 'nao-lancada', ferias: (cfg && cfg.ferias) || [], hoje: hojeIso });
     const vends = DV.partes.filter((p) => !eu || String(p.nome).toUpperCase() === eu);
     const hTxt = (min) => `${Math.floor(min / 60)}h${min % 60 ? String(Math.round(min % 60)).padStart(2, '0') : ''}`;
     const nomeBonito = (v) => String(v).toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());

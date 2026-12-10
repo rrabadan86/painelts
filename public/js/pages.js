@@ -443,6 +443,218 @@
     // EVM-FECHAR-01 (print do dono, 03/12/2026): antes de sair para o celular — declarada depois do return, ela ficava fora
     // de alcance e o toque para recolher o mês dava erro (abria e não fechava mais)
     const fechar = (chave) => { for (const k of [...aberto]) if (k === chave || k.startsWith(chave + '|')) aberto.delete(k); };
+    /** total contra o mesmo período do ano anterior (só quando o período não inclui o próprio ano anterior) — a mesma conta nos
+     *  dois modos (Acumulado e Dia a dia) */
+    function cmpTotal(t) {
+      const yms = new Set(base.map((i) => db.ym[i]));
+      const antYms = [...yms].map((ym) => `${+ym.slice(0, 4) - 1}${ym.slice(4)}`);
+      if (antYms.some((x) => yms.has(x))) return null;
+      const idxAnt = [...yms].flatMap((ym) => prevIdx(ym) || []);
+      return idxAnt.length ? { a: t, p: ind(idxAnt), dica: 'Período escolhido contra o mesmo período do ano anterior' } : null;
+    }
+    if (state.evoModo === 'dia') return arvoreDiaria();
+    /**
+     * "Dia a dia" (EVO-DIA-01, mockup aprovado pelo dono em 10/12/2026): um dia do período por linha, o mais recente em cima,
+     * com faturamento, cupons, TKM, PMA e IPA (TS.indicadores, a mesma conta do Acumulado); o faturamento compara com o mesmo
+     * dia da semana do ano anterior (364 dias antes, com a data escrita); o selo é o % da meta do dia (TS.metaDoDia, a conta do
+     * cartão do Início) e, na vendedora, o % da parte dela; dia sem venda com a loja fechada vira a linha "loja fechada";
+     * Total = o do Acumulado; período com mais de 62 dias mostra 31 dias por página.
+     */
+    function arvoreDiaria() {
+      const abertoD = (state.evoDiaAberto ||= new Set());
+      const porDia = TS.agrupar(base, (i) => db.day[i]);
+      const DS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+      const dow = (d) => new Date(d * 864e5).getUTCDay();
+      const dm = (d) => { const x = TS.dayToIso(d); return `${x.slice(8, 10)}/${x.slice(5, 7)}`; };
+      const rotDia = (d) => `${DS[dow(d)]} ${dm(d)}`;
+      const rotAnt = (d) => `${DS[dow(d)]} ${dm(d)}/${TS.dayToIso(d).slice(2, 4)}`;
+      const cfgLoja = state.loja && state.loja !== 'todas' ? (db.metas || []).find((m) => m.id === state.loja) || null : null;
+      // dias da lista: com o mês escolhido sem ano, só os dias com venda; senão todos do primeiro dia com venda até o fim do período
+      const soMes = state.f.mes && !state.f.ano;
+      let dias = [];
+      if (porDia.size) {
+        if (soMes) dias = [...porDia.keys()];
+        else { const ini = Math.max(periodo.de ?? -Infinity, Math.min(...porDia.keys())), fim = Math.max(...porDia.keys(), Math.min(periodo.ate, db.maxDay)); for (let d = ini; d <= fim; d++) dias.push(d); }
+        dias.sort((x, z) => z - x);
+      }
+      // páginas de 31 dias quando o período passa de 62 (a página 0 é a mais recente)
+      const POR = 31, paginar = dias.length > 62, nPag = paginar ? Math.ceil(dias.length / POR) : 1;
+      const chavePer = `${periodo.de}|${periodo.ate}|${dias.length}`;
+      if (state.evoDiaPagK !== chavePer) { state.evoDiaPagK = chavePer; state.evoDiaPag = 0; }
+      const pag = Math.min(state.evoDiaPag || 0, nPag - 1);
+      const visiveis = paginar ? dias.slice(pag * POR, pag * POR + POR) : dias;
+      // o mesmo dia da semana do ano anterior (364 dias antes), com os mesmos filtros (menos as datas)
+      const antPorMes = new Map();
+      const idxAntDe = (d) => {
+        const ant = d - 364, ym = TS.dayToIso(ant).slice(0, 7);
+        if (!antPorMes.has(ym)) antPorMes.set(ym, TS.agrupar(porMesAll.get(ym) || [], (i) => db.day[i]));
+        return antPorMes.get(ym).get(ant) || null;
+      };
+      const metaCache = new Map(), partesCache = new Map();
+      const metaDe = (d) => { if (!metaCache.has(d)) metaCache.set(d, TS.metaDoDia ? TS.metaDoDia(d) : null); return metaCache.get(d); };
+      const partesDe = (d, r) => { if (!partesCache.has(d)) partesCache.set(d, TS.metaDoDia.partes(r, d)); return partesCache.get(d); };
+      const hojeD = TS.todayDay();
+      const N = (x) => String(x || '').trim().toUpperCase();
+      /** selo "🎯 61% da meta do dia" (📍 hoje no dia de hoje) que abre a conta */
+      function seloDia(d) {
+        const r = metaDe(d);
+        if (!r || !r.meta) return null;
+        const pct = r.metaHoje > 0 ? r.vendHoje / r.metaHoje : null;
+        const s = pct == null || pct >= 1 ? 'ok' : 'and';
+        const txt = pct == null ? '🎯 meta do mês já batida' : `🎯 ${d === hojeD ? '📍 hoje · ' : ''}${pct >= 1 ? '✓ ' : ''}${fmt.pct(pct, 0)} da meta do dia`;
+        return h('button', { type: 'button', class: `meta-selo evd-selo ${s}`, 'data-meta-dia': TS.dayToIso(d),
+          title: `${rotAnt(d)}: vendas da meta ${fmt.brl0(r.vendHoje)} de ${fmt.brl0(r.metaHoje)} (meta do dia). Clique para ver a conta.`,
+          onclick: (e) => { e.stopPropagation(); janelaDia(d, r, pct, s); } }, txt);
+      }
+      function seloParte(d, v) {
+        const r = metaDe(d);
+        if (!r || !(r.metaHoje > 0)) return null;
+        const { DV } = partesDe(d, r);
+        const p = DV.partes.find((x) => N(x.nome) === N(db.D.vendedor[v]));
+        if (!p || !(p.alvo > 0)) return null;
+        const feito = r.idxDia.filter((i) => db.vend[i] === v).reduce((s, i) => s + (db.vt[i] || 0), 0);
+        const pct = feito / p.alvo;
+        return h('span', { class: `meta-selo evd-selo ${pct >= 1 ? 'ok' : 'and'}`, 'data-meta-parte': String(v),
+          title: `Parte dela na meta do dia: ${fmt.brl0(p.alvo)} (${DV.modo === 'escala' ? 'pelas horas na escala do dia' : 'partes iguais entre quem vende'}). Vendas da meta dela no dia: ${fmt.brl0(feito)}.` },
+        `🎯 ${pct >= 1 ? '✓ ' : ''}${fmt.pct(pct, 0)} da parte dela`);
+      }
+      function janelaDia(d, r, pct, s) {
+        const linhas = [];
+        const L = (rot, val, cls) => linhas.push(h('div', { class: 'meta-j-l' }, h('span', { class: 'muted' }, rot), h('b', { class: cls || null }, val)));
+        L('Meta do mês', fmt.brl(r.meta));
+        L('Vendas da meta até a véspera', fmt.brl(r.ateOntem));
+        L('Faltava para a meta do mês', fmt.brl(r.falta));
+        L('Dias de loja aberta (com este dia)', String(r.restam));
+        L('Meta do dia', fmt.brl(r.metaHoje));
+        L('Vendas da meta no dia', fmt.brl(r.vendHoje), pct == null || pct >= 1 ? 'pos' : null);
+        const fundo = h('div', { class: 'cp-modal-bg ts-aviso-bg' });
+        const sair = () => fundo.remove();
+        const ok = h('button', { type: 'button', class: 'btn', onclick: sair }, 'Fechar');
+        fundo.addEventListener('click', (e) => { if (e.target === fundo) sair(); });
+        fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') sair(); });
+        fundo.append(h('div', { class: 'card cp-copiar ts-perg meta-j', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Meta do dia' },
+          h('h3', null, `Meta do dia · ${rotAnt(d)}`),
+          h('div', { class: `meta-j-pct ${s}` }, pct == null ? 'meta do mês já batida' : fmt.pct(pct), pct == null ? null : h('small', { class: 'muted' }, ' da meta do dia')),
+          pct == null ? null : h('div', { class: 'meta-j-barra' }, h('i', { class: s, style: { width: Math.min(100, pct * 100) + '%' } })),
+          h('div', { class: 'meta-j-linhas' }, linhas),
+          h('small', { class: 'muted' }, 'Meta do dia = (meta do mês − vendas da meta do dia 1 até a véspera) ÷ dias de loja aberta do dia até o fim do mês: a mesma conta do cartão "Meta de hoje" do Início. Vendas da meta = chá aromatizado, chá puro e acessórios, sem o Espaço Gourmet.'),
+          h('div', { class: 'ts-perg-acoes' }, ok)));
+        document.body.append(fundo);
+        ok.focus();
+      }
+      /** variação do faturamento contra o mesmo dia da semana do ano anterior: { d, pv, txt } */
+      const varFat = (d, a) => {
+        const ia = idxAntDe(d), p = ia ? ind(ia) : null;
+        return p && p.vt ? { dv: a.vt / p.vt - 1, pv: p.vt, quando: rotAnt(d - 364) } : null;
+      };
+      const grupo1 = multiLoja ? (i) => db.loja[i] : (i) => db.vend[i];
+      const nome1 = multiLoja ? (g) => db.D.loja[g] : (g) => TS.msgWpp.nomeProprio(db.D.vendedor[g]) || db.D.vendedor[g];
+      const fechada = (d) => !!cfgLoja && !TS.lojaAberta(cfgLoja, TS.dayToIso(d));
+      const fds = (d) => dow(d) === 0 || dow(d) === 6;
+      const t = ind(base), cmpT = cmpTotal(t);
+      const rotTotal = dias.length ? `Total · ${TS.datasCurtas(dias[dias.length - 1], dias[0], TS.dayToIso(dias[0]).slice(0, 4))}` : 'Total';
+      const pagina = () => (paginar ? h('div', { class: 'evd-pag' },
+        h('button', { type: 'button', class: 'btn', disabled: pag === 0, onclick: () => { state.evoDiaPag = pag - 1; TS.render(); } }, '‹ Mais recentes'),
+        h('span', { class: 'muted' }, `${dm(visiveis[visiveis.length - 1])} a ${dm(visiveis[0])} · página ${pag + 1} de ${nPag}`),
+        h('button', { type: 'button', class: 'btn', disabled: pag >= nPag - 1, onclick: () => { state.evoDiaPag = pag + 1; TS.render(); } }, 'Mais antigos ›')) : null);
+
+      if (TS.ehCelular()) {
+        const lista = h('div', { class: 'lmob evm evd' });
+        const wrapM = h('div', { class: 'table-wrap lmob-w evm-w' }, lista);
+        const varEl = (dv) => h('span', { class: dv > 0 ? 'up' : dv < 0 ? 'down' : 'muted' }, `${dv > 0 ? '+' : ''}${fmt.pct(dv)}`);
+        const paintD = () => {
+          lista.textContent = '';
+          for (const d of visiveis) {
+            const idx = porDia.get(d), k = 'd' + d;
+            if (!idx) { lista.append(h('div', { class: 'lmob-it evd-vazio' + (fds(d) ? ' evd-fds' : ''), 'data-dia': TS.dayToIso(d) }, h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, rotDia(d)), h('span', { class: 'muted' }, fechada(d) ? 'loja fechada' : 'sem vendas')))); continue; }
+            const a = ind(idx), vf = varFat(d, a), open = abertoD.has(k);
+            const cab = h('div', { class: 'lmob-it evm-mes' + (open ? ' aberta' : '') + (fds(d) ? ' evd-fds' : ''), role: 'button', tabindex: '0', 'aria-expanded': String(open), 'data-dia': TS.dayToIso(d) },
+              h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, rotDia(d), open ? h('span', { class: 'evm-chev' }, ' ▴') : null), h('span', { class: 'lmob-val' }, fmt.brl(a.vt))),
+              h('div', { class: 'lmob-l2' }, vf ? [varEl(vf.dv), ` vs ${fmt.brl(vf.pv)} (${vf.quando}) · `] : 'sem o ano anterior · ', `${fmt.int(a.cupons)} ${a.cupons === 1 ? 'cupom' : 'cupons'} · TKM ${fmt.brl(a.tkm)}`),
+              seloDia(d));
+            const alternar = () => { if (open) abertoD.delete(k); else abertoD.add(k); paintD(); };
+            cab.addEventListener('click', alternar);
+            if (TS.teclado) TS.teclado(cab, alternar);
+            if (open) {
+              const ind4 = [['cupons', 'Cupons', fmt.int], ['tkm', 'TKM', fmt.brl], ['pma', 'PMA', fmt.brl], ['ipa', 'IPA', fmt.n2]];
+              cab.append(h('div', { class: 'evm-mini' }, ...ind4.map(([kk, lab, f]) => h('div', null, h('small', null, lab), h('b', null, f(a[kk]))))));
+              const filhos = [...TS.agrupar(idx, grupo1)].map(([g, gi]) => ({ g, a: ind(gi) })).sort((x, z) => z.a.vt - x.a.vt);
+              if (filhos.length) cab.append(h('div', { class: 'evm-sec' }, multiLoja ? 'Lojas' : 'Vendedoras'));
+              for (const x of filhos) cab.append(h('div', { class: 'evm-sub' },
+                h('div', { class: 'lmob-l1' }, h('span', { class: 'evm-sub-n' }, nome1(x.g), h('small', null, ` · ${fmt.int(x.a.cupons)} ${x.a.cupons === 1 ? 'cupom' : 'cup.'}`)), h('b', null, fmt.brl(x.a.vt))),
+                multiLoja ? null : seloParte(d, x.g)));
+              cab.append(h('button', { type: 'button', class: 'evm-rec', onclick: (e) => { e.stopPropagation(); abertoD.delete(k); paintD(); } }, 'Recolher ▴'));
+            }
+            lista.append(cab);
+          }
+          if (!dias.length) lista.append(h('div', { class: 'muted lmob-vazio' }, 'Sem dados.'));
+          else lista.append(h('div', { class: 'lmob-total evm-total evd-total' },
+            h('div', null, h('small', null, rotTotal), h('b', null, fmt.brl(t.vt))),
+            h('div', { class: 'evm-total-d' }, cmpT && cmpT.p.vt ? h('span', { class: t.vt >= cmpT.p.vt ? 'up' : 'down' }, `${t.vt >= cmpT.p.vt ? '+' : ''}${fmt.pct(t.vt / cmpT.p.vt - 1)}`) : null, h('small', null, `${fmt.int(t.cupons)} cupons · TKM ${fmt.brl(t.tkm)}`))));
+          const pg = pagina(); if (pg) lista.append(pg);
+        };
+        paintD();
+        wrapM.tools = null;
+        return wrapM;
+      }
+
+      const COLS = [['cupons', 'Cupons', fmt.int, 'Atendimentos (cupons únicos) do dia.'], ['tkm', 'TKM', fmt.brl, 'Ticket médio do dia: faturamento ÷ cupons.'], ['pma', 'PMA', fmt.brl, 'Preço médio por item do dia: faturamento ÷ itens.'], ['ipa', 'IPA', fmt.n2, 'Itens por atendimento do dia: itens ÷ cupons.']];
+      const tbl = h('table', { class: 't tree vp2-tree evd' + (multiLoja ? ' multi' : '') });
+      const wrap = h('div', { class: 'table-wrap' }, tbl);
+      wrap.style.maxHeight = '520px';
+      const celFat = (a, vf, selo, forte) => h('td', { class: 'tree-v evd-fat', 'data-l': 'Faturamento', title: vf ? `${fmt.brl(a.vt)} contra ${fmt.brl(vf.pv)} em ${vf.quando} (o mesmo dia da semana, 364 dias antes)` : null },
+        forte ? h('b', null, fmt.brl(a.vt)) : fmt.brl(a.vt),
+        vf ? h('small', { class: 'tree-var' }, h('span', { class: vf.dv > 0 ? 'pos' : vf.dv < 0 ? 'neg' : 'muted' }, fmt.delta(vf.dv)), h('span', { class: 'tree-ant' }, ` · ${fmt.brl(vf.pv)} · ${vf.quando}`)) : null,
+        selo);
+      const linhaD = (nivel, chave, rotulo, a, vf, temFilhos, selo, cls) => {
+        const open = abertoD.has(chave);
+        const btn = temFilhos ? h('button', { type: 'button', class: 'tree-btn', 'aria-expanded': String(open), 'aria-label': (open ? 'Recolher ' : 'Expandir ') + rotulo,
+          onclick: () => { open ? fecharD(chave) : abertoD.add(chave); paintT(); } }, open ? '−' : '+') : h('span', { class: 'tree-sp' });
+        return h('tr', { class: `lv${nivel}${cls ? ' ' + cls : ''}`, 'data-dia': nivel === 0 ? chave.slice(1) : null },
+          h('td', { class: `l sticky-col tree-l n${nivel}` }, h('span', { class: 'tree-cell' }, btn, h('span', null, rotulo))),
+          celFat(a, vf, selo, nivel === 0),
+          ...COLS.map(([k, lab, f]) => h('td', { class: 'tree-v', 'data-l': lab }, f(a[k]))));
+      };
+      const fecharD = (chave) => { for (const k of [...abertoD]) if (k === chave || k.startsWith(chave + '|')) abertoD.delete(k); };
+      function paintT() {
+        tbl.textContent = '';
+        tbl.append(h('thead', null, h('tr', null,
+          h('th', { class: 'l sticky-col' }, multiLoja ? 'Dia / Loja / Vendedor' : 'Dia / Vendedor', TS.dica(`Um dia do período por linha, o mais recente em cima; abra (+) para ver ${multiLoja ? 'as lojas e os vendedores' : 'os vendedores'} do dia. A etiqueta embaixo do faturamento é o % da meta do dia (na vendedora, da parte dela).`)),
+          h('th', null, 'Faturamento', TS.dica('Faturamento do dia e, embaixo, a variação contra o mesmo dia da semana do ano anterior (364 dias antes: sábado com sábado), com o valor e a data comparada. A etiqueta 🎯 é o % da meta do dia: (meta do mês − vendas da meta até a véspera) ÷ dias de loja aberta que faltavam, a mesma conta do cartão "Meta de hoje" do Início.')),
+          ...COLS.map(([, lab, , dica]) => h('th', null, lab, TS.dica(dica))))));
+        const tb = h('tbody');
+        for (const d of visiveis) {
+          const idx = porDia.get(d), k = 'd' + d;
+          if (!idx) { tb.append(h('tr', { class: `lv0 evd-vazio${fds(d) ? ' evd-fds' : ''}`, 'data-dia': String(d) }, h('td', { class: 'l sticky-col tree-l n0' }, h('span', { class: 'tree-cell' }, h('span', { class: 'tree-sp' }), h('span', null, rotDia(d)))), h('td', { colspan: 5, class: 'evd-fech' }, fechada(d) ? 'loja fechada' : 'sem vendas'))); continue; }
+          const a = ind(idx);
+          tb.append(linhaD(0, k, rotDia(d), a, varFat(d, a), true, seloDia(d), fds(d) ? 'evd-fds' : null));
+          if (!abertoD.has(k)) continue;
+          const vendedores = (ii, nivel, pai) => {
+            for (const [v, vi] of [...TS.agrupar(ii, (i) => db.vend[i])].sort((x, z) => ind(z[1]).vt - ind(x[1]).vt))
+              tb.append(linhaD(nivel, `${pai}|${v}`, TS.msgWpp.nomeProprio(db.D.vendedor[v]) || db.D.vendedor[v], ind(vi), null, false, multiLoja ? null : seloParte(d, v)));
+          };
+          if (!multiLoja) { vendedores(idx, 1, k); continue; }
+          for (const [l, li] of [...TS.agrupar(idx, (i) => db.loja[i])].sort((x, z) => ind(z[1]).vt - ind(x[1]).vt)) {
+            const kL = `${k}|L${l}`;
+            tb.append(linhaD(1, kL, db.D.loja[l], ind(li), null, true, null));
+            if (abertoD.has(kL)) vendedores(li, 2, kL);
+          }
+        }
+        if (!dias.length) tb.append(h('tr', null, h('td', { colspan: 6, class: 'l muted' }, 'Sem dados.')));
+        tbl.append(tb);
+        const vfT = cmpT && cmpT.p.vt ? { dv: t.vt / cmpT.p.vt - 1, pv: cmpT.p.vt, quando: 'mesmo período do ano anterior' } : null;
+        const tf = h('tr', null, h('td', { class: 'l sticky-col' }, rotTotal), celFat(t, vfT, null, false), ...COLS.map(([k, lab, f]) => h('td', { class: 'tree-v', 'data-l': lab }, f(t[k]))));
+        if (vfT) tf.children[1].querySelector('.tree-ant').textContent = ` · ${fmt.brl(vfT.pv)}`;
+        tbl.append(h('tfoot', null, tf));
+      }
+      paintT();
+      const pg = pagina();
+      const caixa = h('div', null, wrap, pg, h('small', { class: 'muted evd-nota' }, `Mais recente em cima · fim de semana em tom mais claro${cfgLoja ? ' · dia sem venda com a loja fechada (25/12, 01/01, 01/05 e os dias em que a loja não abre) aparece como "loja fechada"' : ''} · Total = a mesma conta do Acumulado${paginar ? ' · 31 dias por página' : ''}`));
+      caixa.tools = h('div', { class: 'table-tools' },
+        h('button', { type: 'button', class: 'btn', onclick: () => { for (const d of visiveis) if (porDia.has(d)) { abertoD.add('d' + d); if (multiLoja) for (const i of porDia.get(d)) abertoD.add(`d${d}|L${db.loja[i]}`); } paintT(); } }, 'Expandir tudo'),
+        h('button', { type: 'button', class: 'btn', onclick: () => { abertoD.clear(); paintT(); } }, 'Recolher'));
+      return caixa;
+    }
     if (TS.ehCelular()) return arvoreMensalMob();
     /**
      * Celular (padrão de listas aprovado pelo dono em 24/11/2026, LMOB-02): uma linha por mês com o faturamento, a variação e o
@@ -593,14 +805,7 @@
       if (!meses.length) tb.append(h('tr', null, h('td', { colspan: 6, class: 'l muted' }, 'Sem dados.')));
       tbl.append(tb);
       const t = ind(base), tf = h('tr', null, h('td', { class: 'l sticky-col' }, 'Total'));
-      // total contra o mesmo período do ano anterior (só quando o período não inclui o próprio ano anterior)
-      const yms = new Set(base.map((i) => db.ym[i]));
-      const antYms = [...yms].map((ym) => `${+ym.slice(0, 4) - 1}${ym.slice(4)}`);
-      let cmpT = null;
-      if (!antYms.some((x) => yms.has(x))) {
-        const idxAnt = [...yms].flatMap((ym) => prevIdx(ym) || []);
-        if (idxAnt.length) cmpT = { a: t, p: ind(idxAnt), dica: 'Período escolhido contra o mesmo período do ano anterior' };
-      }
+      const cmpT = cmpTotal(t);
       for (const col of cols) tf.append(celula(col, t, cmpT));
       tbl.append(h('tfoot', null, tf));
     }
@@ -911,9 +1116,17 @@
         scales: { x: { stacked: true, max: 1, ticks: { callback: (v) => fmt.pct(v, 0) }, grid: { color: '#EEE9DF' } }, y: { stacked: true, grid: { display: false } } },
       },
     });
+    // EVO-DIA-01 (mockup aprovado pelo dono em 10/12/2026): "Acumulado | Dia a dia" no cabeçalho do cartão
+    const modoEvo = state.evoModo === 'dia' ? 'dia' : 'acum';
+    const segEvo = TS.seg([['Acumulado', 'acum', 'Um mês por linha, com os anos e os vendedores ao abrir (a soma do período)'], ['Dia a dia', 'dia', 'Um dia do período por linha, o mais recente em cima, com o % da meta do dia e a comparação com o mesmo dia da semana do ano anterior']],
+      modoEvo, (v) => { state.evoModo = v; TS.render(); });
+    segEvo.classList.add('evo-modo');
+    const subEvo = modoEvo === 'dia'
+      ? `Um dia por linha (dias do período dos filtros) · ${TS.ehCelular() ? 'toque no dia para ver os indicadores e as vendedoras' : 'clique em + para ver os vendedores'} · variação contra o mesmo dia da semana do ano anterior`
+      : TS.ehCelular() ? 'Toque no mês para ver os indicadores e as vendedoras · variação contra o mesmo mês do ano anterior (mês incompleto: mesmos dias) · a barrinha é o % da meta' : `Clique em + no mês para ver os anos e no ano para ver ${new Set(base.map((i) => db.loja[i])).size > 1 ? 'as lojas e, na loja, os vendedores' : 'os vendedores'} · variação contra o mesmo mês do ano anterior (mês incompleto: mesmos dias)`;
     root.append(h('div', { class: 'mt', id: 'cp-evol' },
-      TS.cardWithTools('Evolução mensal', TS.ehCelular() ? 'Toque no mês para ver os indicadores e as vendedoras · variação contra o mesmo mês do ano anterior (mês incompleto: mesmos dias) · a barrinha é o % da meta' : `Clique em + no mês para ver os anos e no ano para ver ${new Set(base.map((i) => db.loja[i])).size > 1 ? 'as lojas e, na loja, os vendedores' : 'os vendedores'} · variação contra o mesmo mês do ano anterior (mês incompleto: mesmos dias)`,
-        tabM.tools, tabM)));
+      TS.cardWithTools('Evolução mensal', subEvo,
+        h('div', { class: 'table-tools evo-tools' }, segEvo, tabM.tools), tabM)));
     root.append(h('div', { class: 'mt' }, TS.card('Mix de vendas por vendedor', `% do faturamento de chás e acessórios · no fim: média da loja${temFr && fr.mix ? ' e da franquia' : ''}`, mixChart)));
 
     // ---- histórico de faturamento por loja
@@ -944,10 +1157,139 @@
       dsLoja.push(TS.dsAnoAnterior(porLoja.size > 1 ? `${db.D.loja[l]} · ano anterior` : `${{ dia: 'Média diária', semana: 'Média semanal', mes: 'Média mensal' }[B.tipo]} do ano anterior`, meses.map(() => med), porLoja.size > 1 ? TS.color(k) : null));
     });
     const subAnt = pi ? (antLoja ? ` · ${TS.DS_ANO_ANT} = média do ano anterior (${datasAnt})` : ' · sem dados do ano anterior para comparar') : '';
-    root.append(h('div', { class: 'mt' }, TS.card('Histórico de faturamento', `${B.porX[0].toUpperCase() + B.porX.slice(1)} e loja · tracejado = média${temFr ? ' · pontilhado = média da franquia (por loja)' : ''}${subAnt} · acompanha o período do filtro`, TS.chart({
-      type: 'line', data: { labels: meses.map(B.rotulo), datasets: dsLoja },
-      options: { plugins: { legend: { display: true }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmt.brl(c.raw)}` } } }, scales: { y: TS.axisBRL, x: TS.axisCat } },
-    }))));
+    // HIST-CUSTO-01 (mockups aprovados pelo dono em 10/12/2026): "Faturamento | Custo | Os dois" — custo e os dois só para quem
+    // vê custo, com uma loja escolhida (o custo vem do estoque da loja, TS.custosLoja); a conta é TS.custoVendas (custovendas.js)
+    const podeCustoH = !!(TS.eu && TS.eu.pode && (TS.eu.pode.configurar || TS.eu.pode.custos)) && TS.eu.perfil !== 'vendedor' && !!state.loja && state.loja !== 'todas';
+    const modoH = podeCustoH && ['custo', 'dois'].includes(state.histModo) ? state.histModo : 'fat';
+    const segH = podeCustoH ? TS.seg([
+      ['Faturamento', 'fat', 'O faturamento por período e loja, com as médias'],
+      ['CMV', 'custo', 'CMV (custo das mercadorias vendidas): o custo dos produtos que saíram nas vendas, pelo custo do dia da venda, com a média, o ano anterior e o markup'],
+      ['Os dois', 'dois', 'Faturamento e CMV na mesma barra: o que sobra entre os dois é o lucro bruto antes das despesas'],
+    ], modoH, (v) => { state.histModo = v; TS.render(); }) : null;
+    if (segH) segH.classList.add('hist-modo');
+    const porX = B.porX[0].toUpperCase() + B.porX.slice(1);
+    let cardH;
+    if (modoH === 'fat') {
+      cardH = TS.cardWithTools('Histórico de faturamento', `${porX} e loja · tracejado = média${temFr ? ' · pontilhado = média da franquia (por loja)' : ''}${subAnt} · acompanha o período do filtro`, segH, TS.chart({
+        type: 'line', data: { labels: meses.map(B.rotulo), datasets: dsLoja },
+        options: { plugins: { legend: { display: true }, tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${fmt.brl(c.raw)}` } } }, scales: { y: TS.axisBRL, x: TS.axisCat } },
+      }));
+    } else {
+      const titH = modoH === 'dois' ? 'Faturamento e CMV' : 'Histórico do CMV';
+      const mot = TS._histMotor && TS._histMotor.loja === state.loja && TS._histMotor.db === TS.db ? TS._histMotor : null;
+      if (!mot) {
+        const loja = state.loja, dbRef = TS.db;
+        const pronto = (M) => { TS._histMotor = { loja, db: dbRef, M }; if (state.page === 'comparativos' && state.loja === loja) TS.render(); };
+        TS.custosLoja().then(pronto).catch(() => pronto(null));
+        cardH = TS.cardWithTools(titH, 'CMV: custo dos produtos que saíram nas vendas', segH, h('div', { class: 'muted hist-carregando' }, 'Calculando o CMV…'));
+      } else if (!mot.M) {
+        cardH = TS.cardWithTools(titH, 'CMV: custo dos produtos que saíram nas vendas', segH, h('div', { class: 'notice' }, 'Ainda não há o estoque desta loja no painel: sem ele não dá para achar o CMV.'));
+      } else cardH = cartaoCustoH(mot.M, modoH, titH);
+    }
+    root.append(h('div', { class: 'mt', id: 'cp-hist' }, cardH));
+
+    function cartaoCustoH(M, modo, tit) {
+      const CV = (idxs) => TS.custoVendas.calcular({
+        idx: idxs, chave: (i) => B.chave(db.day[i]), vt: (i) => db.vt[i] || 0, custo: (i) => M.custo(i), conta: (i) => TS.contaFat(i),
+        centavo: (i) => TS.contas.ehCentavo(db.vu[i]) && !I.taxaServico.has(db.desc[i]),
+        nome: (i) => db.D.descricao[db.desc[i]], qtd: (i) => TS.qtdItem(i), dia: (i) => db.day[i],
+      });
+      const r = CV(base), rp = prevIdx.length ? CV(prevIdx) : null;
+      const bal = (k) => r.baldes.get(k) || null;
+      const tot = meses.map((k) => (bal(k) && bal(k).fat ? bal(k).total : null));
+      const fatS = meses.map((k) => (bal(k) ? bal(k).fat : null));
+      const temEst = r.tot.est > 0.005;
+      const VERDE = '#2C5234', CLARO = '#CFE0CB', VERM = '#B5452B';
+      const pctTxt = (x) => (x == null ? '—' : fmt.pct(x));
+      const difPP = rp && rp.tot.pct != null && r.tot.pct != null ? (r.tot.pct - rp.tot.pct) * 100 : null;
+      const mkNum = (t) => (t && t.total > 0.005 ? t.fat / t.total : null);
+      const mkTxt = (t) => { const m = mkNum(t); return m == null ? '—' : `${m.toFixed(2).replace('.', ',')}×`; };
+      const difMk = rp && mkNum(rp.tot) != null && mkNum(r.tot) != null ? mkNum(r.tot) - mkNum(rp.tot) : null;
+      const datasAntTxt = pi ? `${fmt.date(TS.dayToIso(pi.ano.de))} a ${fmt.date(TS.dayToIso(pi.ano.ate))}` : '';
+      const item = (rot, val, extra, attrs) => h('span', { class: 'hist-r', ...(attrs || {}) }, h('span', null, rot), h('b', null, val, extra || null));
+      const dicaH = TS.dica(`CMV (custo das mercadorias vendidas) = o que saiu do estoque nas vendas, a preço de custo: nos meses passados, o custo de cada produto no dia da venda (notas de compra e histórico de custos); no mês em andamento, o custo de hoje do AppNext — a mesma conta do Resultado e da Rentabilidade.\n\nPrêmios e brindes que saíram a R$ 0,01 entram no custo (saíram do estoque), como no Resultado.\n\nVenda de produto com custo R$ 0,00 no AppNext entra pelo mesmo % de custo das outras vendas do ${B.tipo === 'mes' ? 'mês' : B.tipo === 'semana' ? 'semana' : 'dia'} (estimado).\n\nMarkup = faturamento ÷ CMV: quantas vezes o custo a loja vendeu (2,50× = cada R$ 1,00 de custo virou R$ 2,50 de venda). É o mesmo número que o % ao contrário: CMV de 40% = markup 2,50×.\n\nEste CMV é o das vendas. No Resultado, o mês fechado com as fotos do estoque usa o CMV pelo estoque, que inclui também as perdas e acertos — por isso os dois podem diferir.${rp ? `\n\nAno anterior (${datasAntTxt}): CMV ${fmt.brl(rp.tot.total)}, ${pctTxt(rp.tot.pct)} do faturamento, markup ${mkTxt(rp.tot)}.` : ''}`);
+      const resumo = h('div', { class: 'hist-resumo' },
+        modo === 'dois' ? item('Faturamento', fmt.brl(r.tot.fat)) : null,
+        item(modo === 'dois' ? 'CMV' : 'CMV no período', fmt.brl(r.tot.total), null, { 'data-custo-total': String(Math.round(r.tot.total * 100) / 100) }),
+        item(modo === 'dois' ? 'CMV / faturamento' : '% do faturamento', pctTxt(r.tot.pct),
+          difPP != null ? h('span', { class: `hist-pp ${difPP > 0 ? 'neg' : difPP < 0 ? 'pos' : 'muted'}`, title: `No ano anterior (${datasAntTxt}): ${pctTxt(rp.tot.pct)}` }, ` ${difPP > 0 ? '▲' : difPP < 0 ? '▼' : ''} ${fmt.n1(Math.abs(difPP))} p.p.${TS.ehCelular() ? '' : ' vs. ano anterior'}`) : null),
+        item('Markup', mkTxt(r.tot), difMk != null && Math.abs(difMk) >= 0.005 ? h('span', { class: `hist-pp ${difMk > 0 ? 'pos' : 'neg'}`, title: `No ano anterior (${datasAntTxt}): ${mkTxt(rp.tot)}` }, ` ${difMk > 0 ? '▲' : '▼'} ${fmt.n2(Math.abs(difMk))}${TS.ehCelular() ? '' : ' vs. ano anterior'}`) : null, { 'data-markup': mkNum(r.tot) == null ? '' : String(Math.round(mkNum(r.tot) * 100) / 100), title: 'Faturamento ÷ CMV' }),
+        modo === 'custo' && r.tot.semV > 0 ? item('Sem custo cadastrado', fmt.brl(r.tot.semV), h('span', { class: 'hist-pp muted' }, `${TS.ehCelular() ? '' : ' de venda'} (${pctTxt(r.tot.fat ? r.tot.semV / r.tot.fat : null)})`)) : null);
+      resumo.firstChild.firstChild.append(dicaH); // o ⓘ com a conta fica no primeiro rótulo
+      // a dica de cada ponto: custo, %, a parte estimada e o faturamento
+      const linhasDica = (k) => {
+        const b = bal(k); if (!b) return [];
+        const l = [];
+        if (modo === 'custo') l.push(`Faturamento: ${fmt.brl(b.fat)}`);
+        l.push(`Markup: ${mkTxt(b)}`);
+        if (modo === 'dois') l.push(`Sobra: ${fmt.brl(b.fat - b.total)}`);
+        if (b.est > 0.005) l.push(`Custo estimado (vendas sem custo): ${fmt.brl(b.est)} de ${fmt.brl(b.semV)} de venda`);
+        if (b.premios > 0.005) l.push(`Prêmios e brindes a R$ 0,01: ${fmt.brl(b.premios)}`);
+        return l;
+      };
+      // no celular, as datas na horizontal e menos rótulos (como no mockup)
+      const eixoX = TS.ehCelular() ? { ...TS.axisCat, ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 5 } } : TS.axisCat;
+      let grafico;
+      if (modo === 'custo') {
+        const ds = [{ label: 'CMV', data: tot, borderColor: VERDE, backgroundColor: TS.alpha(VERDE, .12), fill: false, tension: .2, pointRadius: 3, spanGaps: false }];
+        if (temEst) ds.push({ label: 'Parte estimada (vendas sem custo)', _est: true, data: meses.map((k) => (bal(k) && bal(k).fat ? bal(k).total - bal(k).est : null)), borderWidth: 0, pointRadius: 0, pointHoverRadius: 0, fill: '-1', backgroundColor: TS.alpha(VERM, .25), tension: .2 });
+        const med = TS.mediaPontos(tot);
+        if (med != null) ds.push(TS.dsMedia({ dia: 'Média diária', semana: 'Média semanal', mes: 'Média mensal' }[B.tipo], tot.map(() => med), { tension: 0 }));
+        if (rp) {
+          const medAnt = TS.mediaPontos([...rp.baldes.values()].filter((b) => b.fat).map((b) => b.total));
+          if (medAnt != null) ds.push(TS.dsAnoAnterior(`${{ dia: 'Média diária', semana: 'Média semanal', mes: 'Média mensal' }[B.tipo]} do ano anterior`, tot.map(() => medAnt)));
+        }
+        grafico = TS.chart({
+          type: 'line', data: { labels: meses.map(B.rotulo), datasets: ds }, ariaLabel: 'Gráfico do CMV por período',
+          options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: true }, tooltip: { filter: (it) => !it.dataset._est, callbacks: {
+            label: (c) => (c.datasetIndex === 0 ? `CMV: ${fmt.brl(c.raw)} (${pctTxt(bal(meses[c.dataIndex]) && bal(meses[c.dataIndex]).pct)} do faturamento)` : `${c.dataset.label}: ${fmt.brl(c.raw)}`),
+            afterBody: (its) => linhasDica(meses[its[0].dataIndex]),
+          } } }, scales: { y: { ...TS.axisBRL, beginAtZero: true }, x: eixoX } },
+        });
+      } else {
+        const celular = TS.ehCelular();
+        const pctTopo = { id: 'pctTopo', afterDatasetsDraw(ch) {
+          if (celular) return;
+          const meta = ch.getDatasetMeta(1); if (!meta || meta.hidden) return;
+          const ctx = ch.ctx; ctx.save(); ctx.font = '600 11px system-ui, sans-serif'; ctx.fillStyle = '#24302A'; ctx.textAlign = 'center';
+          meta.data.forEach((el, k) => { const b = bal(meses[k]); if (b && b.fat > 0 && b.pct != null) ctx.fillText(fmt.pct(b.pct, 0), el.x, el.y - 5); });
+          ctx.restore();
+        } };
+        grafico = TS.chart({
+          type: 'bar', ariaLabel: 'Gráfico de faturamento e CMV por período',
+          data: { labels: meses.map(B.rotulo), datasets: [
+            { label: 'CMV', data: tot, backgroundColor: VERDE, grouped: false, barPercentage: .42, categoryPercentage: .85, order: 1, borderRadius: 3 },
+            { label: 'Faturamento', data: fatS, backgroundColor: CLARO, grouped: false, barPercentage: .7, categoryPercentage: .85, order: 2, borderRadius: 4 },
+          ] },
+          plugins: [pctTopo],
+          options: { layout: { padding: { top: 16 } }, interaction: { mode: 'index', intersect: false }, plugins: { legend: { display: true }, tooltip: { callbacks: {
+            label: (c) => (c.datasetIndex === 0 ? `CMV: ${fmt.brl(c.raw)} · ${pctTxt(bal(meses[c.dataIndex]) && bal(meses[c.dataIndex]).pct)}` : `Faturamento: ${fmt.brl(c.raw)}`),
+            afterBody: (its) => linhasDica(meses[its[0].dataIndex]),
+          } } }, scales: { y: { ...TS.axisBRL, beginAtZero: true }, x: eixoX } },
+        });
+      }
+      // produtos com custo R$ 0,00: o aviso com a lista (para corrigir o custo no AppNext)
+      let aviso = null;
+      if (r.semCusto.length) {
+        const n = r.semCusto.length;
+        const linhas = r.semCusto.slice(0, 30).map((x) => {
+          const cod = db.D.cod ? String(db.D.cod[db.cod[x.idx]] ?? '') : '';
+          const grp = TS.grupoProd && TS.grupoProd.texto ? TS.grupoProd.texto(cod, x.nome, false) : '';
+          return h('div', { class: 'hist-sc-l' },
+            h('span', null, h('b', null, x.nome), h('small', null, [grp, `${fmt.int(x.qtd)} ${x.qtd === 1 ? 'vendido' : 'vendidos'}`, `última venda ${fmt.date(TS.dayToIso(x.ultimo)).slice(0, 5)}`].filter(Boolean).join(' · '))),
+            h('span', { class: 'hist-sc-v' }, fmt.brl(x.venda), h('small', null, 'de venda · custo R$ 0,00')));
+        });
+        aviso = h('details', { class: 'notice warn hist-semcusto' },
+          h('summary', null, h('b', null, `${n} ${n === 1 ? 'produto vendeu' : 'produtos venderam'} sem custo cadastrado no AppNext`),
+            ` (${fmt.brl(r.tot.semV)} de venda, ${pctTxt(r.tot.fat ? r.tot.semV / r.tot.fat : null)} do faturamento). Entram no CMV pelo mesmo % das outras vendas: ${fmt.brl(r.tot.est)} estimados, a mesma regra do Resultado. `,
+            h('span', { class: 'link-btn' }, `Ver ${n === 1 ? 'o produto' : `os ${n} produtos`} ›`)),
+          h('div', { class: 'hist-sc' }, ...linhas, n > 30 ? h('small', { class: 'muted' }, `… e mais ${n - 30}`) : null));
+      }
+      const sub = modo === 'dois'
+        ? `${porX} · barra clara = faturamento, barra escura = CMV (custo dos produtos vendidos) · % em cima = CMV ÷ faturamento · o que sobra entre as duas é o lucro bruto antes das despesas`
+        : `${porX} · CMV = custo dos produtos que saíram nas vendas, pelo custo do dia da venda · tracejado = média${rp ? ` · dourado = média do ano anterior (${datasAntTxt})` : ''}`;
+      return TS.cardWithTools(tit, sub, segH, h('div', { class: 'hist-custo', 'data-modo': modo }, resumo, grafico, aviso));
+    }
 
 
     // ---- indicadores mensais por vendedor
