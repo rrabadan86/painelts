@@ -4869,6 +4869,8 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
    travada: um item mais largo alargava todos. Agora a coluna é a largura do cartão e o texto quebra onde precisar. */
 @media (max-width: 860px) {
   #content { overflow-wrap: anywhere; }
+  /* tabela fica como era: na DRE do Resultado (colunas fixas) o "anywhere" cortava a palavra no meio ("forneced ores") */
+  #content table { overflow-wrap: normal; }
   .hj-lista { grid-template-columns: minmax(0, 1fr); }
   .hj-item, .hj-l1 > * { min-width: 0; }
 }
