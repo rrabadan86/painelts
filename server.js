@@ -1538,6 +1538,33 @@ app.post('/api/campanhas/:id/marcar', express.json({ limit: '4kb' }), (req, res)
   if (String(b.st) === 'p') { try { require('./src/zapfila').esquecerSemWpp(id, String(b.cpf || '')); } catch { /* sem robô */ } }
   res.json({ ok: true, item: r.ok });
 });
+// "O número não tem WhatsApp" no envio à mão (CAMP-SEMWPP-MAO-01): a enviada vira "Pulada · Sem WhatsApp" (fora do retorno),
+// a marca de contatado desse envio é desfeita (o cliente não recebeu: o intervalo da loja não pode travá-lo), o número sai do
+// registro de envios e fica guardado como sem WhatsApp (o robô não tenta) — "Voltar para a fila" esquece, como no robô
+app.post('/api/campanhas/:id/semwpp', express.json({ limit: '2kb' }), (req, res) => {
+  const id = lojaCamp(req);
+  if (!id) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  const b = req.body || {}, cpf = String(b.cpf || '');
+  if (!CPF_OK.test(cpf)) return res.status(400).json({ erro: 'CPF inválido.' });
+  const r = CAMP.marcarSemWpp(id, req.params.id, String(b.rodada || ''), cpf, req.user);
+  if (r.erro) return res.status(400).json({ erro: r.erro });
+  const ZFs = require('./src/zapfila');
+  const todos = lerContatos(id), c = todos[cpf];
+  let contato;
+  if (c && c.em && r.enviadaEm && Math.abs(Date.parse(c.em) - Date.parse(r.enviadaEm)) <= 10 * 60e3) {
+    const antes = c.desfazer && c.desfazer.antes;
+    delete c.em; delete c.por; delete c.motivo; delete c.desfazer;
+    if (antes) Object.assign(c, antes);
+    if (Object.keys(c).length) todos[cpf] = c; else delete todos[cpf];
+    C.gravarAtomico(arqContatos(id), JSON.stringify(todos), 0o640);
+    contato = todos[cpf] || null;
+  }
+  ZFs.desfazerEnvioNumero(id, cpf, r.enviadaEm);
+  const para = String(b.para || '');
+  if (/^55\d{10,11}$/.test(para)) ZFs.registrarSemWpp(id, para, cpf);
+  C.auditar(req.user, 'marcou que o número não tem WhatsApp (envio à mão de campanha)', id, { loja: id, cpf: cpf.slice(0, 3) + '…' + cpf.slice(-2) });
+  res.json({ ok: true, item: r.ok, ...(contato !== undefined ? { contato } : {}) });
+});
 // copiar para outras lojas (só as que a pessoa acessa): chega lá como "campanha recebida" para montar a lista
 app.post('/api/campanhas/:id/copiar', express.json({ limit: '4kb' }), (req, res) => {
   const id = lojaCamp(req);

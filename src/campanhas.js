@@ -193,6 +193,26 @@ function marcar(id, cid, rid, cpf, st, por, motivo, variacao) {
   gravar(id, todas);
   return { ok: it };
 }
+/**
+ * "O número não tem WhatsApp" no envio à mão (pedido do dono, 10/12/2026; CAMP-SEMWPP-MAO-01): quem enviava viu que a mensagem
+ * não chegou. A enviada vira "Pulada · Sem WhatsApp" (sai do retorno e entra em Não enviadas), como o robô faz. Só envio à mão:
+ * o robô só marca enviada quando o WhatsApp aceitou. → { ok: item, enviadaEm, enviadaPor } | { erro }
+ */
+const MOTIVO_SEMWPP_MAO = 'Sem WhatsApp (avisado por quem enviou)';
+function marcarSemWpp(id, cid, rid, cpf, por) {
+  const todas = ler(id);
+  const c = todas.find((x) => x.id === cid);
+  const r = c && c.rodadas.find((x) => x.id === rid);
+  const it = r && r.lista.find((x) => x.cpf === cpf);
+  if (!it) return { erro: 'Cliente não está nesta campanha.' };
+  if (it.st !== 'e') return { erro: 'Só dá para marcar uma mensagem que está como enviada.' };
+  if (it.por === 'robô') return { erro: 'O robô só marca enviada quando o WhatsApp aceitou: este número tem WhatsApp.' };
+  const enviadaEm = it.em || null, enviadaPor = it.por || null;
+  it.st = 'x'; delete it.v; delete it.liberado;
+  it.em = new Date().toISOString(); it.por = por; it.motivo = MOTIVO_SEMWPP_MAO;
+  gravar(id, todas);
+  return { ok: it, enviadaEm, enviadaPor };
+}
 function apagar(id, cid) {
   const todas = ler(id);
   const i = todas.findIndex((x) => x.id === cid);
@@ -228,4 +248,4 @@ function descartarCopia(id, cpid) {
   return { ok: true };
 }
 
-module.exports = { tirarNaoQuer, dadosOk, rodadaEmDia, lerCopias, copiar, descartarCopia, ler, criar, alterar, novaRodada, refazerLista, marcar, apagar };
+module.exports = { tirarNaoQuer, dadosOk, rodadaEmDia, lerCopias, copiar, descartarCopia, ler, criar, alterar, novaRodada, refazerLista, marcar, marcarSemWpp, MOTIVO_SEMWPP_MAO, apagar };

@@ -460,6 +460,16 @@ function registrarEnvioNumero(lojaId, para, cpf, por, agora = Date.now()) {
   gravarJson(lojaId, 'enviados', env);
 }
 
+/** "O número não tem WhatsApp" (envio à mão): tira o registro do envio desse cliente feito perto de `em` (10 min) → quantos tirou */
+function desfazerEnvioNumero(lojaId, cpf, em) {
+  const env = porChave(lerJson(lojaId, 'enviados'));
+  const t = Date.parse(em || '');
+  let n = 0;
+  for (const k of Object.keys(env)) if (env[k] && env[k].cpf === String(cpf) && Number.isFinite(t) && Math.abs(Date.parse(env[k].em) - t) <= 10 * 60e3) { delete env[k]; n++; }
+  if (n) gravarJson(lojaId, 'enviados', env);
+  return n;
+}
+
 /**
  * Histórico do dia do robô (pedido do dono, 10/12/2026; ZAP-ONTEM-01): quantas saíram, quantas foram puladas e por quê, e os
  * momentos em que a situação mudou (ativo → sem clientes, pausado…), para a faixa mostrar "Ontem". Guardado no estado
@@ -532,7 +542,7 @@ const sortearCurto = (cfg, agora, rnd = Math.random) => agora + Math.min(cfg.min
 const sortear = (cfg, agora, rnd = Math.random) => agora + (cfg.min + Math.floor(rnd() * (cfg.max - cfg.min + 1))) * 1000;
 
 module.exports = {
-  foneChave, porChave, adiadoAte, adiadosConversa, adiadosDaLoja, adiadaDaConversa, conversasDe, janelaDoDia, agenda, temFuncionamento, MARGEM_FECHA_MIN, MARGEM_ABRE_MIN, SEM_WPP_PAUSA, SEM_WPP_DIAS, registrarSemWpp, esquecerSemWpp,
+  foneChave, porChave, adiadoAte, adiadosConversa, adiadosDaLoja, adiadaDaConversa, conversasDe, janelaDoDia, agenda, temFuncionamento, MARGEM_FECHA_MIN, MARGEM_ABRE_MIN, SEM_WPP_PAUSA, SEM_WPP_DIAS, registrarSemWpp, esquecerSemWpp, desfazerEnvioNumero,
   envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ligarNumeroAoCliente, voltouAAceitar, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear, sortearCurto, anotarDia, marcoMudou, resumoDia, ontemDe, MOTIVO_CURTO,
   lerEstado, temEstado, mudarEstado, lerContatos, mudarContato, lerPreparo, gravarPreparo, limparPreparo, lerJson, gravarJson,
 };
