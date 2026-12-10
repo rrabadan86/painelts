@@ -4863,3 +4863,14 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .bmob-lk .on { border-color: var(--gold); background: var(--gold-l); font-weight: 700; }
 }
 @media print { .bmob { display: none !important; } }
+
+/* LARG-MOB-02 (print do dono, 10/12/2026: Clientes → Hoje com os botões do WhatsApp cortados à direita): no celular uma palavra
+   comprida dos dados de verdade (nome, e-mail, produto) não pode alargar a lista inteira. A lista do Hoje é uma grade sem coluna
+   travada: um item mais largo alargava todos. Agora a coluna é a largura do cartão e o texto quebra onde precisar. */
+@media (max-width: 860px) {
+  #content { overflow-wrap: anywhere; }
+  /* tabela fica como era: na DRE do Resultado (colunas fixas) o "anywhere" cortava a palavra no meio ("forneced ores") */
+  #content table { overflow-wrap: normal; }
+  .hj-lista { grid-template-columns: minmax(0, 1fr); }
+  .hj-item, .hj-l1 > * { min-width: 0; }
+}
