@@ -4729,7 +4729,7 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
    loja, atualização e a conta no pé). Abaixo de 1440 px (ou pelo botão ‹) fica recolhida, só com os ícones, e aí o submenu do grupo
    volta para o alto da tela. A faixa de filtros virou a linha do caminho: "Estoque › Pedido" à esquerda e, à direita, o período
    num botão, "Mais filtros" e "Limpar". Celular (até 860 px): nada muda (pílulas no topo e gaveta de filtros). */
-.nav-ico, .nav-rec-btn, .nav-sub, .caminho { display: none; }
+.nav-ico, .nav-rec-btn, .nav-sub, .caminho, .nav-menu-btn { display: none; }
 @media (min-width: 861px) {
   :root { --lat: 232px; }
   body.nav-rec { --lat: 68px; }
@@ -4776,7 +4776,7 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   body.nav-rec .topbar-right > .script-wrap, body.nav-rec .topbar-right > .icon-btn, body.nav-rec .topbar-right > .user-wrap { align-self: center; }
   body.nav-rec .user-btn { width: auto; padding: 4px; }
   /* aberto, as telas do grupo estão no menu: o submenu do alto da tela some; recolhido, ele volta */
-  body:not(.nav-rec) #content .submenu-grupo { display: none; }
+  body:not(.nav-rec):not(.nav-gaveta) #content .submenu-grupo { display: none; }
   /* linha do caminho: sempre à vista (com ou sem filtros), presa no alto ao rolar */
   .sidebar, body.fx-vazia .sidebar, body.pg-semfiltros .sidebar, body.pg-config .sidebar, body.pg-minha .sidebar {
     display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; position: sticky; top: 0; z-index: 25;
@@ -4807,6 +4807,19 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   /* recolhido (janelas até 1439 px): margens laterais de 16 px, para as tabelas caberem sem rolar de lado (RD-EST-02 a 1100 px) */
   body.nav-rec .content { padding-left: 16px; padding-right: 16px; }
   body.nav-rec .sidebar { padding-left: max(16px, calc((100% - 1360px) / 2 + 16px)); padding-right: max(16px, calc((100% - 1360px) / 2 + 16px)); }
+  /* janela de 861 a 1199 px: o menu fica fora da tela e abre por cima pelo ☰ (o conteúdo usa a largura toda) */
+  body.nav-gaveta { --lat: 0px; }
+  body.nav-gaveta .topbar { width: 232px; transform: translateX(-102%); transition: transform .2s; z-index: 60; box-shadow: 0 0 40px rgba(0,0,0,.25); }
+  body.nav-gaveta:not(.menu-aberto) .topbar { visibility: hidden; }
+  body.nav-gaveta.menu-aberto .topbar { transform: none; }
+  body.nav-gaveta.menu-aberto .scrim { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
+  body.nav-gaveta .topbar .script-pop { left: 240px; }
+  body.nav-gaveta .nav-menu-btn { display: inline-grid; order: 0; flex: none; margin-left: -6px; }
+  body.nav-gaveta .nav-rec-btn svg { transform: none; }
+  body.nav-gaveta .content { padding-left: 16px; padding-right: 16px; }
+  body.nav-gaveta .sidebar { padding-left: 16px; padding-right: 16px; }
+  body.nav-gaveta .sidebar > .loja-sel { display: block; }
+  body.nav-gaveta .sidebar > .loja-sel[hidden] { display: none; }
   /* menu recolhido: o seletor de loja fica no começo da linha do caminho */
   .sidebar > .loja-sel { order: 0; flex: none; width: auto; max-width: 240px; }
   body.nav-rec .sidebar > .loja-sel { display: block; }

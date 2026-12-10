@@ -630,24 +630,41 @@
   // menu recolhido (só os ícones): sozinho abaixo de 1440 px (as telas de duas colunas precisam da largura); a pessoa pode abrir ou recolher pelo botão e o painel lembra neste aparelho
   const mqEstreito = matchMedia('(max-width: 1439px)');
   const chaveRec = 'teashop.menuRecolhido';
+  // janela estreita (861 a 1199 px): o menu sai da tela e abre por cima pelo ☰ da linha do caminho; as tabelas precisam da largura
+  // toda (a regra de não rolar de lado vale a partir de 1100 px, com a fonte mais larga do servidor de testes)
+  const mqMenuGaveta = matchMedia('(min-width: 861px) and (max-width: 1199px)');
   function aplicarRecolhido() {
     let pref = null;
     try { pref = localStorage.getItem(chaveRec); } catch { /* navegação privada */ }
-    const rec = pref === null ? mqEstreito.matches : pref === '1';
+    const gaveta = mqMenuGaveta.matches;
+    const rec = !gaveta && (pref === null ? mqEstreito.matches : pref === '1');
     document.body.classList.toggle('nav-rec', rec);
-    // recolhido, o seletor de loja não cabe na coluna: vai para a linha do caminho (o mesmo elemento, com os mesmos eventos)
+    document.body.classList.toggle('nav-gaveta', gaveta);
+    if (!gaveta) document.body.classList.remove('menu-aberto');
+    // recolhido ou na gaveta, o seletor de loja não fica à vista na coluna: vai para a linha do caminho (o mesmo elemento, com os mesmos eventos)
     const sel = document.getElementById('lojaSel'), cam = document.getElementById('caminho'), pe = document.querySelector('.topbar-right');
-    if (sel && cam && pe) { const noAlto = rec && !mqGaveta.matches; if (noAlto && sel.parentNode !== cam.parentNode) cam.before(sel); else if (!noAlto && sel.parentNode !== pe) pe.prepend(sel); }
+    if (sel && cam && pe) { const noAlto = (rec || gaveta) && !mqGaveta.matches; if (noAlto && sel.parentNode !== cam.parentNode) cam.before(sel); else if (!noAlto && sel.parentNode !== pe) pe.prepend(sel); }
     const b = document.getElementById('btnRecolher');
-    if (b) { const t = rec ? 'Abrir o menu' : 'Recolher o menu'; b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-expanded', String(!rec)); }
+    if (b) { const t = gaveta ? 'Fechar o menu' : rec ? 'Abrir o menu' : 'Recolher o menu'; b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-expanded', String(gaveta ? document.body.classList.contains('menu-aberto') : !rec)); }
     TS.medirFixos && TS.medirFixos();
   }
+  function abrirMenuGaveta(abrir) {
+    document.body.classList.toggle('menu-aberto', !!abrir);
+    document.getElementById('btnMenu')?.setAttribute('aria-expanded', String(!!abrir));
+    if (abrir) document.querySelector('#tabs a.active, #tabs a')?.focus();
+  }
+  document.getElementById('btnMenu')?.addEventListener('click', () => abrirMenuGaveta(!document.body.classList.contains('menu-aberto')));
+  document.getElementById('scrim')?.addEventListener('click', () => abrirMenuGaveta(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('menu-aberto')) { abrirMenuGaveta(false); document.getElementById('btnMenu')?.focus(); } });
+  window.addEventListener('hashchange', () => abrirMenuGaveta(false));
   document.getElementById('btnRecolher')?.addEventListener('click', () => {
+    if (document.body.classList.contains('nav-gaveta')) { abrirMenuGaveta(false); return; }
     const rec = !document.body.classList.contains('nav-rec');
     try { localStorage.setItem(chaveRec, rec ? '1' : '0'); } catch { /* navegação privada */ }
     aplicarRecolhido();
   });
   mqEstreito.addEventListener('change', aplicarRecolhido);
+  mqMenuGaveta.addEventListener('change', aplicarRecolhido);
   mqGaveta.addEventListener('change', aplicarRecolhido);
   aplicarRecolhido();
   /** submenu do grupo da tela (quando o grupo tem mais de uma tela) */

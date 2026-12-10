@@ -22,16 +22,26 @@ test('computador: a linha do caminho fica no alto, o menu na esquerda e o conte�
     const faixa = await caixa(page, '#sidebar'), conteudo = await caixa(page, '#content'), menu = await caixa(page, '.topbar');
     expect(faixa.bottom).toBeLessThanOrEqual(conteudo.top + 1); // em cima, não ao lado
     expect(faixa.height).toBeLessThan(140);
-    // o menu é a coluna da esquerda: aberto a partir de 1440 px, abaixo disso só com os ícones; o conteúdo começa depois dele
-    expect(menu.left).toBe(0);
-    expect(menu.height).toBeGreaterThan(800);
-    expect(menu.width).toBe(largura >= 1440 ? 232 : 68);
-    expect(Math.abs(faixa.left - menu.width)).toBeLessThanOrEqual(1);
-    expect(conteudo.left).toBeGreaterThanOrEqual(menu.width - 1);
-    expect(conteudo.width).toBeGreaterThan(largura - menu.width - 20);
+    // o menu é a coluna da esquerda: aberto a partir de 1440 px, só com os ícones de 1200 a 1439 e, abaixo de 1200, fora da tela
+    // (abre por cima pelo ☰); o conteúdo começa depois dele
+    const lat = largura >= 1440 ? 232 : largura >= 1200 ? 68 : 0;
+    if (lat) { expect(menu.left).toBe(0); expect(menu.height).toBeGreaterThan(800); expect(menu.width).toBe(lat); }
+    else await expect(page.locator('.topbar')).toBeHidden();
+    expect(Math.abs(faixa.left - lat)).toBeLessThanOrEqual(1);
+    expect(conteudo.left).toBeGreaterThanOrEqual(lat - 1);
+    expect(conteudo.width).toBeGreaterThan(largura - lat - 20);
     await expect(page.locator('#caminho')).toHaveText(/Vendas\s*›\s*Resumo/);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), { message: 'a página não rola para o lado em ' + largura + ' px' }).toBeLessThanOrEqual(0);
   }
+  // abaixo de 1200 px: o ☰ abre o menu por cima; trocar de tela fecha
+  await expect(page.locator('#btnMenu')).toBeVisible();
+  await expect(page.locator('#lojaSel')).toBeVisible(); // a loja fica na linha do caminho
+  await page.locator('#btnMenu').click();
+  await expect(page.locator('.topbar')).toBeVisible();
+  await expect(page.locator('#tabs .nav-sub a.on')).toHaveText('Resumo');
+  await page.locator('#tabs .nav-sub a', { hasText: 'Comparativos' }).click();
+  await page.waitForFunction(() => TS.state.page === 'comparativos');
+  await expect(page.locator('.topbar')).toBeHidden();
   // o período é um botão com o atalho e as datas; os atalhos e as datas abrem por cima
   await page.setViewportSize({ width: 1500, height: 900 });
   await ir(page, 'estoque');
