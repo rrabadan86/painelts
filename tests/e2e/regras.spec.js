@@ -82,11 +82,11 @@ test.describe('regras', () => {
 
   test('Clientes: Lista só com a lista; Indicadores sem os segmentos', async ({ page }) => {
     await page.evaluate(() => { location.hash = '#clilista'; });
-    await expect(page.locator('main')).toContainText('Segmentos:');
+    await expect(page.locator('main')).toContainText('Quem contatar');
     await expect(page.locator('main')).not.toContainText('Top 5 em faturamento');
     await page.evaluate(() => { location.hash = '#clientes'; });
     await expect(page.locator('main')).toContainText('Top 5 em faturamento');
-    await expect(page.locator('main')).not.toContainText('Segmentos:');
+    await expect(page.locator('main')).not.toContainText('Quem contatar');
   });
 
   test('Produtos por lucro: visão Resumo cabe sem rolar para o lado', async ({ page }) => {
@@ -179,7 +179,10 @@ test.describe('regras', () => {
     await expect(page.locator('.safra-t')).toContainText('Novos');
     await page.locator('.rfm-t tr.rfm-linha', { hasText: 'Leais' }).click();
     await expect(page).toHaveURL(/#clilista/);
-    await expect(page.locator('.rfm-chip.on')).toContainText('Leais');
+    // Grupo escolhido (CLI-LISTA-01): caixa de escolha no computador, botão da folha no celular
+    await expect(page.locator('.cld-rfm select, .clm-rfm').first()).toBeVisible();
+    if (await page.locator('.cld-rfm select').count()) await expect(page.locator('.cld-rfm select')).toHaveValue('leal');
+    else await expect(page.locator('.clm-rfm')).toContainText('Leais');
     await expect(page.locator('.cli-tag.rfm-leal').first()).toBeVisible();
     await page.evaluate(() => { location.hash = '#hoje'; });
     await expect(page.locator('.hj-item').first()).toBeVisible();

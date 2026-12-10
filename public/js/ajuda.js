@@ -92,7 +92,10 @@
       ['De onde vem essa lista?', 'É a mesma conta da Campanha Resumo diário do robô do WhatsApp.'],
     ]],
     ['clilista', 'Clientes', 'Lista de clientes', 'Cada cliente com a ficha, os cupons e os itens; segmentos para saber quem contatar.', 'Admin, franqueado e gerente com a tela Clientes', [
-      ['Segmentos', 'Atalhos como "Contatar hoje" e "VIP", cada um com a explicação ao tocar.'],
+      ['Quem contatar', 'Os 4 números do topo filtram a lista ao tocar (de novo, tira): Contatar hoje (aniversário na semana, sumidos, hora de repor e pontos vencendo, sem quem recebeu mensagem no intervalo da loja ou não quer), Bons sumindo (grupos Não pode perder + Em risco), Pontos vencendo (em 30 dias, com o total de pontos) e Aniversário (próximos 7 dias). Contam os clientes dos filtros, sem a busca e sem o Segmento/Grupo escolhido.'],
+      ['Segmento', 'Caixa de escolha com quantos clientes cada opção mostra (Contatar hoje, VIP, Fiéis…); a explicação do escolhido aparece embaixo, com "✕ limpar".'],
+      ['Total e por visita', 'Total = o que o cliente gastou no período e nos filtros; por visita = total ÷ visitas.'],
+      ['Sem cadastro no FIXE', 'Deu o CPF na nota mas não está no FIXE. "Só com cadastro no FIXE" esconde essas linhas.'],
       ['Grupos (RFM)', 'Nota de 1 a 5 em recência (há quanto tempo veio), frequência e valor nos últimos 12 meses, comparados com os outros clientes da loja.'],
       ['Ficha do cliente', 'Compras, cupons, itens, celular e o histórico de mensagens.'],
     ], [
