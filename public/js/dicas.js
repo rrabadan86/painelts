@@ -24,7 +24,7 @@ TS.DICAS = {
   'Acessórios e alimentação': 'Os acessórios e itens de alimentação que mais venderam em unidades no período.',
   'Kg por tipo': 'Quilos de chá por tipo (preto, verde, rooibos…) e a parte de cada um no total. Clique numa barra para ver os produtos.',
   // ---------- Comparativos ----------
-  'Evolução mensal': 'Cada mês comparado com o mesmo mês do ano anterior. Mês em andamento: compara os mesmos dias (ex.: 1 a 13 com 1 a 13). Abra o mês para ver os anos e os vendedores.',
+  'Evolução mensal': 'Cada mês comparado com o mesmo mês do ano anterior. Mês em andamento: compara os mesmos dias (ex.: 1 a 13 com 1 a 13). Abra o mês para ver os anos e os vendedores. "Dia a dia": um dia por linha, contra o mesmo dia da semana do ano anterior, com o % da meta do dia.',
   'Mix de vendas por vendedor': 'Como o faturamento de cada vendedor se divide entre chá aromatizado, chá puro e acessórios. A última barra é a média da loja.',
   'Histórico de faturamento': 'Faturamento ao longo do período do filtro: por dia (até 45 dias), por semana (até ~6 meses) ou por mês. A linha tracejada é a média; o traço longo dourado é a média do mesmo período do ano anterior (364 dias antes, para comparar os mesmos dias da semana; com um mês inteiro no filtro, o mesmo mês do ano passado).',
   'Mês a mês por vendedor': 'O indicador escolhido para cada vendedor, agrupado pelo período do filtro (até 45 dias: por dia; até ~6 meses: por semana; mais: por mês). A linha tracejada é a média da loja.',

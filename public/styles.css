@@ -4622,3 +4622,29 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .sug-esp { display: inline-block; margin-top: 4px; }
 /* CAMP-MULTI-01: a lista de escolhas do Perfil da campanha com largura para os nomes (cidades, vendedoras, lojas) */
 .cp-linha .ms-pop { min-width: 260px; }
+
+/* EVO-DIA-01 — Evolução mensal "Acumulado | Dia a dia" (mockup aprovado pelo dono em 10/12/2026) */
+.evo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.evo-tools > .table-tools { margin: 0; }
+.t.tree.evd tr.lv0 td, .t.tree.evd tr.lv0 td.sticky-col { background: #fff; }
+.t.tree.evd tr.lv0.evd-fds td, .t.tree.evd tr.lv0.evd-fds td.sticky-col { background: var(--cream-2); }
+.t.tree.evd tr.lv1 td, .t.tree.evd tr.lv1 td.sticky-col, .t.tree.evd tr.lv2 td, .t.tree.evd tr.lv2 td.sticky-col { background: var(--cream-2); font-weight: 400; }
+.t.tree.evd tr.evd-vazio td, .t.tree.evd tr.evd-vazio td.sticky-col { background: #fff; color: var(--muted); font-weight: 400; }
+.t.tree.evd td.evd-fech { text-align: right; }
+.t.tree.evd td.evd-fat { white-space: normal; }
+.t.tree.evd td.evd-fat .tree-var { display: block; }
+.evd .evd-selo, .t.tree.evd .evd-selo { cursor: pointer; }
+.t.tree.evd span.evd-selo { cursor: default; }
+.evd-pag { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.evd-nota { display: block; margin-top: 8px; }
+.lmob.evd .lmob-l2 { font-size: 13px; color: var(--muted); display: block; }
+.lmob.evd .evd-vazio { padding-left: 12px; padding-right: 12px; }
+.lmob.evd .evd-selo { margin-top: 6px; }
+.lmob.evd .evd-vazio { color: var(--muted); }
+.lmob.evd .evd-vazio .lmob-nome { font-weight: 400; }
+.lmob.evd .evd-fds:not(.aberta) { background: var(--cream-2); }
+.lmob.evd .evd-total { margin: 10px 0 0; }
+@media (max-width: 860px) {
+  .evo-tools { width: 100%; }
+  .t.tree.evd tr.evd-vazio { display: flex; justify-content: space-between; }
+}
