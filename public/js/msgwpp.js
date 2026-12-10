@@ -101,6 +101,16 @@
     return null;
   }
   const dataBR = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  /** categoria de quem saiu da fila sem receber (aba "Não enviadas" e histórico do dia do robô; uma definição só) */
+  const categoriaPulo = (st, motivo) => {
+    if (st === 'o') return 'naoquer';
+    const m = String(motivo || '').toLowerCase();
+    if (/whatsapp/.test(m)) return 'semwpp';
+    if (/já recebeu|mesmo celular/.test(m)) return 'recebeu';
+    if (/não quer/.test(m)) return 'naoquer';
+    if (/celular válido|sem celular/.test(m)) return 'semcel';
+    return 'outros';
+  };
   const textoBloqueio = (b) => (b.tipo === 'optout' ? 'não quer mensagens' : `já recebeu em ${dataBR(b.em.slice(0, 10))}${b.motivo ? ' (' + b.motivo.replace(/^Campanha: /, 'campanha ') + ')' : ''}`);
 
   /**
@@ -120,7 +130,7 @@
 
   /** período da campanha: 'antes' (ainda não começou), 'depois' (já terminou) ou null (dentro, ou sem datas). dia = 'AAAA-MM-DD' de Brasília */
   const foraDoPeriodo = (c, dia) => (c && c.inicio && dia < c.inicio ? 'antes' : c && c.fim && dia > c.fim ? 'depois' : null);
-  const API = { nomeProprio, primeiroNome, APRES_PADRAO, apresentacao, apresentacaoValida, MOTIVOS_RESUMO, RESUMO_PADRAO, NOME_RESUMO, ehResumo, textosDe, foraDoPeriodo, CAMPOS, saudacao, montar, paraDoLink, linkDoCelular, linkComTexto, listaProdutos, nomesProdutos, extras, textos, variacaoDaVez, motivoCampanha, prazoCampanha, bloqueio, textoBloqueio };
+  const API = { nomeProprio, primeiroNome, APRES_PADRAO, apresentacao, apresentacaoValida, MOTIVOS_RESUMO, RESUMO_PADRAO, NOME_RESUMO, ehResumo, textosDe, foraDoPeriodo, CAMPOS, saudacao, montar, paraDoLink, linkDoCelular, linkComTexto, listaProdutos, nomesProdutos, extras, textos, variacaoDaVez, motivoCampanha, prazoCampanha, bloqueio, textoBloqueio, categoriaPulo };
   if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
   TS.msgWpp = API;
 })();

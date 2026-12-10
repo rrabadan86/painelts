@@ -460,11 +460,79 @@ function registrarEnvioNumero(lojaId, para, cpf, por, agora = Date.now()) {
   gravarJson(lojaId, 'enviados', env);
 }
 
+/**
+ * Histórico do dia do robô (pedido do dono, 10/12/2026; ZAP-ONTEM-01): quantas saíram, quantas foram puladas e por quê, e os
+ * momentos em que a situação mudou (ativo → sem clientes, pausado…), para a faixa mostrar "Ontem". Guardado no estado
+ * (`diaLog` = hoje, `ontemLog` = o último dia antes de hoje); só códigos, contagens e horas — nunca cliente nem número.
+ * A categoria do pulo é a mesma da aba "Não enviadas" (`M.categoriaPulo`).
+ */
+const MARCOS_MAX = 60;
+const ATIVO = new Set(['ativo', 'ritmo']);
+const SEM_PARADA = new Set(['ativo', 'ritmo', 'fora_janela', 'fora_dia', 'loja_fechada']);
+const MOTIVO_CURTO = {
+  sem_servico: 'robô fora do ar', desconectado: 'WhatsApp desconectado', desligado: 'robô desligado', pausado: 'pausado',
+  teto: 'chegou ao máximo do dia', sem_campanha: 'nenhuma campanha no robô', conferir_lista: 'esperando a conferência da lista',
+  limite_campanha: 'campanhas no limite do dia', esperando_estoque: 'só faltavam clientes esperando estoque',
+  sem_pendentes: 'sem clientes para enviar', fora_periodo: 'campanhas fora do período', em_conversa: 'só faltavam clientes conversando com a loja',
+};
+function logDoDia(s, agora) {
+  const dia = relogio(agora).dia;
+  if (!s.diaLog || s.diaLog.dia !== dia) {
+    if (s.diaLog && s.diaLog.dia < dia) s.ontemLog = s.diaLog;
+    s.diaLog = { dia, env: 0, pul: {}, marcos: [] };
+  }
+  return s.diaLog;
+}
+/** o motivo de agora mudou desde a última anotação? (para não gravar o estado a cada 30 s) */
+function marcoMudou(s, agora, motivo) {
+  const m = ATIVO.has(motivo) ? 'ativo' : motivo;
+  const l = s.diaLog;
+  if (!l || l.dia !== relogio(agora).dia) return true;
+  const u = l.marcos[l.marcos.length - 1];
+  return !u || u[1] !== m;
+}
+/** anota no histórico do dia: { motivo?, det?, env?, pulos?: [categoria] } */
+function anotarDia(s, agora, { motivo, det, env, pulos } = {}) {
+  const l = logDoDia(s, agora);
+  if (env) l.env = (l.env || 0) + env;
+  for (const c of pulos || []) l.pul[c] = (l.pul[c] || 0) + 1;
+  if (motivo && marcoMudou(s, agora, motivo)) {
+    const m = ATIVO.has(motivo) ? 'ativo' : motivo;
+    l.marcos.push(det ? [relogio(agora).min, m, String(det).slice(0, 160)] : [relogio(agora).min, m]);
+    if (l.marcos.length > MARCOS_MAX) l.marcos.splice(0, l.marcos.length - MARCOS_MAX);
+  }
+}
+/** o resumo de um dia guardado → { dia, env, pul, puladas, paradas: [{ motivo, texto, det?, de, ate }] } ou null */
+function resumoDia(log) {
+  if (!log || !log.dia) return null;
+  const marcos = Array.isArray(log.marcos) ? log.marcos : [];
+  const paradas = [];
+  marcos.forEach((m, k) => {
+    if (SEM_PARADA.has(m[1])) return;
+    const prox = marcos[k + 1];
+    paradas.push({ motivo: m[1], texto: MOTIVO_CURTO[m[1]] || m[1], det: m[2] || undefined, de: hhmm(m[0]), ate: prox ? hhmm(prox[0]) : null });
+  });
+  const pul = { ...(log.pul || {}) };
+  return { dia: log.dia, env: log.env || 0, pul, puladas: Object.values(pul).reduce((a, b) => a + b, 0), paradas };
+}
+/** o último dia antes de hoje que tem histórico (ontem, ou o último em que o robô rodou) */
+function ontemDe(estado, agora) {
+  const hoje = relogio(agora).dia;
+  const l = estado && estado.diaLog && estado.diaLog.dia < hoje ? estado.diaLog : estado && estado.ontemLog;
+  return resumoDia(l && l.dia < hoje ? l : null);
+}
+
+/**
+ * Número sem WhatsApp não gasta o intervalo inteiro (pedido do dono, 10/12/2026; ZAP-SEMWPP-RAPIDO-01): não saiu mensagem,
+ * então a próxima tentativa vem em 1 a 2 minutos (nunca mais que o mínimo do ritmo). A pausa depois de 5 seguidos continua.
+ */
+const sortearCurto = (cfg, agora, rnd = Math.random) => agora + Math.min(cfg.min, 60 + Math.floor(rnd() * 61)) * 1000;
+
 /** próximo horário dentro do ritmo "de X a Y segundos" (sorteio; o gerador é injetado nos testes) */
 const sortear = (cfg, agora, rnd = Math.random) => agora + (cfg.min + Math.floor(rnd() * (cfg.max - cfg.min + 1))) * 1000;
 
 module.exports = {
   foneChave, porChave, adiadoAte, adiadosConversa, adiadosDaLoja, adiadaDaConversa, conversasDe, janelaDoDia, agenda, temFuncionamento, MARGEM_FECHA_MIN, MARGEM_ABRE_MIN, SEM_WPP_PAUSA, SEM_WPP_DIAS, registrarSemWpp, esquecerSemWpp,
-  envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ligarNumeroAoCliente, voltouAAceitar, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear,
+  envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ligarNumeroAoCliente, voltouAAceitar, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear, sortearCurto, anotarDia, marcoMudou, resumoDia, ontemDe, MOTIVO_CURTO,
   lerEstado, temEstado, mudarEstado, lerContatos, mudarContato, lerPreparo, gravarPreparo, limparPreparo, lerJson, gravarJson,
 };

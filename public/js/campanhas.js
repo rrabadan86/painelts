@@ -180,12 +180,18 @@
       // 2ª passada: o herói do robô também mostra as "Não enviadas" (o mesmo número da aba) e leva até elas
       if (TS.zapFaixa) {
         faixaRobo = TS.zapFaixa(state.loja, () => lista.some((c) => c.robo), () => ({
-          n: lista.reduce((n, c) => n + naoEnviadasDe(c).length, 0),
+          ...contasNE(lista), n: contasNE(lista).total,
           abrir: () => { state.cpNE = { mot: '', camp: '' }; state.cpVisao = 'naoenv'; pintarLista(corpo, lista, []); corpo.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
         }));
         corpo.before(faixaRobo);
       }
       pintarLista(corpo, lista, novas);
+      // quem espera estoque entra na conta (o total do herói e da aba de cima = "Todas" da aba Não enviadas)
+      contarEstoqueNE(lista).then(() => {
+        if (faixaRobo && faixaRobo.repintar && faixaRobo.isConnected) faixaRobo.repintar();
+        const b = corpo.querySelector('.cp-visao button[data-val="naoenv"]');
+        if (b) b.textContent = `Não enviadas (${fmt.int(contasNE(lista).total)})`;
+      }).catch(() => null);
       prepararRobo(lista.filter((c) => c.robo && c.ativa !== false)).catch(() => null);
       // vinda de Estoque → Validade: a campanha já montada para quem comprou o chá perto de vencer
       if (TS.campanhaPronta) { const b = TS.campanhaPronta; TS.campanhaPronta = null; criar(corpo, lista, b); }
@@ -492,17 +498,40 @@
     ['semcel', 'Sem celular', 'O cadastro não tem um celular válido (DDD + número). Corrija no FIXE.'],
     ['estoque', 'Esperando estoque', 'Continuam na fila, mas a mensagem ofereceria um produto sem estoque (no chá a granel, menos de 100 g). Entram sozinhos quando chegar a nota de entrada.'],
     ['outros', 'Outros', 'Puladas à mão na fila (com o motivo escrito) ou por outro motivo.']];
-  const motivoNE = (it) => {
-    if (it.st === 'o') return 'naoquer';
-    const m = String(it.motivo || '').toLowerCase();
-    if (/whatsapp/.test(m)) return 'semwpp';
-    if (/já recebeu|mesmo celular/.test(m)) return 'recebeu';
-    if (/não quer/.test(m)) return 'naoquer';
-    if (/celular válido|sem celular/.test(m)) return 'semcel';
-    return 'outros';
-  };
+  const motivoNE = (it) => TS.msgWpp.categoriaPulo(it.st, it.motivo);
   /** puladas + não quer da lista atual de cada campanha (o que a tela já tem; a lista antiga de uma recorrente não entra) */
   const naoEnviadasDe = (c) => (c.rodadas && c.rodadas[0] ? c.rodadas[0].lista.filter((it) => it.st === 'x' || it.st === 'o') : []);
+  /** quem espera estoque (pendente cuja mensagem ofereceria produto sem estoque) — a mesma conta da fila e da aba */
+  function estoqueNE(lista, disp) {
+    const out = [];
+    if (!disp) return out;
+    for (const c of lista) {
+      const r = c.rodadas && c.rodadas[0];
+      if (!r) continue;
+      const falta = faltaEstoqueDe(c, disp);
+      for (const it of r.lista) if (it.st === 'p') { const f = falta(it); if (f) out.push({ c, r, it, falta: f }); }
+    }
+    return out;
+  }
+  /**
+   * Contagem das "Não enviadas" por motivo (CAMP-NAOENV-HEROI-01, pedido do dono de 10/12/2026): `acao` = precisam de atenção
+   * (sem WhatsApp, sem celular, outros) · `segura` = ficaram de fora de propósito (já recebeu, não quer, esperando estoque) ·
+   * `total` = o número da aba "Todas". O estoque entra quando já foi lido (`lista.neEst`).
+   */
+  function contasNE(lista) {
+    const n = { semwpp: 0, recebeu: 0, naoquer: 0, semcel: 0, outros: 0, estoque: lista.neEst || 0 };
+    for (const c of lista) for (const it of naoEnviadasDe(c)) n[motivoNE(it)]++;
+    n.acao = n.semwpp + n.semcel + n.outros;
+    n.segura = n.recebeu + n.naoquer + n.estoque;
+    n.total = n.acao + n.segura;
+    return n;
+  }
+  /** lê o estoque e guarda quantos esperam por ele (o herói e a aba de cima usam) */
+  async function contarEstoqueNE(lista) {
+    let disp = null;
+    if (TS.estoqueDisp) { try { disp = await TS.estoqueDisp(state.loja); } catch { return; } }
+    lista.neEst = estoqueNE(lista, disp).length;
+  }
   async function pintarNaoEnviadas(box, corpo, lista) {
     if (!box.firstChild) box.append(h('div', { class: 'loading' }, h('div', null, h('div', { class: 'spinner' }), h('p', null, 'Juntando as não enviadas…'))));
     let disp = null;
@@ -513,7 +542,14 @@
       const r = c.rodadas && c.rodadas[0];
       if (!r) continue;
       for (const it of naoEnviadasDe(c)) linhas.push({ c, r, it, mot: motivoNE(it) });
-      if (disp) { const falta = faltaEstoqueDe(c, disp); for (const it of r.lista) if (it.st === 'p') { const f = falta(it); if (f) linhas.push({ c, r, it, mot: 'estoque', falta: f }); } }
+    }
+    const est = estoqueNE(lista, disp);
+    for (const x of est) linhas.push({ ...x, mot: 'estoque' });
+    if (disp && lista.neEst !== est.length) {
+      lista.neEst = est.length;
+      if (faixaRobo && faixaRobo.repintar && faixaRobo.isConnected) faixaRobo.repintar();
+      const bt = corpo.querySelector('.cp-visao button[data-val="naoenv"]');
+      if (bt) bt.textContent = `Não enviadas (${fmt.int(contasNE(lista).total)})`;
     }
     const rows = linhas.map((x) => { const cl = clienteDe(x.it.cpf); return { ...x, cpf: x.it.cpf, nome: TS.msgWpp.nomeProprio(x.it.nome || cl.nome) || '—', cel: A().fmtTel(cl.celular) || '—', camp: x.c.nome, motivo: x.mot === 'estoque' ? `esperando estoque (${x.falta})` : x.it.st === 'o' ? 'não quer mensagens' : x.it.motivo || 'pulada', em: x.it.em ? isoDia(x.it.em) : null, por: x.it.por || '' }; });
     const f = state.cpNE || (state.cpNE = { mot: '', camp: '' });
@@ -585,7 +621,7 @@
       rows: rowsC, sortKey: 'em', sortDir: 'desc', cartao: true,
       onRowClick: (x) => abrirCampanha(corpo, lista, x.c),
     }) : null;
-    const totNE = lista.reduce((n, c) => n + naoEnviadasDe(c).length, 0);
+    const totNE = contasNE(lista).total;
     if (faixaRobo && faixaRobo.repintar && faixaRobo.isConnected) faixaRobo.repintar(); // "Não enviadas" do herói acompanha a aba
     const visaoSeg = TS.seg([['Campanhas', 'campanhas', 'A lista de campanhas da loja.'], [`Não enviadas (${fmt.int(totNE)})`, 'naoenv', 'Quem ficou sem a mensagem (puladas e "não quer") em todas as campanhas, com o motivo, para consultar e voltar para a fila.']], state.cpVisao === 'naoenv' ? 'naoenv' : 'campanhas', (v) => { state.cpVisao = v; pintarLista(corpo, lista, []); });
     visaoSeg.classList.add('cp-visao');

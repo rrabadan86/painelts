@@ -48,6 +48,8 @@ async function situacao(lojaId, ehGestor) {
     servico, pode: { configurar: ehGestor, pausar: true }, ligado: !!e.ligado, pausa: e.pausa || null, conexao, cfg,
     hoje: { n: ZF.enviadosHoje(e, agora), teto: cfg.teto }, proximoEm: e.proximoEm && Date.parse(e.proximoEm) > agora ? e.proximoEm : null,
     motivo: cod ? motivoTxt(cod) : null, falhas: e.falhas || 0, fila: { campanhas: robos.length, pendentes, emConversa: ZF.adiadosDaLoja(lojaId, agora).length }, validadeLista: ZF.PREPARO_DIAS, rodizio,
+    // o dia anterior (ZAP-ONTEM-01): quantas saíram, puladas por motivo e quando/por que o robô parou
+    ontem: ZF.ontemDe(e, agora),
     // horário de envio dia a dia (igual ao funcionamento da loja, ou o próprio): a tela mostra e estima por ele
     agenda: ZF.agenda(loja, cfg, agora), horarioLoja: horarioDaLoja(loja),
   };
@@ -146,6 +148,8 @@ function situacaoDemo(o = {}) {
     motivo: motivoTxt('ritmo'), falhas: 0, fila: { campanhas: 2, pendentes: 18, emConversa: 2 }, validadeLista: ZF.PREPARO_DIAS,
     rodizio: { bloco: cfgD.bloco || ZF.PADRAO.bloco, campanhas: 2, vez: 'Exemplo: Sentimos sua falta', seguidas: 2 },
     agenda: ZF.agenda(lojaDemo, cfgD, agora), horarioLoja: horarioDaLoja(lojaDemo),
+    ontem: ZF.resumoDia({ dia: C.diaSP(agora - 864e5), env: 27, pul: { semwpp: 4, recebeu: 9, outros: 1 },
+      marcos: [[0, 'fora_janela'], [510, 'ativo'], [905, 'sem_pendentes'], [1110, 'fora_janela']] }),
   };
   return { ...base, ...o };
 }
