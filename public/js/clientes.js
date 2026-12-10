@@ -322,7 +322,7 @@
         h('span', null, `${fmt.int(perdidos)} ${perdidos === 1 ? 'perdido' : 'perdidos'}`, dPerd ? h('span', { class: dPerd > 0 ? 'neg' : 'pos' }, ` · ${dPerd > 0 ? '+' : '−'}${fmt.int(Math.abs(dPerd))} em 30 dias`) : null)] };
     // "O que fazer agora" saiu (decisão do dono, 25/11/2026: o Hoje já é a lista do que fazer); os atalhos viram links na coluna
     const link = (t, g) => h('a', { href: '#clilista', class: 'link-btn cli-saude-link', onclick: (e) => { e.preventDefault(); ir(g); } }, t);
-    const links = [risco ? link(`Ver os ${fmt.int(risco)} na lista ›`, n('naoperder') ? 'naoperder' : 'risco') : null, perdidos ? link(`Ver os ${fmt.int(perdidos)} ${perdidos === 1 ? 'perdido' : 'perdidos'} ›`, 'perdido') : null].filter(Boolean);
+    const links = [risco ? link(`Ver os ${fmt.int(risco)} na lista ›`, 'bons') : null, perdidos ? link(`Ver os ${fmt.int(perdidos)} ${perdidos === 1 ? 'perdido' : 'perdidos'} ›`, 'perdido') : null].filter(Boolean);
     if (links.length) col.linhas.push(h('span', { class: 'cli-saude-links' }, ...links));
     return { col };
   }
@@ -745,7 +745,11 @@
     const d = q.replace(/\D/g, '');
     return !d || c.cpf.includes(d) || telConfere(c.celular, telBusca(d));
   }
-  /** ign: { seg, rfm } ignora esse filtro (para contar quantos clientes cada opção da folha mostraria) */
+  /** grupo da lista: um grupo RFM ou 'bons' = Não pode perder + Em risco (os bons clientes sumindo, CLI-LISTA-01) */
+  const BONS_SUMINDO = new Set(['naoperder', 'risco']);
+  const rfmOk = (c, g) => !!c.rfm && (g === 'bons' ? BONS_SUMINDO.has(c.rfm.g) : c.rfm.g === g);
+  const rfmInfo = (g) => (g === 'bons' ? { nome: 'Bons sumindo', dica: 'Não pode perder + Em risco: compravam bem e com frequência e estão sumindo.', acao: 'Contatar primeiro, com uma mensagem pessoal.' } : RFM[g]);
+  /** ign: { seg, rfm, busca } ignora esse filtro (para contar quantos clientes cada opção da folha mostraria) */
   function filtrar(ign = {}) {
     const s = state.cli, db = TS.db;
     const busca = (s.busca || '').trim();
@@ -765,9 +769,10 @@
       if (aMin != null && c.ausencia < aMin) continue;
       if (aMax != null && c.ausencia > aMax) continue;
       if (s.aniv && (!c.nascimento || c.nascimento.slice(5, 7) !== s.aniv)) continue;
-      if (busca && !buscaOk(c, busca)) continue;
+      if (busca && !ign.busca && !buscaOk(c, busca)) continue;
+      if (s.soCad && TS.cli.fixe && !c.nome) continue;
       if (s.seg && !ign.seg && !segOk(c, s.seg)) continue;
-      if (s.rfm && !ign.rfm && (!c.rfm || c.rfm.g !== s.rfm)) continue;
+      if (s.rfm && !ign.rfm && !rfmOk(c, s.rfm)) continue;
       if (s.cidade.size && !s.cidade.has(cidadeChave(c.cidade))) continue;
       if (s.compraEm && s.compraEm.size && state.loja !== 'todas' && !compraEmOk(c, s.compraEm)) continue;
       let cupons = c.cupons;
@@ -1167,35 +1172,8 @@
         TS.kpi('Aniversariantes do mês', fmt.int(anivMes), TS.MESES[+mesAtual - 1])));
     }
 
-    // ---- lista
-    const listBox = h('div', { class: 'cli-list' });
-    const PAG = 40;
-    let mostrados = 0;
-    const mais = h('button', { class: 'btn', type: 'button', style: { margin: '12px auto 0', display: 'block' } });
-    const paint = () => {
-      const fim = Math.min(lista.length, mostrados + PAG);
-      for (let k = mostrados; k < fim; k++) listBox.append(clienteCard(lista[k]));
-      mostrados = fim;
-      mais.textContent = `Mostrar mais (${fmt.int(lista.length - mostrados)} restantes)`;
-      mais.style.display = mostrados < lista.length ? 'block' : 'none';
-    };
-    mais.addEventListener('click', paint);
-    if (ehLista) paint(); // nos Indicadores a lista não aparece: não monta os cartões à toa
-
-    const segBar = h('div', { class: 'cli-segs' }, h('span', { class: 'f-label' }, 'Segmentos:'),
-      Object.entries(NOMES_SEG).filter(([k]) => !['vence', 'semfixe', 'forafixe'].includes(k) || TS.cli.fixe).map(([k, nome]) => h('button', { type: 'button', class: 'chip' + (s.seg === k ? ' on' : '') + (k === 'hoje' ? ' chip-destaque' : ''), title: DICA_SEG[k], onclick: () => { s.seg = s.seg === k ? '' : k; TS.render(); } }, nome)),
-      s.seg ? h('small', { class: 'muted cli-seg-dica' }, DICA_SEG[s.seg]) : null,
-      h('div', { class: 'cli-segs-rfm' }, h('span', { class: 'f-label' }, 'Grupos (RFM):', TS.dica('Cada cliente ganha uma nota de 1 a 5 em Recência (até 30, 60, 120, 240 dias ou mais sem vir), Frequência e Valor (últimos 12 meses, comparando com os outros clientes da loja). As notas viram o grupo.')),
-        ...TS.RFM.GRUPOS.map((g) => h('button', { type: 'button', class: 'chip rfm-chip rfm-' + g.id + (s.rfm === g.id ? ' on' : ''), title: `${g.dica} O que fazer: ${g.acao}`, onclick: () => { s.rfm = s.rfm === g.id ? '' : g.id; TS.render(); } }, g.nome)),
-        s.rfm ? h('small', { class: 'muted cli-seg-dica' }, `${RFM[s.rfm].dica} O que fazer: ${RFM[s.rfm].acao}`) : null));
-    const ordSel = TS.seg([['Mais recentes', 'recente'], ['Maior valor', 'valor'], ['Mais visitas', 'visitas'], ['Mais tempo sem vir', 'ausencia'], ['Nome', 'nome']], ordem, (v) => { s.ordem = v; TS.render(); });
-    const csv = h('button', { class: 'btn', type: 'button', onclick: () => baixarCSV(lista) }, 'Baixar lista (CSV)');
-    const csvWpp = h('button', { class: 'btn', type: 'button', title: 'Só nome e celular de quem tem WhatsApp e não pediu para não receber mensagens', onclick: () => baixarCSVWpp(lista) }, 'Lista para WhatsApp (CSV)');
-    const listaCard = TS.cardWithTools(ehLista ? `${fmt.int(lista.length)} ${lista.length === 1 ? 'cliente' : 'clientes'}` : 'Lista de clientes', 'Clique num cliente para ver a ficha, os cupons e os itens', h('div', { class: 'table-tools' }, ordSel, csv, csvWpp),
-      segBar, lista.length ? listBox : TS.empty('Nenhum cliente com esses filtros.'), mais);
-
-    if (ehLista && TS.ehCelular()) { root.append(listaCelular(lista)); return; }
-    if (ehLista) { root.append(listaCard); return; }
+    // ---- lista (CLI-LISTA-01, mockup aprovado pelo dono em 10/12/2026): quem contatar no topo, tabela no computador e linhas no celular
+    if (ehLista) { root.append(TS.ehCelular() ? listaCelular(lista) : listaComputador(lista)); return; }
     // ---- gráficos do perfil dos clientes
     const lado = h('div', { class: 'grid g-2 mt', style: { alignItems: 'start' } });
     // top chás desses clientes
@@ -1241,44 +1219,151 @@
     if (confFixe || (avisoSemVenda && !semVendaGrave)) root.append(TS.section('Conferência dos dados'), alcance('Para conferir e corrigir os dados, não para decidir. Toque para abrir.'), conferenciaDados(TS.cli.fixe, confFixe, semVendaGrave ? null : avisoSemVenda));
   }
 
-  // ---------- Lista de clientes no celular (CLI-MOB-01; mockup aprovado pelo dono em 24/11/2026) ----------
-  // Busca única, Segmento e Grupo em botões que abrem a folha de opções (com quantos clientes cada uma mostra),
-  // ordem e downloads numa linha, e cada cliente em três linhas curtas. No computador a lista continua como era.
-  const ORDENS = [['Mais recentes', 'recente'], ['Maior valor', 'valor'], ['Mais visitas', 'visitas'], ['Mais tempo sem vir', 'ausencia'], ['Nome', 'nome']];
+  // ---------- Lista de clientes (CLI-LISTA-01, mockup aprovado pelo dono em 10/12/2026; o celular segue CLI-MOB-01) ----------
+  // Em cima, "Quem contatar": 4 números que filtram a lista (Contatar hoje, Bons sumindo, Pontos vencendo, Aniversário).
+  // Segmento e Grupo (RFM) em caixas de escolha com a contagem; no computador, tabela com o cabeçalho verde (ordem tocando
+  // no título da coluna); no celular, linhas de três andares. Downloads num botão só ("⤓ Baixar").
+  const ORDENS = [['Última compra', 'recente'], ['Maior valor', 'valor'], ['Mais visitas', 'visitas'], ['Mais tempo sem vir', 'ausencia'], ['Nome', 'nome']];
+  const ORD_CLI = { recente: (a, b) => (b.c.ultima ?? -1) - (a.c.ultima ?? -1), valor: (a, b) => b.vt - a.vt, visitas: (a, b) => b.visitas - a.visitas, ausencia: (a, b) => (b.c.ausencia ?? -1) - (a.c.ausencia ?? -1), nome: (a, b) => (a.c.nome || 'zzz').localeCompare(b.c.nome || 'zzz', 'pt-BR') };
+  const quandoTxt = (c) => (c.ausencia == null ? null : c.ausencia === 0 ? 'hoje' : c.ausencia === 1 ? 'ontem' : `há ${fmt.int(c.ausencia)} dias`);
+  const segsVisiveis = () => Object.keys(NOMES_SEG).filter((k) => !['vence', 'semfixe', 'forafixe'].includes(k) || TS.cli.fixe);
+  const contarCli = (base, ok) => base.reduce((n, r) => n + (ok(r.c) ? 1 : 0), 0);
+  const opcoesSeg = () => {
+    const base = filtrar({ seg: true });
+    return [{ v: '', nome: 'Todos', n: base.length }, ...segsVisiveis().map((k) => ({ v: k, nome: NOMES_SEG[k], dica: DICA_SEG[k], n: contarCli(base, (c) => segOk(c, k)) }))];
+  };
+  const opcoesRfm = () => {
+    const base = filtrar({ rfm: true });
+    return [{ v: '', nome: 'Todos', n: base.length }, { v: 'bons', nome: 'Bons sumindo', dica: rfmInfo('bons').dica, n: contarCli(base, (c) => rfmOk(c, 'bons')) },
+      ...TS.RFM.GRUPOS.map((g) => ({ v: g.id, nome: g.nome, dica: g.dica, n: contarCli(base, (c) => rfmOk(c, g.id)) }))];
+  };
+  /** a explicação do que está escolhido (Segmento e/ou Grupo), com "✕ limpar" */
+  function dicaEscolha(cls) {
+    const s = state.cli;
+    const t = s.seg && s.rfm ? `${NOMES_SEG[s.seg]} + ${rfmInfo(s.rfm).nome}` : s.seg ? `${NOMES_SEG[s.seg]}: ${DICA_SEG[s.seg]}` : s.rfm ? `${rfmInfo(s.rfm).nome}: ${rfmInfo(s.rfm).dica} O que fazer: ${rfmInfo(s.rfm).acao}` : '';
+    if (!t) return null;
+    return h('div', { class: cls }, h('span', null, t, ' '), h('a', { href: '#', class: 'link-btn', role: 'button', onclick: (e) => { e.preventDefault(); s.seg = ''; s.rfm = ''; TS.render(); } }, '✕ limpar'));
+  }
+  /** "Quem contatar": os segmentos que pedem ação viram números que filtram a lista (tocar = escolher; de novo = tirar) */
+  function quemContatar() {
+    const s = state.cli, base = filtrar({ seg: true, rfm: true, busca: true });
+    const n = (ok) => contarCli(base, ok);
+    const pts = base.reduce((t, r) => t + (r.c.tags.has('vence') && r.c.fx ? r.c.fx.em30 || 0 : 0), 0);
+    const itens = [
+      { id: 'seg:hoje', rot: 'Contatar hoje', num: n((c) => segOk(c, 'hoje')), sub: 'aniversário, sumidos, repor, pontos', dica: DICA_SEG.hoje },
+      { id: 'rfm:bons', rot: 'Bons sumindo', num: n((c) => rfmOk(c, 'bons')), sub: 'Não pode perder + Em risco', ruim: true, dica: `${rfmInfo('bons').dica} São dois grupos da análise RFM (últimos 12 meses).` },
+      TS.cli.fixe ? { id: 'seg:vence', rot: 'Pontos vencendo', num: n((c) => c.tags.has('vence')), sub: `em 30 dias · ${fmt.int(pts)} pts`, dica: DICA_SEG.vence } : null,
+      { id: 'seg:aniv', rot: 'Aniversário', num: n((c) => c.tags.has('aniv')), sub: 'nos próximos 7 dias', dica: DICA_SEG.aniv },
+    ].filter(Boolean);
+    const ativo = s.seg ? `seg:${s.seg}` : s.rfm ? `rfm:${s.rfm}` : '';
+    const escolher = (id) => {
+      const [tipo, v] = id.split(':');
+      if (ativo === id) { s.seg = ''; s.rfm = ''; } else if (tipo === 'seg') { s.seg = v; s.rfm = ''; } else { s.rfm = v; s.seg = ''; }
+      TS.render();
+    };
+    return h('div', { class: 'clq' }, h('div', { class: 'clq-tit' }, 'Quem contatar'),
+      h('div', { class: 'clq-cols clq-n' + itens.length }, ...itens.map((x) => {
+        const on = ativo === x.id;
+        const el = h('div', { class: 'clq-it' + (on ? ' on' : ''), role: 'button', tabindex: 0, 'data-qc': x.id, 'aria-pressed': on ? 'true' : 'false' },
+          h('div', { class: 'clq-rot' }, h('span', null, x.rot), TS.dica(x.dica)),
+          h('div', { class: 'clq-num' + (x.ruim && x.num ? ' neg' : '') }, fmt.int(x.num)),
+          h('div', { class: 'clq-sub' }, x.sub),
+          x.num ? h('span', { class: 'link-btn clq-ver' }, on ? '✕ tirar o filtro' : x.id === 'seg:hoje' ? `Ver os ${fmt.int(x.num)} ›` : 'Ver na lista ›') : null);
+        el.addEventListener('click', (e) => { if (!e.target.closest('.dica-i')) escolher(x.id); });
+        el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === el) { e.preventDefault(); escolher(x.id); } });
+        return el;
+      })));
+  }
+  const baixarItens = (itens) => [
+    { nome: 'Baixar lista (CSV)', dica: `Todos os dados dos ${fmt.int(itens.length)} clientes`, fazer: () => baixarCSV(itens) },
+    { nome: 'Lista para WhatsApp (CSV)', dica: 'Só nome e celular de quem tem WhatsApp e não pediu para não receber mensagens', fazer: () => baixarCSVWpp(itens) },
+  ];
+  const tituloLista = (n) => h('span', null, `${fmt.int(n)} ${n === 1 ? 'cliente' : 'clientes'}`, TS.dica('Clientes com compra identificada (CPF na nota ou ligada pelo FIXE) no período, na loja e nos filtros de cliente. Os números de "Quem contatar" e as escolhas de Segmento e Grupo filtram esta lista.'));
+  /** etiquetas do cliente: no máximo 2 (grupo RFM e os segmentos), o resto em "+N" com os nomes na dica */
+  function etiquetas(c, max = 2) {
+    const todas = [chipRfm(c), ...[...(c.tags || [])].map((t) => h('span', { class: 'cli-tag t-' + t, title: DICA_SEG[t] }, NOMES_SEG[t]))].filter(Boolean);
+    const resto = todas.slice(max);
+    return [...todas.slice(0, max), resto.length ? h('span', { class: 'cl-mais', title: resto.map((e) => e.textContent).join(', ') }, `+${resto.length}`) : null].filter(Boolean);
+  }
+  const nomeCli = (c) => (c.nome ? TS.msgWpp.nomeProprio(c.nome) : null);
+
+  // computador: tabela com o cabeçalho verde (ordem pelo título da coluna; busca redesenha só a tabela)
+  function listaComputador(lista) {
+    const s = state.cli, box = h('div', { class: 'card cld' });
+    const totalBase = filtrar({ seg: true, rfm: true, busca: true }).length;
+    const est = state.cliTab || (state.cliTab = { page: 0, sk: 'ultima', sd: 'desc' });
+    const busca = h('input', { class: 'f-input cld-busca', type: 'search', placeholder: '🔍 Buscar nome, CPF ou celular…', value: s.busca || '', 'aria-label': 'Buscar cliente por nome, CPF ou celular' });
+    const sel = (rot, cls, opcoes, valor, mudar) => {
+      const el = h('select', { class: 'cld-sel-in', 'aria-label': rot }, opcoes.map((o) => h('option', { value: o.v, selected: o.v === valor || null, title: o.dica || null }, `${o.nome} (${fmt.int(o.n)})`)));
+      el.addEventListener('change', () => mudar(el.value));
+      return h('label', { class: 'cld-sel ' + cls + (valor ? ' on' : '') }, h('span', null, rot), el);
+    };
+    const soCad = TS.cli.fixe ? h('label', { class: 'cld-chk', title: 'Esconde as linhas de quem deu o CPF na nota mas não tem cadastro no FIXE (sem nome)' },
+      h('input', { type: 'checkbox', checked: s.soCad || null, onchange: (e) => { s.soCad = e.target.checked; TS.render(); } }), 'Só com cadastro no FIXE') : null;
+    const corpo = h('div', { class: 'cli-list' });
+    const rodape = h('div', { class: 'cld-rodape muted' });
+    const cols = [
+      { key: 'nome', label: 'Cliente', align: 'l', sticky: true, wrap: true, sortVal: (row) => (row.c.nome ? TS.norm(row.c.nome) : 'zzz'),
+        title: 'Nome do cadastro do FIXE, CPF, idade, aniversário (nos próximos 7 dias) e cidade; embaixo, o grupo RFM e os segmentos (no máximo 2; o "+N" mostra os outros). "Sem cadastro no FIXE": deu o CPF na nota, mas não está no FIXE.',
+        render: (row) => { const c = row.c; return h('div', { class: 'cld-cli' },
+          c.nome ? h('b', { class: 'cld-nome' }, c.nome) : h('i', { class: 'cld-semcad' }, 'Sem cadastro no FIXE'),
+          h('small', { class: 'muted' }, [fmtCPF(c.cpf), c.idade != null ? `${c.idade} anos` : null, c.aniv && c.tags.has('aniv') ? `🎂 ${c.aniv}` : null, c.cidade || null].filter(Boolean).join(' · ')),
+          h('div', { class: 'cld-tags' }, ...etiquetas(c))); } },
+      { key: 'ultima', label: 'Última compra', align: 'l', title: 'Quando foi a última compra identificada (há quantos dias e o dia).',
+        render: (row) => (row.c.ultima == null ? '—' : h('div', null, quandoTxt(row.c), h('small', { class: 'muted cld-sob' }, fmt.date(TS.dayToIso(row.c.ultima)).slice(0, 5)))) },
+      { key: 'visitas', label: 'Visitas', title: 'Compras (cupons) no período e nos filtros.', fmt: (v) => fmt.int(v) },
+      { key: 'vt', label: 'Total', title: 'Quanto o cliente gastou no período e nos filtros; embaixo, o valor por visita (ticket médio).',
+        render: (row) => h('div', null, h('b', null, fmt.brl0(row.vt)), h('small', { class: 'muted cld-sob' }, `${fmt.brl0(row.r.tkm)} por visita`)) },
+      { key: 'pts', label: 'Fidelidade', align: 'l', title: 'Saldo de pontos no FIXE e quantos vencem primeiro (com a data).',
+        render: (row) => { const f = row.c.fx; if (!f || !f.saldo) return '—';
+          return h('span', { class: 'cld-pts' }, `★ ${fmt.int(f.saldo)} pts`, f.prox != null && f.proxPts ? h('span', { class: 'muted' }, ` · ${fmt.int(f.proxPts)} vencem ${fmt.date(TS.dayToIso(f.prox)).slice(0, 5)}`) : null); } },
+      { key: 'contato', label: 'Contato', align: 'l', title: '● WhatsApp abre a conversa (o painel confere antes se pode mandar); "contatado" = quando a loja mandou a última mensagem; "não quer mensagens" = pediu para não receber.',
+        render: (row) => { const c = row.c, ct = contatoDe(c);
+          if (ct && ct.optout) return h('span', { class: 'cli-tag t-optout' }, 'não quer mensagens');
+          return h('div', null, c.wpp ? linkConversa(c, '● WhatsApp') : h('span', { class: 'muted' }, 'sem WhatsApp'),
+            ct && ct.em ? h('small', { class: 'muted cld-sob', title: `Contatado por ${ct.por || '?'}${ct.motivo ? ' · ' + ct.motivo : ''}` }, 'contatado ' + fmt.date(ct.em.slice(0, 10)).slice(0, 5)) : null); } },
+      { key: 'acao', label: '', align: 'l', sortVal: () => null, render: () => h('span', { class: 'link-btn cld-ficha' }, 'Ficha ›') },
+    ];
+    const linhas = (itens) => itens.map((r) => { const ct = contatoDe(r.c); return { r, c: r.c, ultima: r.c.ultima, visitas: r.visitas, vt: r.vt, pts: r.c.fx ? r.c.fx.saldo || 0 : null, contato: ct && ct.optout ? 0 : r.c.wpp ? 2 : 1 }; });
+    function pintar(itens) {
+      const tab = TS.table({ cols, rows: linhas(itens), sortKey: est.sk, sortDir: est.sd, estado: est, cls: 'cld-t', empty: 'Nenhum cliente com esses filtros.', onRowClick: (row) => abrirClientes([row.c.cpf]) });
+      corpo.replaceChildren(tab);
+      rodape.textContent = `${fmt.int(itens.length)} de ${fmt.int(totalBase)} clientes · toque no título da coluna para mudar a ordem`;
+      rodape.dataset.n = String(itens.length);
+    }
+    busca.addEventListener('input', TS.debounce(() => { s.busca = busca.value.trim(); est.page = 0; pintar(filtrar()); }, 300));
+    box.append(...[
+      h('div', { class: 'card-head' }, h('div', null, h('h3', { class: 'card-title' }, tituloLista(totalBase)), h('div', { class: 'card-sub' }, 'Toque num cliente para abrir a ficha, os cupons e os itens.')),
+        h('div', { class: 'cld-baixar' }, TS.menuBaixar(baixarItens(lista), 'Baixar a lista'))),
+      quemContatar(),
+      h('div', { class: 'cld-filtros' }, busca,
+        sel('Segmento', 'cld-seg', opcoesSeg(), s.seg, (v) => { s.seg = v; TS.render(); }),
+        sel('Grupo', 'cld-rfm', opcoesRfm(), s.rfm, (v) => { s.rfm = v; TS.render(); }), soCad),
+      dicaEscolha('cld-dica muted'), corpo, rodape].filter(Boolean));
+    pintar(lista);
+    return box;
+  }
+
+  // celular (CLI-MOB-01, refeito no CLI-LISTA-01): Quem contatar, busca única, Segmento e Grupo em botões com a folha de opções,
+  // ordem e ⤓ numa linha, e cada cliente em três linhas curtas
   function listaCelular(lista) {
-    const s = state.cli, box = h('div', { class: 'clm' });
-    const segsVisiveis = () => Object.keys(NOMES_SEG).filter((k) => !['vence', 'semfixe', 'forafixe'].includes(k) || TS.cli.fixe);
-    const contar = (base, ok) => base.reduce((n, r) => n + (ok(r.c) ? 1 : 0), 0);
-    const abrirSeg = () => {
-      const base = filtrar({ seg: true });
-      TS.folha({ titulo: 'Segmento', sub: 'Escolha um para filtrar a lista', valor: s.seg,
-        opcoes: [{ v: '', nome: 'Todos', n: base.length }, ...segsVisiveis().map((k) => ({ v: k, nome: NOMES_SEG[k], dica: DICA_SEG[k], n: contar(base, (c) => segOk(c, k)) }))],
-        onEscolher: (v) => { s.seg = v; TS.render(); } });
-    };
-    const abrirRfm = () => {
-      const base = filtrar({ rfm: true });
-      TS.folha({ titulo: 'Grupo (RFM)', sub: 'Nota de 1 a 5 em Recência, Frequência e Valor (últimos 12 meses)', valor: s.rfm,
-        opcoes: [{ v: '', nome: 'Todos', n: base.length }, ...TS.RFM.GRUPOS.map((g) => ({ v: g.id, nome: g.nome, dica: g.dica, n: contar(base, (c) => c.rfm && c.rfm.g === g.id) }))],
-        onEscolher: (v) => { s.rfm = v; TS.render(); } });
-    };
+    const s = state.cli, box = h('div', { class: 'card clm' });
+    const totalBase = filtrar({ seg: true, rfm: true, busca: true }).length;
+    const abrirSeg = () => TS.folha({ titulo: 'Segmento', sub: 'Escolha um para filtrar a lista', valor: s.seg, opcoes: opcoesSeg(), onEscolher: (v) => { s.seg = v; TS.render(); } });
+    const abrirRfm = () => TS.folha({ titulo: 'Grupo (RFM)', sub: 'Nota de 1 a 5 em Recência, Frequência e Valor (últimos 12 meses)', valor: s.rfm, opcoes: opcoesRfm(), onEscolher: (v) => { s.rfm = v; TS.render(); } });
     // a busca redesenha só a lista: o teclado do celular não fecha a cada letra
-    const busca = h('input', { class: 'f-input clm-busca', type: 'search', placeholder: 'Buscar nome, CPF ou celular', value: s.busca || '', 'aria-label': 'Buscar cliente por nome, CPF ou celular', enterkeyhint: 'search' });
+    const busca = h('input', { class: 'f-input clm-busca', type: 'search', placeholder: '🔍 Buscar nome, CPF ou celular', value: s.busca || '', 'aria-label': 'Buscar cliente por nome, CPF ou celular', enterkeyhint: 'search' });
     const corpo = h('div');
     busca.addEventListener('input', TS.debounce(() => { s.busca = busca.value.trim(); pintar(filtrar()); }, 400));
-    const dica = s.seg && s.rfm ? `${NOMES_SEG[s.seg]} + ${RFM[s.rfm].nome}` : s.seg ? DICA_SEG[s.seg] : s.rfm ? `${RFM[s.rfm].dica} O que fazer: ${RFM[s.rfm].acao}` : '';
-    box.append(busca,
+    box.append(...[h('h3', { class: 'card-title clm-tit' }, tituloLista(totalBase)), quemContatar(), busca,
       h('div', { class: 'clm-filtros' },
         TS.botaoFolha({ rotulo: 'Segmento', valor: s.seg ? NOMES_SEG[s.seg] : 'Todos', ativo: !!s.seg, onclick: abrirSeg, cls: 'clm-seg' }),
-        TS.botaoFolha({ rotulo: 'Grupo (RFM)', valor: s.rfm ? RFM[s.rfm].nome : 'Todos', ativo: !!s.rfm, onclick: abrirRfm, cls: 'clm-rfm' })),
-      ...(dica ? [h('div', { class: 'clm-dica' }, h('span', null, dica), h('a', { href: '#', class: 'link-btn', role: 'button', onclick: (e) => { e.preventDefault(); s.seg = ''; s.rfm = ''; TS.render(); } }, '✕ limpar'))] : []),
-      corpo);
+        TS.botaoFolha({ rotulo: 'Grupo (RFM)', valor: s.rfm ? rfmInfo(s.rfm).nome : 'Todos', ativo: !!s.rfm, onclick: abrirRfm, cls: 'clm-rfm' })),
+      dicaEscolha('clm-dica'), corpo].filter(Boolean));
     function pintar(itens) {
+      itens.sort(ORD_CLI[s.ordem] || ORD_CLI.recente);
       const ord = h('select', { class: 'clm-ord', 'aria-label': 'Ordem da lista' }, ORDENS.map(([nome, v]) => h('option', { value: v, selected: s.ordem === v || null }, nome)));
       ord.addEventListener('change', () => { s.ordem = ord.value; TS.render(); });
-      const baixar = TS.menuBaixar([
-        { nome: 'Baixar lista (CSV)', dica: `Todos os dados dos ${fmt.int(itens.length)} clientes`, fazer: () => baixarCSV(itens) },
-        { nome: 'Lista para WhatsApp (CSV)', dica: 'Só nome e celular de quem tem WhatsApp e não pediu para não receber mensagens', fazer: () => baixarCSVWpp(itens) },
-      ], 'Baixar a lista');
       const lst = h('div', { class: 'clm-lista lmob' });
       const mais = h('button', { class: 'btn clm-mais', type: 'button' });
       let n = 0;
@@ -1291,67 +1376,32 @@
       };
       mais.addEventListener('click', mostrar);
       corpo.replaceChildren(
-        h('div', { class: 'clm-barra' }, h('span', { class: 'clm-n' }, `${fmt.int(itens.length)} ${itens.length === 1 ? 'cliente' : 'clientes'}`), h('span', { class: 'clm-dir' }, h('label', { class: 'clm-ord-r' }, 'Ordem:', ord), baixar)),
+        h('div', { class: 'clm-barra' }, h('span', { class: 'clm-n' }, `${fmt.int(itens.length)} ${itens.length === 1 ? 'cliente' : 'clientes'}`), h('span', { class: 'clm-dir' }, h('label', { class: 'clm-ord-r' }, 'Ordem:', ord), TS.menuBaixar(baixarItens(itens), 'Baixar a lista'))),
         itens.length ? lst : TS.empty('Nenhum cliente com esses filtros.'), mais);
       if (itens.length) mostrar(); else mais.hidden = true;
     }
     pintar(lista);
     return box;
   }
-  /** um cliente em três linhas: nome e total; visitas, quando veio e cidade; grupo, segmentos e WhatsApp */
+  /** um cliente em três linhas: nome e total; visitas, quando veio e aniversário; etiquetas (máx. 2), pontos e WhatsApp — só o que existe */
   function linhaCliente(r) {
     const c = r.c;
-    const nome = c.nome ? TS.msgWpp.nomeProprio(c.nome) : 'Cliente sem cadastro';
-    const quando = c.ausencia == null ? null : c.ausencia === 0 ? 'hoje' : c.ausencia === 1 ? 'ontem' : `há ${fmt.int(c.ausencia)} dias`;
+    const nome = nomeCli(c);
     const ct = contatoDe(c);
-    const it = h('div', { class: 'lmob-it clm-it', role: 'button', tabindex: 0, 'aria-label': `Abrir a ficha de ${nome}` },
-      h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome', title: nome }, nome), h('span', { class: 'lmob-val' }, fmt.brl0(r.vt))),
+    const cpfCurto = c.cpf && c.cpf.length === 11 ? `${c.cpf.slice(0, 3)}.${c.cpf.slice(3, 6)}…-${c.cpf.slice(9)}` : fmtCPF(c.cpf);
+    const it = h('div', { class: 'lmob-it clm-it', role: 'button', tabindex: 0, 'aria-label': `Abrir a ficha de ${nome || 'cliente sem cadastro'}` },
+      h('div', { class: 'lmob-l1' }, nome ? h('span', { class: 'lmob-nome', title: nome }, nome) : h('i', { class: 'lmob-nome cld-semcad' }, `Sem cadastro · ${cpfCurto}`), h('span', { class: 'lmob-val' }, fmt.brl0(r.vt))),
       h('div', { class: 'lmob-l2' },
-        h('span', null, [`${fmt.int(r.visitas)} ${r.visitas === 1 ? 'visita' : 'visitas'}`, quando, c.aniv ? '🎂 ' + c.aniv : null].filter(Boolean).join(' · ')),
-        c.cidade ? h('span', { title: c.cidade }, c.cidade) : h('span', { class: 'clm-semcid' }, 'sem cidade')),
+        h('span', null, [`${fmt.int(r.visitas)} ${r.visitas === 1 ? 'visita' : 'visitas'}`, quandoTxt(c), c.aniv && c.tags.has('aniv') ? '🎂 ' + c.aniv : null].filter(Boolean).join(' · '))),
       h('div', { class: 'clm-l3' }, h('div', { class: 'clm-tags' },
-        chipRfm(c),
-        ...[...(c.tags || [])].map((t) => h('span', { class: 'cli-tag t-' + t, title: DICA_SEG[t] }, NOMES_SEG[t])),
+        ...etiquetas(c),
         c.fx && c.fx.saldo ? h('span', { class: 'cli-pts' }, `★ ${fmt.int(c.fx.saldo)} pts`) : null,
-        ct && ct.optout ? h('span', { class: 'cli-tag t-optout' }, 'não quer mensagens') : ct && ct.em ? h('span', { class: 'cli-tag t-contato' }, 'contatado ' + fmt.date(ct.em.slice(0, 10))) : null),
-      c.wpp ? linkConversa(c, '● WhatsApp') : h('span', { class: 'clm-sem-wpp' }, 'sem WhatsApp')));
+        ct && ct.optout ? h('span', { class: 'cli-tag t-optout' }, 'não quer mensagens') : ct && ct.em ? h('span', { class: 'cli-tag t-contato' }, 'contatado ' + fmt.date(ct.em.slice(0, 10)).slice(0, 5)) : null),
+      c.wpp && !(ct && ct.optout) ? linkConversa(c, '● WhatsApp') : null));
     const abrir = (e) => { if (e.target.closest('a, button')) return; abrirClientes([c.cpf]); };
     it.addEventListener('click', abrir);
     it.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirClientes([c.cpf]); } });
     return it;
-  }
-  function clienteCard(r) {
-    const db = TS.db, c = r.c;
-    const nome = c.nome || 'Cliente sem cadastro';
-    const card = h('div', { class: 'cli' });
-    const ausTxt = c.ausencia == null ? '—' : c.ausencia === 0 ? 'hoje' : `${fmt.int(c.ausencia)} d`;
-    const head = h('div', { class: 'cli-head', role: 'button', tabindex: 0, 'aria-expanded': 'false' },
-      h('div', { style: { minWidth: 0 } },
-        h('div', { class: 'cli-name', title: nome }, nome),
-        h('div', { class: 'cli-meta' },
-          h('span', null, fmtCPF(c.cpf)), c.empresa ? h('span', { class: 'cli-emp' }, 'empresa') : null,
-          c.idade != null ? h('span', null, `${c.idade} anos`) : null,
-          c.aniv ? h('span', null, '🎂 ' + anivTxt(c)) : null,
-          c.cidade ? h('span', null, c.cidade) : null,
-          c.fx && c.fx.saldo ? h('span', { class: 'cli-pts', title: c.fx.prox != null ? `Saldo no FIXE · ${fmt.int(c.fx.proxPts)} pts vencem em ${fmt.date(TS.dayToIso(c.fx.prox))}` : 'Saldo no FIXE' }, `★ ${fmt.int(c.fx.saldo)} pts`) : null,
-          chipRfm(c),
-          ...[...(c.tags || [])].map((t) => h('span', { class: 'cli-tag t-' + t, title: DICA_SEG[t] }, NOMES_SEG[t])),
-          (() => { const ct = contatoDe(c); return ct && ct.optout ? h('span', { class: 'cli-tag t-optout', title: 'Pediu para não receber mensagens' }, 'não quer mensagens') : ct && ct.em ? h('span', { class: 'cli-tag t-contato', title: `Contatado por ${ct.por || '?'}${ct.motivo ? ' · ' + ct.motivo : ''}` }, 'contatado ' + fmt.date(ct.em.slice(0, 10))) : null; })(),
-          c.wpp ? linkConversa(c, '● WhatsApp') : null)),
-      h('div', { class: 'cli-stat' }, fmt.int(r.visitas), h('small', null, 'visitas')),
-      h('div', { class: 'cli-stat' }, fmt.brl0(r.vt), h('small', null, 'total')),
-      h('div', { class: 'cli-stat hide-sm' }, fmt.brl(r.tkm), h('small', null, 'ticket')),
-      h('div', { class: 'cli-stat hide-sm' }, c.ultima != null ? fmt.date(TS.dayToIso(c.ultima)) : '—', h('small', null, 'última')),
-      h('div', { class: 'cli-stat hide-sm' }, ausTxt, h('small', null, 'sem vir')),
-      h('div', { class: 'cli-caret' }, '›'));
-    const body = h('div', { class: 'cli-body' });
-    let aberto = false;
-    // clicar no cliente abre a mesma janela usada em todo o painel (ficha, contato, cupons e fidelidade)
-    const toggle = () => abrirClientes([c.cpf]);
-    head.addEventListener('click', toggle);
-    head.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
-    card.append(head, body);
-    return card;
   }
   /** ficha, ações, avisos e cupons de um cliente (lista e janela) */
   function corpoCliente(c, r, destaque) {

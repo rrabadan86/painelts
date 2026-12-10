@@ -4673,3 +4673,53 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .hist-r { display: flex; justify-content: space-between; gap: 8px; }
   .hist-r b { text-align: right; }
 }
+
+/* CLI-LISTA-01 — Lista de clientes (mockup aprovado pelo dono em 10/12/2026): Quem contatar, filtros e tabela */
+.clq { margin: 14px 0 4px; }
+.clq-tit { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.clq-cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.clq-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.clq-it { padding: 14px 16px 12px; cursor: pointer; min-width: 0; border-left: 1px solid var(--line); position: relative; }
+.clq-it:first-child { border-left: 0; padding-left: 0; }
+.clq-it:hover .clq-ver { text-decoration: underline; }
+.clq-it.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--gold); border-radius: 2px; }
+.clq-it:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.clq-rot { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.clq-num { font-size: 30px; font-weight: 800; color: var(--dark); line-height: 1.15; margin-top: 4px; }
+.clq-sub { font-size: 13px; color: var(--muted); }
+.clq-ver { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 700; }
+.cld .card-head { align-items: flex-start; }
+.cld-baixar { margin-left: auto; }
+.cld-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 6px; }
+.cld-busca { flex: 1 1 260px; min-width: 0; }
+.cld-sel { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 0 4px 0 10px; height: 38px; background: #fff; font-size: 12px; color: var(--muted); }
+.cld-sel.on { border-color: var(--gold); }
+.cld-sel-in { border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); max-width: 230px; padding: 6px 2px; }
+.cld-chk { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.cld-dica { font-size: 13px; margin: 0 0 10px; }
+.cld-dica .link-btn { font-weight: 700; white-space: nowrap; }
+.cld .cli-list { border-top: 0; }
+.cld-cli { min-width: 0; }
+.cld-nome { display: block; text-transform: uppercase; overflow-wrap: anywhere; }
+.cld-semcad { display: block; color: var(--muted); }
+.cld-cli > small { display: block; }
+.cld-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; }
+.cld-tags .cli-tag { margin: 0; }
+.cl-mais { font-size: 12px; color: var(--muted); font-weight: 700; align-self: center; }
+.cld-sob { display: block; }
+.cld-pts { white-space: normal; }
+.cld-ficha { white-space: nowrap; }
+.cld-rodape { font-size: 13px; margin-top: 10px; }
+.clm .clm-tit { margin: 0; }
+.clm .clm-lista { border: 0; border-radius: 0; padding: 0; background: none; }
+.clm .clm-busca { margin-top: 12px; }
+.clm .lmob-nome.cld-semcad { font-weight: 600; }
+@media (max-width: 860px) {
+  .clq-cols { grid-template-columns: 1fr 1fr; }
+  .clq-it { padding: 12px 10px 10px 0; border-left: 0; border-top: 1px solid var(--line); }
+  .clq-it:nth-child(-n+2) { border-top: 0; }
+  .clq-it:nth-child(even) { padding-left: 12px; border-left: 1px solid var(--line); }
+  .clq-num { font-size: 26px; }
+  .clq-ver { display: none; }
+}
+.clq-num.neg { color: var(--bad); }

@@ -70,7 +70,7 @@ test('CLI-MOB-01: Lista de clientes no celular — busca, folha de Segmento/Grup
   await page.waitForFunction(() => TS.cli && TS.cli.lista && TS.cli.lista.length);
   await page.evaluate(() => { location.hash = '#clilista'; });
   if (!info.project.name.endsWith('celular')) {
-    await expect(page.locator('.cli-segs')).toBeVisible(); // no computador continua a faixa de segmentos e a lista de sempre
+    await expect(page.locator('.cld table.cld-t')).toBeVisible(); // no computador, a tabela (CLI-LISTA-01)
     await expect(page.locator('.clm')).toHaveCount(0);
     expect(erros).toEqual([]);
     return;

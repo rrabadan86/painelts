@@ -69,7 +69,7 @@ TS.DICAS = {
   'Faturamento desses clientes': 'Soma do que os clientes da lista compraram no período.',
   'Visitas por cliente': 'Média de cupons por cliente no período.',
   'Aniversariantes do mês': 'Clientes que fazem aniversário no mês atual.',
-  'Lista de clientes': 'Clientes identificados por CPF com compras no período. Clique num cliente para ver a ficha, os cupons e os itens.',
+  'Lista de clientes': 'Clientes identificados por CPF com compras no período. Em cima, Quem contatar (os números filtram a lista); Segmento e Grupo com a contagem; a ordem é pelo título da coluna. Clique num cliente para ver a ficha, os cupons e os itens.',
   'Faixa etária': 'Clientes por faixa de idade, entre os que têm data de nascimento no cadastro.',
   'Quem leva': 'Produtos que mais aparecem no mesmo cupom do produto buscado, em % dos cupons com ele.',
   'Clientes por mês': 'Clientes novos (primeira compra) e recorrentes (já tinham comprado antes), identificados por CPF. Agrupado pelo período: por dia, por semana ou por mês.',
