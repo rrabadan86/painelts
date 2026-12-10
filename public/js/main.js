@@ -635,7 +635,8 @@
   // com o teclado aberto (campo de texto em foco) a barra sai, para não ficar por cima do que se digita
   const ehCampoTexto = (el) => el && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'range', 'color', 'file'].includes(el.type)));
   document.addEventListener('focusin', (e) => { if (ehCampoTexto(e.target)) document.body.classList.add('bmob-teclado'); });
-  document.addEventListener('focusout', (e) => { if (ehCampoTexto(e.target)) document.body.classList.remove('bmob-teclado'); });
+  // volta um instante depois: o toque que tirou o foco do campo não pode cair na barra que reaparece por baixo do dedo
+  document.addEventListener('focusout', (e) => { if (ehCampoTexto(e.target)) setTimeout(() => { if (!ehCampoTexto(document.activeElement)) document.body.classList.remove('bmob-teclado'); }, 400); });
   function gruposDaBarra() {
     const G = TS.GRUPOS || [];
     if (G.length <= 5) return { barra: G, mais: [] };
@@ -644,7 +645,7 @@
     barra.sort((a, b) => G.indexOf(a) - G.indexOf(b));
     return { barra, mais: G.filter((g) => !barra.includes(g)) };
   }
-  function abrirMais() {
+  function abrirMaisTelas() {
     const { mais } = gruposDaBarra();
     const fundo = h('div', { class: 'cp-modal-bg folha-bg bmob-folha-bg' });
     const fechar = () => fundo.remove();
@@ -676,7 +677,7 @@
     });
     if (mais.length) {
       const on = !naBarra;
-      itens.push(h('button', { type: 'button', id: 'bmobMais', class: 'bmob-it' + (on ? ' on' : ''), 'aria-haspopup': 'dialog', onclick: abrirMais },
+      itens.push(h('button', { type: 'button', id: 'bmobMais', class: 'bmob-it' + (on ? ' on' : ''), 'aria-haspopup': 'dialog', onclick: abrirMaisTelas },
         icone('Mais'), h('span', null, 'Mais')));
     }
     bar.replaceChildren(...itens);

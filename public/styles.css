@@ -4843,14 +4843,15 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .bmob-it.on .nav-ico { background: var(--gold-l); color: var(--dark); }
   .bmob-it:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; border-radius: 10px; }
   body.bmob-teclado .bmob, body.com-camada .bmob { display: none; }
-  body.com-bmob:not(.bmob-teclado) .content { padding-bottom: calc(var(--bmob) + 24px); }
-  body.com-bmob:not(.bmob-teclado):has(.ia-fab) .content { padding-bottom: calc(var(--bmob) + 88px); }
-  body.com-bmob:not(.bmob-teclado) .ia-fab { bottom: calc(var(--bmob) + 12px); }
-  body.com-bmob.com-ped-barra:not(.bmob-teclado) .ia-fab { bottom: calc(var(--bmob) + 84px); }
-  body.com-bmob:not(.bmob-teclado) .ped-barra { bottom: var(--bmob); padding-bottom: 10px; }
-  body.com-bmob:not(.bmob-teclado) :is(.toast, .aviso-versao, .hj-desfazer) { bottom: calc(var(--bmob) + 14px); }
-  body.com-bmob:not(.bmob-teclado) .cp-resumo-fixo { bottom: calc(var(--bmob) + 8px); }
-  body.com-bmob:not(.bmob-teclado) .faixa-homolog { bottom: var(--bmob); }
+  body.com-bmob .content { padding-bottom: calc(var(--bmob) + 24px); }
+  body.com-bmob:has(.ia-fab) .content { padding-bottom: calc(var(--bmob) + 88px); }
+  body.com-bmob .ia-fab { bottom: calc(var(--bmob) + 12px); }
+  body.com-bmob.com-ped-barra .ia-fab { bottom: calc(var(--bmob) + 84px); }
+  body.com-bmob .ia-fab.ia-fab-some { transform: translateY(calc(100% + 24px + var(--bmob))); } /* escondido sai de vez da tela, não fica atrás da barra */
+  body.com-bmob .ped-barra { bottom: var(--bmob); padding-bottom: 10px; }
+  body.com-bmob :is(.toast, .aviso-versao, .hj-desfazer) { bottom: calc(var(--bmob) + 14px); }
+  body.com-bmob .cp-resumo-fixo { bottom: calc(var(--bmob) + 8px); }
+  body.com-bmob .faixa-homolog { bottom: var(--bmob); }
   /* folha "Mais": os outros grupos com as telas deles */
   .bmob-corpo { overflow-y: auto; margin: 0 -4px; padding: 0 4px 4px; }
   .bmob-g + .bmob-g { margin-top: 14px; }
