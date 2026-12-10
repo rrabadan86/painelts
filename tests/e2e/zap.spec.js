@@ -115,10 +115,21 @@ test.describe('robô do WhatsApp', () => {
     await expect(faixa.locator('.heroi-col', { hasText: 'Enviadas hoje' }).locator('.heroi-num')).toContainText('12 de 30');
     // dentro do horário: "próxima mensagem por volta de HH:MM"; quando a próxima cairia depois do horário (ou num dia sem envio), diz quando volta
     await expect(faixa).toContainText(/próxima mensagem por volta de \d\d:\d\d|hoje não sai mais nenhuma .* volta .* às \d\d:\d\d/i);
+    // ZAP-ONTEM-01: a linha "Ontem" com enviadas, puladas e quando parou
+    const ontem = faixa.locator('.zap-ontem');
+    await expect(ontem).toContainText(/Ontem \(\w+ \d\d\/\d\d\): 27 enviadas · 14 puladas · parou das 15:05 às 18:30: sem clientes para enviar/);
+    // CAMP-NAOENV-HEROI-01: o número grande = só as que pedem ação; as de propósito em cinza; o total = "Todas" da aba
     const ne = faixa.locator('.heroi-col', { hasText: 'Não enviadas' });
-    await expect(ne.locator('.heroi-num')).toHaveText(/^\d+$/);
-    await ne.getByRole('button', { name: 'Ver quem e por quê ›' }).click();
+    await expect(ne.locator('.heroi-num')).toHaveText(/^\d+ precisa(m)? de atenção$/);
+    const ver = ne.getByRole('button', { name: /^Ver as \d+ e o porquê ›$/ });
+    await expect.poll(async () => (await page.locator('.cp-visao button[data-val="naoenv"]').innerText()).replace(/\D/g, '')).toBe((await ver.innerText()).replace(/\D/g, ''));
+    const total = +(await ver.innerText()).replace(/\D/g, '');
+    const acao = +(await ne.locator('.heroi-num').innerText()).match(/^\d+/)[0];
+    const segura = await ne.locator('.zap-ne-segura').count() ? +(await ne.locator('.zap-ne-segura').getAttribute('data-n')) : 0;
+    expect(acao + segura).toBe(total);
+    await ver.click();
     await expect(page.locator('.cp-visao [aria-pressed="true"], .cp-visao .on').first()).toContainText('Não enviadas');
+    await expect(page.locator('.cp-ne .seg button[data-val=""]')).toHaveText(`Todas (${total})`);
     await page.locator('.cp-visao').getByText('Campanhas', { exact: true }).click();
     await semVazar(page, faixa);
     // uma campanha de exemplo (fica só na memória do navegador)

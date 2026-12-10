@@ -208,6 +208,48 @@
   TS.zapAbrirJanela = abrirJanela;
   // 2ª passada (23/11/2026): a situação do robô é o "como está" de Campanhas, num cartão-herói — robô (ligado/pausado, conexão,
   // horário), hoje (enviadas de quantas, quando sai a próxima ou quando volta) e, com `naoEnviadas` (() => { n, abrir }), quantos ficaram sem
+  // "Ontem" na faixa (pedido do dono, 10/12/2026; ZAP-ONTEM-01): quantas saíram, quantas foram puladas e por quê, e quando/por que o robô parou
+  const PULO_TXT = { semwpp: 'sem WhatsApp', recebeu: 'já tinham recebido', naoquer: 'não querem mensagens', semcel: 'sem celular válido', outros: 'outros motivos' };
+  const SEM_CURTO = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  function ontemLinha(o) {
+    if (!o || !o.dia) return null;
+    const ontem = new Date(Date.parse(TS.hojeSP() + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+    const dd = `${SEM_CURTO[new Date(o.dia + 'T12:00:00Z').getUTCDay()]} ${o.dia.slice(8, 10)}/${o.dia.slice(5, 7)}`;
+    const rot = o.dia === ontem ? `Ontem (${dd})` : `Último dia com o robô (${dd})`;
+    const par = (p) => `${p.ate ? `das ${p.de} às ${p.ate}` : `desde ${p.de}`}: ${p.texto}`;
+    const partes = [`${fmt.int(o.env)} ${o.env === 1 ? 'enviada' : 'enviadas'}`];
+    if (o.puladas) partes.push(`${fmt.int(o.puladas)} ${o.puladas === 1 ? 'pulada' : 'puladas'}`);
+    const ult = o.paradas && o.paradas.length ? o.paradas[o.paradas.length - 1] : null;
+    if (ult) partes.push(`parou ${par(ult)}`);
+    const pul = Object.entries(o.pul || {}).filter(([, n]) => n).map(([k, n]) => `${fmt.int(n)} ${PULO_TXT[k] || k}`);
+    const dica = [`${rot}: o robô enviou ${fmt.int(o.env)} ${o.env === 1 ? 'mensagem' : 'mensagens'}.`,
+      pul.length ? `Puladas (saíram da fila sem receber): ${pul.join(', ')}. Elas não gastam o máximo do dia; o número sem WhatsApp faz o robô tentar o próximo cliente em 1 a 2 minutos.` : 'Ninguém foi pulado.',
+      o.paradas && o.paradas.length ? 'Paradas no horário de envio: ' + o.paradas.map((p) => par(p) + (p.det ? ` (${p.det})` : '')).join('; ') + '.' : 'Não parou dentro do horário de envio.'].join('\n\n');
+    return h('small', { class: 'muted zap-ontem', 'data-env': String(o.env), 'data-puladas': String(o.puladas || 0) }, h('b', null, rot + ': '), partes.join(' · ') + ' ', TS.dica(dica));
+  }
+
+  // "Não enviadas" do herói (pedido do dono, 10/12/2026; CAMP-NAOENV-HEROI-01): em destaque só as que pedem ação (sem WhatsApp,
+  // sem celular, outros); em cinza as que ficaram de fora de propósito (já recebeu, esperando estoque, não quer). Total = a aba "Todas".
+  const juntar = (pares) => pares.filter(([n]) => n).map(([n, t]) => `${fmt.int(n)} ${t}`).join(', ');
+  function colNaoEnviadas(ne) {
+    const temDet = ne.acao != null;
+    const acao = temDet ? ne.acao : ne.n;
+    const det = temDet ? juntar([[ne.semwpp, 'sem WhatsApp'], [ne.semcel, 'sem celular'], [ne.outros, 'outros']]) : '';
+    const seg = temDet ? juntar([[ne.recebeu, ne.recebeu === 1 ? 'já tinha recebido' : 'já tinham recebido'], [ne.estoque, 'esperando estoque'], [ne.naoquer, ne.naoquer === 1 ? 'não quer' : 'não querem']]) : '';
+    return {
+      rot: 'Não enviadas', num: fmt.int(acao), sub: temDet ? (acao === 1 ? 'precisa de atenção' : 'precisam de atenção') : null, estado: acao ? 'ruim' : null,
+      dica: 'Conta da lista ATUAL de cada campanha (não só de hoje): quem saiu da fila sem receber desde que a lista foi feita. ' +
+        'O número grande são as que pedem ação (sem WhatsApp, sem celular válido e outros motivos): corrija o celular e use "Voltar para a fila". ' +
+        'Em cinza, as que ficaram de fora de propósito e não pedem nada: já tinham recebido mensagem dentro do intervalo da loja, esperam o produto chegar ou não querem mensagens. ' +
+        'Nenhuma delas gasta o máximo do dia. O total é o mesmo da aba "Não enviadas".',
+      linhas: [
+        det ? { el: det, cls: 'zap-ne-acao' } : null,
+        seg ? h('small', { class: 'muted zap-ne-segura', 'data-n': String(ne.segura) }, `${fmt.int(ne.segura)} ${ne.segura === 1 ? 'ficou de fora de propósito' : 'ficaram de fora de propósito'}: ${seg}`) : null,
+        ne.n ? h('button', { type: 'button', class: 'link-btn zh-ver', onclick: ne.abrir }, `Ver as ${fmt.int(ne.n)} e o porquê ›`) : 'Ninguém ficou sem a mensagem.',
+      ],
+    };
+  }
+
   TS.zapFaixa = function (lojaId, temCampanhaRobo, naoEnviadas) {
     const box = h('div', { class: 'zap-faixa', hidden: true });
     let s = null, timer = null;
@@ -252,10 +294,9 @@
             s.rodizio && s.rodizio.campanhas > 1 ? h('small', { class: 'muted zap-rodizio' }, `Rodízio: ${fmt.int(s.rodizio.bloco)} de cada campanha${s.rodizio.vez ? ` · agora: ${s.rodizio.vez}` : ''} `,
               TS.dica(`O robô envia ${s.rodizio.bloco === 1 ? 'uma mensagem' : fmt.int(s.rodizio.bloco) + ' mensagens seguidas'} de uma campanha e passa para a próxima, em ciclo, da mais antiga para a mais nova. Campanha sem ninguém para enviar agora passa a vez. Muda em Configurar → "Rodízio entre campanhas".`)) : null,
             s.fila && s.fila.emConversa ? h('small', { class: 'muted zap-emconversa' }, `${fmt.int(s.fila.emConversa)} ${s.fila.emConversa === 1 ? 'adiado porque está conversando' : 'adiados porque estão conversando'} com a loja `,
-              TS.dica(`O robô não manda mensagem de campanha para quem teve mensagem na conversa do WhatsApp (do cliente ou da loja) nos últimos ${s.cfg && s.cfg.esperaConversa != null ? s.cfg.esperaConversa : 3} dias. Eles continuam na fila e recebem quando a conversa ficar parada esse tempo; o robô segue para os próximos. Muda em Configurar → "Em conversa com a loja".`)) : null] } : null,
-        ne ? { rot: 'Não enviadas', num: fmt.int(ne.n), estado: ne.n ? 'ruim' : null,
-          dica: 'Clientes da lista atual das campanhas que saíram da fila sem receber (sem WhatsApp, já recebeu, sem celular…), quem não quer e quem espera estoque. Toque em "ver quem e por quê" para conferir e voltar para a fila.',
-          linhas: [ne.n ? h('button', { type: 'button', class: 'link-btn zh-ver', onclick: ne.abrir }, 'Ver quem e por quê ›') : 'Ninguém ficou sem a mensagem.'] } : null,
+              TS.dica(`O robô não manda mensagem de campanha para quem teve mensagem na conversa do WhatsApp (do cliente ou da loja) nos últimos ${s.cfg && s.cfg.esperaConversa != null ? s.cfg.esperaConversa : 3} dias. Eles continuam na fila e recebem quando a conversa ficar parada esse tempo; o robô segue para os próximos. Muda em Configurar → "Em conversa com a loja".`)) : null,
+            ontemLinha(s.ontem)] } : null,
+        ne ? colNaoEnviadas(ne) : null,
       ], { extra: h('div', { class: 'zh-pe' }, botoes, erro) });
       heroi.classList.add('zh-heroi');
       box.replaceChildren(...[

@@ -115,9 +115,11 @@
       ['Voltaram', 'Clientes que receberam e compraram dentro do prazo. Toque no número (ou no faturamento) para ver quem voltou: uma linha por cliente, com CPF, campanha recebida, quantos dias depois da mensagem comprou (🛒, verde até 3 dias, amarelo de 4 a 7, azul 8 ou mais), há quantos dias estava sem comprar quando voltou, total e as compras em linha do tempo (mensagem com dia e hora → dias depois → compra com dia, hora, cupom e valor); no topo, em até quantos dias a metade dos clientes comprou e quantos em cada faixa. Tocando no cliente, abre a ficha.'],
       ['Taxa de retorno', 'Voltaram ÷ receberam, só com quem já teve o prazo inteiro. Comparada com quem ficou sem mensagem.'],
       ['Grupo de comparação', 'Nas listas com 50 clientes ou mais, 10% ficam sem mensagem: mostra quanto a mensagem fez diferença.'],
-      ['Não enviadas', 'Quem saiu da fila sem receber, com o motivo (sem WhatsApp, já recebeu, não quer…).'],
+      ['Não enviadas', 'Quem saiu da fila sem receber, da lista atual de cada campanha (não só de hoje), com o motivo. No quadro do robô, o número grande são só as que pedem ação (sem WhatsApp, sem celular, outros); em cinza, as que ficaram de fora de propósito (já recebeu, esperando estoque, não quer). O total é o mesmo da aba.'],
+      ['Ontem (robô)', 'Quantas mensagens o robô mandou no dia anterior, quantos clientes pulou e por quê, e quando parou dentro do horário de envio (sem clientes para enviar, pausado, máximo do dia…).'],
     ], [
       ['O robô manda sozinho?', 'Só nas campanhas marcadas "Enviar pelo robô", no horário e no ritmo das configurações, com as mesmas travas do envio manual.'],
+      ['Cliente sem WhatsApp atrasa o robô?', 'Não: o pulado não gasta o máximo do dia, e depois de um número sem WhatsApp o robô tenta o próximo cliente em 1 a 2 minutos. 5 seguidos pausam o robô para conferir.'],
       ['Compra no mesmo dia do envio conta?', 'Sim, se foi depois da hora em que a mensagem saiu (pela hora da venda no AppNext). Antes da mensagem, ou venda sem hora, não conta.'],
     ]],
     ['conversas', 'Clientes', 'Conversas', 'As conversas do WhatsApp da loja, ligadas aos clientes.', 'Só admin e franqueado', [

@@ -473,6 +473,58 @@ test('ZAP-SEMWPP: um envio que dá certo no meio zera a contagem', async () => {
   assert.strictEqual(ZF.lerEstado('l1').pausa, null);
 });
 
+// ZAP-SEMWPP-RAPIDO-01 (pedido do dono, 10/12/2026): número sem WhatsApp não gasta o intervalo inteiro
+test('ZAP-SEMWPP-RAPIDO-01: depois de um número sem WhatsApp a próxima tentativa vem em 1 a 2 minutos (nunca mais que o mínimo do ritmo)', async () => {
+  assert.strictEqual(ZF.sortearCurto({ min: 420 }, 0, () => 0), 60e3);
+  assert.strictEqual(ZF.sortearCurto({ min: 420 }, 0, () => 0.999999), 120e3);
+  assert.strictEqual(ZF.sortearCurto({ min: 90 }, 0, () => 0.999999), 90e3, 'ritmo mais curto que 2 min: vale o mínimo dele');
+  let k = 0;
+  const zap = roboDeMentira({ resposta: () => (k++ === 0 ? { ok: false, motivo: 'sem_whatsapp' } : { ok: true, idMsg: 'm' }) });
+  await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 });
+  assert.strictEqual(Date.parse(ZF.lerEstado('l1').proximoEm), QUARTA_10H + 60e3, 'não o intervalo inteiro (900 s)');
+  assert.strictEqual((await ZL.passo('l1', QUARTA_10H + 30e3, { zap, rnd: () => 0 })).motivo, 'ritmo');
+  const r = await ZL.passo('l1', QUARTA_10H + 60e3, { zap, rnd: () => 0 });
+  assert.strictEqual(r.enviou, true, 'um minuto depois já tenta o próximo cliente');
+  assert.strictEqual(r.msg.cliente.cpf, CPF[1]);
+  assert.strictEqual(Date.parse(ZF.lerEstado('l1').proximoEm), QUARTA_10H + 60e3 + 900e3, 'depois de um envio, o ritmo normal');
+});
+
+// ZAP-ONTEM-01 (pedido do dono, 10/12/2026): o histórico do dia para a linha "Ontem" da faixa
+test('ZAP-ONTEM-01: o robô guarda quantas saíram, as puladas por motivo e quando parou; no dia seguinte vira "ontem"', async () => {
+  let k = 0;
+  const zap = roboDeMentira({ resposta: () => (k++ === 0 ? { ok: false, motivo: 'sem_whatsapp' } : { ok: true, idMsg: 'm' + k }) });
+  await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 }); // 10:00 sem WhatsApp
+  await ZL.passo('l1', QUARTA_10H + 60e3, { zap, rnd: () => 0 }); // 10:01 envia
+  const gravacoes = ZF.lerEstado('l1').diaLog.marcos.length;
+  await ZL.passo('l1', QUARTA_10H + 90e3, { zap, rnd: () => 0 }); // ritmo: não muda o histórico
+  assert.strictEqual(ZF.lerEstado('l1').diaLog.marcos.length, gravacoes, 'ritmo conta como ativo: não grava de novo');
+  await ZL.passo('l1', QUARTA_10H + 961e3, { zap, rnd: () => 0 }); // 10:16 envia o terceiro
+  const r = await ZL.passo('l1', QUARTA_10H + 2000e3, { zap, rnd: () => 0 }); // 10:33 acabou a lista
+  assert.strictEqual(r.motivo, 'sem_pendentes');
+  assert.strictEqual(ZF.ontemDe(ZF.lerEstado('l1'), QUARTA_10H + 3000e3), null, 'hoje ainda não é "ontem"');
+  const o = ZF.ontemDe(ZF.lerEstado('l1'), QUARTA_10H + DIA);
+  assert.strictEqual(o.dia, '2026-03-04');
+  assert.strictEqual(o.env, 2);
+  assert.deepStrictEqual(o.pul, { semwpp: 1 });
+  assert.strictEqual(o.puladas, 1);
+  assert.deepStrictEqual(o.paradas.map((p) => [p.motivo, p.texto, p.de, p.ate]), [['sem_pendentes', 'sem clientes para enviar', '10:33', null]]);
+  // o dia seguinte começa zerado e o anterior fica guardado
+  await ZL.passo('l1', QUARTA_10H + DIA, { zap, rnd: () => 0 });
+  const e = ZF.lerEstado('l1');
+  assert.strictEqual(e.diaLog.dia, '2026-03-05'); assert.strictEqual(e.ontemLog.dia, '2026-03-04');
+  assert.strictEqual(ZF.ontemDe(e, QUARTA_10H + DIA).env, 2);
+  assert.ok(!JSON.stringify(e.diaLog).includes(CPF[0]) && !JSON.stringify(e.ontemLog).includes(NUM[0]), 'sem cliente nem número');
+});
+
+test('ZAP-ONTEM-01: paradas só dentro do horário de envio; pausa leva o motivo; pulados da fila contam pela categoria da aba', () => {
+  const o = ZF.resumoDia({ dia: '2026-03-04', env: 7, pul: { recebeu: 3, semwpp: 5 }, marcos: [[0, 'fora_janela'], [510, 'ativo'], [600, 'pausado', '5 clientes seguidos sem WhatsApp'], [700, 'ativo'], [845, 'sem_pendentes'], [1110, 'fora_janela']] });
+  assert.strictEqual(o.puladas, 8);
+  assert.deepStrictEqual(o.paradas.map((p) => [p.texto, p.de, p.ate, p.det || null]), [['pausado', '10:00', '11:40', '5 clientes seguidos sem WhatsApp'], ['sem clientes para enviar', '14:05', '18:30', null]]);
+  const M = require('../../public/js/msgwpp');
+  assert.deepStrictEqual(['sem WhatsApp (conferido em 01/03)', 'já recebeu em 02/03/2026', 'mesmo celular de outro cliente que já recebeu', 'sem celular válido', 'mensagem vazia'].map((m) => M.categoriaPulo('x', m)), ['semwpp', 'recebeu', 'recebeu', 'semcel', 'outros']);
+  assert.strictEqual(M.categoriaPulo('o', 'qualquer'), 'naoquer');
+});
+
 test('laço: depois de N falhas seguidas pausa sozinho, avisa na auditoria e não envia mais', async () => {
   const zap = roboDeMentira({ resposta: () => ({ ok: false, motivo: 'falha', erro: 'x' }) });
   let t = QUARTA_10H;
