@@ -54,7 +54,13 @@
         if (taxas.has(db.desc[i])) continue;
         vt += db.vt[i] || 0; qtd += TS.qtdItem(i); vends.add(db.D.vendedor[db.vend[i]]);
       }
-      return { day, vt, qtd, vendedores: [...vends].filter(Boolean).join(', ') };
+      // hora da compra (CAMP-RET-HORA-01): o primeiro db.min[i] do dia do cupom → `em` (instante ISO de Brasília, a mesma conta
+      // do diaDe de campretorno.js). Com ela, a compra no mesmo dia do envio da campanha e depois dele conta como retorno;
+      // sem hora, sem `em` (só vale do dia seguinte em diante). Vale para as notas com CPF e para os cupons do FIXE (cv.itens).
+      let min = null;
+      for (const i of itens) if (db.day[i] === day && db.min && db.min[i] != null && Number.isFinite(db.min[i])) { min = db.min[i]; break; }
+      const em = day != null && min != null && min >= 0 && min < 1440 ? new Date(day * 864e5 + 3 * 3600e3 + min * 6e4).toISOString() : undefined;
+      return { day, vt, qtd, vendedores: [...vends].filter(Boolean).join(', '), ...(em ? { em } : {}) };
     };
     const cupomXml = new Map(); // "lojaId|dia|cupom" → { cpf, k } (cupom com CPF na nota)
     for (const x of db.xml) {
