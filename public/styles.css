@@ -2285,6 +2285,8 @@ body.com-camada .ped-barra { display: none; }
 .cp-voltaram-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cp-voltaram-cab h3 { margin: 0; }
 /* na tabela do computador a coluna é estreita: o valor da compra desce para baixo do texto */
+/* 5 colunas que quebram linha: 180 px cada não cabe na janela com folga (CI com fonte mais larga rolava de lado) */
+.cp-voltaram .t td.wrap { min-width: 140px; }
 .cp-voltaram td .cp-tl-ev { grid-template-columns: 16px minmax(0, 1fr); }
 .cp-voltaram td .cp-tl-ev > b { grid-column: 2; }
 .cp-volt-det summary { cursor: pointer; color: var(--green); font-weight: 600; }
