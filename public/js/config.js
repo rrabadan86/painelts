@@ -1350,10 +1350,10 @@
 
   // ======================= USUÁRIOS =======================
   // Usuários (USU-01…05, mockup aprovado pelo dono em 01/12/2026: "quando o sistema crescer vai ficar ruim de ver"): números que
-  // filtram no topo, abas por perfil com contagem, busca e a lista agrupada por loja (ou lista única). A mesma tela do franqueado,
+  // filtram no topo, abas por perfil com contagem, busca e o filtro de loja. Desde 10/12/2026 (USU-06, mockup aprovado: "fora do
+  // padrão do site"), uma linha por pessoa na tabela padrão, sem as faixas por loja; quem precisa de atenção vem primeiro. A mesma tela do franqueado,
   // com o que o servidor já entrega a ele (só gerentes e vendedores das lojas dele: usuariosVisiveis em src/admin-api.js).
   const PERFIL_PLURAL = { admin: 'Administradores', franqueado: 'Franqueados', gerente: 'Gerentes', vendedor: 'Vendedores' };
-  const ORDEM_PERFIL = { admin: 0, franqueado: 1, gerente: 2, vendedor: 3 };
   /** situação de um usuário (uma conta só para o número de cima, a etiqueta e o filtro) */
   const sitUsu = (u) => (!u.ativo ? 'desativado' : u.expirado ? 'expirado' : u.acessoAte && diasAte(u.acessoAte) <= 7 ? 'vence' : !u.ultimoAcesso ? 'nunca' : 'ativo');
   const FILTRO_SIT = {
@@ -1369,8 +1369,7 @@
     if (aberto) box.append(formUsuario(null));
     const nomeLoja = new Map(est.todasLojas.map((l) => [l.id, l.nome]));
     const curto = (id) => String(nomeLoja.get(id) || id).replace(/^Tea Shop\s+/i, '');
-    const fu = (state.cfgUsuFiltro ||= { perfil: '', sit: '', busca: '', modo: 'loja' });
-    const fechadas = (state.cfgUsuFechadas ||= new Set());
+    const fu = (state.cfgUsuFiltro ||= { perfil: '', sit: '', busca: '', loja: '' });
     const todos = est.usuarios;
     const hoje0 = Date.parse(hojeBR() + 'T00:00:00-03:00');
 
@@ -1399,18 +1398,33 @@
     const norm = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     const passaBusca = (u) => !fu.busca || norm([u.nome, u.vendedor, ...u.lojas.map((l) => (l === '*' ? 'todas' : nomeLoja.get(l) || l))].join(' ')).includes(norm(fu.busca));
     const passaSit = (u) => !fu.sit || FILTRO_SIT[fu.sit].f(u);
-    const base = todos.filter((u) => passaBusca(u) && passaSit(u));
+    // filtro de loja (USU-06): quem vê "todas as lojas" (admin da rede) aparece em qualquer loja
+    if (fu.loja && !est.todasLojas.some((l) => l.id === fu.loja)) fu.loja = '';
+    const passaLoja = (u) => !fu.loja || u.lojas.includes('*') || u.lojas.includes(fu.loja);
+    const base = todos.filter((u) => passaBusca(u) && passaSit(u) && passaLoja(u));
     const perfis = Object.keys(PERFIL_NOME).filter((p) => todos.some((u) => u.perfil === p));
     const abas = TS.segFolha([[`Todos (${base.length})`, '', 'Todos os perfis.'], ...perfis.map((p) => [`${PERFIL_PLURAL[p]} (${base.filter((u) => u.perfil === p).length})`, p, PERFIL_DESC[p]])], fu.perfil, (v) => { fu.perfil = v; pintar(); }, 'Perfil'); // no celular, botão + folha (5 opções)
     abas.classList.add('cfg-usu-abas');
     const variasLojas = est.todasLojas.length > 1;
-    const modo = variasLojas ? fu.modo : 'lista';
-    const segModo = variasLojas ? TS.seg([['por loja', 'loja', 'Um bloco por loja, com o resumo e os alertas dela. Quem tem mais de uma loja aparece em cada uma.'], ['lista única', 'lista', 'Todos numa lista só, por nome.']], modo, (v) => { fu.modo = v; pintar(); }) : null;
+    const lojasOrd = est.todasLojas.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const qtdLoja = (id) => todos.filter((u) => passaBusca(u) && passaSit(u) && (u.lojas.includes('*') || u.lojas.includes(id))).length;
+    const escolherLoja = (v) => { fu.loja = v; pintar(); };
+    let selLoja = null;
+    if (variasLojas && TS.ehCelular() && TS.botaoFolha) {
+      selLoja = TS.botaoFolha({ rotulo: 'Loja', valor: fu.loja ? curto(fu.loja) : 'Todas', ativo: !!fu.loja, cls: 'cfg-usu-loja-f',
+        onclick: () => TS.folha({ titulo: 'Loja', sub: 'Mostrar as pessoas que veem esta loja.', valor: fu.loja,
+          opcoes: [{ v: '', nome: 'Todas as lojas', n: todos.filter((u) => passaBusca(u) && passaSit(u)).length }, ...lojasOrd.map((l) => ({ v: l.id, nome: curto(l.id), n: qtdLoja(l.id) }))], onEscolher: escolherLoja }) });
+    } else if (variasLojas) {
+      selLoja = h('label', { class: 'cfg-usu-loja' }, h('span', { class: 'muted' }, 'Loja'),
+        h('select', { class: 'f-input', 'aria-label': 'Loja', onchange: (e) => escolherLoja(e.target.value) },
+          h('option', { value: '' }, 'Todas'), ...lojasOrd.map((l) => h('option', { value: l.id, selected: fu.loja === l.id || null }, `${curto(l.id)} (${qtdLoja(l.id)})`))),
+        TS.dica('Mostra as pessoas que veem a loja escolhida (o administrador da rede vê todas). Quem tem várias lojas aparece uma vez, com as lojas dele na coluna Lojas.'));
+    }
     const busca = h('input', { type: 'search', class: 'f-input cfg-usu-busca', placeholder: admin ? 'Buscar nome, loja ou vendedor…' : 'Buscar nome ou vendedor…', 'aria-label': 'Buscar usuário', value: fu.busca });
     const listaBox = h('div', { class: 'cfg-usu-lista' });
     busca.addEventListener('input', () => { fu.busca = busca.value; pintarLista(); }); // só a lista: o teclado não fecha
     const chipSit = fu.sit ? h('button', { type: 'button', class: 'chip on cfg-usu-chip', onclick: () => { fu.sit = ''; pintar(); } }, `${FILTRO_SIT[fu.sit].nome} ✕`) : null;
-    const ferramentas = h('div', { class: 'cfg-usu-ferr' }, busca, abas, chipSit, segModo ? h('div', { class: 'cfg-usu-modo' }, h('span', { class: 'muted' }, 'Mostrar:'), segModo) : null);
+    const ferramentas = h('div', { class: 'cfg-usu-ferr' }, busca, abas, selLoja, chipSit);
     const avisoFranq = admin ? null : h('p', { class: 'muted cfg-usu-trava' }, `As pessoas das suas lojas: ${est.todasLojas.map((l) => l.nome).join(', ')}. 🔒 Franqueados, administradores e o prazo de acesso: só o administrador altera.`);
 
     // ---------- a lista ----------
@@ -1432,59 +1446,37 @@
       u.robo ? '🤖 robô do WhatsApp' : '', u.perfil === 'franqueado' && u.conversas === false ? 'sem Conversas' : '',
       u.email ? 'entra com o Google' : '', // GOOGLE-02 (o e-mail inteiro fica só na edição)
     ].filter(Boolean).join(' · ');
+    const precisa = (u) => FILTRO_SIT.atencao.f(u);
     function linha(u, editar) {
-      const lojas = u.lojas.includes('*') ? 'Todas' : u.lojas.map(curto).join(' + ');
-      const tr = h('tr', { class: u.ativo ? '' : 'inativo', 'data-usuario': u.nome },
+      const lojas = u.lojas.includes('*') ? 'Todas as lojas' : u.lojas.map((l) => h('span', { class: 'cfg-usu-lj' }, curto(l)));
+      const abrir = () => { state.cfgEdit = state.cfgEdit === u.nome ? null : u.nome; abertos.delete('novoUser'); pintar(); };
+      const tr = h('tr', { class: [u.ativo ? '' : 'inativo', precisa(u) ? 'cfg-usu-at' : ''].filter(Boolean).join(' ') || null, 'data-usuario': u.nome,
+        onclick: (e) => { if (!e.target.closest('button, a, input, select')) abrir(); } },
         h('td', { class: 'l' }, h('div', { class: 'cfg-usu-nome' }, h('b', null, u.nome), u.nome === est.usuario ? h('span', { class: 'muted' }, ' (você)') : null, ' ', h('span', { class: 'badge p-' + u.perfil }, PERFIL_NOME[u.perfil])),
           detalhe(u) ? h('div', { class: 'muted cfg-telas-resumo' }, detalhe(u)) : null,
           u.perfil === 'vendedor' ? h('div', { class: 'muted cfg-telas-resumo' }, u.vendedor ? `nas vendas: ${u.vendedor}` : h('span', { class: 'neg' }, 'sem o nome nas vendas')) : null),
-        h('td', { class: 'l wrap', 'data-rot': 'Lojas' }, lojas),
+        h('td', { class: 'l wrap cfg-usu-lojas', 'data-rot': 'Lojas' }, lojas),
         h('td', { class: 'l', 'data-rot': 'Último acesso' }, u.ultimoAcesso ? quando(u.ultimoAcesso) : h('span', null, h('span', { class: 'muted' }, 'nunca'), u.criadoEm ? h('div', { class: 'muted cfg-prazo' }, `criado há ${diasDesde(u.criadoEm)} dia(s)`) : null)),
         etiqueta(u),
-        h('td', { class: 'cfg-t-acao' }, h('button', { type: 'button', class: 'btn', onclick: () => { state.cfgEdit = state.cfgEdit === u.nome ? null : u.nome; abertos.delete('novoUser'); pintar(); } }, state.cfgEdit === u.nome ? 'Fechar' : 'Editar')));
+        h('td', { class: 'cfg-t-acao' }, h('button', { type: 'button', class: 'btn cfg-usu-ed', onclick: abrir }, state.cfgEdit === u.nome ? 'Fechar' : 'Editar')));
       return editar && state.cfgEdit === u.nome ? [tr, h('tr', { class: 'cfg-edit-row' }, h('td', { colspan: 5 }, formUsuario(u)))] : [tr];
     }
-    const ordem = (a, b) => (ORDEM_PERFIL[a.perfil] - ORDEM_PERFIL[b.perfil]) || a.nome.localeCompare(b.nome, 'pt-BR');
+    // quem precisa de atenção primeiro (USU-06), depois por nome
+    const ordem = (a, b) => (precisa(b) - precisa(a)) || a.nome.localeCompare(b.nome, 'pt-BR');
     function pintarLista() {
-      const vis = todos.filter((u) => passaBusca(u) && passaSit(u) && (!fu.perfil || u.perfil === fu.perfil));
-      let linhas = [];
-      const editado = new Set();
-      const comEdicao = (u) => { const ed = !editado.has(u.nome); editado.add(u.nome); return linha(u, ed); };
-      if (modo === 'lista') linhas = vis.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).flatMap(comEdicao);
-      else {
-        const grupos = [];
-        const rede = vis.filter((u) => u.lojas.includes('*'));
-        if (rede.length) grupos.push({ id: '*', nome: 'Rede (todas as lojas)', us: rede });
-        for (const l of est.todasLojas.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))) {
-          const us = vis.filter((u) => !u.lojas.includes('*') && u.lojas.includes(l.id));
-          if (us.length) grupos.push({ id: l.id, nome: l.nome, us });
-        }
-        const semLoja = vis.filter((u) => !u.lojas.length);
-        if (semLoja.length) grupos.push({ id: '-', nome: 'Sem loja', us: semLoja });
-        for (const g of grupos) {
-          const pp = Object.keys(PERFIL_NOME).map((p) => [p, g.us.filter((u) => u.perfil === p).length]).filter(([, n]) => n);
-          const resumo = `${g.us.length} ${g.us.length === 1 ? 'pessoa' : 'pessoas'} · ${pp.map(([p, n]) => `${n} ${(n === 1 ? PERFIL_NOME[p] : PERFIL_PLURAL[p]).toLowerCase()}`).join(', ')}`;
-          const gNunca = g.us.filter((u) => sitUsu(u) === 'nunca').length, gVence = g.us.filter((u) => ['vence', 'expirado'].includes(sitUsu(u))).length;
-          const alerta = [gNunca ? `${gNunca} nunca ${gNunca === 1 ? 'entrou' : 'entraram'}` : '', gVence ? `${gVence} com o acesso ${gVence === 1 ? 'vencendo' : 'vencendo'}` : ''].filter(Boolean).join(' · ');
-          const fechada = fechadas.has(g.id) && !fu.busca;
-          linhas.push(h('tr', { class: 'cfg-usu-grupo', 'data-loja': g.id }, h('td', { colspan: 5 },
-            h('button', { type: 'button', class: 'cfg-usu-g-btn', 'aria-expanded': fechada ? 'false' : 'true', onclick: () => { if (fechadas.has(g.id)) fechadas.delete(g.id); else fechadas.add(g.id); pintarLista(); } },
-              h('span', { 'aria-hidden': 'true' }, fechada ? '▸' : '▾'), h('b', null, g.nome), h('span', { class: 'muted' }, resumo), alerta ? h('span', { class: 'badge warn' }, alerta) : null))));
-          if (!fechada) linhas.push(...g.us.slice().sort(ordem).flatMap(comEdicao));
-        }
-      }
+      const vis = todos.filter((u) => passaBusca(u) && passaSit(u) && passaLoja(u) && (!fu.perfil || u.perfil === fu.perfil));
+      const linhas = vis.slice().sort(ordem).flatMap((u) => linha(u, true));
       const vazio = h('tr', null, h('td', { colspan: 5, class: 'l muted t-vazio' }, todos.length ? 'Ninguém com esses filtros.' : 'Nenhum usuário.'));
       const tabela = h('div', { class: 'table-wrap free' }, h('table', { class: 't cfg-t cfg-usu-t' },
         h('thead', null, h('tr', null, [['Pessoa', 'O nome que a pessoa usa para entrar, o perfil (o que ela vê) e, embaixo, as telas do gerente, o robô do WhatsApp ou o nome do vendedor nas vendas.'], ['Lojas', 'As lojas que a pessoa vê no painel.'], ['Último acesso', 'A última vez que a pessoa entrou no painel. "Nunca": ela ainda não entrou — passe o usuário e a senha para ela.'], ['Situação', 'Ativo, nunca entrou, acesso vencendo ou terminado (o prazo), desativado. 🔑 = ainda não criou a própria senha.'], ['', '']].map(([t, d], i) => h('th', { class: i < 4 ? 'l' : '' }, t, d ? TS.dica(d) : null)))),
         h('tbody', null, linhas.length ? linhas : vazio)));
-      const qtd = new Set(vis.map((u) => u.nome)).size;
-      listaBox.replaceChildren(h('div', { class: 'muted cfg-usu-qtd' }, `${fmt.int(qtd)} de ${fmt.int(todos.length)} ${todos.length === 1 ? 'usuário' : 'usuários'}`,
-        modo === 'loja' && est.todasLojas.length > 1 ? h('button', { type: 'button', class: 'link-btn', onclick: () => { const ids = ['*', '-', ...est.todasLojas.map((l) => l.id)]; if (fechadas.size) fechadas.clear(); else ids.forEach((i) => fechadas.add(i)); pintarLista(); } }, fechadas.size ? ' · Abrir todas as lojas' : ' · Recolher todas as lojas') : null), tabela);
+      const nAt = vis.filter(precisa).length;
+      listaBox.replaceChildren(h('div', { class: 'muted cfg-usu-qtd' }, `${fmt.int(vis.length)} de ${fmt.int(todos.length)} ${todos.length === 1 ? 'usuário' : 'usuários'}${nAt ? ` · ${nAt === 1 ? 'quem precisa' : `os ${fmt.int(nAt)} que precisam`} de atenção ${nAt === 1 ? 'aparece' : 'aparecem'} primeiro` : ''}`), tabela);
     }
     pintarLista();
     const legenda = h('details', { class: 'est-como cfg-usu-perfis' }, h('summary', null, 'O que cada perfil vê ▸'),
       h('div', { class: 'cfg-perfis' }, Object.entries(PERFIL_DESC).filter(([p]) => admin || ['gerente', 'vendedor'].includes(p)).map(([p, d]) => h('div', null, h('span', { class: 'badge p-' + p }, PERFIL_NOME[p]), ' ', d))));
-    box.append(heroi, TS.cardWithTools('Pessoas', admin ? 'Agrupadas por loja: toque no nome da loja para recolher.' : 'As pessoas das suas lojas.', btNovo, ferramentas, avisoFranq, listaBox, legenda));
+    box.append(heroi, TS.cardWithTools('Pessoas', admin ? 'Uma linha por pessoa: toque na linha para editar.' : 'As pessoas das suas lojas: toque na linha para editar.', btNovo, ferramentas, avisoFranq, listaBox, legenda));
   }
 
   const dataBr = (iso) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
