@@ -2446,7 +2446,7 @@ body.com-camada .ped-barra { display: none; }
 .vl-dias, .vl-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 /* a linha pequena embaixo do valor quebra (a tabela da Validade não pode rolar para o lado a 1100 px, mesmo com o "📣 Campanha") */
 .vl-tabela .vl-sub, .vl-tabela .vl-dias { white-space: normal; }
-.vl-lote { width: 120px; text-transform: uppercase; padding: 5px 8px; }
+.vl-lote { width: 104px; text-transform: uppercase; padding: 5px 8px; }
 .vl-lote.vl-vazio { border-color: var(--gold); background: #FFFCF2; }
 .vl-val { width: 150px; padding: 4px 8px; }
 .vl-val-box { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
@@ -4804,6 +4804,9 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .fx-pop-per .f-row { display: flex; gap: 8px; }
   .fx-pop-per .f-row input[type=date] { width: 150px; height: 34px; }
   .faixa-homolog { left: var(--lat); }
+  /* recolhido (janelas até 1439 px): margens laterais de 16 px, para as tabelas caberem sem rolar de lado (RD-EST-02 a 1100 px) */
+  body.nav-rec .content { padding-left: 16px; padding-right: 16px; }
+  body.nav-rec .sidebar { padding-left: max(16px, calc((100% - 1360px) / 2 + 16px)); padding-right: max(16px, calc((100% - 1360px) / 2 + 16px)); }
   /* menu recolhido: o seletor de loja fica no começo da linha do caminho */
   .sidebar > .loja-sel { order: 0; flex: none; width: auto; max-width: 240px; }
   body.nav-rec .sidebar > .loja-sel { display: block; }
