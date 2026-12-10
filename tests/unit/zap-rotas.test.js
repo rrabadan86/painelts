@@ -361,6 +361,43 @@ test('RESUMO-08: "Desfazer" depois de abrir o WhatsApp volta a marca de antes �
   assert.ok(!JSON.stringify(aud).includes(cpf), 'CPF só abreviado');
 });
 
+test('CAMP-SEMWPP-MAO-01: "O número não tem WhatsApp" no envio à mão — sai do retorno, desfaz a marca de contatado e o número fica guardado sem WhatsApp', async () => {
+  const cpf = '77711122233', outro = '77711122244', para = '5562977771111';
+  const c = (await (await post('gercli', '/api/campanhas', { loja: 'l1', nome: 'Mão', mensagem: 'Oi, {nome}!', lista: [{ cpf, nome: 'Bia' }, { cpf: outro, nome: 'Rui' }] })).json()).campanha;
+  const rid = c.rodadas[0].id;
+  // envio à mão: o servidor aceita, marca contatado e guarda o número; a fila marca enviada
+  assert.strictEqual((await post('gercli', '/api/contatos', { loja: 'l1', cpf, acao: 'contatado', motivo: 'Campanha: Mão', envio: true, para, campanha: c.id })).status, 200);
+  assert.strictEqual((await post('gercli', `/api/campanhas/${c.id}/marcar`, { loja: 'l1', rodada: rid, cpf, st: 'e' })).status, 200);
+  const lerJ = (n) => { try { return JSON.parse(fs.readFileSync(path.join(tmp, 'l1', n), 'utf8')); } catch { return {}; } };
+  assert.ok(Object.values(lerJ('zap/enviados.json')).some((x) => x.cpf === cpf), 'o envio guardou o número');
+  // pendente não pode; vendedora e sem X-Painel não podem
+  assert.strictEqual((await post('gercli', `/api/campanhas/${c.id}/semwpp`, { loja: 'l1', rodada: rid, cpf: outro, para })).status, 400, 'só enviada');
+  assert.strictEqual((await post('vend1', `/api/campanhas/${c.id}/semwpp`, { loja: 'l1', rodada: rid, cpf, para })).status, 403);
+  assert.strictEqual((await pedir('gercli', `/api/campanhas/${c.id}/semwpp`, { method: 'POST', headers: { 'X-Painel': '' }, body: JSON.stringify({ loja: 'l1', rodada: rid, cpf, para }) })).status, 403);
+  const r = await post('gercli', `/api/campanhas/${c.id}/semwpp`, { loja: 'l1', rodada: rid, cpf, para });
+  assert.strictEqual(r.status, 200);
+  const j = await r.json();
+  assert.strictEqual(j.item.st, 'x');
+  assert.match(j.item.motivo, /WhatsApp/, 'cai em "Sem WhatsApp" na aba Não enviadas');
+  assert.strictEqual(j.contato, null, 'a marca de contatado do envio foi desfeita');
+  assert.strictEqual(lerJ('contatos.json')[cpf], undefined);
+  assert.ok(!Object.values(lerJ('zap/enviados.json')).some((x) => x.cpf === cpf), 'o número saiu do registro de envios');
+  assert.ok(Object.values(lerJ('zap/semwpp.json')).some((x) => x.cpf === cpf), 'o robô não tenta o número');
+  assert.strictEqual((await post('gercli', `/api/campanhas/${c.id}/semwpp`, { loja: 'l1', rodada: rid, cpf, para })).status, 400, 'duas vezes não');
+  // enviada pelo robô: o WhatsApp aceitou, não pode
+  const camps = JSON.parse(fs.readFileSync(path.join(tmp, 'l1', 'campanhas.json'), 'utf8'));
+  const it = camps.find((x) => x.id === c.id).rodadas[0].lista.find((x) => x.cpf === outro);
+  Object.assign(it, { st: 'e', em: new Date().toISOString(), por: 'robô' });
+  fs.writeFileSync(path.join(tmp, 'l1', 'campanhas.json'), JSON.stringify(camps));
+  assert.strictEqual((await post('gercli', `/api/campanhas/${c.id}/semwpp`, { loja: 'l1', rodada: rid, cpf: outro, para })).status, 400);
+  // voltar para a fila esquece a marca
+  assert.strictEqual((await post('gercli', `/api/campanhas/${c.id}/marcar`, { loja: 'l1', rodada: rid, cpf, st: 'p' })).status, 200);
+  assert.ok(!Object.values(lerJ('zap/semwpp.json')).some((x) => x.cpf === cpf));
+  const aud = auditoria().filter((x) => /não tem WhatsApp/.test(x.acao || ''));
+  assert.strictEqual(aud.length, 1);
+  assert.ok(!JSON.stringify(aud).includes(cpf) && !JSON.stringify(aud).includes(para), 'sem CPF nem número completos');
+});
+
 test('apresentação: tudo simulado, nada chega ao robô nem é gravado', async () => {
   chamadas.length = 0;
   const antes = JSON.stringify(estado('l1'));

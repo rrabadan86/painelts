@@ -15,6 +15,7 @@
 
   // ---------- servidor (na apresentação fica só na memória) ----------
   const demo = { lista: [] };
+  const ultimoManual = {}; // por campanha: a última enviada à mão nesta visita (para "O número não tem WhatsApp" logo depois)
   async function api(met, url, corpo) {
     if (TS.demo) return demoApi(met, url, corpo);
     // conexão que cai (celular trocou de aba, internet): espera a página voltar e tenta de novo só a leitura; nunca mostra o
@@ -66,6 +67,7 @@
     if (met === 'PUT' && !m[2]) { const { loja, ...resto } = b; Object.assign(c, resto); const fora = new Set((c.filtros && c.filtros.fora) || []); if (fora.size) for (const r of c.rodadas || []) r.lista = r.lista.filter((x) => !(x.st === 'p' && fora.has(x.cpf))); return { campanha: c }; }
     if (met === 'PUT' && m[2] === 'rodadas') { const r = c.rodadas[0]; const feitos = r.lista.filter((x) => x.st !== 'p'); const ja = new Set(feitos.map((x) => x.cpf)); const novos = b.lista.filter((x) => !ja.has(x.cpf)); r.lista = [...feitos, ...sep(c.id, novos, c.comparar === true, feitos.length + novos.length)]; return { campanha: c }; }
     if (m[2] === 'rodadas') { c.rodadas.unshift({ id: id(), em: agora, lista: sep(c.id, b.lista, c.comparar === true) }); return { campanha: c }; }
+    if (m[2] === 'semwpp') { const it = c.rodadas.find((r) => r.id === b.rodada).lista.find((x) => x.cpf === b.cpf); if (!it || it.st !== 'e' || it.por === 'robô') throw new Error('Só dá para marcar uma mensagem enviada à mão.'); Object.assign(it, { st: 'x', em: agora, por: 'você', motivo: 'Sem WhatsApp (avisado por quem enviou)' }); delete it.v; return { item: { ...it } }; }
     if (m[2] === 'marcar') { const it = c.rodadas.find((r) => r.id === b.rodada).lista.find((x) => x.cpf === b.cpf); it.st = b.st; if (b.st === 'p') { delete it.em; delete it.por; } else { it.em = agora; it.por = 'você'; } return { item: { ...it } }; } // cópia: quem chama limpa o item antes de aplicar a resposta
     if (met === 'DELETE') { demo.lista = demo.lista.filter((x) => x !== c); return { ok: true }; }
     return {};
@@ -1056,6 +1058,25 @@
     const r = camp.rodadas.find((x) => x.id === rodadaId) || camp.rodadas[0];
     const s = resumoRodada(r, camp.janela);
     const repintar = () => abrirCampanha(corpo, lista, camp, r.id, true);
+    // "O número não tem WhatsApp" (CAMP-SEMWPP-MAO-01): quem enviou à mão viu que a mensagem não chegou → sai do retorno,
+    // vai para Não enviadas · Sem WhatsApp, desfaz a marca de contatado desse envio e o robô não tenta o número
+    const semWpp = async (it) => {
+      const c = clienteDe(it.cpf);
+      const ok = await TS.janelaConfirmar('O número não tem WhatsApp?', [
+        h('p', null, h('b', null, it.nome || c.nome || 'Este cliente'), ' ', A().fmtTel(c.celular) || ''),
+        h('p', null, 'A mensagem passa para "Não enviadas · Sem WhatsApp": sai do retorno da campanha ("Quem voltou") e a marca de contatado deste envio é desfeita. Depois de corrigir o celular, "Voltar para a fila".'),
+      ], 'Sim, não tem WhatsApp', 'Cancelar');
+      if (!ok) return;
+      try {
+        const x = await api('POST', `/api/campanhas/${camp.id}/semwpp`, { loja: state.loja, rodada: r.id, cpf: it.cpf, para: c.wpp || '' });
+        for (const k of ['em', 'por', 'motivo', 'liberado', 'v']) delete it[k];
+        Object.assign(it, x.item);
+        if ('contato' in x && TS.cli && TS.cli.contatos) { if (x.contato) TS.cli.contatos[it.cpf] = { ...x.contato, loja: state.loja }; else delete TS.cli.contatos[it.cpf]; }
+        if (ultimoManual[camp.id] && ultimoManual[camp.id].cpf === it.cpf) delete ultimoManual[camp.id];
+      } catch (e) { TS.avisarErro(e); }
+      repintar();
+    };
+    const manualEnviada = (it) => it.st === 'e' && it.por !== 'robô';
     const marcarSt = async (it, st, motivo, v) => {
       const x = await api('POST', `/api/campanhas/${camp.id}/marcar`, { loja: state.loja, rodada: r.id, cpf: it.cpf, st, motivo, v });
       for (const k of ['em', 'por', 'motivo', 'liberado', 'v']) delete it[k];
@@ -1112,13 +1133,17 @@
     const textosAtual = atual ? TS.msgWpp.textosDe(camp, atual) : textos;
     const varAtual = TS.msgWpp.variacaoDaVez(r.lista, textosAtual.length);
     const contaHoje = limiteDia > 0 ? h('span', { class: 'cp-hoje' + (noLimite ? ' fim' : '') }, `Hoje: ${fmt.int(enviadosHoje)} de ${fmt.int(limiteDia)}`) : null;
+    // a última enviada à mão por esta tela: se a mensagem não chegou, dá para avisar logo aqui
+    const ult = ultimoManual[camp.id] && ultimoManual[camp.id].rodada === r.id ? r.lista.find((x) => x.cpf === ultimoManual[camp.id].cpf && manualEnviada(x)) : null;
+    const linhaUlt = ult ? h('div', { class: 'cp-ult' }, h('span', null, '✓ Enviada para ', h('b', null, ult.nome || clienteDe(ult.cpf).nome || 'o cliente'), '. A mensagem não chegou? '),
+      h('button', { type: 'button', class: 'link-btn cp-ult-semwpp', onclick: () => semWpp(ult) }, 'O número não tem WhatsApp')) : null;
     let fila;
     const fora = TS.msgWpp.foraDoPeriodo(camp, TS.hojeSP());
     if (atual && fora) {
       // fora do período da campanha: nada é enviado (o robô também pula)
       fila = TS.card('Fila de envio', `${fmt.int(pend.length)} pendentes`, h('div', { class: 'cp-fim' }, h('b', null, fora === 'antes' ? `A campanha começa em ${fmt.date(camp.inicio)}.` : `A campanha terminou em ${fmt.date(camp.fim)}.`), ' Fora do período nada é enviado. Dá para mudar as datas em "Editar campanha".'));
     } else if (atual && noLimite) {
-      fila = TS.card('Fila de envio', `${fmt.int(pend.length)} pendentes`, h('div', { class: 'cp-fim' }, contaHoje, h('b', null, ' Limite de hoje atingido.'), ` A fila continua amanhã. Dá para mudar o limite em "Editar campanha".`));
+      fila = TS.card('Fila de envio', `${fmt.int(pend.length)} pendentes`, linhaUlt, h('div', { class: 'cp-fim' }, contaHoje, h('b', null, ' Limite de hoje atingido.'), ` A fila continua amanhã. Dá para mudar o limite em "Editar campanha".`));
     } else if (atual) {
       const c = clienteDe(atual.cpf);
       const txt = A().texto(textosAtual[varAtual], c, { ...extras(camp), chaoferta: atual.o || c.chaFavorito || 'chá' });
@@ -1141,10 +1166,11 @@
             }
           }
           await marcarSt(atual, 'e', null, textosAtual.length > 1 ? varAtual : null);
+          ultimoManual[camp.id] = { cpf: atual.cpf, rodada: r.id };
         } catch (err) { TS.avisarErro(err); }
         repintar();
       });
-      fila = TS.card('Fila de envio', `${fmt.int(pend.length)} pendentes${textosAtual.length > 1 ? ` · variação ${varAtual + 1} de ${textosAtual.length}` : atual.m ? ` · motivo: ${NOME_MOTIVO[atual.m] || atual.m}` : ''} · toque, confira a mensagem e envie pelo WhatsApp da loja`, contaHoje,
+      fila = TS.card('Fila de envio', `${fmt.int(pend.length)} pendentes${textosAtual.length > 1 ? ` · variação ${varAtual + 1} de ${textosAtual.length}` : atual.m ? ` · motivo: ${NOME_MOTIVO[atual.m] || atual.m}` : ''} · toque, confira a mensagem e envie pelo WhatsApp da loja`, contaHoje, linhaUlt,
         h('div', { class: 'cp-fila' },
           h('div', { class: 'cp-fila-cli' },
             h('div', { class: 'cj-nome' }, c.nome || 'Cliente'),
@@ -1160,7 +1186,7 @@
             h('button', { type: 'button', class: 'btn danger-txt', onclick: async () => { if (!confirm(`${c.nome || 'Este cliente'} não quer receber mensagens?`)) return; await marcarSt(atual, 'o').catch(() => {}); if (!TS.demo) await A().marcar(c, 'optout').catch(() => {}); repintar(); } }, 'Não quer mensagens'))));
     } else {
       fila = esperandoEstoque.size ? TS.card('Fila de envio', null, h('div', { class: 'cp-fim' }, h('b', null, 'Só faltam clientes esperando estoque.'), ' Eles entram na fila quando chegar a nota de entrada do produto.'))
-        : TS.card('Fila de envio', null, h('div', { class: 'cp-fim' }, h('b', null, '✓ Todas as mensagens desta lista foram enviadas.'), ` O retorno é medido do dia seguinte até ${camp.janela} dias depois de cada envio.`));
+        : TS.card('Fila de envio', null, linhaUlt, h('div', { class: 'cp-fim' }, h('b', null, '✓ Todas as mensagens desta lista foram enviadas.'), ` O retorno é medido do dia seguinte até ${camp.janela} dias depois de cada envio.`));
     }
     // lista com situação e retorno
     const ST = { p: ['Pendente', ''], e: ['Enviada', 'ok'], o: ['Não quer', 'neg'], x: ['Pulada', ''], c: ['Comparação (sem mensagem)', ''] };
@@ -1174,7 +1200,8 @@
         { key: 'cel', label: 'Celular', align: 'l' },
         { key: 'st', label: 'Situação', align: 'l', title: 'Pendente, Enviada (com a data e quem enviou: 🤖 robô = enviada pelo robô do WhatsApp), Pulada (com o motivo), Não quer mensagens ou Comparação (sorteado para ficar sem mensagem: serve para medir o efeito da campanha).', render: (x) => h('span', { class: 'cp-st ' + ST[x.st][1] }, x.st === 'p' && esperandoEstoque.has(x.cpf) ? `Esperando estoque (${esperandoEstoque.get(x.cpf)})` : ST[x.st][0], x.em != null && x.st !== 'c' ? h('small', null, ` ${d(x.em)}${x.por ? ' · ' + (x.por === 'robô' ? '🤖 robô' : x.por) : ''}`) : null, x.it.motivo ? h('small', { class: 'cp-motivo' }, x.it.motivo) : null, x.it.m ? h('small', { class: 'cp-motivo' }, NOME_MOTIVO[x.it.m] || x.it.m) : null), sortVal: (x) => ({ e: 3, x: 2, o: 1, c: 4, p: 0 })[x.st] },
         { key: 'voltou', label: `Voltou em ${camp.janela} dias`, align: 'l', title: `Comprou (cupom com CPF) do dia seguinte ao envio até ${camp.janela} dias depois. No grupo de comparação o prazo conta do dia em que a lista foi criada. "ainda no prazo" = pode voltar.`, render: (x) => (!x.ret ? '—' : x.ret.voltou ? h('span', { class: 'cp-st ok' }, `Sim · ${d(x.ret.primeira)} · ${fmt.brl0(x.ret.vt)}`) : x.ret.aberto ? h('span', { class: 'muted' }, 'ainda no prazo') : h('span', { class: 'muted' }, 'não')) },
-        { key: 'acao', label: '', align: 'l', render: (x) => (x.st !== 'p' && x.st !== 'c' ? h('button', { type: 'button', class: 'link-btn', onclick: async (e) => { e.stopPropagation(); await marcarSt(x.it, 'p', x.it.motivo ? 'liberado' : null).catch((er) => alert(er.message)); repintar(); } }, 'voltar para a fila') : null), sortVal: () => 0 },
+        { key: 'acao', label: '', align: 'l', render: (x) => (manualEnviada(x.it) ? h('span', { class: 'cp-acao-l' }, h('button', { type: 'button', class: 'link-btn cp-semwpp', title: 'A mensagem enviada à mão não chegou porque o número não tem WhatsApp: sai do retorno e vai para Não enviadas · Sem WhatsApp.', onclick: (e) => { e.stopPropagation(); semWpp(x.it); } }, 'não tem WhatsApp'), h('button', { type: 'button', class: 'link-btn', onclick: async (e) => { e.stopPropagation(); await marcarSt(x.it, 'p', null).catch((er) => alert(er.message)); repintar(); } }, 'voltar para a fila'))
+          : x.st !== 'p' && x.st !== 'c' ? h('button', { type: 'button', class: 'link-btn', onclick: async (e) => { e.stopPropagation(); await marcarSt(x.it, 'p', x.it.motivo ? 'liberado' : null).catch((er) => alert(er.message)); repintar(); } }, 'voltar para a fila') : null), sortVal: () => 0 },
       ],
       rows: linhas.map((x) => ({ ...x, cpfTxt: A().fmtCPF(x.cpf) + ' ' + x.cpf })), search: 'Buscar por nome, CPF ou celular', searchKeys: ['nome', 'cpfTxt', 'cel'], sortKey: 'st', sortDir: 'asc', rowClass: (x) => (x.st === 'e' ? 'cp-enviada' : null), onRowClick: (x) => A().abrirClientes([x.cpf]),
     });

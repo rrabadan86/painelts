@@ -576,6 +576,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | QUAL-CAD-05 | O quadro só aparece para admin e franqueado (decisão do dono, 27/11/2026); gerente com a tela Clientes não vê | `public/js/clientes.js` | `qualidade-cadastro.spec` (apresentação = admin); `etapa5-escala-clientes.test.js` | ✅ |
 | LMOB-CLIQUE-01 | Linha do celular (`linhaMob`) não tem `onclick` próprio quando a tabela tem `onRowClick`: os dois juntos abriam e fechavam no mesmo toque (visto na Qualidade do cadastro e no Banco de horas, 27/11/2026) | `public/js/qualidadecad.js`, `public/js/bancohoras.js` | `qualidade-cadastro.spec` (celular abre a lista) | ✅ |
 | CAMP-NAOENV | Clientes → Campanhas, aba "Não enviadas" (pedido do dono, 22/11/2026): quem saiu da fila sem receber (puladas e não quer) e quem espera estoque, da lista atual de cada campanha, com o motivo, filtro por motivo e campanha, busca, "Voltar para a fila" (mesma rota da campanha) e "Ver cliente"; cada campanha mostra o número de não enviadas, que abre a aba filtrada | `campanhas.js` (`naoEnviadasDe`, `motivoNE`, `pintarNaoEnviadas`, `faltaEstoqueDe`, `semearDemo`) | `campanhas-naoenv.spec` CAMP-NAOENV | ✅ |
+| CAMP-SEMWPP-MAO-01 | "O número não tem WhatsApp" no envio à mão (pedido do dono, 10/12/2026): logo depois de enviar (linha `.cp-ult` na fila) e em cada linha enviada à mão da lista (`.cp-semwpp`), com confirmação; a enviada vira "Pulada · Sem WhatsApp (avisado por quem enviou)" (fora do retorno e de "Quem voltou", entra em Não enviadas · Sem WhatsApp), a marca de contatado desse envio é desfeita (volta a de antes), o número sai do registro de envios e fica guardado como sem WhatsApp (o robô não tenta; "Voltar para a fila" esquece); só envio à mão (o robô só marca enviada quando o WhatsApp aceitou); auditado sem CPF nem número completos | `server.js` (`POST /api/campanhas/:id/semwpp`), `src/campanhas.js` (`marcarSemWpp`), `src/zapfila.js` (`desfazerEnvioNumero`), `campanhas.js` (`semWpp`, `ultimoManual`) | `zap-rotas.test` CAMP-SEMWPP-MAO-01, `campanhas-semwpp.spec` | ✅ |
 | CAMP-NAOENV-HEROI-01 | "Não enviadas" no herói do robô (pedido do dono, 10/12/2026: "nem começou o envio e já tem 61"): o número grande são só as que pedem ação (sem WhatsApp, sem celular, outros); em cinza as que ficaram de fora de propósito (já recebeu, esperando estoque, não quer); o total ("Ver as N e o porquê") e a aba de cima "Não enviadas (N)" = "Todas" da aba, com quem espera estoque; o ⓘ diz que conta a lista atual de cada campanha, não só hoje | `campanhas.js` (`contasNE`, `estoqueNE`, `contarEstoqueNE`), `zap.js` (`colNaoEnviadas`) | `zap.spec` ZAP-LIGAR (ação + de propósito = total = Todas) | ✅ |
 | CLI-TEL | Clientes → filtro "Telefone" (pedido do dono, 22/11/2026): acha o cliente pelo celular inteiro ou por parte dele, com ou sem o 55 e com ou sem o 9 da frente do celular; aparece como etiqueta "Telefone" na faixa de filtros e sai no "Limpar" | `clientes.js` (`telBusca`, `telConfere`, `filtrosClientes`); `core.js`/`pages.js` (`state.cli.tel`); `main.js` (etiqueta) | `cli-telefone.spec` CLI-TEL | ✅ |
 | ZAP-9DIG | O mesmo celular com e sem o 9º dígito é um número só (pedido do dono): "parar" respondido de conta antiga sem o 9 trava o cliente com o 9 no cadastro; "já recebeu" e o dono do número também; registros guardados das duas formas são juntados | `zapfila.js` (`foneChave`, `porChave`, `decidir`, `ligarNumeroAoCliente`, `voltouAAceitar`); `zaplaco.js` (`lerOptouts`, `enviados`) | `zapfila.test` ZAP-9DIG | ✅ |
@@ -990,11 +991,11 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 65 | 65 | 0 | 0 |
 | Vendas e métricas (VEN) | 34 | 34 | 0 | 0 |
-| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 99 | 96 | 3 | 0 |
+| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 100 | 97 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 71 | 70 | 1 | 0 |
-| **Total** | **658** | **642 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **659** | **643 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

@@ -120,6 +120,7 @@
     ], [
       ['O robô manda sozinho?', 'Só nas campanhas marcadas "Enviar pelo robô", no horário e no ritmo das configurações, com as mesmas travas do envio manual.'],
       ['Cliente sem WhatsApp atrasa o robô?', 'Não: o pulado não gasta o máximo do dia, e depois de um número sem WhatsApp o robô tenta o próximo cliente em 1 a 2 minutos. 5 seguidos pausam o robô para conferir.'],
+      ['Mandei à mão e o número não tinha WhatsApp. Conta no retorno?', 'Não, se você avisar: logo depois de enviar aparece "O número não tem WhatsApp" (e na lista da campanha, em cada enviada à mão, "não tem WhatsApp"). A mensagem passa para Não enviadas · Sem WhatsApp, sai de "Quem voltou" e a marca de contatado é desfeita. Sem o aviso, o painel não tem como saber.'],
       ['Compra no mesmo dia do envio conta?', 'Sim, se foi depois da hora em que a mensagem saiu (pela hora da venda no AppNext). Antes da mensagem, ou venda sem hora, não conta.'],
     ]],
     ['conversas', 'Clientes', 'Conversas', 'As conversas do WhatsApp da loja, ligadas aos clientes.', 'Só admin e franqueado', [
