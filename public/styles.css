@@ -4804,5 +4804,9 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .fx-pop-per .f-row { display: flex; gap: 8px; }
   .fx-pop-per .f-row input[type=date] { width: 150px; height: 34px; }
   .faixa-homolog { left: var(--lat); }
+  /* menu recolhido: o seletor de loja fica no começo da linha do caminho */
+  .sidebar > .loja-sel { order: 0; flex: none; width: auto; max-width: 240px; }
+  body.nav-rec .sidebar > .loja-sel { display: block; }
+  body.nav-rec .sidebar > .loja-sel[hidden] { display: none; }
 }
 @media print { .layout, .demo-bar { margin-left: 0 !important; } }

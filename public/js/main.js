@@ -635,6 +635,9 @@
     try { pref = localStorage.getItem(chaveRec); } catch { /* navegação privada */ }
     const rec = pref === null ? mqEstreito.matches : pref === '1';
     document.body.classList.toggle('nav-rec', rec);
+    // recolhido, o seletor de loja não cabe na coluna: vai para a linha do caminho (o mesmo elemento, com os mesmos eventos)
+    const sel = document.getElementById('lojaSel'), cam = document.getElementById('caminho'), pe = document.querySelector('.topbar-right');
+    if (sel && cam && pe) { const noAlto = rec && !mqGaveta.matches; if (noAlto && sel.parentNode !== cam.parentNode) cam.before(sel); else if (!noAlto && sel.parentNode !== pe) pe.prepend(sel); }
     const b = document.getElementById('btnRecolher');
     if (b) { const t = rec ? 'Abrir o menu' : 'Recolher o menu'; b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-expanded', String(!rec)); }
     TS.medirFixos && TS.medirFixos();
@@ -645,6 +648,7 @@
     aplicarRecolhido();
   });
   mqEstreito.addEventListener('change', aplicarRecolhido);
+  mqGaveta.addEventListener('change', aplicarRecolhido);
   aplicarRecolhido();
   /** submenu do grupo da tela (quando o grupo tem mais de uma tela) */
   TS.subGrupo = (atual) => {
