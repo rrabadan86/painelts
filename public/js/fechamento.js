@@ -52,6 +52,12 @@
       document.getElementById('impressao')?.remove();
       const sec = h('section', { class: 'imp-pag imp-fech' });
       sec.innerHTML = atual.html;
+      if (TS.pdfComoArquivo && TS.pdfComoArquivo() && TS.pdfArquivo) { // PDF-ARQ-02: no celular, o arquivo
+        // o e-mail do fechamento tem ~620 px: a folha fica com essa largura e o que passar de uma folha continua na seguinte
+        sec.classList.add('prt-pag'); sec.style.width = '640px';
+        TS.pdfArquivo([sec], ['fechamento-do-dia', atual.dia || dataIn.value, TS.slugPdf(TS.lojaTopoTxt())].filter(Boolean).join('-') + '.pdf', { janela: 640, fatiar: true });
+        return;
+      }
       const imp = h('div', { id: 'impressao' }, sec);
       document.body.append(imp);
       document.body.classList.add('imprimindo', 'imprimindo-doc');

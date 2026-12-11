@@ -201,11 +201,12 @@
   // A tabela encolhe para caber na largura (nunca corta coluna); linhas, gráficos e cartões não se partem entre páginas,
   // e o cabeçalho da tabela se repete em cada página.
   const LARG = { portrait: 718, landscape: 1047 }; // A4 menos 10 mm de margem de cada lado, em px (96 dpi)
-  TS.imprimir = function (card) {
+  TS.imprimir = function (card, opts = {}) {
     document.getElementById('area-impressao')?.remove();
     document.getElementById('pagina-impressao')?.remove();
     const wraps = [...card.querySelectorAll('.table-wrap')];
-    wraps.forEach((t) => t._tudo && t._tudo(true));
+    const arquivo = !!(TS.pdfComoArquivo && TS.pdfComoArquivo() && TS.pdfArquivo); // PDF-ARQ-02: no celular, o arquivo
+    wraps.forEach((t) => t._tudo && t._tudo(true, arquivo));
     const copia = card.cloneNode(true);
     wraps.forEach((t) => t._tudo && t._tudo(false));
     // gráficos viram imagem (o canvas copiado vem em branco)
@@ -219,7 +220,7 @@
     });
     // o que é de tela sai; campos viram texto
     copia.querySelectorAll('details').forEach((d) => { if (d.querySelector(':scope > summary.btn')) d.remove(); else d.open = true; }); // menus (Limpar ▾) saem
-    copia.querySelectorAll('.col-sec').forEach((el) => el.remove()); // só as colunas principais
+    copia.querySelectorAll('.col-sec, .tab-ord-w').forEach((el) => el.remove()); // só as colunas principais (e sem o "Ordenar" do celular)
     copia.querySelectorAll('.exp-btn, .exp-fechar, .dica-i, .pager, input[type=search], .seg button:not(.on), .ped-ab, button.chip, button.btn, .est-cl-sel').forEach((el) => el.remove());
     copia.querySelectorAll('select').forEach((el) => el.replaceWith(h('span', { class: 'prt-campo' }, el.selectedOptions[0] ? el.selectedOptions[0].textContent : '')));
     copia.querySelectorAll('input').forEach((el) => {
@@ -246,6 +247,17 @@
     area.classList.remove('prt-medindo');
     const orient = copia.querySelector('.prt-graf') || larg > LARG.portrait ? 'landscape' : 'portrait';
     const cabe = LARG[orient] - 4;
+    if (arquivo) {
+      // PDF-ARQ-02: no celular, o arquivo. A tabela larga não encolhe com zoom (o gerador não entende): a página fica mais larga
+      // e a folha inteira é reduzida para caber; quadro comprido vira várias folhas, cortando entre as linhas.
+      area.remove();
+      const larguraPag = Math.max(LARG[orient], larg + 4);
+      const pag = h('section', { class: 'imp-pag prt-pag' }, ...area.childNodes);
+      pag.style.width = larguraPag + 'px';
+      const nome = opts.nome || ['tea-shop', TS.slugPdf(tela), TS.slugPdf(loja), TS.hojeSP ? TS.hojeSP() : ''].filter(Boolean).join('-') + '.pdf';
+      TS.pdfArquivo([pag], nome, { janela: larguraPag, paisagem: orient === 'landscape', fatiar: true });
+      return;
+    }
     tabs.forEach((t, k) => { const w = largs[k] || larg; if (w > cabe) t.style.zoom = String(Math.max(0.3, cabe / w)); });
     const pagina = h('style', { id: 'pagina-impressao' }, `@page { size: A4 ${orient}; margin: 10mm; }`);
     document.head.append(pagina);
@@ -684,8 +696,11 @@
           h('button', { class: 'btn', type: 'button', disabled: page >= pages - 1 || null, onclick: () => { page++; paint(); } }, 'Próxima ›'));
       }
     }
+    let modoPc = false; // PDF-ARQ-02: o arquivo do celular copia a tabela como no computador (tw._tudo(true, true))
     function paint() {
-      if (LMOB) { paintLista(); return; }
+      if (LMOB && !modoPc) { paintLista(); return; }
+      const MOBp = MOB && !modoPc;
+      tbl.classList.toggle('t-mob', MOBp);
       tbl.textContent = '';
       const thead = h('thead'), trh = h('tr');
       cols.forEach((c) => {
@@ -715,8 +730,8 @@
           const extra = c.cls ? c.cls(row) : '';
           const content = c.render ? c.render(row) : (c.fmt ? c.fmt(v, row) : (v ?? ''));
           // celular: o rótulo do cartão vem do CSS (data-l); com explicação, vira um rótulo de verdade com o ⓘ
-          const comDica = MOB && c.title && rotulo(c) && c !== cols[0];
-          tr.append(h('td', { class: [c.align === 'l' ? 'l' : '', c.sticky ? 'sticky-col' : '', c.wrap ? 'wrap' : '', extra, comDica ? 'com-dica' : ''].join(' ') + sec(c) + (MOB && c === cols[0] ? ' mob-tit' : ''), 'data-l': MOB ? rotulo(c) : null },
+          const comDica = MOBp && c.title && rotulo(c) && c !== cols[0];
+          tr.append(h('td', { class: [c.align === 'l' ? 'l' : '', c.sticky ? 'sticky-col' : '', c.wrap ? 'wrap' : '', extra, comDica ? 'com-dica' : ''].join(' ') + sec(c) + (MOBp && c === cols[0] ? ' mob-tit' : ''), 'data-l': MOBp ? rotulo(c) : null },
             comDica ? h('span', { class: 'mob-rot' }, rotulo(c), TS.dica(c.title)) : null, content));
         });
         tb.append(tr);
@@ -727,7 +742,7 @@
         const tf = h('tfoot'), tr = h('tr');
         cols.forEach((c, j) => {
           const v = total[c.key];
-          tr.append(h('td', { class: [c.align === 'l' ? 'l' : '', c.sticky ? 'sticky-col' : ''].join(' ') + sec(c) + (MOB && j === 0 ? ' mob-tit' : ''), 'data-l': MOB && v != null && j ? rotulo(c) : null }, j === 0 && v == null ? 'Total' : (v == null ? '' : (c.fmt ? c.fmt(v, total) : v))));
+          tr.append(h('td', { class: [c.align === 'l' ? 'l' : '', c.sticky ? 'sticky-col' : ''].join(' ') + sec(c) + (MOBp && j === 0 ? ' mob-tit' : ''), 'data-l': MOBp && v != null && j ? rotulo(c) : null }, j === 0 && v == null ? 'Total' : (v == null ? '' : (c.fmt ? c.fmt(v, total) : v))));
         });
         tf.append(tr); tbl.append(tf);
       }
@@ -743,9 +758,18 @@
     const NF = (n) => fmt.int(n);
     // impressão: mostra todas as linhas (sem páginas) enquanto copia a tabela, depois volta
     let psGuardado = null;
-    tw._tudo = (on) => {
-      if (on) { if (!pageSize) return; psGuardado = pageSize; pageSize = 0; paint(); }
-      else if (psGuardado) { pageSize = psGuardado; psGuardado = null; paint(); }
+    tw._tudo = (on, pc) => {
+      if (on) {
+        const trocaPc = !!pc && (MOB || LMOB);
+        if (!pageSize && !trocaPc) return;
+        if (pageSize) { psGuardado = pageSize; pageSize = 0; }
+        if (trocaPc) { modoPc = true; if (LMOB) { tw.replaceChildren(tbl); tw.classList.remove('lmob-w'); } }
+        paint();
+      } else if (psGuardado || modoPc) {
+        if (psGuardado) { pageSize = psGuardado; psGuardado = null; }
+        if (modoPc) { modoPc = false; if (LMOB) { tw.replaceChildren(lista); tw.classList.add('lmob-w'); } }
+        paint();
+      }
     };
     paint();
     if (fProd) wrap.append(h('div', { class: 'tab-fprod' }, `Só produtos com “${TS.state.f.produto}” (filtro Produto contém) · `, h('button', { type: 'button', class: 'link-btn', onclick: () => { TS.state.f.produto = ''; document.querySelectorAll('.sidebar input[type=search]').forEach((i) => { if (i.placeholder === 'Ex.: earl grey') i.value = ''; }); TS.render(); } }, 'tirar o filtro')));

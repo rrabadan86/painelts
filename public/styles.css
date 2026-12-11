@@ -4910,3 +4910,17 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .mes-tools select { flex: 1 1 100%; width: 100%; }
   .mes-tools .btn { flex: 1 1 0; min-width: 130px; justify-content: center; }
 }
+/* PDF-ARQ-02: o 🖨 dos quadros (e o orçamento) gerado como arquivo no celular — as mesmas regras do @media print de #area-impressao */
+.imp-render .prt-pag { min-height: 0; padding: 0; color: #1d2a22; font-size: 12px; }
+.imp-render .prt-pag::after { content: none; }
+.imp-render .prt-pag .card { box-shadow: none; border: none; padding: 0; margin: 0; background: #fff; max-width: none; }
+.imp-render .prt-pag .card-head { display: block; }
+.imp-render .prt-pag .table-wrap { max-height: none; overflow: visible; border: none; }
+.imp-render .prt-pag table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.imp-render .prt-pag th, .imp-render .prt-pag td { position: static; padding: 3px 5px; }
+.imp-render .prt-pag th .arrow { display: none; }
+.imp-render .prt-pag .chart-box { height: auto; }
+.imp-render .prt-pag .prt-graf { display: block; width: 100%; height: auto; margin: 6px 0; }
+.imp-render .prt-pag td.wrap, .imp-render .prt-pag th.wrap { max-width: 260px; white-space: normal; }
+/* fechamento do dia como arquivo: a tabela do servidor ocupa a folha, como na impressão */
+.imp-render .imp-fech table { width: 100%; font-size: 11pt; }

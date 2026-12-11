@@ -148,6 +148,7 @@ const NOVIDADES = [
   { id: '2026-12-11-menu-loja', data: '2026-12-11', titulo: 'Menu: a loja no alto e o pé arrumado', texto: 'No computador, com o menu aberto, a escolha da loja fica logo abaixo do nome Tea Shop, acima do Início. Embaixo, a hora da atualização e os botões ✨, ☁ e ⬆ ficam numa linha só, com o seu nome embaixo.', para: ['admin', 'franqueado', 'gerente', 'vendedor'] },
   { id: '2026-12-11-valor-comparacao', data: '2026-12-11', titulo: 'Vendas: o valor de antes na comparação', texto: 'No Resumo e nos Comparativos, passe o mouse ou toque no % da comparação ("+76,6% vs. qui 03/12"): aparece quanto foi naquele dia, quanto é agora e a diferença.', para: ['admin', 'franqueado', 'gerente'], tela: 'resumo' },
   { id: '2026-12-11-escala-pdf-celular', data: '2026-12-11', titulo: 'Escala em PDF pelo celular', texto: 'No celular (iPhone também), "Exportar PDF" da Escala do mês agora gera o arquivo: toque em "Abrir o PDF" para salvar, imprimir ou mandar pelo WhatsApp.', para: ['admin', 'franqueado', 'gerente'], tela: 'mapa' },
+  { id: '2026-12-11-pdfs-celular', data: '2026-12-11', titulo: 'Todos os PDFs pelo celular', texto: 'No celular, o 🖨 Imprimir dos quadros, o fechamento do dia, o fechamento do mês e o orçamento também geram o arquivo PDF: espere "Gerando o PDF…" e toque em "Abrir o PDF" para salvar, imprimir ou mandar.', para: ['admin', 'franqueado', 'gerente', 'vendedor'] },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;
