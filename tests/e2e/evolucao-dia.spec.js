@@ -64,13 +64,17 @@ test('EVO-DIA-01: o selo do dia é o % da meta do dia (a conta do Início) e abr
 test('EVO-DIA-01: abrir o dia mostra as vendedoras com o % da parte delas', async ({ page }, info) => {
   await abrir(page);
   await diaADia(page, 'mes');
-  if (info.project.name.endsWith('celular')) {
-    await page.locator('#cp-evol .evd .evm-mes').first().click();
-    await expect(page.locator('#cp-evol .evd .evm-sub').first()).toBeVisible();
-    await expect(page.locator('#cp-evol .evd .evm-mini')).toContainText('TKM');
-  } else {
-    await page.locator('#cp-evol table.evd tbody tr.lv0 .tree-btn').first().click();
-    await expect(page.locator('#cp-evol table.evd tbody tr.lv1').first()).toBeVisible();
+  // o 1º dia da lista é hoje: de manhã (a apresentação segue o relógio) ainda não tem venda de ninguém e não abre vendedora
+  // (falhou no GitHub às 08:45 de 11/12/2026). Abre os dias de cima para baixo até achar um com a parte da vendedora.
+  const celular = info.project.name.endsWith('celular');
+  const dias = celular ? page.locator('#cp-evol .evd .evm-mes') : page.locator('#cp-evol table.evd tbody tr.lv0 .tree-btn');
+  for (let k = 0; k < 3; k++) {
+    await dias.nth(k).click();
+    if (celular) {
+      await expect(page.locator('#cp-evol .evd .evm-sub').first()).toBeVisible();
+      await expect(page.locator('#cp-evol .evd .evm-mini').first()).toContainText('TKM');
+    }
+    if (await page.locator('#cp-evol [data-meta-parte]').count()) break;
   }
   await expect(page.locator('#cp-evol [data-meta-parte]').first()).toContainText('da parte dela');
 });
