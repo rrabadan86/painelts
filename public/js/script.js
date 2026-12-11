@@ -37,7 +37,10 @@
       h('p', null, 'Escolha o que buscar agora desta loja. Leva poucos minutos; o painel recarrega sozinho quando terminar.'));
     if (!info) { pop.append(h('p', null, 'Carregando…')); return; }
     if (!info.disponivel) { pop.append(h('div', { class: 'script-status' }, h('span', null, info.motivo))); return; }
-    if (info.erro) pop.append(h('div', { class: 'script-status' }, h('span', { class: 'ic falhou' }, '!'), h('span', null, 'Não consegui consultar o GitHub.', h('small', null, info.erro))));
+    // SCRIPT-REDE-01 (print do dono, 11/12/2026: "Não consegui consultar o GitHub · Failed to fetch"): sem conexão
+    // (celular em segundo plano, internet caiu) a janela mantém a última situação e diz isso em português; nunca o texto do navegador
+    if (info.semRede) pop.append(h('div', { class: 'script-status' }, h('span', { class: 'ic aguardando' }, '…'), h('span', null, 'Sem conexão com o painel agora.', h('small', null, 'Internet ou celular em segundo plano. Tento de novo sozinho.'))));
+    else if (info.erro) pop.append(h('div', { class: 'script-status' }, h('span', { class: 'ic falhou' }, '!'), h('span', null, info.origem === 'vps' ? 'Não consegui consultar a atualização dos dados.' : 'Não consegui consultar o GitHub.', h('small', null, info.erro))));
     const e = info.execucao;
     let ic = null, txt = null, sub = null;
     if (info.aguardando) { ic = 'aguardando'; txt = 'Acionado, aguardando o GitHub iniciar…'; sub = info.disparo ? `por ${info.disparo.por} às ${hora(info.disparo.em)}` : ''; }
@@ -79,7 +82,14 @@
       if (r.status === 401) { location.href = '/login'; return; }
       info = await r.json();
     } catch (e) {
-      info = { disponivel: true, erro: e.message };
+      if (!TS.erroDeRede || !TS.erroDeRede(e)) console.warn('script:', e);
+      // mantém a última situação (falhou, rodando, o log…) e tenta de novo quando a página voltar
+      info = Object.assign({ disponivel: true }, info || {}, { semRede: true });
+      pintar();
+      clearTimeout(timer);
+      if (TS.esperarVisivel) TS.esperarVisivel().then(() => { if (info && info.semRede) consultar(); });
+      else agendar();
+      return;
     }
     btn.hidden = !info.disponivel; // só aparece para lojas com script ligado
     if (btn.hidden) pop.hidden = true;
@@ -114,7 +124,7 @@
       else if (r.status === 409) { acompanhando = true; toast(j.erro || 'O script já está rodando.'); }
       else toast(j.erro || 'Não foi possível acionar o script.');
     } catch (e) {
-      toast('Falha de conexão: ' + e.message);
+      toast(TS.erroDeRede && TS.erroDeRede(e) ? 'Sem conexão com o painel agora. Confira a internet e toque em Rodar agora de novo.' : 'Não foi possível acionar a atualização. Tente de novo.');
     }
     consultar();
   }

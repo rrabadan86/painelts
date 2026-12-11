@@ -699,7 +699,15 @@
     if (!gaveta) document.body.classList.remove('menu-aberto');
     // recolhido ou na gaveta, o seletor de loja não fica à vista na coluna: vai para a linha do caminho (o mesmo elemento, com os mesmos eventos)
     const sel = document.getElementById('lojaSel'), cam = document.getElementById('caminho'), pe = document.querySelector('.topbar-right');
-    if (sel && cam && pe) { const noAlto = (rec || gaveta) && !mqGaveta.matches; if (noAlto && sel.parentNode !== cam.parentNode) cam.before(sel); else if (!noAlto && sel.parentNode !== pe) pe.prepend(sel); }
+    // NAV-PE-01 (opção B aprovada pelo dono, 11/12/2026): com o menu aberto o seletor fica logo abaixo da marca, acima do Início;
+    // no celular volta para a barra do topo
+    const tabs = document.getElementById('tabs');
+    if (sel && cam && pe && tabs) {
+      const noAlto = (rec || gaveta) && !mqGaveta.matches;
+      if (noAlto) { if (sel.parentNode !== cam.parentNode) cam.before(sel); }
+      else if (mqGaveta.matches) { if (sel.parentNode !== pe) pe.prepend(sel); }
+      else if (sel.nextElementSibling !== tabs) tabs.before(sel);
+    }
     const b = document.getElementById('btnRecolher');
     if (b) { const t = gaveta ? 'Fechar o menu' : rec ? 'Abrir o menu' : 'Recolher o menu'; b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-expanded', String(gaveta ? document.body.classList.contains('menu-aberto') : !rec)); }
     TS.medirFixos && TS.medirFixos();
