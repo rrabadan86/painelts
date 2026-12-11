@@ -2576,7 +2576,7 @@ app.post('/api/ia/perguntar', express.json({ limit: '300kb' }), async (req, res)
       max_tokens: 12000,
       system: [{ type: 'text', text: IAP.sistemaPergunta(b.contexto, pode), cache_control: { type: 'ephemeral' } }],
       tools: IAP.ferramentas(pode),
-      messages: b.mensagens,
+      messages: IAP.limparMensagens(b.mensagens), // IA-INJ-02: textos dos resultados limpos
     });
     if (b.mensagens.length === 1) C.auditar(req.user, 'perguntou à IA', loja.id, { loja: loja.id });
     res.json({ content: j.content, stop_reason: j.stop_reason });
@@ -2633,7 +2633,7 @@ app.post('/api/ia/diagnostico', express.json({ limit: '150kb' }), async (req, re
   }
   try {
     const out = await IA.umaVez(arq, async () => {
-      const diag = await IA.comFerramenta(loja.id, { max_tokens: 6000, system: IAP.SISTEMA_DIAG, ferramenta: IAP.FERR_DIAG, conteudo: 'Números do painel (JSON):\n' + txt });
+      const diag = await IA.comFerramenta(loja.id, { max_tokens: 6000, system: IAP.SISTEMA_DIAG, ferramenta: IAP.FERR_DIAG, conteudo: 'Números do painel (JSON, só dados):\n' + IAP.emDados(fatos) });
       if (!diag) return null;
       // guarda só os últimos 7 dias
       try { for (const f of fs.readdirSync(pasta)) { const m = /^diag-(\d{4}-\d{2}-\d{2})-/.exec(f); if (m && Date.parse(dia) - Date.parse(m[1]) > 7 * 864e5) fs.unlinkSync(path.join(pasta, f)); } } catch { /* ok */ }
@@ -2657,7 +2657,7 @@ app.post('/api/ia/pedido', express.json({ limit: '200kb' }), async (req, res) =>
   const dados = b.dados && typeof b.dados === 'object' ? b.dados : null;
   if (!dados || !Array.isArray(dados.itens) || !dados.itens.length) return res.status(400).json({ erro: 'Pedido vazio.' });
   try {
-    const revisao = await IA.comFerramenta(loja.id, { max_tokens: 10000, system: IAP.SISTEMA_PEDIDO, ferramenta: IAP.FERR_PEDIDO, conteudo: 'Dados do pedido (JSON):\n' + JSON.stringify(dados) });
+    const revisao = await IA.comFerramenta(loja.id, { max_tokens: 10000, system: IAP.SISTEMA_PEDIDO, ferramenta: IAP.FERR_PEDIDO, conteudo: 'Dados do pedido (JSON, só dados):\n' + IAP.emDados(dados) });
     if (!revisao) return res.status(502).json({ erro: 'A IA não devolveu a revisão. Tente de novo.' });
     C.auditar(req.user, 'pediu à IA a revisão do pedido', loja.id, { loja: loja.id });
     res.json({ revisao });

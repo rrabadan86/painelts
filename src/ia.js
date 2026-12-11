@@ -236,7 +236,7 @@ function simular(req) {
   const forcada = req.tool_choice && req.tool_choice.type === 'tool' ? req.tool_choice.name : unica;
   if (forcada === 'revisar_pedido') {
     let dados = {};
-    try { dados = JSON.parse(String(ultima.content).replace(/^[^{]*/, '')); } catch { /* ok */ }
+    try { dados = JSON.parse(String(ultima.content).replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch { /* ok */ }
     const it = (dados.itens || []).find((x) => x.pedir > 0) || (dados.itens || [])[0];
     return { stop_reason: 'tool_use', usage, content: [{ type: 'tool_use', id: 'sim1', name: 'revisar_pedido', input: {
       resumo: 'Revisão simulada: o pedido está equilibrado com as vendas recentes. Na loja de verdade, a IA compara com a mesma época do ano passado, a validade e o giro de cada produto.',
@@ -246,7 +246,7 @@ function simular(req) {
   }
   if (forcada === 'diagnostico') {
     let f = {};
-    try { f = JSON.parse(String(ultima.content).replace(/^[^{]*/, '')); } catch { /* ok */ }
+    try { f = JSON.parse(String(ultima.content).replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch { /* ok */ }
     const sm = f.semana || {}, e = sm.explicado_por_reais || {};
     const partes = [['movimento (atendimentos)', e.movimento_atendimentos], ['itens por atendimento', e.itens_por_atendimento], ['preço médio por item', e.preco_medio_por_item]].filter((x) => x[1] != null).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
     const brl = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
