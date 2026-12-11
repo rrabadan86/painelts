@@ -240,3 +240,38 @@ test('CMP-VAL-01: a comparação do herói mostra só o % na tela e o valor de a
     await page.mouse.click(5, 5);
   }
 });
+
+test('CARDS-NUM-01: Resumo, Comparativos, Promoção e Cupons com cada número num card; as datas da comparação uma vez, no cabeçalho', async ({ page }, info) => {
+  await abrir(page);
+  await page.evaluate(() => TS.aplicarPreset('semana'));
+  for (const tela of ['resumo', 'comparativos', 'promocao', 'cupons']) {
+    await ir(page, tela);
+    const sec = page.locator('main .heroi-cards').first();
+    await expect(sec).toBeVisible({ timeout: 20000 });
+    // cada número no seu card (sem o cartão por fora)
+    expect(await sec.evaluate((s) => s.classList.contains('card'))).toBe(false);
+    const cols = sec.locator('.heroi-cols > .heroi-col');
+    expect(await cols.count()).toBeGreaterThan(1);
+    expect(await cols.evaluateAll((xs) => xs.every((x) => x.classList.contains('card')))).toBe(true);
+    if (tela === 'resumo' || tela === 'comparativos') {
+      // a legenda diz as datas; nos números fica só a etiqueta (o texto com as datas continua no elemento, escondido)
+      await expect(sec.locator('.heroi-leg')).toContainText(/\d{2}\/\d{2}|\/\d{2}/);
+      await expect(sec.locator('.kv-n0').first()).toBeVisible();
+      await expect(sec.locator('.kv-txt').first()).toBeHidden();
+      // números de apoio em cards: o número fica embaixo do rótulo
+      const li = sec.locator('.vp2-apoio .linhas-num li').first();
+      const [r, v] = [await li.locator('.vp2-rot-t').boundingBox(), await li.locator('.linhas-num-v').boundingBox()];
+      expect(v.y).toBeGreaterThan(r.y);
+    }
+    if (tela === 'promocao') await expect(sec.locator('.heroi-leg')).toContainText('Comparado com');
+    await semRolagemLateral(page);
+  }
+  // celular: card que sobraria sozinho na última linha ocupa a largura toda
+  if (info.project.name.endsWith('celular')) {
+    await ir(page, 'resumo');
+    const lis = page.locator('main .heroi-cards .vp2-apoio .linhas-num li');
+    await expect(lis.first()).toBeVisible();
+    const n = await lis.count();
+    if (n % 2) { const [a, b] = [await lis.nth(n - 1).boundingBox(), await lis.first().boundingBox()]; expect(a.width).toBeGreaterThan(b.width * 1.5); }
+  }
+});
