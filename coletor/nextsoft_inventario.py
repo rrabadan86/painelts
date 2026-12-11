@@ -51,7 +51,7 @@ def abrir_login(page):
 def fazer_login(page):
     """mesmo login do robô de produtos (aqui sem importar aquele script, que exige outras variáveis)"""
     nx.preencher_login(page)  # espera o formulário, recarrega uma vez e diagnostica se não aparecer
-    page.wait_for_url("**/#/loja/**", timeout=120_000)
+    nx.esperar_entrar(page)  # LOGIN-APPNEXT-02: diz por que a loja não abriu
 
 # componente da tela de importação (Vue): o que o AppNext leu do arquivo e em que passo está
 LER_VM = """() => {

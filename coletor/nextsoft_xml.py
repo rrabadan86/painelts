@@ -243,7 +243,7 @@ def _tela_xml_visivel(page):
 
 def fazer_login(page):
     nx.preencher_login(page)  # espera o formulário, recarrega uma vez e diagnostica se não aparecer
-    page.wait_for_url("**/#/loja/**", timeout=120_000)
+    nx.esperar_entrar(page)  # LOGIN-APPNEXT-02: diz por que a loja não abriu
 
 
 def ir_para_xml(page):

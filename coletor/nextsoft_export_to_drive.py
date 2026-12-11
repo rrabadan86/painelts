@@ -951,6 +951,85 @@ def preencher_login(page):
     page.click(SEL["entrar"])
 
 
+# LOGIN-APPNEXT-02 (erro do dono em 11/12/2026: "Timeout 120000ms exceeded · waiting for navigation to **/#/loja/**"):
+# depois do "Entrar" a tela não saiu do login e o log não dizia por quê. Agora o robô espera, lê a mensagem da tela (sem
+# nenhum valor digitado; e-mail escondido), clica em "Entrar" mais UMA vez só quando a tela não mostra mensagem nenhuma
+# (o clique pode ter chegado antes do site estar pronto; com mensagem de senha não repete, para não bloquear o usuário)
+# e para com uma frase que diz o que fazer.
+DIAG_LOGIN_JS = """() => {
+  const vis = (e) => !!(e && (e.offsetParent || e.getClientRects().length));
+  const t = (e) => (e.innerText || e.textContent || '').replace(/\\s+/g, ' ').trim();
+  const sel = '.toast, .toast-message, .alert, .error, .erro, .invalid-feedback, .text-danger, .swal2-popup, .swal2-html-container, [role=alert], .modal.show, .mat-snack-bar-container, .p-toast-message, .noty_body';
+  const msgs = [...document.querySelectorAll(sel)].filter(vis).map(t).filter(Boolean);
+  return {
+    titulo: document.title,
+    mensagens: [...new Set(msgs)].slice(0, 5).map((m) => m.slice(0, 160)),
+    botoes: [...document.querySelectorAll('button, a.btn, input[type=submit]')].filter(vis).map((b) => t(b) || b.value || '').filter(Boolean).slice(0, 10).map((b) => b.slice(0, 40)),
+    texto: t(document.body || document.documentElement).slice(0, 300),
+  };
+}"""
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+
+
+def _sem_pessoal(txt):
+    txt = _EMAIL.sub("[e-mail]", str(txt or ""))
+    for v in (USER, PASS, REDE):
+        if v and len(v) >= 3:
+            txt = txt.replace(v, "[…]")
+    return txt
+
+
+def diagnostico_login(page):
+    try:
+        d = page.evaluate(DIAG_LOGIN_JS) or {}
+    except Exception as e:  # noqa: BLE001
+        d = {"erro": str(e)[:200]}
+    return {k: ([_sem_pessoal(x) for x in v] if isinstance(v, list) else _sem_pessoal(v)) for k, v in d.items()}
+
+
+def motivo_login(d):
+    """Frase para a pessoa a partir do que a tela de login mostra (None = a tela não diz nada)."""
+    txt = " ".join(d.get("mensagens") or []) + " " + (d.get("texto") or "")
+    m = txt.lower()
+    if re.search(r"senha|inv[aá]lid|incorret|n[aã]o confere|credencia|usu[aá]rio n[aã]o", m) and (d.get("mensagens") or re.search(r"inv[aá]lid|incorret|n[aã]o confere", m)):
+        return "O AppNext recusou o login (rede, e-mail ou senha). Confira o acesso em Configurações → loja → AppNext; se a senha mudou no AppNext, salve a nova."
+    if re.search(r"bloquead|inativ|desativad|suspens|expirad|vencid", m):
+        return "O AppNext diz que o usuário do robô está bloqueado, inativo ou com a senha vencida. Entre no AppNext com esse usuário, resolva lá e rode de novo."
+    if re.search(r"manuten|indispon|fora do ar|erro interno|tente novamente mais tarde", m):
+        return "O AppNext está em manutenção ou fora do ar agora. Tente de novo mais tarde."
+    if d.get("mensagens"):
+        return "O AppNext mostrou um aviso depois do Entrar e não abriu a loja: " + " · ".join(d["mensagens"])[:200]
+    return None
+
+
+def esperar_entrar(page, espera=90_000):
+    """Depois de preencher_login: espera o AppNext abrir a loja. Se não abrir, diagnostica e para com uma frase clara."""
+    if "/#/login" not in page.url and "/#/loja/" in page.url:
+        return
+    for tentativa in (1, 2):
+        try:
+            page.wait_for_url("**/#/loja/**", timeout=espera)
+            return
+        except Exception:  # noqa: BLE001
+            pass
+        d = diagnostico_login(page)
+        log(f"[login] a loja não abriu depois do Entrar (tentativa {tentativa}): endereço {page.url.split('?')[0]} · {d}")
+        motivo = motivo_login(d)
+        if motivo:
+            raise RuntimeError(motivo)
+        if tentativa == 1:
+            if "/#/login" not in page.url:
+                continue  # saiu do login, mas ainda não chegou na loja: espera mais uma vez
+            try:
+                log("[login] a tela não mostra mensagem: clicando em Entrar mais uma vez")
+                page.click(SEL["entrar"], timeout=10_000)
+            except Exception as e:  # noqa: BLE001
+                log(f"[login] não consegui clicar em Entrar de novo: {str(e).splitlines()[0][:160]}")
+    raise RuntimeError("Depois do Entrar o AppNext não abriu a loja em 3 minutos e não mostrou mensagem nenhuma "
+                       "(o site pode estar lento ou ter mudado o login). Tente de novo; se repetir, mande o log ao administrador.")
+
+
 def goto_login_with_retries(page, url, tries=3):
     # ordem fixa: o endereço com www primeiro (o sem www está com o certificado errado desde 26/11/2026) e espera a página
     # de erro da tentativa anterior assentar — senão a próxima navegação é "interrupted by another navigation to chrome-error"
@@ -1097,7 +1176,7 @@ def main():
 
             preencher_login(page)
 
-            page.wait_for_url("**/#/loja/**", timeout=120_000)
+            esperar_entrar(page)
             try:
                 page.wait_for_load_state("networkidle", timeout=15_000)
             except Exception:

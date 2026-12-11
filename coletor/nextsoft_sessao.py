@@ -54,7 +54,7 @@ def login_unico(page):
     step("1) Login único da sessão AppNext")
     nx.goto_login_with_retries(page, nx.LOGIN_URL)
     nx.preencher_login(page)  # espera o formulário, recarrega uma vez e diagnostica se não aparecer
-    page.wait_for_url("**/#/loja/**", timeout=120_000)
+    nx.esperar_entrar(page)  # LOGIN-APPNEXT-02: diz por que a loja não abriu
     try:
         page.wait_for_load_state("networkidle", timeout=15_000)
     except Exception:  # noqa: BLE001
