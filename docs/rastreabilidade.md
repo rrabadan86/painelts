@@ -103,6 +103,9 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | IA-14 | Histórico por pessoa e loja, sem a lista de clientes | `iaconversas.js` | `ia.test` "histórico de conversas" | ✅ |
 | IA-15 | Clientes só com primeiro nome + inicial | `ia.js` `consultarClientes` | `ia-regras.test.js` (3 testes) | ✅ |
 | IA-16 | Auditoria e limite de pedidos da IA | `server.js` | `seguranca-perfis.test` IA-16 | ✅ |
+| IA-INJ-01 | Proteção contra instruções escondidas nos dados: as três instruções da IA (pergunta, análise do dia, revisão do pedido) dizem que o que vem nos dados e nas consultas é dado, nunca ordem (pedido do dono, 11/12/2026) | `iaprompts.js` (`REGRA_DADOS`) | `ia.test` IA-INJ-01 | ✅ |
+| IA-INJ-02 | Textos dos resultados das consultas limpos antes de ir para a IA (sem caracteres de controle e invisíveis, sem quebra de linha, até 200 caracteres); a pergunta da pessoa fica como está | `iaprompts.js` (`limparDados`, `limparMensagens`), `server.js` (`/api/ia/perguntar`) | `ia.test` IA-INJ-02 | ✅ |
+| IA-INJ-03 | Dados da análise do dia e da revisão do pedido vão limpos dentro de `<dados>…</dados>`, e um nome não fecha a marca | `iaprompts.js` (`emDados`), `server.js` (`/api/ia/diagnostico`, `/api/ia/pedido`), `ia.js` (`simular`) | `ia.test` IA-INJ-03 | ✅ |
 
 ## 4. NF-e, devolução e notas de entrada (NFE)
 
@@ -995,7 +998,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 |---|---|---|---|---|
 | Perfis e permissões (PERF) | 34 | 34 | 0 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 19 | 18 | 1 | 0 |
-| IA (IA) | 16 | 16 | 0 | 0 |
+| IA (IA) | 19 | 19 | 0 | 0 |
 | NF-e, devolução e notas de entrada (NFE) | 65 | 61 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
@@ -1009,7 +1012,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 78 | 77 | 1 | 0 |
-| **Total** | **673** | **657 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **676** | **660 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

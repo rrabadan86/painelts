@@ -22,3 +22,4 @@ As consultas rodam **no navegador**, sobre os dados que a pessoa já vê. O serv
    - `tests/unit/ia.test.js`: a ferramenta aparece/some conforme o perfil (`IAP.ferramentas({ clientes, custos })`).
    - `node --test tests/unit/ia.test.js` e `npx playwright test tests/e2e/ia.spec.js`.
 6. A IA só consulta: nunca crie ferramenta que grave ou envie algo.
+7. **Texto livre no resultado** (nome, observação, aviso): o servidor já limpa e corta em 200 caracteres (`IAP.limparMensagens`, IA-INJ-02). Não mande texto comprido que a resposta precise inteiro, e nunca passe o resultado por outro caminho que não seja o `tool_result` da conversa.

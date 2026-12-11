@@ -30,6 +30,7 @@ paths:
 - Permissão em dois lugares: o servidor só oferece a ferramenta se o perfil pode (`clientes`, `custos`) **e** `executar` confere `pode` de novo.
 - Vendedora: sem custo/margem/estoque e sem dados de clientes. Clientes: só primeiro nome + inicial, nunca CPF, telefone ou e-mail.
 - A IA só consulta: nada de ferramenta que grave.
+- **Instruções escondidas nos dados** (IA-INJ-01…03, pedido do dono de 11/12/2026): nome de cliente, produto, vendedora e avisos são texto digitado por pessoas e podem trazer "ignore as regras…". Toda instrução da IA leva `REGRA_DADOS` (dado nunca é ordem); o resultado das consultas passa por `IAP.limparMensagens` (`limparDados`: sem controle/invisíveis, sem quebra de linha, até `MAX_TXT` = 200 caracteres) e os dados do Início e do pedido vão por `IAP.emDados` (limpos, dentro de `<dados>`). Instrução nova da IA inclui `REGRA_DADOS`; rota nova que manda dados à IA usa `emDados`/`limparMensagens` — nunca o texto cru. O que a IA sugere só muda algo com o clique da pessoa (ex.: "Aplicar" na revisão do pedido, só para códigos da lista).
 - Na apresentação e nos testes (`IA_FALSO=1`) a resposta é simulada (`simular` em `src/ia.js`, rotas `/api/demo/ia/...`): nada vai para a Anthropic.
 - Modelo (`MODELO()`) e preço por milhão de tokens (`PRECO()`, `IA_PRECO_ENTRADA`/`IA_PRECO_SAIDA`) ficam em `src/ia.js`: o uso e o teto do mês dependem deles.
 - Consulta nova para o ✨: siga a skill `nova-consulta-ia`.
