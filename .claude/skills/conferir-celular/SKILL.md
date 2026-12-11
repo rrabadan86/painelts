@@ -16,4 +16,8 @@ description: Abre a apresentação do painel como celular (390 px) e tira print 
 4. **Olhe os prints** (ferramenta Read na imagem): texto cortado, botão fora da tela, tabela espremida, sobreposição com o ✨ flutuante.
 5. Se a tela precisa de um clique para mostrar a parte mexida (abrir gaveta, aba interna), faça um teste em `tests/e2e/` em vez do script e rode só ele:
    `npx playwright test tests/e2e/<arquivo>.spec.js --project=celular`.
+5b. **Mexeu em impressão ou PDF** (`TS.imprimir`, `TS.imprimirFechamento`, fechamento do dia, orçamento, escala, `contabilidade.js`, `.imp-render`): no celular o painel gera o **arquivo** (PDF-ARQ-01/02), não a impressão — gere o PDF de verdade e olhe as folhas:
+   - num script de Playwright com `devices['iPhone 13']`, troque `TS.entregarPdf` por uma função que guarda o blob (FileReader → base64) e salve o `.pdf` na pasta de rascunho;
+   - `pdfinfo arquivo.pdf` (número de folhas, A4 em pé ou deitada) e `pdftoppm -r 50 -png arquivo.pdf folha` para virar imagem; olhe as folhas (Read): tabela como no computador (não as linhas do celular), nada cortado no meio da linha, sem texto "null", cabeçalho com loja e período;
+   - o teste `tests/e2e/pdf-celular.spec.js` confere o arquivo (começa com `%PDF-`, nome, nada sobrando na página); caminho novo de PDF ganha um teste ali.
 6. Apague os prints que ficaram dentro do projeto (`rm -rf test-results`) — nada disso vai para o Git.

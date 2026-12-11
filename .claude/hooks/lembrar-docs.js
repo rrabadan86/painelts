@@ -17,6 +17,10 @@ const AREAS = [
   { nome: 'NF-e', codigo: /^(src\/(nfe|nfsaida|devolucao|brasilapi|xml[a-z]*)\.js|public\/js\/(nfsaida|devolucao|danfe|creditos|orcamento)\.js|coletor\/nextsoft_(nfe|xml)\.py)$/, doc: '.claude/rules/nfe.md', o: 'quem pode emitir, fluxo do robô, auditoria' },
   { nome: 'coletor', codigo: /^(coletor\/|src\/coletor\.js)/, doc: '.claude/rules/coletor.md', o: 'o que o robô pode gravar no AppNext/FIXE, saídas JSON' },
   { nome: 'base da tela', codigo: /^public\/js\/(core|components|main|pages)\.js$|^public\/styles\.css$/, doc: '.claude/rules/tela.md', o: 'comportamento comum de TS.table/TS.chart/celular' },
+  { nome: 'escala e banco de horas', codigo: /^public\/js\/(mapa|bancohoras|vigencia|feriados|metadia|equipe)\.js$|^src\/metahoje\.js$/, doc: '.claude/rules/escala.md', o: 'regras da escala, feriados, banco de horas, regras a partir de um mês' },
+  { nome: 'Resultado (DRE)', codigo: /^(public\/js\/(dre|contas|custodata|custovendas|apagar)\.js|src\/(cmvestoque|fixosmes|apagar|contador)\.js)$/, doc: '.claude/rules/dre.md', o: 'linhas da DRE, CMV, custo fixo do mês, receita e royalties' },
+  { nome: 'estoque e validade', codigo: /^(src\/(lotes|tipoprod|estoque)\.js|public\/js\/(validade|estoque)\.js)$/, doc: '.claude/rules/estoque.md', o: 'envasado em unidade, validade do chá a granel, lotes' },
+  { nome: 'notificações', codigo: /^(src\/(webpush|push|push-api)\.js|public\/sw\.js|public\/js\/notificacoes\.js)$/, doc: '.claude/rules/push.md', o: 'quem recebe, endereço de entrega, cifra' },
   { nome: 'testes e subida', codigo: /^(package\.json|playwright\.config\.js|\.github\/workflows\/)/, doc: '.claude/skills/subir-versao/SKILL.md', o: 'comandos de teste e o caminho até o main' },
 ];
 
