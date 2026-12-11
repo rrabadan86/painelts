@@ -4362,10 +4362,17 @@ body.em-homolog .topbar { box-shadow: inset 0 -4px 0 var(--gold); }
 .aj-num { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); }
 .aj-num:first-of-type { border-top: 0; }
 .aj-num span { color: var(--ink); }
-.aj-q { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin-left: 10px; vertical-align: middle; border: 1.5px solid var(--muted); border-radius: 50%; background: none; color: var(--muted); font: 700 13px/1 inherit; cursor: pointer; position: relative; }
-.aj-q::before { content: '?'; }
-.aj-q::after { content: ''; position: absolute; inset: -8px; }
-.aj-q:hover, .aj-q:focus-visible { border-color: var(--green); color: var(--green); }
+.aj-q { display: inline-flex; align-items: center; gap: 5px; height: 26px; margin-left: 12px; padding: 0 10px 0 4px; vertical-align: middle; border: 1px solid var(--line, #E6E0D2); border-radius: 999px; background: #fff; color: var(--green); font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1; cursor: pointer; position: relative; }
+/* AJ-BTN-01 (opção A aprovada pelo dono em 11/12/2026): pílula "? Ajuda"; no celular só o círculo. O texto vem do CSS: o do título não muda */
+.aj-q::before { content: '?'; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--green); color: #fff; font-size: 12px; font-weight: 700; }
+.aj-q::after { content: 'Ajuda'; }
+.aj-q:hover, .aj-q:focus-visible { border-color: var(--green); background: #EEF3EF; }
+@media (max-width: 860px) {
+  .aj-q { width: 32px; height: 32px; margin-left: 4px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
+  .aj-q::before { width: 24px; height: 24px; font-size: 14px; background: #DCE7DE; color: var(--green); }
+  .aj-q::after { content: none; }
+  .aj-q:hover, .aj-q:focus-visible { background: transparent; border-color: transparent; }
+}
 @media (max-width: 760px) {
   .camada-cheia.aj-camada { padding: 0; }
   .aj-painel { border-radius: 0; border: 0; padding: 14px 16px 28px; }

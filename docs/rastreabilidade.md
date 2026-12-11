@@ -720,6 +720,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | AJUDA-01 | Ajuda do painel (pedido do dono, 25/11/2026): menu do nome → "❓ Ajuda" abre uma camada com as perguntas frequentes, a busca (sem acento, nas perguntas, nos números e nas respostas) e uma ficha por página do menu (para que serve, quem vê, os números com a conta, as perguntas, "Abrir a tela ›"); toda página de `src/telas.js`/`TS.pages` tem ficha, uma só, no grupo certo do menu | `public/js/ajuda.js` (`FICHAS`, `FAQ`, `TS.ajuda.abrir`); `public/index.html` (`#btnAjuda`); `public/js/main.js` | `ajuda.test` AJUDA-01; `ajuda.spec` AJUDA-01 | ✅ |
 | AJUDA-02 | "?" ao lado do título de cada tela abre a ficha dela por cima, sem sair do lugar; "‹ Voltar para a tela" fecha (camada: o "voltar" do celular também fecha); tela que se redesenha sozinha ganha o "?" de novo (observa o conteúdo) | `public/js/ajuda.js` (`marcarTitulo`, `observar`); `public/js/main.js` (`TS.render`) | `ajuda.spec` AJUDA-02 (todas as telas no computador) | ✅ |
 | AJUDA-03 | Cada pessoa vê só as fichas das telas do menu dela (`TS.paginas()`); linha marcada `C` (custo, margem, lucro, CMV) só para quem vê custo; as fichas e perguntas que a vendedora pode ver não falam de custo | `public/js/ajuda.js` (`fichas`, `faq`, `veCusto`) | `ajuda.test` AJUDA-03; `tests/perfis/perfis.spec.js` AJUDA-03 (vendedora) | ✅ |
+| AJ-BTN-01 | Botão de ajuda ao lado do título: pílula "? Ajuda" no computador e círculo verde-claro (toque de 32 px) no celular, na fonte do painel; o texto do título não muda (opção A aprovada pelo dono, 11/12/2026) | `styles.css` (`.aj-q`), `ajuda.js` (`marcarTitulo`) | `ajuda.spec` (abre pelo botão) | ✅ |
 | AJUDA-04 | O "?" da Ajuda usa uma classe só dele (`aj-q`): com a mesma classe do título do editor do dia da escala (`aj-tit`), o título ficava espremido num círculo com "?" (visto pelo dono em 26/11/2026) | `ajuda.js` (`marcarTitulo`); `styles.css` | `banco-horas.spec` "BANCO-03 (tela)" | ✅ |
 | APP-08 | Tabela pagina sozinha (100 por página acima de 150 linhas; 40 cartões no celular acima de 40) | `components.js` | `vendas-regras.test.js` (4 testes) | ✅ — corrigido, ver K-01 |
 | APP-09 | ⓘ tocável nas colunas (computador e celular) | `components.js` | `dicas.spec`; `etapa5-vendas.spec.js`; `cobertura-telas.spec.js` APP-09 (27 telas, clique e toque, o ⓘ do cabeçalho não reordena) | ✅ |
@@ -1011,8 +1012,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 102 | 99 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 78 | 77 | 1 | 0 |
-| **Total** | **676** | **660 (98%)** | **16 (2%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 79 | 78 | 1 | 0 |
+| **Total** | **677** | **661 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
