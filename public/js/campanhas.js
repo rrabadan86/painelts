@@ -356,7 +356,9 @@
     }
     // dias sem comprar antes de cada compra (CAMP-RET-DIAS-01, pedido do dono de 01/12/2026): da compra anterior do cliente (qualquer
     // compra com CPF ou do FIXE, a mesma lista da ficha) até esta; sem compra antes = primeira compra. E quantos dias depois da mensagem.
-    const antesDe = (cpf, day) => { const c = TS.cli.porCPF && TS.cli.porCPF.get(cpf); let m = null; for (const k of (c && c.cupons) || []) if (k.day < day && (m == null || k.day > m)) m = k.day; return m; };
+    // CAMP-RET-DIAS-02 (print do dono de 11/12/2026): conta também as compras do FIXE sem cupom ligado ("Compra antiga no FIXE",
+    // "Só no FIXE" — a mesma lista da ficha), senão a cliente antiga com compra só no histórico do FIXE aparecia como primeira compra
+    const antesDe = (cpf, day) => TS.campRetorno.compraAnterior(TS.cli.porCPF && TS.cli.porCPF.get(cpf), TS.cli.fxPorCpf && TS.cli.fxPorCpf.get(cpf), day);
     for (const g of grupos.values()) for (const k of g.compras) { const a = antesDe(g.cpf, k.day); k.anterior = a; k.semComprar = a == null ? null : k.day - a; k.aposMsg = k.day - k.envio; }
     const campsOrd = (g) => [...g.camps].sort((a, b) => a[1].e - b[1].e);
     const rows = [...grupos.values()].map((g) => ({ ...g, n: g.compras.length, compras: g.compras.sort((a, b) => b.day - a.day),
@@ -417,7 +419,7 @@
           render: (g) => h('div', null, ...campsOrd(g).map(([c, x]) => h('div', { class: 'cp-volt-camp' }, c || '—', h('small', { class: 'muted cp-cel' }, `recebeu ${fmt.date(TS.dayToIso(x.e)).slice(0, 5)}${hora(x.em) ? ` às ${hora(x.em)}` : ''}`)))) },
         { key: 'aposMsg', label: 'Depois da mensagem', align: 'l', wrap: true, title: DICA_APOS + ' Ordene para ver no topo quem respondeu mais rápido.',
           render: (g) => h('div', null, pilApos(g.aposMsg), h('small', { class: 'muted cp-cel' }, `comprou ${fmt.date(g.primeiraVolta.diaIso).slice(0, 5)}${hora(g.primeiraVolta.em) ? ` às ${hora(g.primeiraVolta.em)}` : ''}`)) },
-        { key: 'gapOrd', label: 'Sem comprar antes', align: 'l', wrap: true, title: 'Há quantos dias o cliente estava sem comprar quando voltou: da compra anterior a qualquer campanha até a primeira compra depois da mensagem. "Primeira compra" = nunca tinha comprado. Ordene para ver no topo quem a campanha trouxe de mais longe.',
+        { key: 'gapOrd', label: 'Sem comprar antes', align: 'l', wrap: true, title: 'Há quantos dias o cliente estava sem comprar quando voltou: da compra anterior a qualquer campanha (com CPF na nota ou registrada no FIXE desta loja, inclusive as compras antigas do FIXE sem cupom ligado) até a primeira compra depois da mensagem. "Primeira compra" = nenhuma compra antes, nem no FIXE. Ordene para ver no topo quem a campanha trouxe de mais longe.',
           render: (g) => (g.semComprar == null ? h('span', { class: 'cp-pil cp-pil-nov' }, '✨ primeira compra') : h('div', null, h('b', null, diasTxt(g.semComprar)), h('small', { class: 'muted cp-cel' }, `compra anterior ${fmt.date(TS.dayToIso(g.primeiraVolta.anterior))}`))) },
         { key: 'ultima', label: 'Compras', align: 'l', wrap: true, title: 'Quantas compras o cliente fez no prazo e a última; toque para ver a linha do tempo: a mensagem e cada compra (dia, hora, cupom e valor).', render: compras },
         { key: 'vt', label: 'Total', fmt: fmt.brl, title: 'Soma das compras do cliente no prazo (o que ele colocou no faturamento do retorno).' },

@@ -137,7 +137,17 @@
     return { campanhas: comEnvio.size, rec, ctl, efeito, poucos: efeito != null && (ctl.fechados < MIN_GRUPO || rec.fechados < MIN_GRUPO) };
   }
 
-  const API = { PCT, MIN_LISTA, MIN_GRUPO, noGrupo, separar, diaDe, retornoItem, cuponsDoEnvio, resumo, efeito, geral };
+  /** dia da compra anterior a `day` (CAMP-RET-DIAS-01/02): os cupons do cliente (com CPF ou ligados pelo FIXE) e as compras desta
+   *  loja no FIXE sem cupom ligado (histórico antigo, "Só no FIXE": a mesma lista da ficha). Sem nenhuma = null (primeira compra). */
+  function compraAnterior(cli, fx, day) {
+    let m = null;
+    const ver = (d) => { if (d != null && d < day && (m == null || d > m)) m = d; };
+    for (const k of (cli && cli.cupons) || []) ver(k.day);
+    for (const x of (fx && fx.movs) || []) if ((x.tipo === 'pontos' || x.tipo === 'compra') && !x.anulado && x.propria) ver(x.day);
+    return m;
+  }
+
+  const API = { PCT, MIN_LISTA, MIN_GRUPO, noGrupo, separar, diaDe, retornoItem, cuponsDoEnvio, resumo, efeito, geral, compraAnterior };
   if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
   TS.campRetorno = API;
 })();
