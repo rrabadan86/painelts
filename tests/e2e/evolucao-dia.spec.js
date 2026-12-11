@@ -35,9 +35,9 @@ test('EVO-DIA-01: um dia por linha, o mais recente em cima, com os números do d
   const total = cel ? page.locator('#cp-evol .evd-total') : page.locator('#cp-evol table.evd tfoot');
   await expect(total).toContainText(brl(conf.total));
   await expect(total).toContainText('Total ·');
-  // o Acumulado tem o mesmo total
+  // o Acumulado tem o mesmo total (no celular sem centavos, arredondado: 14.767,60 → R$ 14.768)
   await page.locator('#cp-evol .evo-modo').getByRole('button', { name: 'Acumulado' }).click();
-  await expect(page.locator('#cp-evol')).toContainText(cel ? brl(conf.total).replace(/,\d\d$/, '') : brl(conf.total));
+  await expect(page.locator('#cp-evol')).toContainText(cel ? brl(Math.round(conf.total)).replace(/,\d\d$/, '') : brl(conf.total));
 });
 
 test('EVO-DIA-01: o selo do dia é o % da meta do dia (a conta do Início) e abre a conta', async ({ page }) => {
