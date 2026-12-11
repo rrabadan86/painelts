@@ -494,6 +494,6 @@
           o.frete ? h('tr', null, h('td', { colspan: 3 }, 'Frete'), h('td', { class: 'r' }, fmt.brl(o.frete))) : null,
           h('tr', { class: 'tot' }, h('td', { colspan: 3 }, 'Total'), h('td', { class: 'r' }, fmt.brl(c.total))))),
       h('div', { class: 'orc-doc-cond' }, h('div', null, h('b', null, 'Pagamento: '), PAG[o.pagamento]), o.entrega ? h('div', null, h('b', null, 'Entrega: '), o.entrega) : null, o.obs ? h('div', null, h('b', null, 'Observações: '), o.obs) : null));
-    if (TS.imprimir) TS.imprimir(doc); else { document.body.append(doc); window.print(); doc.remove(); }
+    if (TS.imprimir) TS.imprimir(doc, { nome: ['orcamento', o.numero || 'rascunho', TS.slugPdf ? TS.slugPdf(o.cliente.empresa || o.cliente.contato) : ''].filter(Boolean).join('-') + '.pdf' }); else { document.body.append(doc); window.print(); doc.remove(); }
   }
 })();

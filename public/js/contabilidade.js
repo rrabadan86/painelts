@@ -81,6 +81,8 @@ ${secao('Total da loja', [
     const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete carregado[src]; falha(new Error('Não consegui carregar o gerador de PDF.')); };
     document.head.append(s);
   }));
+  /** opts: janela (largura da página em px), paisagem (A4 deitada), fatiar (quadro comprido vira várias folhas com margem de 10 mm,
+   *  cortando entre linhas de tabela, gráficos e cartões — PDF-ARQ-02); sem fatiar, cada .imp-pag é uma folha */
   TS.gerarPdfFechamento = async function (paginas, opts = {}) {
     await carregar('/vendor/html2canvas.js');
     await carregar('/vendor/jspdf.js');
@@ -88,14 +90,38 @@ ${secao('Total da loja', [
     document.body.append(box);
     try {
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
-      const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+      const PW = opts.paisagem ? 297 : 210, PH = opts.paisagem ? 210 : 297;
+      const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: opts.paisagem ? 'landscape' : 'portrait', compress: true });
       const pags = [...box.querySelectorAll('.imp-pag')];
+      let folhas = 0;
       for (let i = 0; i < pags.length; i++) {
         const cv = await window.html2canvas(pags[i], { scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: opts.janela || 794 });
-        let w = 210, alt = (cv.height * 210) / cv.width;
-        if (alt > 297) { w = (210 * 297) / alt; alt = 297; }
-        if (i) doc.addPage();
-        doc.addImage(cv.toDataURL('image/jpeg', 0.88), 'JPEG', (210 - w) / 2, 0, w, alt);
+        if (opts.fatiar) {
+          const M = 10, LW = PW - 2 * M, LH = PH - 2 * M;
+          const esc = cv.width / pags[i].offsetWidth, topo = pags[i].getBoundingClientRect().top;
+          // onde dá para cortar: o fim de cada linha, gráfico, cartão e bloco (em px do canvas)
+          const cortes = [...pags[i].querySelectorAll('tr, .prt-graf, .kpi, .notice, li, p, h2, h3, .prt-cab, .orc-doc-cab, .orc-doc-cli, .orc-doc-cond > div')]
+            .map((el) => Math.round((el.getBoundingClientRect().bottom - topo) * esc)).filter((y) => y > 0).sort((a, b) => a - b);
+          const alturaFolha = Math.floor((cv.width * LH) / LW);
+          for (let y = 0; y < cv.height - 2;) {
+            let fim = Math.min(cv.height, y + alturaFolha);
+            if (fim < cv.height) {
+              const bom = cortes.filter((c) => c > y + alturaFolha * 0.5 && c <= fim).pop();
+              if (bom) fim = bom;
+            }
+            const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = fim - y;
+            const ctx = c2.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c2.width, c2.height);
+            ctx.drawImage(cv, 0, y, cv.width, fim - y, 0, 0, cv.width, fim - y);
+            if (folhas++) doc.addPage();
+            doc.addImage(c2.toDataURL('image/jpeg', 0.88), 'JPEG', M, M, LW, ((fim - y) * LW) / cv.width);
+            y = fim;
+          }
+          continue;
+        }
+        let w = PW, alt = (cv.height * PW) / cv.width;
+        if (alt > PH) { w = (PW * PH) / alt; alt = PH; }
+        if (folhas++) doc.addPage();
+        doc.addImage(cv.toDataURL('image/jpeg', 0.88), 'JPEG', (PW - w) / 2, 0, w, alt);
       }
       return doc.output('blob');
     } finally { box.remove(); }
@@ -129,6 +155,26 @@ ${secao('Total da loja', [
     document.body.append(fundo);
     bt.focus();
     setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
+  };
+  /** PDF-ARQ-02: gera e entrega o arquivo (fechamento do dia e do mês, orçamento, 🖨 dos quadros) com a janela "Gerando o PDF…"
+   *  enquanto monta; erro vira aviso. Devolve a promessa (true = entregou). */
+  TS.slugPdf = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+  /** nome da loja escolhida no topo (para o nome do arquivo) */
+  TS.lojaTopoTxt = () => { const s = document.getElementById('lojaSel'); return s && s.selectedOptions[0] && s.value !== 'todas' ? s.selectedOptions[0].textContent : ''; };
+  TS.pdfArquivo = function (paginas, nome, opts = {}) {
+    if (document.querySelector('.pdf-gerando')) return Promise.resolve(false); // toque repetido
+    document.querySelector('.pdf-pronto')?.remove();
+    const espera = h('div', { class: 'cp-modal-bg ts-aviso-bg pdf-pronto pdf-gerando' },
+      h('div', { class: 'card cp-copiar ts-perg ts-conf', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Gerando o PDF' },
+        h('h3', null, 'Gerando o PDF…'), h('div', { class: 'ts-conf-corpo' }, h('p', { class: 'muted', role: 'status' }, 'Leva alguns segundos.'))));
+    document.body.append(espera);
+    return TS.gerarPdfFechamento(paginas, opts)
+      .then((blob) => { espera.remove(); TS.entregarPdf(blob, nome); return true; })
+      .catch((e) => {
+        espera.remove();
+        TS.avisar(TS.erroDeRede && TS.erroDeRede(e) ? 'Sem conexão para carregar o gerador de PDF. Confira a internet e tente de novo.' : 'Não consegui gerar o PDF agora. Tente de novo.', { titulo: 'Não deu certo' });
+        return false;
+      });
   };
   const base64 = (blob) => new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = falha; r.readAsDataURL(blob); });
   const kb = (n) => (n > 1024 * 1024 ? `${fmt.n1(n / 1024 / 1024)} MB` : `${Math.round(n / 1024)} KB`);

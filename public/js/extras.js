@@ -472,6 +472,9 @@
     return pg;
   };
   TS.imprimirFechamento = function (args) {
+    if (TS.pdfComoArquivo && TS.pdfComoArquivo() && TS.pdfArquivo) { // PDF-ARQ-02: no celular, o arquivo
+      return TS.pdfArquivo(TS.paginasFechamento(args), ['fechamento', TS.slugPdf(args.periodo), TS.slugPdf(args.loja)].filter(Boolean).join('-') + '.pdf');
+    }
     document.getElementById('impressao')?.remove();
     const el = h('div', { id: 'impressao' }, TS.paginasFechamento(args));
     document.body.append(el);
