@@ -207,3 +207,20 @@ test('Início → Próximas semanas: Compartilhar e Imprimir juntos no canto dir
   expect(Math.abs(p.y - s.y)).toBeLessThan(4);
   expect(c.x + c.width - (p.x + p.width)).toBeLessThan(32); // encostados na direita (padding do cartão: 24 px)
 });
+
+test('LARG-MOB-03: no celular, a comparação do herói ("+2,1% vs. 02/01 a 12/12/25") quebra dentro da própria coluna, sem invadir a do lado', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('celular'), 'só no celular');
+  await abrir(page);
+  // print do dono (11/12/2026, Comparativos): com o ano todo, a linha de Cupons passava por cima de Espaço Gourmet
+  await page.evaluate(() => TS.aplicarPreset('ano'));
+  for (const tela of ['comparativos', 'resumo', 'promocao']) {
+    await ir(page, tela);
+    await expect(page.locator('.heroi-col').first()).toBeVisible();
+    const fora = await page.evaluate(() => [...document.querySelectorAll('.heroi-col')].flatMap((col) => {
+      const c = col.getBoundingClientRect();
+      return [...col.querySelectorAll('*')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > c.right + 1; }).map((e) => `${e.className} «${e.textContent.slice(0, 30)}»`);
+    }));
+    expect(fora, `${tela}: texto passando da coluna do herói`).toEqual([]);
+  }
+  await semRolagemLateral(page);
+});
