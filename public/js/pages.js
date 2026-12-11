@@ -70,13 +70,63 @@
   };
 
   /** Período (datas + atalhos) e Ano e mês: o mesmo bloco em todas as telas; f = onde guarda (state.f ou o período dos Clientes) */
+  // PER-SEL-01 (opção A do mockup, aprovada pelo dono em 11/12/2026): atalhos numa lista por tipo, cada um com as datas que dá;
+  // à direita o período escolhido (datas e quantos dias), "De → Até" com nome e um mini calendário (tocar no 1º e no último dia).
+  // No celular (gaveta) a lista vira atalhos em linhas por tipo e o calendário some (o campo de data já abre o do aparelho).
+  const GRUPOS_PER = [['Dias', ['hoje', 'ontem', '30d']], ['Semanas', ['semana', 'semanaAnt']], ['Meses', ['mes', 'mesAnt', '12m']], ['Mais', ['ano', 'tudo']]];
+  const MES_CURTO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const dm = (day) => { const d = new Date(day * 864e5); return `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}`; };
+  const ma = (day) => { const d = new Date(day * 864e5); return `${MES_CURTO[d.getUTCMonth()]}/${String(d.getUTCFullYear()).slice(2)}`; };
+  /** as datas de um atalho, curtas: "11/12", "14/11–11/12", "dez/25–nov/26" */
+  TS.periodoCurto = function (de, ate, minDay) {
+    if (de == null && ate == null) return minDay != null ? `desde ${new Date(minDay * 864e5).getUTCFullYear()}` : 'todo o histórico';
+    if (de === ate) return dm(de);
+    return ate - de <= 62 ? `${dm(de)}–${dm(ate)}` : `${ma(de)}–${ma(ate)}`;
+  };
+  let calVer = null; // mês que o mini calendário mostra (fica enquanto o período não muda)
+  /** Período (datas + atalhos) e Ano e mês: o mesmo bloco em todas as telas; f = onde guarda (state.f ou o período dos Clientes) */
   TS.blocoPeriodo = function (f, rerender, { padrao = '30d', rotulo = 'Período', dica = null } = {}) {
     const db = TS.db;
-    const de = h('input', { class: 'f-input', type: 'date', min: TS.dayToIso(db.minDay), max: TS.dayToIso(db.maxDay), value: f.de != null ? TS.dayToIso(f.de) : '' });
-    const ate = h('input', { class: 'f-input', type: 'date', min: TS.dayToIso(db.minDay), max: TS.dayToIso(db.maxDay), value: f.ate != null ? TS.dayToIso(f.ate) : '' });
-    const onDate = () => { f.de = de.value ? TS.isoToDay(de.value) : null; f.ate = ate.value ? TS.isoToDay(ate.value) : null; f.preset = 'custom'; f.ano = null; f.mes = null; rerender(); };
+    const de = h('input', { class: 'f-input', type: 'date', 'aria-label': 'De', min: TS.dayToIso(db.minDay), max: TS.dayToIso(db.maxDay), value: f.de != null ? TS.dayToIso(f.de) : '' });
+    const ate = h('input', { class: 'f-input', type: 'date', 'aria-label': 'Até', min: TS.dayToIso(db.minDay), max: TS.dayToIso(db.maxDay), value: f.ate != null ? TS.dayToIso(f.ate) : '' });
+    const aplicar = (d1, d2) => { f.de = d1; f.ate = d2; f.preset = 'custom'; f.ano = null; f.mes = null; rerender(); };
+    const onDate = () => aplicar(de.value ? TS.isoToDay(de.value) : null, ate.value ? TS.isoToDay(ate.value) : null);
     TS.aoConfirmar(de, onDate); TS.aoConfirmar(ate, onDate);
-    const chips = h('div', { class: 'chips' }, PRESETS.map(([lab, p]) => h('button', { type: 'button', class: 'chip' + (f.preset === p ? ' on' : ''), onclick: () => { TS.aplicarPreset(p, f); rerender(); } }, lab)));
+    const nome = new Map(PRESETS.map(([lab, p]) => [p, lab]));
+    const chips = h('div', { class: 'chips per-lista' }, GRUPOS_PER.map(([g, ps]) => h('div', { class: 'per-gr' }, h('span', { class: 'per-gr-t' }, g),
+      ps.filter((p) => nome.has(p)).map((p) => { const t = {}; TS.aplicarPreset(p, t);
+        return h('button', { type: 'button', class: 'chip per-it' + (f.preset === p ? ' on' : ''), 'aria-label': nome.get(p), 'aria-pressed': String(f.preset === p), onclick: () => { TS.aplicarPreset(p, f); rerender(); } },
+          h('span', { class: 'per-nome' }, nome.get(p)), h('small', { class: 'per-dt' }, TS.periodoCurto(t.de, t.ate, db.minDay))); }))));
+    // período escolhido
+    const d0 = f.de ?? (f.ate != null ? db.minDay : null), d1 = f.ate ?? (f.de != null ? db.maxDay : null);
+    const dias = d0 != null && d1 != null ? d1 - d0 + 1 : null;
+    const resumo = h('div', { class: 'per-resumo' }, h('span', { class: 'f-label' }, rotulo === 'Período' ? 'Período escolhido' : rotulo),
+      h('b', null, d0 == null ? 'Todo o histórico' : d0 === d1 ? fmt.date(TS.dayToIso(d0)) : `${fmt.date(TS.dayToIso(d0)).slice(0, 5)} a ${fmt.date(TS.dayToIso(d1))}`),
+      h('span', { class: 'per-dias' }, dias ? `${fmt.int(dias)} ${dias === 1 ? 'dia' : 'dias'}` : `desde ${fmt.date(TS.dayToIso(db.minDay))}`));
+    const campos = h('div', { class: 'f-row per-campos' }, h('label', null, h('span', null, 'De'), de), h('span', { class: 'per-seta', 'aria-hidden': 'true' }, '→'), h('label', null, h('span', null, 'Até'), ate));
+    // mini calendário: o mês do fim do período; ‹ › trocam o mês; toque no primeiro dia e depois no último
+    const chave = `${f.de}|${f.ate}`;
+    if (!calVer || calVer.chave !== chave) { const r = new Date((d1 ?? db.maxDay) * 864e5); calVer = { chave, y: r.getUTCFullYear(), m: r.getUTCMonth() }; }
+    let ini = null;
+    const cal = h('div', { class: 'per-cal' });
+    const dica2 = h('div', { class: 'per-cal-dica' }, 'Toque no primeiro dia e depois no último.');
+    const desenhar = () => {
+      const { y, m } = calVer, p1 = Math.floor(Date.UTC(y, m, 1) / 864e5), ult = Math.floor(Date.UTC(y, m + 1, 0) / 864e5);
+      const wd = (new Date(p1 * 864e5).getUTCDay() + 6) % 7, primeiro = p1 - wd, fim = ult + (6 - (new Date(ult * 864e5).getUTCDay() + 6) % 7);
+      const nav = (k) => () => { const n = new Date(Date.UTC(calVer.y, calVer.m + k, 1)); calVer.y = n.getUTCFullYear(); calVer.m = n.getUTCMonth(); desenhar(); };
+      const cel = [];
+      for (let d = primeiro; d <= fim; d++) {
+        const fora = d < p1 || d > ult, sem = d < db.minDay || d > db.maxDay;
+        const cls = ['per-dia', fora ? 'fora' : '', d0 != null && d >= d0 && d <= d1 ? 'in' : '', d === d0 || d === d1 ? 'ext' : '', ini === d ? 'ini' : ''].filter(Boolean).join(' ');
+        cel.push(h('button', { type: 'button', class: cls, disabled: sem || null, 'data-dia': TS.dayToIso(d), 'aria-label': fmt.date(TS.dayToIso(d)),
+          onclick: () => { if (ini == null) { ini = d; dica2.textContent = `Começa em ${dm(d)}: agora toque no último dia.`; desenhar(); } else aplicar(Math.min(ini, d), Math.max(ini, d)); } }, String(new Date(d * 864e5).getUTCDate())));
+      }
+      cal.replaceChildren(h('div', { class: 'per-cal-cab' }, h('button', { type: 'button', class: 'per-cal-nav', 'aria-label': 'Mês anterior do calendário', onclick: nav(-1) }, '‹'),
+        h('b', null, `${TS.MESES_LONGOS[m].toLowerCase()} ${y}`), h('button', { type: 'button', class: 'per-cal-nav', 'aria-label': 'Próximo mês do calendário', onclick: nav(1) }, '›')),
+      h('div', { class: 'per-cal-g' }, ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((x) => h('span', { class: 'per-cal-h' }, x)), cel));
+    };
+    desenhar();
+    const dir = h('div', { class: 'per-dir' }, resumo, campos, cal, dica2);
     const anos = [];
     const anoIni = db.inicio ? +db.inicio.slice(0, 4) : new Date(db.minDay * 86400000).getUTCFullYear();
     for (let y = new Date(db.maxDay * 86400000).getUTCFullYear(); y >= anoIni; y--) anos.push(y);
@@ -86,7 +136,7 @@
       TS.MESES_LONGOS.map((m, k) => h('option', { value: k + 1, selected: f.mes === k + 1 || null }, m)));
     const onAnoMes = () => { TS.aplicarAnoMes(+selAno.value || null, +selMes.value || null, f, padrao); rerender(); };
     selAno.addEventListener('change', onAnoMes); selMes.addEventListener('change', onAnoMes);
-    return [h('div', { class: 'f-group' }, h('span', { class: 'f-label' }, rotulo), h('div', { class: 'f-row' }, de, ate), chips, dica || null),
+    return [h('div', { class: 'f-group f-per' }, chips, dir, dica || null),
       h('div', { class: 'f-group' }, h('span', { class: 'f-label' }, 'Ano e mês'),
       h('div', { class: 'f-row anomes' }, h('label', null, h('span', null, 'Ano'), selAno), h('label', null, h('span', null, 'Mês'), selMes)),
       h('div', { class: 'f-hint' }, 'Só o mês = aquele mês em todos os anos.'),

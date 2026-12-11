@@ -518,6 +518,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | VEN-03 | Botão "Carregar desde…" | `pages.js` | `vendas-regras.test.js` | ✅ |
 | VEN-04 | Atalhos de período: "28 dias" e "12 meses" até o último dia com venda; "Mês atual", "Mês anterior" e "Ano atual" pelo calendário desde 01/12/2026 (PER-CAL-01) | `pages.js` (`TS.aplicarPreset`) | `filtros-topo.spec` PER-ONTEM; `etapa5-vendas.test.js` | ✅ |
 | PER-CAL-01 | "Mês atual", "Mês anterior" e "Ano atual" pelo calendário de Brasília (decisão do dono, 01/12/2026: no dia 1º, antes da primeira venda, "Mês atual" ainda mostrava novembro); sem venda ainda no mês, a tela vazia diz "Ainda não há vendas de <mês>" com "Ver <mês anterior> ›" | `pages.js` (`TS.aplicarPreset`, `TS.vazioMes`); `components.js` (`TS.empty`) | `etapa5-vendas.test.js` VEN-04 e PER-CAL-01 | ✅ |
+| PER-SEL-01 | Seletor de período: atalhos por tipo (Dias, Semanas, Meses, Mais) com as datas de cada um, período escolhido com quantos dias, De → Até com rótulo e mini calendário (dois toques aplicam o período livre); no celular, atalhos em linhas e sem calendário (opção A aprovada pelo dono, 11/12/2026) | `pages.js` (`TS.blocoPeriodo`, `TS.periodoCurto`), `main.js` (`montarFaixa`), `styles.css` (`.f-per`, `.per-*`) | `filtros-topo.spec` PER-SEL-01, PER-ONTEM | ✅ |
 | SEM-ANT-01 | Atalho de período "Semana anterior" (pedido do dono, 07/12/2026): a semana passada inteira, de segunda a domingo, pelo dia de Brasília; o texto do período diz "Semana anterior · dd/mm/aaaa a dd/mm/aaaa", as variações comparam com a semana antes dela e o Comissionamento trata como período menor que o mês ("Meta da semana anterior") | `pages.js` (`PRESETS`, `TS.aplicarPreset`, `TS.periodoTexto`, `periodoAnterior`, `NOME_PER`) | `filtros-topo.spec` SEM-ANT-01 | ✅ |
 | VEN-05 | Só o mês (sem ano) = o mês em todos os anos | `pages.js`; `core.js` | `vendas-regras.test.js` (3 testes) | ✅ |
 | VEN-06 | Cupom único = cupom + loja + dia | `core.js` | `blind` "chaveCupom…" | ✅ |
@@ -1008,12 +1009,12 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Estoque, inventário, lotes e pedido (EST) | 86 | 80 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 68 | 68 | 0 | 0 |
-| Vendas e métricas (VEN) | 34 | 34 | 0 | 0 |
+| Vendas e métricas (VEN) | 35 | 35 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 102 | 99 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 79 | 78 | 1 | 0 |
-| **Total** | **677** | **661 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **678** | **662 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
