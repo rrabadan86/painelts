@@ -204,3 +204,23 @@ test('CAMP-RET-LISTA-01: a lista de quem voltou tem uma linha por compra contada
   // CAMP-RET-APOS-01: a compra leva a hora do envio (para a linha do tempo) e a da venda quando o cupom tem
   assert.ok(l.every((x) => 'envioEm' in x && 'em' in x));
 });
+
+test('CAMP-RET-DIAS-02: compra antiga só no FIXE (sem cupom ligado) conta como compra anterior; outra loja e anulada não', () => {
+  const cli = { cupons: [{ day: 21000 }] };
+  const fx = { movs: [
+    { tipo: 'compra', day: 19727, propria: true },              // 05/01/2024, histórico antigo do FIXE
+    { tipo: 'pontos', day: 19731, propria: true },              // 09/01/2024, "Só no FIXE"
+    { tipo: 'pontos', day: 19800, propria: false, loja: 'X' },  // outra loja da rede: não é desta loja
+    { tipo: 'pontos', day: 19900, propria: true, anulado: true },
+    { tipo: 'resgate', day: 19950, propria: true },
+  ] };
+  // a 1ª compra com CPF (dia 21000): antes dela só as do FIXE → 09/01/2024
+  assert.strictEqual(R.compraAnterior(cli, fx, 21000), 19731);
+  // sem o FIXE seria "primeira compra"
+  assert.strictEqual(R.compraAnterior(cli, null, 21000), null);
+  // a seguinte usa o cupom mais recente
+  assert.strictEqual(R.compraAnterior(cli, fx, 21010), 21000);
+  // cliente só do FIXE (sem cupons)
+  assert.strictEqual(R.compraAnterior(null, fx, 21000), 19731);
+  assert.strictEqual(R.compraAnterior(null, null, 21000), null);
+});
