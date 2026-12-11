@@ -234,7 +234,7 @@
       // o texto sai do próprio bloco (vale também para o período próprio dos Clientes): atalho marcado + as duas datas
       const br = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
       const [d1, d2] = [...periodo.querySelectorAll('input[type=date]')].map((i) => br(i.value));
-      const atalho = periodo.querySelector('.chip.on')?.textContent.trim();
+      const atalho = (periodo.querySelector('.chip.on .per-nome') || periodo.querySelector('.chip.on'))?.textContent.trim();
       const datas = d1 && d2 ? (d1 === d2 ? d1 : `${d1} a ${d2}`) : d1 ? `desde ${d1}` : d2 ? `até ${d2}` : '';
       const txt = [atalho, datas].filter(Boolean).join(' · ') || 'Todo o histórico';
       const popP = h('div', { class: 'fx-pop fx-pop-per', id: 'popPeriodo', role: 'dialog', 'aria-label': 'Período', hidden: !perAberto }, periodo);

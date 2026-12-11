@@ -183,7 +183,7 @@ test('PER-ONTEM: atalho "Ontem" no período — o dia anterior ao de hoje, compa
   await abrir(page);
   await ir(page, 'resumo');
   await page.locator(info.project.name.endsWith('celular') ? '#btnFiltros' : '#btnPeriodo').click();
-  const chip = page.locator('#sidebar .chip', { hasText: /^Ontem$/ }).first();
+  const chip = page.locator('#sidebar .chip[aria-label="Ontem"]').first();
   await expect(chip).toBeVisible();
   await chip.click();
   const r = await page.evaluate(() => ({ de: TS.state.f.de, ate: TS.state.f.ate, hoje: TS.todayDay(), txt: TS.periodoTexto(), preset: TS.state.f.preset }));
@@ -233,4 +233,40 @@ test('SEM-ANT-01: o atalho "Semana anterior" escolhe a semana passada inteira, d
     const segAtual = hj - ((wd(hj) + 6) % 7); return { preset: f.preset, seg: wd(f.de), dom: wd(f.ate), dias: f.ate - f.de, fimAntes: f.ate === segAtual - 1, txt: TS.periodoTexto() }; });
   expect(r).toMatchObject({ preset: 'semanaAnt', seg: 1, dom: 0, dias: 6, fimAntes: true });
   expect(r.txt).toMatch(/^Semana anterior · \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}$/);
+});
+
+test('PER-SEL-01: o período abre com os atalhos por tipo (com as datas de cada um), De → Até e o mini calendário', async ({ page }, info) => {
+  await abrir(page);
+  await ir(page, 'resumo');
+  if (info.project.name.endsWith('computador')) {
+    await page.locator('#btnPeriodo').click();
+    const pop = page.locator('#popPeriodo');
+    await expect(pop.locator('.per-gr-t')).toHaveText(['Dias', 'Semanas', 'Meses', 'Mais']);
+    await expect(pop.getByRole('button', { name: '28 dias', exact: true })).toBeVisible();
+    await expect(pop.locator('.chip.on .per-dt')).toHaveText(/^\d{2}\/\d{2}–\d{2}\/\d{2}$/);
+    await expect(pop.locator('.per-campos label', { hasText: 'De' }).locator('input[type=date]')).toBeVisible();
+    await expect(pop.locator('.per-campos label', { hasText: 'Até' }).locator('input[type=date]')).toBeVisible();
+    await expect(pop.locator('.per-dias')).toHaveText('28 dias');
+    // calendário: o primeiro toque marca o começo, o segundo aplica (e o painel fica aberto, como nas datas)
+    const dias = pop.locator('.per-dia:not(.fora):not([disabled])');
+    const [a, b] = [await dias.nth(2).getAttribute('data-dia'), await dias.nth(5).getAttribute('data-dia')];
+    await pop.locator(`.per-dia[data-dia="${b}"]`).click();
+    await expect(pop.locator('.per-cal-dica')).toContainText('agora toque no último dia');
+    await pop.locator(`.per-dia[data-dia="${a}"]`).click();
+    const br = (iso) => iso.split('-').reverse().join('/');
+    await expect(page.locator('#btnPeriodo')).toHaveText(new RegExp(`${br(a)} a ${br(b)}`));
+    await expect(page.locator('#popPeriodo')).toBeVisible();
+    await expect(page.locator('#popPeriodo .per-dias')).toHaveText('4 dias');
+    expect(await page.evaluate(() => TS.state.f.preset)).toBe('custom');
+  } else {
+    // celular: na gaveta, o período escolhido em cima e os atalhos em linhas; sem o calendário (o campo abre o do aparelho)
+    await page.locator('#btnFiltros').click();
+    const g = page.locator('#filtros .f-per');
+    await expect(g.locator('.per-resumo')).toBeVisible();
+    await expect(g.locator('.per-gr-t').first()).toHaveText('Dias');
+    await expect(g.locator('.per-cal')).toBeHidden();
+    await expect(g.locator('.per-dt').first()).toBeHidden();
+    const y = async (s) => (await g.locator(s).boundingBox()).y;
+    expect(await y('.per-resumo')).toBeLessThan(await y('.per-lista'));
+  }
 });
