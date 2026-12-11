@@ -285,7 +285,18 @@
     balao.style.left = x + 'px'; balao.style.top = y + 'px';
   };
   document.addEventListener('scroll', fecharBalao, true);
-  document.addEventListener('pointerdown', (e) => { if (balao && !e.target.closest('.dica-i')) fecharBalao(); });
+  document.addEventListener('pointerdown', (e) => { if (balao && !e.target.closest('.dica-i, .dica-alvo')) fecharBalao(); });
+  /** o mesmo balão do ⓘ num elemento qualquer (CMP-VAL-01: a comparação do herói): mouse abre ao passar; no toque, abre e fecha */
+  TS.balaoEm = (el, texto) => {
+    if (!el || !texto) return el;
+    el.classList.add('dica-alvo'); el.tabIndex = 0; el.setAttribute('aria-label', String(texto).replace(/\s+/g, ' '));
+    el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') abrirBalao(el, texto); });
+    el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') fecharBalao(); });
+    el.addEventListener('focus', () => abrirBalao(el, texto));
+    el.addEventListener('blur', fecharBalao);
+    el.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (balao && balao._alvo === el && Date.now() - balao._em > 400) fecharBalao(); else if (!balao || balao._alvo !== el) abrirBalao(el, texto); });
+    return el;
+  };
   TS.dica = (texto) => {
     if (!texto) return null;
     const el = h('button', { type: 'button', class: 'dica-i', 'aria-label': 'O que é isto: ' + texto }, 'i');

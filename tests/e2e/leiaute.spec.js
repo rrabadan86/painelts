@@ -60,7 +60,7 @@ test('Vendas → Resumo: variações curtas com a frase completa no title e nenh
   // redesenho: faturamento no cartão-herói; os indicadores de venda (TKM, PMA, IPA, chá, EG) na grade de apoio
   const fat = page.locator('.heroi-col', { hasText: 'Faturamento' }).first();
   await expect(fat.locator('.kpi-vars')).toBeVisible({ timeout: 20000 });
-  const linhas = await fat.locator('.kpi-vars > span').evaluateAll((xs) => xs.map((x) => [x.textContent, x.title]));
+  const linhas = await fat.locator('.kpi-vars > span').evaluateAll((xs) => xs.map((x) => [x.textContent, x.dataset.dica || '']));
   // CMP-DATA-01: o texto da linha diz as datas comparadas ("vs. 03/11 a 30/11"); a frase completa fica no title
   const DATAS = /vs\. (?:(?:dom|seg|ter|qua|qui|sex|sáb) )?\d{2}\/\d{2}(?:\/\d{2})?(?: a \d{2}\/\d{2}(?:\/\d{2})?)?$/;
   expect(linhas.some(([t, dica]) => DATAS.test(t) && /^vs\. \d+ dias anteriores · comparado com /.test(dica))).toBe(true); // CMP-MES-01: com as datas
@@ -73,7 +73,7 @@ test('Vendas → Resumo: variações curtas com a frase completa no title e nenh
   await expect(page.locator('main .g-kpi')).toHaveCount(0);
   const tkm = apoio.filter({ hasText: 'Ticket médio (TKM)' });
   await expect(tkm.locator('.linhas-num-v')).toContainText('R$');
-  expect(await tkm.locator('.kpi-vars > span').evaluateAll((xs) => xs.some((x) => /vs\. [\d/ a]+$/.test(x.textContent) && /^vs\. ano anterior/.test(x.title)))).toBe(true);
+  expect(await tkm.locator('.kpi-vars > span').evaluateAll((xs) => xs.some((x) => /vs\. [\d/ a]+$/.test(x.textContent) && /^vs\. ano anterior/.test(x.dataset.dica || '')))).toBe(true);
   // tabela por vendedor sem rolar para o lado: os tipos de chá ficam embaixo do total, na mesma célula
   await expect(page.locator('#rs-vend')).toContainText('Chá (kg) por tipo');
   if (info.project.name.endsWith('computador')) expect(await page.locator('#rs-vend .table-wrap').first().evaluate((w) => w.scrollWidth - w.clientWidth)).toBeLessThanOrEqual(1);
@@ -223,4 +223,20 @@ test('LARG-MOB-03: no celular, a comparação do herói ("+2,1% vs. 02/01 a 12/1
     expect(fora, `${tela}: texto passando da coluna do herói`).toEqual([]);
   }
   await semRolagemLateral(page);
+});
+
+test('CMP-VAL-01: a comparação do herói mostra só o % na tela e o valor de antes, o de agora e a diferença no balão (mouse ou toque)', async ({ page }, info) => {
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  for (const tela of ['resumo', 'comparativos']) {
+    await page.evaluate((t) => { location.hash = '#' + t; TS.aplicarPreset(__mesComVenda()); }, tela);
+    await page.waitForFunction((t) => TS.state.page === t && document.querySelector('.heroi-col .kpi-vars > span'), tela);
+    const v = page.locator('.heroi-col').first().locator('.kpi-vars > span').first();
+    await expect(v).not.toContainText('R$'); // na tela, só o %
+    const val = await v.getAttribute('data-valores');
+    expect(val).toMatch(/: R\$\s[\d.]+ → agora R\$\s[\d.]+ \([+−]?R\$\s[\d.]+, [+-]?[\d,]+%\)$/);
+    if (info.project.name.endsWith('celular')) await v.tap(); else await v.hover();
+    await expect(page.locator('.dica-balao')).toContainText(val);
+    await page.mouse.click(5, 5);
+  }
 });

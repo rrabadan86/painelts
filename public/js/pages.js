@@ -327,7 +327,16 @@
   };
   TS.linhasVar = (...ls) => {
     const v = ls.filter((l) => l && l[1] != null && l[1] !== 0 && l[0] != null);
-    return v.length ? h('span', { class: 'kpi-vars' }, ...v.map(([a, b, txt, dica, curto]) => { const c = curto || varCurta(txt); const t = txt === 'vs. ano anterior' ? TS.DICA_ANO : c !== txt ? txt : null; return h('span', { title: [t, dica].filter(Boolean).join(' · ') || null }, TS.deltaSpan(a / b - 1), ' ' + c); })) : null;
+    // CMP-VAL-01 (pedido do dono, 11/12/2026): na tela só o %; o balão (mouse ou toque) mostra o valor de antes, o de agora e a
+    // diferença em R$/unidade — fv = o formato do número (6º item); a frase completa com as datas continua embaixo
+    return v.length ? h('span', { class: 'kpi-vars' }, ...v.map(([a, b, txt, dica, curto, fv]) => {
+      const c = curto || varCurta(txt); const t = txt === 'vs. ano anterior' ? TS.DICA_ANO : c !== txt ? txt : null;
+      const frase = [t, dica].filter(Boolean).join(' · ');
+      const quando = (curto || '').replace(/^vs\. /, '') || 'Antes';
+      const valores = fv ? `${quando[0].toUpperCase() + quando.slice(1)}: ${fv(b)} → agora ${fv(a)} (${a - b > 0 ? '+' : a - b < 0 ? '−' : ''}${fv(Math.abs(a - b))}, ${fmt.delta(a / b - 1)})` : '';
+      const el = h('span', { 'data-dica': frase || null, 'data-valores': valores || null }, TS.deltaSpan(a / b - 1), ' ' + c);
+      return TS.balaoEm ? TS.balaoEm(el, [valores, frase].filter(Boolean).join('\n\n')) : el;
+    })) : null;
   };
 
   /**
@@ -858,7 +867,8 @@
       const ia = TS.filtrar({ de: pi.ano.de, ate: pi.ano.ate });
       if (ia.length) prevAno = { ...TS.indicadores(ia), kg: ia.reduce((s, i) => s + kgCha(i), 0) };
     }
-    const d = (a, b, k) => TS.linhasVar(prev && b ? [a, b, pa.txt.replace('mesmo período do ', ''), pa.dica, pa.curto] : null, prevAno && k ? [a, prevAno[k], pi.ano.txt, pi.ano.dica, pi.ano.curto] : null);
+    const FV = { vt: fmt.brl0, cupons: fmt.int, tkm: fmt.brl, pma: fmt.brl, ipa: fmt.n2, kg: (v) => fmt.kg(v) + ' kg' }; // CMP-VAL-01
+    const d = (a, b, k) => TS.linhasVar(prev && b ? [a, b, pa.txt.replace('mesmo período do ', ''), pa.dica, pa.curto, FV[k]] : null, prevAno && k ? [a, prevAno[k], pi.ano.txt, pi.ano.dica, pi.ano.curto, FV[k]] : null);
     // redesenho: o "como está" num cartão-herói (faturamento, atendimentos e a projeção do mês) e os indicadores de venda
     // numa grade de apoio logo abaixo — os mesmos números de antes, cada um uma vez
     const proj = TS.periodoUmMes() && TS.dayToIso(state.f.de).slice(8) === '01'
@@ -867,7 +877,7 @@
     // à parte da tela que detalha o número (TKM, PMA e IPA → por vendedor; chá → por tipo de chá)
     const irPara = (id) => () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     root.append(TS.heroi([
-      { rot: 'Faturamento', num: fmt.brl0(ind.vt), linhas: [TS.contaDescontos(base), d(ind.vt, prev?.vt, 'vt')], dica: 'Faturamento da loja no período: o que os clientes pagaram (preço cheio − descontos), com o Espaço Gourmet e as vendas sem vendedor, sem taxas e sem itens a R$ 0,01 (a mesma conta do Início e do Resultado). Com um mês inteiro no filtro, compara com o mês anterior inteiro e o mesmo mês do ano anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior. Passe o dedo ou o mouse na comparação para ver as datas.' },
+      { rot: 'Faturamento', num: fmt.brl0(ind.vt), linhas: [TS.contaDescontos(base), d(ind.vt, prev?.vt, 'vt')], dica: 'Faturamento da loja no período: o que os clientes pagaram (preço cheio − descontos), com o Espaço Gourmet e as vendas sem vendedor, sem taxas e sem itens a R$ 0,01 (a mesma conta do Início e do Resultado). Com um mês inteiro no filtro, compara com o mês anterior inteiro e o mesmo mês do ano anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.' },
       { rot: 'Atendimentos (cupons)', num: fmt.int(ind.cupons), linhas: [d(ind.cupons, prev?.cupons, 'cupons')], dica: 'Cupons únicos no período: cada venda conta uma vez, mesmo com vários itens.' },
       // projeção: só quando o período começa no dia 1 e fica dentro de UM mês (o mês em andamento); período
       // personalizado que termina antes de hoje projeta a partir do fim do período, não do dia de hoje
@@ -1060,10 +1070,11 @@
     // mês anterior: as mesmas datas um mês antes (a mesma conta do Resumo com "Mês atual")
     const mesIdx = pi ? TS.filtrar({ usarTamanho: true, de: pi.mes.de, ate: pi.mes.ate }) : [];
     const indMes = mesIdx.length ? TS.indicadores(mesIdx) : null;
-    const vars = (k) => TS.linhasVar(indPrev ? [indAll[k], indPrev[k], pi.ano.txt, pi.ano.dica, pi.ano.curto] : null, indMes ? [indAll[k], indMes[k], pi.mes.txt, pi.mes.dica, pi.mes.curto] : null) || 'sem dados para comparar';
+    const FVc = { vt: fmt.brl0, cupons: fmt.int, tkm: fmt.brl, pma: fmt.brl, ipa: fmt.n2 }; // CMP-VAL-01
+    const vars = (k) => TS.linhasVar(indPrev ? [indAll[k], indPrev[k], pi.ano.txt, pi.ano.dica, pi.ano.curto, FVc[k]] : null, indMes ? [indAll[k], indMes[k], pi.mes.txt, pi.mes.dica, pi.mes.curto, FVc[k]] : null) || 'sem dados para comparar';
     // redesenho: herói com faturamento, atendimentos e a divisão Espaço Gourmet × loja; os indicadores de venda abaixo
     root.append(TS.heroi([
-      { rot: 'Faturamento', num: fmt.brl0(indAll.vt), linhas: [vars('vt')], dica: 'Faturamento do período. Com um mês inteiro no filtro, comparado com o mesmo mês do ano anterior inteiro e com o mês anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior (364 dias antes) e com as mesmas datas do mês anterior. Passe o dedo ou o mouse na comparação para ver as datas.' },
+      { rot: 'Faturamento', num: fmt.brl0(indAll.vt), linhas: [vars('vt')], dica: 'Faturamento do período. Com um mês inteiro no filtro, comparado com o mesmo mês do ano anterior inteiro e com o mês anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior (364 dias antes) e com as mesmas datas do mês anterior. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.' },
       { rot: 'Cupons', num: fmt.int(indAll.cupons), linhas: [vars('cupons')], dica: 'Atendimentos (cupons únicos) no período, com as mesmas comparações do faturamento.' },
       { rot: 'Espaço Gourmet', num: fmt.pct(pctEG), linhas: ['do faturamento', `Loja (sem EG): ${fmt.pct(pctEG == null ? null : 1 - pctEG)}`], dica: 'Quanto do faturamento veio do Espaço Gourmet e quanto da loja (chás, acessórios e o resto).' },
     ], { titulo: 'Período escolhido', extra: apoioHeroi([ // 2ª passada: TKM, PMA e IPA como linhas do herói (levam à evolução mensal)

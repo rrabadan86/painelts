@@ -357,8 +357,8 @@ function resumo(ajustar) {
   const raiz = TS.h('div');
   TS.pages.resumo(raiz);
   const fat = TS.__herois[0].cols.find((c) => c && c.rot === 'Faturamento');
-  const vars = achar(TS.h('div', null, fat.linhas), (n) => n.tag === 'span' && n.attrs.title !== undefined && n.kids.some((k) => k && k.tag === 'delta'));
-  return vars.map((s) => ({ txt: s.textContent.replace(/\s/g, ' '), title: s.attrs.title }));
+  const vars = achar(TS.h('div', null, fat.linhas), (n) => n.tag === 'span' && n.attrs['data-dica'] !== undefined && n.kids.some((k) => k && k.tag === 'delta'));
+  return vars.map((s) => ({ txt: s.textContent.replace(/\s/g, ' '), title: s.attrs['data-dica'] }));
 }
 
 test('VEN-12: Resumo de outubro inteiro → "vs. set/26" e "vs. out/25" com as datas no ⓘ', () => {

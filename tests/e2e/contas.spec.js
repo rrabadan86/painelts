@@ -128,7 +128,7 @@ test('Período "28 dias" e "vs. ano anterior" pelos mesmos dias da semana', asyn
   await ir(page, 'resumo');
   const fat = page.locator('main .heroi-col', { hasText: 'Faturamento' }).first();
   await expect(fat.locator('.kpi-vars')).toBeVisible({ timeout: 20000 });
-  const linhas = await fat.locator('.kpi-vars > span').evaluateAll((xs) => xs.map((x) => [x.textContent, x.title]));
+  const linhas = await fat.locator('.kpi-vars > span').evaluateAll((xs) => xs.map((x) => [x.textContent, x.dataset.dica || '']));
   expect(linhas.some(([t, d]) => /vs\. \d{2}\/\d{2}(?:\/\d{2})? a \d{2}\/\d{2}(?:\/\d{2})?$/.test(t) && /^vs\. 28 dias anteriores · comparado com \d{2}\/\d{2}\/\d{4} a \d{2}\/\d{2}\/\d{4}$/.test(d))).toBe(true);
 });
 
@@ -331,7 +331,7 @@ test('FAT-DESC-01, CMP-MES-01: Resumo do mês inteiro — conta dos descontos e 
   expect(Math.abs(num(vals[2]) - ref.vt)).toBeLessThanOrEqual(1);
   expect(Math.abs(num(await fat.locator('.heroi-num').textContent()) - ref.vt)).toBeLessThanOrEqual(1);
   // os rótulos e as datas da comparação; o % do ano é o do mês inteiro (a base do Resultado)
-  const linhas = await fat.locator('.kpi-vars > span').evaluateAll((xs) => xs.map((x) => [x.textContent, x.title]));
+  const linhas = await fat.locator('.kpi-vars > span').evaluateAll((xs) => xs.map((x) => [x.textContent, x.dataset.dica || '']));
   const lAno = linhas.find(([t]) => t.endsWith(ref.ano.txt));
   expect(lAno).toBeTruthy();
   expect(lAno[1]).toContain(`${ref.ano.de.slice(8)}/${ref.ano.de.slice(5, 7)}/${ref.ano.de.slice(0, 4)}`);
