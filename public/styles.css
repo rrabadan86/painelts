@@ -4886,3 +4886,27 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .kpi-vars > span { white-space: normal; }
   .heroi-col, .kpi { min-width: 0; }
 }
+
+/* PDF-ARQ-01: a escala gerada como arquivo no celular (.imp-render) usa as mesmas medidas da impressão */
+.imp-render .imp-escala .mes-t { width: 100%; border-spacing: 1.5px; font-size: 8.5pt; }
+.imp-render .imp-escala .mes-t th { min-width: 0; font-size: 7pt; padding: 1px; }
+.imp-render .imp-escala .mes-t th.l { min-width: 0; font-size: 9.5pt; }
+.imp-render .imp-escala .mes-t td { height: auto; padding: 5px 0; }
+.imp-render .imp-escala .mes-leg { font-size: 7.5pt; color: #444; }
+.imp-render .imp-escala .imp-ass { margin-top: 26px; }
+.imp-render .imp-escala .semanas { gap: 8px; overflow: visible; }
+.imp-render .imp-escala .sem-t { min-width: 0; font-size: 7.5pt; border-spacing: 1.5px; }
+.imp-render .imp-escala .sem-t th.l { width: 70px; font-size: 7.5pt; }
+.imp-render .imp-escala .sem-t th.tot, .imp-render .imp-escala .sem-t td.tot { width: 44px; }
+.imp-render .imp-escala .sem-t td { padding: 3px 1px; }
+.imp-render .imp-escala .sem-t td b, .imp-render .imp-escala .sem-t thead th b { font-size: 7.5pt; }
+.imp-render .imp-escala .sem-t td small, .imp-render .imp-escala .sem-t thead th small { font-size: 6pt; }
+.imp-render .imp-escala .sem-t thead th { font-size: 6.5pt; padding: 2px 1px; }
+.imp-render .imp-escala .sem-t.resumo { max-width: none; }
+/* Escala do mês no celular: o mês ocupa a linha e os botões dividem a de baixo (no iPhone cada um ficava numa linha) */
+@media (max-width: 860px) {
+  .mes-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  .mes-tools-esq { display: contents; }
+  .mes-tools select { flex: 1 1 100%; width: 100%; }
+  .mes-tools .btn { flex: 1 1 0; min-width: 130px; justify-content: center; }
+}

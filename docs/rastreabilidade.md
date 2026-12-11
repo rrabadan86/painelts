@@ -250,6 +250,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ESC-23 | Replicar/trazer para o mês seguinte só os ajustes que repetem, nos mesmos dias da semana (o pontual fica no dia dele) | `mapa.js` `replicar`, `ajustesQueRepetem` | `escala-regras.test.js` (2 testes); `etapa5-clientes.spec.js` | ✅ |
 | ESC-24 | Horas líquidas = total − intervalo (dia, semana, mês) | `mapa.js` | `esc` "horas líquidas por dia…"; `escala-regras.test.js` | ✅ |
 | ESC-25 | Exportar escala em PDF (abre a janela de impressão do navegador, "Salvar como PDF") | `mapa.js` `imprimir` | `escala-pdf.spec.js` | ✅ |
+| PDF-ARQ-01 | Escala do mês no celular (iPhone do dono, 11/12/2026): "Exportar PDF" gera o arquivo PDF (html2canvas + jsPDF, as mesmas páginas da impressão) e mostra "PDF pronto" com "Abrir o PDF" (compartilhar do iPhone ou download), porque a impressão do navegador não abre no iPhone; no computador continua a impressão; no celular o mês ocupa a linha e os botões dividem a de baixo | `public/js/mapa.js` (`imprimir`), `contabilidade.js` (`TS.pdfComoArquivo`, `TS.entregarPdf`, `TS.gerarPdfFechamento`), `styles.css` (PDF-ARQ-01) | `escala-pdf.spec.js` PDF-ARQ-01 | ✅ |
 | ESC-26 | Cobertura por hora e horas descobertas | `mapa.js` | `esc` "horas descobertas contam o tempo certo" | ✅ (corrigido hoje) |
 | ESC-27 | Alerta do dia: menos gente que o mínimo | `mapa.js` | `etapa5-escala-clientes.test.js` | ✅ — corrigido, ver M-12 |
 | ESC-28 | Simular horário e equipe; só quem pode salva, validado no servidor | `cartaoAjustes`; `validarOperacao` | `esc` "digitar a hora inteira…"; `feriados-regras.test.js` (3 testes) | ✅ |
@@ -996,7 +997,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | NF-e, devolução e notas de entrada (NFE) | 65 | 61 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
-| Escala, horários, feriados e férias (ESC) | 60 | 60 | 0 | 0 |
+| Escala, horários, feriados e férias (ESC) | 61 | 61 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 86 | 80 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
@@ -1006,7 +1007,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 78 | 77 | 1 | 0 |
-| **Total** | **670** | **654 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **671** | **655 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

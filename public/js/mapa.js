@@ -1297,7 +1297,7 @@
       const dias = h('div', { class: 'escm-dias', role: 'group', 'aria-label': 'Dia' }, datas.map((d) => {
         const n = naLoja(d), fer = (eDe(d) || E).feriados.get(d), min = minimoDia(d);
         return h('button', { type: 'button', class: 'escm-dia' + (d === dia ? ' on' : '') + (fer ? ' fer' : '') + (E.dias.includes(d) ? '' : ' viz') + (n != null && n >= 0 && min && n < min ? ' falta' : ''), disabled: n == null || null, 'aria-pressed': String(d === dia), title: fer ? fer.nome : '', onclick: () => ir(d) },
-          h('span', null, DSN[dowDe(d)]), h('b', null, d.slice(8)), h('small', null, n == null ? '' : n < 0 ? 'fechado' : `${n} pess.`));
+          h('span', null, DSN[dowDe(d)]), h('b', null, d.slice(8)), h('small', null, n == null ? '' : n < 0 ? 'fech.' : `${n} pess.`));
       }));
       const n0 = naLoja(dia), fer0 = X0.feriados.get(dia), min0 = minimoDia(dia);
       const NOMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -1332,7 +1332,7 @@
       : h('div', { class: 'mes-leg' }, h('span', { class: 'l-trab' }, 'entrada–saída (int. = intervalo)'), h('span', { class: 'l-folga' }, 'folga'), h('span', { class: 'l-rod' }, 'folga do rodízio (domingo e segunda)'),
       h('span', { class: 'l-ferias' }, 'férias'), h('span', { class: 'l-fer' }, 'feriado'), E.cel.some((r) => r.some((c) => c.tipo === 'antes')) ? h('span', null, '— = antes de entrar na escala') : null, h('span', null, '• ou * = ajuste manual'), h('span', null, 'Total = com intervalo · Líquida (e "líquidas" em cada dia) = sem intervalo'), h('span', { class: 'fer-hor proprio' }, '✎ = horário próprio do feriado (tela Feriados)')));
     const ferMes = [...E.feriados.values()];
-    const imprimir = () => {
+    const imprimir = (ev) => {
       document.getElementById('impressao')?.remove();
       const el = h('div', { id: 'impressao' }, h('section', { class: 'imp-pag imp-escala' },
         h('div', { class: 'imp-cab' }, h('div', null, h('div', { class: 'imp-marca' }, 'Tea Shop'), h('div', null, lojaNome || '')),
@@ -1342,6 +1342,17 @@
         alertas.length ? h('p', { class: 'imp-obs' }, 'Atenção: ' + alertas.join(' · ')) : null,
         h('p', { class: 'imp-obs' }, `Intervalo: ${op.equipe.intervalo || 0} min nas jornadas acima de 7h${op.equipe.intervaloAte8 != null ? `, ${op.equipe.intervaloAte8} min nas de 4h a 7h` : ''}; cada pessoa num horário diferente. Emitido em ${new Date().toLocaleString('pt-BR')}.`),
         h('div', { class: 'imp-ass' }, h('div', null, h('span'), 'Responsável pela loja'), h('div', null, h('span'), 'Ciente da equipe'))));
+      // PDF-ARQ-01: no celular (iPhone) gera o arquivo PDF; no computador abre a impressão ("Salvar como PDF")
+      if (TS.pdfComoArquivo && TS.pdfComoArquivo() && TS.gerarPdfFechamento) {
+        const bt = ev && ev.currentTarget, txt = bt && bt.textContent;
+        if (bt) { bt.disabled = true; bt.textContent = 'Gerando o PDF…'; }
+        const pag = el.firstChild; el.remove();
+        TS.gerarPdfFechamento([pag], { janela: 1200 })
+          .then((blob) => TS.entregarPdf(blob, `escala-${ym}${lojaNome ? '-' + String(lojaNome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase() : ''}.pdf`))
+          .catch((e) => TS.avisar(TS.erroDeRede && TS.erroDeRede(e) ? 'Sem conexão com o painel agora. Tente de novo em instantes.' : 'Não consegui gerar o PDF agora. Tente de novo.', { titulo: 'Não deu certo' }))
+          .finally(() => { if (bt) { bt.disabled = false; bt.textContent = txt; } });
+        return;
+      }
       document.body.append(el);
       document.body.classList.add('imprimindo-doc');
       const limpar = () => { document.body.classList.remove('imprimindo-doc'); el.remove(); window.removeEventListener('afterprint', limpar); };
@@ -1558,7 +1569,7 @@
       return h('div', { class: 'esc-dif-banco' }, bt, h('small', { class: 'muted' }, acabou ? ' A diferença de cada pessoa (coluna Horas líquidas) entra no banco de horas.' : ` ${rotMes} ainda não acabou: dá para lançar pela escala de hoje e lançar de novo se ela mudar.`));
     })();
     return TS.cardWithTools('Escala do mês', `Dia a dia, com feriados e férias.${op.vigente ? ` Usa as regras a partir de ${ymTxt(op.vigente)}.` : ''} ${L > 1 ? `Rodízio de ${L} semanas contado a partir ${semanaSeg(op.equipe) ? 'da segunda' : 'do domingo'} ${TS.fmt.date(inicioDe(op.equipe, op.equipe.inicioRodizio || INICIO_PADRAO))}.` : 'A semana-modelo se repete todas as semanas.'}`,
-      h('div', { class: 'table-tools mes-tools' }, h('div', { class: 'mes-tools-esq' }, sel, btnTrazer, btnReplicar), h('button', { type: 'button', class: 'btn primary', onclick: imprimir }, '⎙ Exportar PDF')),
+      h('div', { class: 'table-tools mes-tools' }, h('div', { class: 'mes-tools-esq' }, sel, btnTrazer, btnReplicar), h('button', { type: 'button', class: 'btn primary', 'data-esc': 'pdf', onclick: imprimir }, 'Exportar PDF')),
       alertas.length ? h('div', { class: 'notice' }, h('b', null, 'Atenção: '), alertas.slice(0, 6).join(' · '), alertas.length > 6 ? ` e mais ${alertas.length - 6}` : '') : null,
       barraAj, TS.ehCelular() ? null : editor,
       legenda(), TS.ehCelular() ? tabelaMob(editor) : tabela(false), difBanco);

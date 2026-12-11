@@ -81,7 +81,7 @@ ${secao('Total da loja', [
     const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete carregado[src]; falha(new Error('Não consegui carregar o gerador de PDF.')); };
     document.head.append(s);
   }));
-  TS.gerarPdfFechamento = async function (paginas) {
+  TS.gerarPdfFechamento = async function (paginas, opts = {}) {
     await carregar('/vendor/html2canvas.js');
     await carregar('/vendor/jspdf.js');
     const box = h('div', { class: 'imp-render', 'aria-hidden': 'true' }, paginas);
@@ -91,7 +91,7 @@ ${secao('Total da loja', [
       const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
       const pags = [...box.querySelectorAll('.imp-pag')];
       for (let i = 0; i < pags.length; i++) {
-        const cv = await window.html2canvas(pags[i], { scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: 794 });
+        const cv = await window.html2canvas(pags[i], { scale: 2, backgroundColor: '#ffffff', logging: false, windowWidth: opts.janela || 794 });
         let w = 210, alt = (cv.height * 210) / cv.width;
         if (alt > 297) { w = (210 * 297) / alt; alt = 297; }
         if (i) doc.addPage();
@@ -99,6 +99,36 @@ ${secao('Total da loja', [
       }
       return doc.output('blob');
     } finally { box.remove(); }
+  };
+  /** PDF-ARQ-01 (iPhone, 11/12/2026): no celular a impressão do navegador não abre (no Safari a página sumia antes de imprimir;
+   *  em navegador dentro de app ela nem existe) — lá o "Exportar PDF" gera o arquivo. No computador continua a impressão. */
+  TS.pdfComoArquivo = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  /** entrega o PDF pronto: janela com "Abrir o PDF" (o toque da pessoa libera o compartilhar do iPhone — "Salvar em Arquivos",
+   *  WhatsApp, imprimir); sem compartilhar, baixa o arquivo */
+  TS.entregarPdf = function (blob, nome) {
+    const arq = new File([blob], nome, { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const abrir = async () => {
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [arq] })) { await navigator.share({ files: [arq], title: nome }); return; }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+      const a = document.createElement('a'); a.href = url; a.download = nome; a.target = '_blank'; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove();
+    };
+    document.querySelector('.pdf-pronto')?.remove();
+    const fundo = h('div', { class: 'cp-modal-bg ts-aviso-bg pdf-pronto' });
+    const fechar = () => fundo.remove();
+    // o compartilhar do iPhone só abre dentro do toque da pessoa: por isso o botão (o PDF demora a ficar pronto)
+    const bt = h('button', { type: 'button', class: 'btn primary', 'data-pdf': 'abrir' }, 'Abrir o PDF');
+    bt.addEventListener('click', () => { abrir(); fechar(); });
+    fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+    fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
+    fundo.append(h('div', { class: 'card cp-copiar ts-perg ts-conf', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'PDF pronto' },
+      h('h3', null, 'PDF pronto'), h('div', { class: 'ts-conf-corpo' }, h('p', null, nome), h('p', { class: 'muted' }, 'Toque em "Abrir o PDF" para salvar em Arquivos, imprimir ou mandar.')),
+      h('div', { class: 'ts-perg-acoes' }, h('button', { type: 'button', class: 'btn', onclick: fechar }, 'Fechar'), bt)));
+    document.body.append(fundo);
+    bt.focus();
+    setTimeout(() => URL.revokeObjectURL(url), 10 * 60 * 1000);
   };
   const base64 = (blob) => new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = falha; r.readAsDataURL(blob); });
   const kb = (n) => (n > 1024 * 1024 ? `${fmt.n1(n / 1024 / 1024)} MB` : `${Math.round(n / 1024)} KB`);

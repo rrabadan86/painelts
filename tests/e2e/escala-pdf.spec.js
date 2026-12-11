@@ -13,6 +13,7 @@ test('ESC-25: Exportar PDF da escala monta a página de impressão e abre a jane
     };
   });
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  await page.evaluate(() => { TS.pdfComoArquivo = () => false; }); // aqui a impressão do computador (o arquivo do celular é o PDF-ARQ-01)
   await page.selectOption('#lojaSel', 'demo-parque');
   await page.evaluate(() => { TS.state.escMesYm = '2026-11'; TS.state.mapaAba = 'escala'; location.hash = '#mapa'; });
   const botao = page.getByRole('button', { name: /Exportar PDF/ });
@@ -50,6 +51,7 @@ test('BANCO-10: PDF da escala com o feriado → banco/pagar, a folga pelo banco 
     window.print = () => { const el = document.getElementById('impressao'); window.__impressoes.push(el ? { texto: el.innerText, saldo: el.querySelectorAll('td.bh-saldo').length } : null); };
   });
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  await page.evaluate(() => { TS.pdfComoArquivo = () => false; }); // aqui a impressão do computador (o arquivo do celular é o PDF-ARQ-01)
   await page.selectOption('#lojaSel', 'demo-parque');
   await page.waitForFunction(() => TS.state.loja === 'demo-parque' && (TS.db.metas || []).some((m) => m.id === 'demo-parque'));
   // uma folga pelo banco salva em 10/11 para a Renata (a Gabi está de férias nesse dia) (só na memória da apresentação)
@@ -67,4 +69,34 @@ test('BANCO-10: PDF da escala com o feriado → banco/pagar, a folga pelo banco 
   expect(imp.texto).toContain('Saldo do banco');
   expect(imp.saldo, 'uma célula de saldo por pessoa no resumo').toBeGreaterThanOrEqual(4);
   expect(imp.texto).not.toMatch(/undefined|null|NaN/);
+});
+
+// PDF-ARQ-01 (iPhone do dono, 11/12/2026): no celular o "Exportar PDF" gera o arquivo PDF (a impressão do navegador não abre no
+// iPhone) e mostra "PDF pronto" com "Abrir o PDF"; no computador continua a impressão.
+test('PDF-ARQ-01: no celular o Exportar PDF da escala gera o arquivo e mostra "Abrir o PDF"', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('celular'), 'só no celular');
+  await page.addInitScript(() => { window.__impressoes = 0; window.print = () => { window.__impressoes++; }; });
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  expect(await page.evaluate(() => TS.pdfComoArquivo())).toBe(true);
+  await page.selectOption('#lojaSel', 'demo-parque');
+  await page.evaluate(() => {
+    TS.state.escMesYm = '2026-11'; TS.state.mapaAba = 'escala'; location.hash = '#mapa';
+    const o = TS.entregarPdf; TS.entregarPdf = (blob, nome) => { window.__pdf = { nome, tam: blob.size, tipo: blob.type }; blob.slice(0, 5).text().then((t) => { window.__pdf.ini = t; }); o(blob, nome); };
+  });
+  const botao = page.locator('[data-esc=pdf]');
+  await expect(botao).toHaveText('Exportar PDF');
+  await botao.tap();
+  await expect(page.locator('.pdf-pronto [data-pdf=abrir]')).toBeVisible({ timeout: 30000 });
+  await page.waitForFunction(() => window.__pdf && window.__pdf.ini);
+  const pdf = await page.evaluate(() => window.__pdf);
+  expect(pdf.ini).toBe('%PDF-');
+  expect(pdf.tipo).toBe('application/pdf');
+  expect(pdf.tam).toBeGreaterThan(20000);
+  expect(pdf.nome).toMatch(/^escala-2026-11-[a-z0-9-]+\.pdf$/);
+  expect(await page.evaluate(() => window.__impressoes)).toBe(0); // não chamou a impressão
+  await expect(page.locator('#impressao')).toHaveCount(0); // nada sobrou na página
+  await expect(botao).toBeEnabled();
+  await expect(botao).toHaveText('Exportar PDF');
+  await page.locator('.pdf-pronto').getByRole('button', { name: 'Fechar' }).tap();
+  await expect(page.locator('.pdf-pronto')).toHaveCount(0);
 });
