@@ -338,8 +338,12 @@ test('FAT-DESC-01, CMP-MES-01: Resumo do mês inteiro — conta dos descontos e 
   expect(Math.abs(parseFloat(lAno[0].replace(',', '.')) - ref.varAno)).toBeLessThanOrEqual(0.1);
   expect(linhas.some(([t, d]) => t.endsWith(ref.mes.txt) && /comparado com/.test(d))).toBe(true);
   // todos os quadros usam a mesma régua: Faturamento, Atendimentos, TKM, PMA, IPA e Chá vendido
-  const her = await page.locator('main .heroi').first().innerText();
-  expect(her.split(ref.ano.txt).length - 1).toBe(6);
-  expect(her.split(ref.mes.txt).length - 1).toBe(6);
+  // (CARDS-NUM-01: o texto com as datas fica em .kv-txt, escondido nos cards; a legenda do cabeçalho mostra as duas uma vez)
+  const txts = await page.locator('main .heroi').first().locator('.kv-txt').allTextContents();
+  expect(txts.filter((t) => t.trim() === ref.ano.txt).length).toBe(6);
+  expect(txts.filter((t) => t.trim() === ref.mes.txt).length).toBe(6);
+  const leg = await page.locator('main .heroi .heroi-leg').first().innerText();
+  expect(leg).toContain(ref.ano.txt.replace('vs. ', ''));
+  expect(leg).toContain(ref.mes.txt.replace('vs. ', ''));
   await semRolagemLateral(page);
 });

@@ -399,11 +399,36 @@
         ...linhas.map((l) => (l && typeof l === 'object' && !(l instanceof Node) && 'el' in l ? h('div', { class: 'heroi-linha' + (l.cls ? ' ' + l.cls : '') }, l.el) : h('div', { class: 'heroi-linha' }, l))));
     };
     const cols = (colunas || []).filter(Boolean);
+    if (opts.cards) return heroiCards(cols.map(col), opts);
     return h('section', { class: 'card heroi heroi-n' + cols.length, 'aria-label': opts.titulo || null },
       opts.titulo ? h('h2', { class: 'heroi-titulo' }, opts.titulo) : null,
       h('div', { class: 'heroi-cols' }, ...cols.map(col)),
       opts.extra || null);
   };
+  /**
+   * CARDS-NUM-01 (opção A aprovada pelo dono em 11/12/2026): o mesmo herói, mas cada número num card do mesmo tamanho
+   * (sem o cartão por fora); os números de apoio (`.vp2-apoio`) viram cards menores na linha de baixo. As datas da
+   * comparação saem de cada número e ficam uma vez no cabeçalho (`.heroi-leg`): a 1ª comparação é a etiqueta cheia
+   * (`kv-n0`), a 2ª a de contorno (`kv-n1`) — o texto com as datas continua no elemento (balão e testes), só escondido.
+   */
+  function heroiCards(cols, opts) {
+    for (const c of cols) c.classList.add('card');
+    const leg = h('span', { class: 'heroi-leg' });
+    const sec = h('section', { class: 'heroi heroi-cards heroi-n' + cols.length, 'aria-label': opts.titulo || null },
+      opts.titulo || opts.legenda !== false ? h('div', { class: 'heroi-cab' }, opts.titulo ? h('h2', { class: 'heroi-titulo' }, opts.titulo) : h('span'), leg) : null,
+      h('div', { class: 'heroi-cols' }, ...cols),
+      opts.extra || null);
+    // legenda: o texto de cada comparação (o 1º que aparecer de cada posição), sem o "vs. "
+    const txt = {};
+    for (const n of [0, 1]) {
+      const el = sec.querySelector(`.kv-n${n} .kv-txt`);
+      if (el) txt[n] = el.textContent.trim().replace(/^vs\.\s*/, '');
+    }
+    const ps = [0, 1].filter((n) => txt[n]);
+    if (typeof opts.legenda === 'string') leg.append(opts.legenda);
+    else if (ps.length) leg.append('comparado com ', ...ps.flatMap((n, i) => [i ? ' e ' : null, h('span', { class: `kv-am kv-n${n}`, 'aria-hidden': 'true' }), h('b', null, txt[n])]).filter(Boolean));
+    return sec;
+  }
 
   /** ações numeradas ("O que fazer agora"): [{ titulo, texto, acao: { rotulo, href? | onclick? }, principal? }]; sem `principal` em nenhuma, a 1ª é a principal */
   TS.acoesNum = (itens) => {

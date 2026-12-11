@@ -19,6 +19,7 @@
   --gold-t: #6B4E00;
   --azul-l: #E2EEF4; --azul-t: #1F4F66;
   --good-l: #E2F0E6; --good-t: #1F5E39;
+  --bad-r: #E5B5A8; --good-r: #A9D3B6; /* contorno da 2ª comparação nos cards (CARDS-NUM-01) */
   --radius-card: 14px;
   --radius: 12px;
   --shadow: 0 1px 2px rgba(31, 61, 43, .06), 0 4px 14px rgba(31, 61, 43, .06);
@@ -4970,3 +4971,60 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .imp-render .prt-pag td.wrap, .imp-render .prt-pag th.wrap { max-width: 260px; white-space: normal; }
 /* fechamento do dia como arquivo: a tabela do servidor ocupa a folha, como na impressão */
 .imp-render .imp-fech table { width: 100%; font-size: 11pt; }
+
+/* ============ CARDS-NUM-01 (opção A aprovada pelo dono em 11/12/2026): números em cards do mesmo tamanho ============ */
+.heroi-cards { margin: 0 0 18px; }
+.heroi-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 6px 16px; flex-wrap: wrap; margin: 0 0 10px; }
+.heroi-cards .heroi-titulo { margin: 0; font-size: 18px; }
+.heroi-leg { font-size: 13px; color: var(--muted); display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.heroi-leg b { color: var(--ink); font-weight: 600; }
+.kv-am { display: inline-block; width: 18px; height: 10px; border-radius: 999px; background: var(--bad-l); vertical-align: middle; }
+.kv-am.kv-n1 { background: #fff; box-shadow: inset 0 0 0 1.5px var(--bad-r); }
+.heroi-cards .heroi-cols { display: grid; grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+.heroi-cards .heroi-col, .heroi-cards .heroi-col:first-child, .heroi-cards .heroi-col:last-child { padding: 16px 18px; border: 1px solid var(--line); gap: 6px; }
+.heroi-cards .heroi-rot { justify-content: space-between; font-size: 12px; }
+.heroi-cards .heroi-num, .heroi-cards .heroi-pri .heroi-num { font-size: 34px; line-height: 1.05; }
+.heroi-cards .heroi-linha { font-size: 13px; }
+/* a comparação: só a etiqueta com o %; as datas ficam na legenda do cabeçalho (o texto continua no elemento, para o balão) */
+.heroi-cards .kv-txt { display: none; }
+.heroi-cards .kpi-vars { display: flex; flex-flow: row wrap; gap: 6px; }
+.heroi-cards .kpi-vars > span { display: inline-flex; }
+.heroi-cards .up, .heroi-cards .down { display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; padding: 2px 8px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.heroi-cards .down { background: var(--bad-l); color: var(--bad-t); }
+.heroi-cards .up { background: var(--good-l); color: var(--good-t); }
+.heroi-cards .down::before { content: '▼'; font-size: 9px; }
+.heroi-cards .up::before { content: '▲'; font-size: 9px; }
+.heroi-cards .kv-n1 .down { background: #fff; box-shadow: inset 0 0 0 1.5px var(--bad-r); }
+.heroi-cards .kv-n1 .up { background: #fff; box-shadow: inset 0 0 0 1.5px var(--good-r); }
+.heroi-cards .heroi-linha .up, .heroi-cards .heroi-linha .down { margin-right: 4px; }
+/* números de apoio: cards menores na linha de baixo (o mesmo ul.linhas-num, desenhado como card) */
+.heroi-cards .vp2-apoio { margin-top: 14px; padding-top: 0; border-top: 0; }
+.heroi-cards .vp2-apoio .linhas-num { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+.heroi-cards .vp2-apoio .linhas-num li, .heroi-cards .vp2-apoio .linhas-num li:first-child { border: 1px solid var(--line); border-radius: var(--radius-card); background: #fff; }
+.heroi-cards .vp2-apoio .linhas-num-a { display: flex; flex-direction: column; align-items: stretch; gap: 4px; height: 100%; padding: 14px 16px; }
+.heroi-cards .vp2-apoio .linhas-num-r, .heroi-cards .vp2-apoio .vp2-rot { display: contents; }
+.heroi-cards .vp2-apoio .vp2-rot-t { order: 1; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.heroi-cards .vp2-apoio .linhas-num-v { order: 2; font-size: 24px; white-space: normal; }
+.heroi-cards .vp2-apoio .vp2-var { order: 3; font-size: 12.5px; }
+.heroi-cards .vp2-apoio .linhas-num-a:hover .linhas-num-r { text-decoration: none; }
+.heroi-cards .vp2-apoio button.linhas-num-a:hover, .heroi-cards .vp2-apoio button.linhas-num-a:focus-visible { background: var(--cream-2); border-radius: var(--radius-card); }
+/* Orçamento sem nenhum: frase e o botão */
+.orc-vazio { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.orc-vazio-ic { font-size: 28px; }
+.orc-vazio-t { flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px; }
+.orc-vazio-t strong { color: var(--dark); font-size: 16px; }
+@media (max-width: 860px) {
+  .heroi-cards .heroi-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .heroi-cards .heroi-pri { grid-column: 1 / -1; }
+  .heroi-cards .heroi-col, .heroi-cards .heroi-col:first-child, .heroi-cards .heroi-col:last-child { padding: 12px 14px; }
+  .heroi-cards .heroi-num { font-size: 22px; }
+  .heroi-cards .heroi-pri .heroi-num { font-size: 32px; }
+  .heroi-cards .vp2-apoio { margin-top: 10px; }
+  .heroi-cards .vp2-apoio .linhas-num { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .heroi-cards .vp2-apoio .linhas-num-a { padding: 12px 14px; }
+  .heroi-cards .vp2-apoio .linhas-num-v { font-size: 20px; }
+  .cup-topo .heroi-cards .heroi-cols > .heroi-col { grid-column: 1 / -1; } /* a conta do valor pago precisa da largura toda */
+  .heroi-cards .kpi-vars { flex-direction: row; }
+  /* o que sobra sozinho na última linha ocupa a largura toda (visual.md) */
+  .heroi-cards .vp2-apoio .linhas-num li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

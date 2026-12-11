@@ -243,7 +243,7 @@ test('VEN-15: Promoção — período × os N dias antes, com a variação pela 
   assert.match(fat.linhas[0].textContent, /antes R\$\s?3\.000 em 30 dias/);
   const at = h.cols.find((c) => c.rot === 'Atendimentos');
   perto(achar(at.linhas[0], (n) => n.tag === 'delta')[0].attrs.d, 0, '1 cupom/dia nos dois períodos');
-  assert.match(raiz.textContent, /Comparado com 17\/10\/2026 a 15\/11\/2026 \(os 30 dias antes de 16\/11\/2026\)/);
+  assert.match(h.o.legenda, /Comparado com 17\/10\/2026 a 15\/11\/2026 \(os 30 dias antes de 16\/11\/2026\)/); // CARDS-NUM-01: no cabeçalho dos cards
   // TKM não é total: compara direto (R$ 200 × R$ 100)
   const tkm = h.cols.find((c) => c.rot === 'TKM');
   perto(achar(tkm.linhas[0], (n) => n.tag === 'delta')[0].attrs.d, 1);
