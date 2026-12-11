@@ -34,7 +34,7 @@
       ['Chá vendido', 'Quilos dos grupos de chá; brinde e resgate não contam.'],
       ['Espaço Gourmet', 'Parte do faturamento que veio do Espaço Gourmet.'],
       ['Projeção do faturamento', 'Só no mês em andamento: quanto o mês fecha no ritmo de agora, comparado com o mês anterior inteiro e o mesmo mês do ano passado.'],
-      ['Comparações', 'Com um mês inteiro no filtro: o mês anterior inteiro e o mesmo mês do ano passado ("vs. out/25"). Em outros períodos: os mesmos dias da semana do ano passado e as mesmas datas do mês anterior. Toque na comparação para ver as datas.'],
+      ['Comparações', 'Com um mês inteiro no filtro: o mês anterior inteiro e o mesmo mês do ano passado ("vs. out/25"). Em outros períodos: os mesmos dias da semana do ano passado e as mesmas datas do mês anterior. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.'],
     ], [
       ['O ticket subiu e o faturamento caiu. Como?', 'Menos clientes compraram, mas cada um gastou mais. Olhe os atendimentos.'],
       ['Por que a projeção só aparece às vezes?', 'Ela só existe no mês em andamento, com o período começando no dia 1.'],
