@@ -4761,6 +4761,13 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .topbar-right > .script-wrap, .topbar-right > .icon-btn { align-self: flex-start; }
   .topbar-right > .user-wrap { align-self: stretch; }
   .loja-sel { max-width: none; width: 100%; }
+  /* NAV-PE-01 (opção B aprovada pelo dono, 11/12/2026): a loja sobe para baixo da marca e o pé fica numa linha —
+     "Atualizado" à esquerda e ✨, atualizar dados e atualizações do painel à direita; a conta embaixo */
+  .topbar > .loja-sel { flex: none; width: auto; margin: 0 2px 10px; }
+  body:not(.nav-rec) .topbar-right { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 2px; }
+  body:not(.nav-rec) .topbar-right > .updated { flex: 1 1 0; min-width: 0; font-size: 12px; line-height: 1.25; padding: 0 4px; }
+  body:not(.nav-rec) .topbar-right > .script-wrap, body:not(.nav-rec) .topbar-right > .icon-btn { align-self: center; }
+  body:not(.nav-rec) .topbar-right > .user-wrap { flex: 1 0 100%; }
   .updated { text-align: left; padding: 0 4px; }
   .user-btn { width: 100%; }
   .user-nome { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

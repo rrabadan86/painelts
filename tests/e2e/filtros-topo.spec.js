@@ -73,6 +73,28 @@ test('computador: a linha do caminho fica no alto, o menu na esquerda e o conte�
   await page.evaluate(() => localStorage.removeItem('teashop.menuRecolhido'));
 });
 
+test('NAV-PE-01: menu aberto com a loja logo abaixo da marca (acima do Início) e o pé numa linha só (Atualizado + ícones), a conta embaixo', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('computador'), 'só no computador');
+  await abrir(page);
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await ir(page, 'resumo');
+  expect(await page.evaluate(() => document.getElementById('lojaSel').nextElementSibling.id)).toBe('tabs');
+  const sel = await caixa(page, '#lojaSel'), tabs = await caixa(page, '#tabs');
+  expect(sel.bottom).toBeLessThanOrEqual(tabs.top + 1);
+  const pe = await page.evaluate(() => {
+    const c = (s) => { const e = document.querySelector(s); if (!e || !e.offsetParent) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, mid: (r.top + r.bottom) / 2 }; };
+    return { upd: c('#updated'), ia: c('#btnIA'), script: c('#btnScript'), conta: c('.topbar-right > .user-wrap') };
+  });
+  for (const k of ['ia', 'script']) if (pe[k]) expect(Math.abs(pe[k].mid - pe.upd.mid), k + ' na mesma linha do Atualizado').toBeLessThan(14);
+  expect(pe.conta.top).toBeGreaterThanOrEqual(pe.upd.bottom - 1); // a conta fica embaixo
+  // recolhido: a loja volta para a linha do caminho
+  await page.locator('#btnRecolher').click();
+  await expect(page.locator('body')).toHaveClass(/nav-rec/);
+  expect(await page.evaluate(() => !!document.getElementById('lojaSel').closest('#sidebar, .caminho-linha') || document.getElementById('lojaSel').nextElementSibling === document.getElementById('caminho'))).toBe(true);
+  await page.locator('#btnRecolher').click();
+  await page.evaluate(() => localStorage.removeItem('teashop.menuRecolhido'));
+});
+
 test('computador: "Mais filtros" abre, filtra, mostra a etiqueta e o contador, e "Limpar" volta', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('computador'), 'só no computador');
   await abrir(page);
