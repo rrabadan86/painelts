@@ -47,6 +47,14 @@ test('CAT-11: "Ler as fichas agora" aparece para o dono e, na apresentação, s�
 test('CAT-12/13: a cliente escolhe os chás, busca por ingrediente sem perder a escolha e envia a lista', async ({ page }) => {
   await page.goto('/catalogo/demo?loja=demo-centro');
   const quero = page.locator('.vista-tipo label.sel:visible');
+  // CAT-13: escolher não leva a página de volta ao topo (a caixa escondida fica fixa na tela)
+  await quero.nth(6).scrollIntoViewIfNeeded();
+  const antes = await page.evaluate(() => scrollY);
+  expect(antes).toBeGreaterThan(200);
+  await quero.nth(6).click();
+  await expect(quero.nth(6)).toContainText('Escolhido');
+  expect(Math.abs(await page.evaluate(() => scrollY) - antes)).toBeLessThan(50);
+  await quero.nth(6).click(); // tira de novo
   await quero.nth(0).click();
   await quero.nth(1).click();
   await expect(page.locator('.rod .esc')).toBeVisible();
