@@ -194,6 +194,46 @@ test('CAT-11: "Ler as fichas agora" exige X-Painel e é só de admin e franquead
   assert.match((await r.json()).erro, /Nenhum chá em estoque/);
 });
 
+test('CAT-12: busca de um campo só — nome, tipo, funcionalidade ou ingrediente, sem acento; todas as palavras', () => {
+  const pub = CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  assert.deepStrictEqual(CAT.buscar(pub, 'CAMOMÍLA').map((c) => c.nome), ['Infusão Fictícia Calma']);
+  assert.deepStrictEqual(CAT.buscar(pub, 'cha verde limao').map((c) => c.nome), ['Chá Fictício da Manhã'], 'tipo + ingrediente');
+  assert.strictEqual(CAT.buscar(pub, '').length, pub.length);
+  assert.strictEqual(CAT.buscar(pub, 'xyz').length, 0);
+  const p = CAT.lerPedido({ q: ' a'.repeat(80), c: ['A', 'A', { x: 1 }, 'B'], v: 'func', acao: 'enviar' });
+  assert.ok(p.q.length <= 60);
+  assert.deepStrictEqual(p.sel, ['A', 'B'], 'sem repetir e sem lixo');
+  assert.strictEqual(CAT.lerPedido({ q: 'x', limpar: '1' }).q, '');
+});
+
+test('CAT-13: a lista enviada à loja só leva chás que estão no catálogo agora; a página continua sem JavaScript', () => {
+  const pub = CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  const msg = CAT.mensagemPedido('Loja X', ['Infusão Fictícia Calma', 'Chá que não existe', 'Lata Fictícia'], pub);
+  assert.strictEqual(msg, 'Olá! Vi o catálogo da Loja X e quero estes chás:\n• Infusão Fictícia Calma\n• Lata Fictícia');
+  assert.strictEqual(CAT.mensagemPedido('Loja X', ['nada'], pub), null);
+  const html = PAG.pagina({ loja: 'L', pub, todos: pub, grupos: CAT.agrupar(pub), ordem: 'tipo', whats: '5562999990000', sel: ['Lata Fictícia'], q: '' });
+  assert.ok(!/<script/i.test(html));
+  assert.match(html, /<form method="get"/);
+  assert.match(html, /name="c"[^>]*value="Lata Fictícia"[^>]*checked/);
+  assert.match(html, /name="acao" value="enviar"/);
+  const sem = PAG.pagina({ loja: 'L', pub, todos: pub, grupos: CAT.agrupar(pub), ordem: 'tipo', whats: '' });
+  assert.ok(!/name="c"/.test(sem) && !/value="enviar"/.test(sem), 'sem WhatsApp da loja, sem escolher nem enviar');
+  assert.match(sem, /name="q"/, 'a busca continua');
+});
+
+test('CAT-13: "Enviar" na apresentação só mostra a mensagem; nome que não está no catálogo volta para a página', async () => {
+  const pag = await (await fetch(BASE + '/catalogo/demo')).text();
+  const nome = /class="sel-in"[^>]*value="([^"]+)"/.exec(pag)[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+  const r = await fetch(BASE + '/catalogo/demo?acao=enviar&c=' + encodeURIComponent(nome), { redirect: 'manual' });
+  assert.strictEqual(r.status, 200);
+  const t = await r.text();
+  assert.match(t, /Na loja de verdade, aqui abre o WhatsApp/);
+  assert.ok(t.includes('• '));
+  const r2 = await fetch(BASE + '/catalogo/demo?acao=enviar&c=Inventado', { redirect: 'manual' });
+  assert.match(await r2.text(), /<form method="get"/);
+  assert.match(r2.headers.get('content-security-policy'), /form-action 'self' https:\/\/wa\.me/);
+});
+
 test('CAT-06: gravar exige X-Painel; link novo só admin e franqueado e derruba o antigo', async () => {
   assert.strictEqual((await pedir('dono', '/api/catalogo/cfg?loja=l1', { method: 'PUT', body: JSON.stringify({ selo: false }) })).status, 403);
   const H = { 'X-Painel': '1' };

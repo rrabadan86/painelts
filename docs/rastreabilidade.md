@@ -399,6 +399,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | CAT-09 | WhatsApp da loja (Configurações → Dados da loja, admin e franqueado): o botão do catálogo; sem número, sem botão e a tela avisa | `admin-api.js` (`PUT /lojas/:id`), `config.js` (`blocoEditar`, `normalizar`), `catalogo.js` (`validarWhats`) | `catalogo.test` CAT-09 | ✅ |
 | CAT-10 | Apresentação: página e tela com chás e fotos fictícios, nada gravado | `catalogo-api.js` (`chasDemo`, `/catalogo/demo`, `/api/demo/catalogo`) | `catalogo.test` CAT-10; `catalogo.spec` | ✅ |
 | CAT-11 | "Ler as fichas agora" (pedido do dono, 12/12/2026): admin e franqueado da loja relêem no site a ficha de cada chá em estoque da loja (até 120, uma página por vez); exige `X-Painel`, auditado, recusado na homologação; a tela mostra "lendo: N de M" e se atualiza sozinha a cada 15 s | `catalogo-api.js` (`/api/catalogo/fichas-agora`), `fichas.js` (`atualizar` com `forcar`, `progresso`), `public/js/catalogo.js` (`lerFichas`, `.cat-fichas`) | `catalogo.test` CAT-11; `fichas.test` CAT-11; `catalogo.spec` CAT-11 | ✅ |
+| CAT-12 | Busca de um campo só na página pública (pedido do dono, 12/12/2026): nome, tipo, funcionalidade ou ingrediente da ficha, sem acento, todas as palavras; formulário GET, sem JavaScript; a busca não perde os chás escolhidos | `catalogo.js` (`buscar`, `lerPedido`), `catalogo-pagina.js` (`.busca`), `catalogo-api.js` | `catalogo.test` CAT-12; `catalogo.spec` CAT-12/13 | ✅ |
+| CAT-13 | A cliente escolhe os chás ("Quero este") e envia a lista para o WhatsApp da loja (só com o número cadastrado); a mensagem leva só nomes que estão no catálogo agora (`mensagemPedido`); o servidor redireciona para wa.me (`form-action` só wa.me); a apresentação só mostra a mensagem | `catalogo.js` (`mensagemPedido`), `catalogo-api.js` (`pedidoDaCliente`), `catalogo-pagina.js` (`.sel`, `.rod`) | `catalogo.test` CAT-13; `catalogo.spec` CAT-12/13 | ✅ |
 
 ## 10. Preços, custos e notas de entrada (PRC)
 
@@ -1019,7 +1021,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 62 | 62 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 97 | 91 | 6 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 99 | 93 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 68 | 68 | 0 | 0 |
 | Vendas e métricas (VEN) | 36 | 36 | 0 | 0 |
@@ -1027,7 +1029,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 80 | 79 | 1 | 0 |
-| **Total** | **691** | **675 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **693** | **677 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
