@@ -267,6 +267,7 @@
       ['O que a cliente vê?', 'Só o nome, o tipo, as funcionalidades, a foto, o selo e a ficha do site. Nunca preço, quantidade, custo, fornecedor nem código.'],
       ['O link vazou, e agora?', 'O franqueado toca em "Gerar link novo": o antigo para de funcionar na hora.'],
       ['Por que o botão do WhatsApp sumiu?', 'A loja não tem o WhatsApp cadastrado em Configurações → loja → Dados da loja.'],
+      ['Chegou chá novo e ele está sem ficha. E agora?', 'O franqueado toca em "Ler as fichas agora" (embaixo dos números): o painel lê de novo no site a ficha de cada chá em estoque, uma página por vez, em alguns minutos. As funcionalidades marcadas pela equipe não mudam.'],
     ]],
     ['dre', 'Resultado', 'Resultado (DRE)', 'A DRE da loja mês a mês: da receita bruta ao resultado líquido.', 'Admin, franqueado e gerente com a tela', [
       ['Receita bruta', 'Vendas pelo preço cheio (Loja e Espaço Gourmet). A taxa de serviço aparece à parte e fica fora.'],

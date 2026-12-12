@@ -5033,6 +5033,7 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .cat-link { width: 100%; margin: 10px 0 12px; }
 .cat-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cat-acoes .cat-novo { margin-left: auto; }
+.cat-fichas { margin: 10px 0 0; font-size: 14px; }
 .cat-ops { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; margin-top: 10px; }
 .cat-op-ordem { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cat-op { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }

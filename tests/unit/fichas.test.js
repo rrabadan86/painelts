@@ -41,6 +41,17 @@ test('CAT-05: lê só o que falta, guarda e não lê de novo antes de 7 dias; en
   assert.deepStrictEqual(F.pendentes(['cha-ficticio'], Date.now() + 8 * 864e5), ['cha-ficticio']);
 });
 
+test('CAT-11: "Ler as fichas agora" relê também as que ainda valem e mostra o andamento', async () => {
+  const pedidos = [];
+  let meio = null;
+  const baixar = async (h) => { pedidos.push(h); if (!meio) meio = F.progresso(); return PAGINA; };
+  const r = await F.atualizar(['cha-ficticio', '../x'], { baixar, pausa: 0, forcar: true });
+  assert.deepStrictEqual(pedidos, ['cha-ficticio'], 'relê a que ainda vale; endereço estranho nunca');
+  assert.strictEqual(r.n, 1);
+  assert.deepStrictEqual(meio, { feitas: 0, total: 1 });
+  assert.strictEqual(F.progresso(), null, 'terminou: sem andamento');
+});
+
 test('HOMOLOG-01: na homologação a ficha não é lida do site', async () => {
   process.env.PAINEL_AMBIENTE = 'homologacao';
   try {
