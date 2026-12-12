@@ -554,6 +554,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | HORA-XML-01 | Venda que veio do relatório do AppNext sem a hora ganha a hora de emissão do XML da nota (dhEmi, em Brasília), só quando estava vazia; nunca troca uma hora que já existe (cupom 9030 do dono, 02/12/2026) | `coletor/nextsoft_xml.py` (`hora_emissao`), `src/xmlbase.js` (`h`, `horas`), `src/sources.js` | `hora-xml.test.js` HORA-XML-01 | ✅ |
 | HORA-ORDEM-01 | Vendas → Cupons: cupom sem hora fica na ordem do número, junto do vizinho com hora (antes ia para o fim do dia), e mostra "sem hora" com a explicação | `pages.js` (`ordemDoDia`, `horaCel`) | `hora-xml.test.js` HORA-ORDEM-01 | ✅ |
 | CUP-DESC-02 | Filtro "Só cupons com desconto (N)" nos dois modos (por dia e cupom, lista de itens), com o estado no botão (`aria-pressed`) | `chipSoDesc`, `state.cupSoDesc` (pages.js) | `cupons-desconto.spec` CUP-DESC-02 | ✅ |
+| CUP-DESC-03 | Preço de cada unidade no item = (pago + desconto da linha) ÷ quantidade, a mesma base do preço cheio do cupom: em ~2% das linhas do AppNext o valor da linha difere de qtd × valor unitário sem desconto na linha (ajuste no total do cupom), e a tela mostrava "1 × R$ 115" com pago R$ 100,04 (achado pelo CUP-DESC-01 no GitHub em 12/12/2026, dependia da hora da apresentação) | `pages.js` (`unidadeTxt`) | `cupons-desconto.spec` CUP-DESC-01 | ✅ |
 | CONF-DEMO-01 | Conferência na apresentação: o exemplo de caixa fechado depois da meia-noite aparece em qualquer data | `public/js/conferencia.js`; `src/demo.js` | `conferencia.test` CONF-DEMO-01 | ✅ |
 | NUM-01 | Faturamento, atendimentos, TKM, PMA e IPA iguais no Resumo, Cupons, Comparativos e Promoção (28 dias e mês) e à conta oficial | `core.js` `TS.metricas`, `contas.js` | `contas.spec` | ✅ |
 | NUM-02 | Vendas por produto fecha com itens, chá vendido e faturamento (sem R$ 0,01, sem consumível sem controle, kg só de chá) | `pages.js` Resumo | `contas.spec` | ✅ |
@@ -1020,12 +1021,12 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Estoque, inventário, lotes e pedido (EST) | 96 | 90 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 68 | 68 | 0 | 0 |
-| Vendas e métricas (VEN) | 35 | 35 | 0 | 0 |
+| Vendas e métricas (VEN) | 36 | 36 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 102 | 99 | 3 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 80 | 79 | 1 | 0 |
-| **Total** | **689** | **673 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **690** | **674 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

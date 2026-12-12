@@ -1831,8 +1831,10 @@
       : semDesc ? h('span', { class: 'cup-det' }, semDesc) : null;
     return h('span', { class: 'cup-val', title: temDesc(desc) ? `Preço cheio ${fmt.brl(pago + desc)} − desconto ${fmt.brl(desc)} = pago ${fmt.brl(pago)}` : null }, h('b', null, fmt.brl(pago)), det);
   }
-  /** "2 × R$ 5,90" — o preço de cada unidade (antes o total da linha aparecia como se fosse o de cada um) */
-  const unidadeTxt = (i) => { const db = TS.db, q = db.qtd[i] || 0, vu = db.vu[i] != null ? db.vu[i] : q ? (db.vt[i] || 0) / q : 0; return `${fmt.int(q)} × ${fmt.brl(vu)}`; };
+  /** "2 × R$ 5,90" — o preço de cada unidade (antes o total da linha aparecia como se fosse o de cada um). É (pago + desconto) ÷ qtd,
+   *  a mesma base do preço cheio do cupom: em ~2% das linhas do AppNext o valor da linha difere de qtd × valor unitário sem desconto
+   *  na linha (ajuste no total do cupom) e a tela mostrava "1 × R$ 115" com pago R$ 100,04 sem explicar (CUP-DESC-03) */
+  const unidadeTxt = (i) => { const db = TS.db, q = db.qtd[i] || 0, vu = q ? ((db.vt[i] || 0) + descLinha(i)) / q : 0; return `${fmt.int(q)} × ${fmt.brl(vu)}`; };
 
   /** botão "Só cupons com desconto (N)" (CUP-DESC-02): liga/desliga state.cupSoDesc e redesenha a lista */
   function chipSoDesc(n, depois) {
