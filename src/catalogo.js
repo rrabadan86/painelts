@@ -28,6 +28,8 @@ const FUNCS_PADRAO = [
   { id: 'relaxar', nome: 'Relaxar' }, { id: 'sono', nome: 'Sono' }, { id: 'digestao', nome: 'Digestão' }, { id: 'energia', nome: 'Energia' },
   { id: 'foco', nome: 'Foco' }, { id: 'imunidade', nome: 'Imunidade' }, { id: 'detox', nome: 'Detox' }, { id: 'termogenico', nome: 'Termogênico' },
   { id: 'semcafeina', nome: 'Sem cafeína' },
+  // pedidas pelo dono em 12/12/2026: entram também na lista de quem já tinha a sua (lerFuncs)
+  { id: 'antioxidante', nome: 'Antioxidante' }, { id: 'diuretico', nome: 'Diurético' }, { id: 'depurativo', nome: 'Depurativo' },
 ];
 // palavras dos Benefícios do site que marcam cada funcionalidade da lista inicial (sem acento, minúsculas)
 const PALAVRAS = {
@@ -37,8 +39,11 @@ const PALAVRAS = {
   energia: /energ|disposicao|estimulant/,
   foco: /\bfoco\b|concentra|memoria|cognit/,
   imunidade: /imun|defesas/,
-  detox: /detox|depurat|diuret|toxina/,
+  detox: /detox|desintox|toxina/,
   termogenico: /termog|metabolismo/,
+  antioxidante: /antioxid/,
+  diuretico: /diuret/,
+  depurativo: /depurat/,
 };
 // ingrediente com cafeína: a infusão que tem um destes não é "Sem cafeína"
 const CAFEINA = /\bcha (verde|preto|branco|oolong|vermelho|amarelo)|camellia|matcha|pu ?erh|sencha|\bmate\b|guarana|\bcafe\b|cacau|chocolate|yerba/;
@@ -238,6 +243,8 @@ function lerFuncs(id) {
   let j = null;
   try { j = JSON.parse(fs.readFileSync(arqFuncs(id), 'utf8')); } catch { /* ainda não existe: a lista inicial */ }
   const lista = j && Array.isArray(j.lista) && j.lista.length ? j.lista.filter((f) => f && typeof f.id === 'string' && typeof f.nome === 'string') : FUNCS_PADRAO.map((f) => ({ ...f }));
+  // funcionalidade nova da lista inicial entra também na lista já salva (sem repetir uma que a loja criou com o mesmo nome)
+  for (const f of FUNCS_PADRAO) if (!lista.some((x) => x.id === f.id || sem(x.nome) === sem(f.nome))) lista.push({ ...f });
   const marc = j && j.marc && typeof j.marc === 'object' ? j.marc : {};
   return { lista, marc };
 }

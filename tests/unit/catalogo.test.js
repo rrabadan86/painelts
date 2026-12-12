@@ -72,9 +72,18 @@ test('CAT-04: chá a granel cadastrado como MATÉRIA PRIMA ganha o tipo dos paco
   assert.deepStrictEqual(chas.map((c) => c.tipo).sort(), ['Chá branco', 'Chá verde']);
 });
 
+test('CAT-05: Antioxidante, Diurético e Depurativo pelos benefícios e na lista já salva da loja', () => {
+  assert.deepStrictEqual(CAT.autoFuncs({ beneficios: 'Rico em antioxidantes, diurético e depurativo do sangue.' }, 'CHÁ VERDE').sort(), ['antioxidante', 'depurativo', 'diuretico']);
+  const dir = path.join(tmp, 'l2'); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'catalogo-funcs.json'), JSON.stringify({ lista: [{ id: 'relaxar', nome: 'Relaxar' }, { id: 'f-x', nome: 'diuretico' }], marc: {} }));
+  const ids = CAT.lerFuncs('l2').lista.map((f) => f.id);
+  assert.ok(ids.includes('antioxidante') && ids.includes('depurativo') && ids.includes('sono'));
+  assert.ok(!ids.includes('diuretico'), 'a loja já tinha criado "diuretico": não repete');
+});
+
 test('CAT-05: funcionalidades marcadas sozinhas pelos benefícios; "Sem cafeína" só na infusão sem ingrediente com cafeína', () => {
   const ch = Object.fromEntries(montar().map((c) => [c.cod, c.funcs]));
-  assert.deepStrictEqual(ch['11124'].sort(), ['energia', 'foco']);
+  assert.deepStrictEqual(ch['11124'].sort(), ['antioxidante', 'energia', 'foco']);
   assert.deepStrictEqual(ch['11125'].sort(), ['relaxar', 'semcafeina', 'sono']);
   assert.deepStrictEqual(CAT.autoFuncs({ beneficios: 'x', ingredientes: 'Hibisco, chá verde' }, 'INFUSÕES'), []);
 });
