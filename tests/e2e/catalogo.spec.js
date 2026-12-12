@@ -64,9 +64,12 @@ test('CAT-12/13: a cliente escolhe os chás, busca por ingrediente sem perder a 
   await expect(page).toHaveURL(/q=camomila/);
   await expect(page.locator('.res')).toContainText('camomila');
   await expect(page.locator('.rod .chip:visible'), 'a busca não perde a escolha').toHaveCount(2);
-  const [nova] = await Promise.all([page.context().waitForEvent('page'), page.locator('button.env').click()]);
-  await nova.waitForLoadState();
-  await expect(nova.locator('body')).toContainText('quero estes chás');
+  // CAT-13: a lista pronta abre na mesma aba; o WhatsApp abre pelo toque (na apresentação, nunca)
+  await page.locator('button.env').click();
+  await expect(page.locator('h1')).toHaveText('Sua lista está pronta');
+  await expect(page.locator('pre')).toContainText('quero estes chás');
+  await page.getByText('← Voltar ao catálogo').click();
+  await expect(page.locator('.rod .chip:visible'), 'voltar mantém a escolha').toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
