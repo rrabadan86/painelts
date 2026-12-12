@@ -1,0 +1,191 @@
+// Catálogo online de chás (CAT-01…12): a conta pura, o link e as rotas com permissão (dados fictícios)
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cat-'));
+const CONFIG_FILE = path.join(tmp, 'lojas.json');
+process.env.DATA_DIR = tmp; process.env.CONFIG_FILE = CONFIG_FILE;
+fs.writeFileSync(CONFIG_FILE, JSON.stringify({ lojas: [{ id: 'l1', nome: 'Loja 1' }, { id: 'l2', nome: 'Loja 2' }], usuarios: {} }));
+const C = require('../../src/config');
+const CAT = require('../../src/catalogo');
+const PAG = require('../../src/catalogo-pagina');
+
+const ITENS = [
+  { cod: '11124', desc: 'CHÁ FICTÍCIO DA MANHÃ', un: 'Kg', qtd: 0.5, tipoProd: 'granel', custo: 99 },
+  { cod: '11125', desc: 'INFUSÃO FICTÍCIA CALMA', un: 'Kg', qtd: 1.2, tipoProd: 'granel', custo: 99 },
+  { cod: '11126', desc: 'CHÁ ACABADO', un: 'Kg', qtd: 0, tipoProd: 'granel' },
+  { cod: '50001', desc: 'LATA FICTÍCIA 100G', un: 'Un', qtd: 2, tipoProd: 'envasado' },
+  { cod: '50002', desc: 'LATA FICTÍCIA GRANDE', un: 'Un', qtd: 3, tipoProd: 'envasado' },
+  { cod: '70001', desc: 'CANECA', un: 'Un', qtd: 10, tipoProd: null },
+  { cod: '80149', desc: 'SACO KRAFT PEQUENO', un: 'Kg', qtd: 5, tipoProd: 'granel' },
+];
+const GRUPOS = { 11124: 'CHÁ VERDE AROMATIZADO', 11125: 'INFUSÕES', 50001: 'CHÁS ENVASADOS', 50002: 'TEA MOMENTS', 80149: 'ACESSÓRIOS' };
+const SITE = [
+  { sku: '111242', produto: 'Chá Fictício da Manhã - Tea Shop', url: '/products/cha-ficticio?variant=1', imgs: ['https://cdn.shopify.com/a.jpg'] },
+  { sku: '111252', produto: 'Infusão Fictícia Calma', url: '/products/infusao-calma?variant=2', imgs: ['https://cdn.shopify.com/b.jpg'] },
+  { sku: '50001', produto: 'Lata Fictícia', url: '/products/lata-ficticia', imgs: ['https://cdn.shopify.com/c.jpg'] },
+];
+const FICHAS = {
+  'cha-ficticio': { descricao: 'Texto fictício.', beneficios: 'Energético e rico em antioxidantes, ajuda no foco.', ingredientes: 'Chá verde, limão.', preparo: 'Temperatura da água: 80°C' },
+  'infusao-calma': { descricao: 'Outro texto.', beneficios: 'Calmante, ajuda a relaxar e favorece o sono.', ingredientes: 'Camomila, maçã.' },
+};
+const montar = (funcs) => CAT.montar({ estoque: { itens: ITENS }, grupoDe: (c) => GRUPOS[c] || '', idx: CAT.indiceSite(SITE), fichas: FICHAS, funcs });
+
+test('CAT-01: só chá a granel e envasado com estoque; nada de acessório, saco ou zerado', () => {
+  const chas = montar();
+  assert.deepStrictEqual(chas.map((c) => c.cod).sort(), ['11124', '11125', '50001', '50002']);
+});
+
+test('CAT-03: selo "Últimas unidades" — granel < 700 g, envasado ≤ 2', () => {
+  const s = Object.fromEntries(montar().map((c) => [c.cod, c.ultimas]));
+  assert.deepStrictEqual(s, { 11124: true, 11125: false, 50001: true, 50002: false });
+});
+
+test('CAT-04: foto do chá a granel pelo código do pacote do site; nome do site sem " - Tea Shop"; tipo sem puro/aromatizado', () => {
+  const c = montar().find((x) => x.cod === '11124');
+  assert.strictEqual(c.foto, 'https://cdn.shopify.com/a.jpg');
+  assert.strictEqual(c.nome, 'Chá Fictício da Manhã');
+  assert.strictEqual(c.tipo, 'Chá verde');
+  assert.strictEqual(CAT.tipoNome('TEA MOMENTS'), 'Chás envasados');
+  assert.strictEqual(CAT.tipoNome(''), 'Outros chás');
+  assert.strictEqual(montar().find((x) => x.cod === '50002').foto, null);
+});
+
+test('CAT-05: funcionalidades marcadas sozinhas pelos benefícios; "Sem cafeína" só na infusão sem ingrediente com cafeína', () => {
+  const ch = Object.fromEntries(montar().map((c) => [c.cod, c.funcs]));
+  assert.deepStrictEqual(ch['11124'].sort(), ['energia', 'foco']);
+  assert.deepStrictEqual(ch['11125'].sort(), ['relaxar', 'semcafeina', 'sono']);
+  assert.deepStrictEqual(CAT.autoFuncs({ beneficios: 'x', ingredientes: 'Hibisco, chá verde' }, 'INFUSÕES'), []);
+});
+
+test('CAT-05: a marcação da equipe vale mais que a do site', () => {
+  const c = montar({ lista: CAT.FUNCS_PADRAO, marc: { 11124: ['detox'] } }).find((x) => x.cod === '11124');
+  assert.deepStrictEqual(c.funcs, ['detox']);
+  assert.strictEqual(c.auto, false);
+});
+
+test('CAT-02: a página pública recebe só nome, tipo, funcionalidades, foto, selo e ficha (nunca código, quantidade, custo)', () => {
+  const pub = CAT.paraPublico(montar(), CAT.cfgDe({}), CAT.FUNCS_PADRAO);
+  assert.strictEqual(pub.length, 3, 'sem foto fica de fora por padrão');
+  for (const p of pub) assert.deepStrictEqual(Object.keys(p).sort(), ['ficha', 'foto', 'funcs', 'nome', 'tipo', 'ultimas']);
+  assert.strictEqual(CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO).length, 4);
+  assert.ok(CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { selo: false } }), CAT.FUNCS_PADRAO).every((p) => p.ultimas === false));
+  const html = PAG.pagina({ loja: 'Loja Fictícia', em: new Date().toISOString(), pub, grupos: CAT.agrupar(pub, CAT.FUNCS_PADRAO), ordem: 'tipo', whats: '5562999990000' });
+  assert.ok(!/11124|R\$|0,5|custo/i.test(html), 'sem código, preço nem quantidade');
+  assert.ok(!/<script/i.test(html), 'sem JavaScript');
+  assert.match(html, /wa\.me\/5562999990000/);
+  assert.match(html, /Os valores a loja informa pelo WhatsApp/);
+  assert.ok(!/wa\.me/.test(PAG.pagina({ loja: 'L', pub, grupos: CAT.agrupar(pub), ordem: 'tipo', whats: '' })), 'sem número, sem botão');
+  assert.ok(!/<img src="javascript/i.test(PAG.pagina({ loja: 'L', pub: [{ ...pub[0], foto: 'javascript:alert(1)' }], grupos: { tipos: [], funcs: [] }, ordem: 'tipo' })));
+});
+
+test('CAT-07: agrupar por tipo e por funcionalidade, com "Outros" para quem não tem nenhuma', () => {
+  const pub = CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  const g = CAT.agrupar(pub, CAT.FUNCS_PADRAO);
+  assert.deepStrictEqual(g.tipos.map((t) => t.nome), ['Infusões', 'Chá verde', 'Chás envasados']);
+  assert.strictEqual(g.funcs[g.funcs.length - 1].nome, 'Outros');
+});
+
+test('CAT-09: WhatsApp da loja aceita DDD + número e põe o 55', () => {
+  assert.deepStrictEqual(CAT.validarWhats('(62) 99999-0000'), { ok: '5562999990000' });
+  assert.deepStrictEqual(CAT.validarWhats(''), { ok: '' });
+  assert.ok(CAT.validarWhats('123').erro);
+});
+
+test('CAT-08: o link é fixo por loja, muda com a versão e o código errado não abre nada', () => {
+  const a = CAT.codigoDe('l1', 0);
+  assert.strictEqual(a, CAT.codigoDe('l1', 0));
+  assert.notStrictEqual(a, CAT.codigoDe('l1', 1));
+  assert.notStrictEqual(a, CAT.codigoDe('l2', 0));
+  assert.strictEqual(CAT.lojaDoCodigo(a).id, 'l1');
+  assert.strictEqual(CAT.lojaDoCodigo('x'.repeat(24)), null);
+  assert.strictEqual(CAT.lojaDoCodigo('../../etc'), null);
+  assert.strictEqual(fs.statSync(path.join(C.CONFIG_DIR, 'catalogo.key')).mode & 0o077, 0, 'chave só do dono do arquivo');
+});
+
+test('CAT-05: lista de funcionalidades por loja — criar, renomear, sem repetir', () => {
+  const f = CAT.criarFunc('l1', 'Gestantes');
+  assert.throws(() => CAT.criarFunc('l1', 'gestantes'), /Já existe/);
+  assert.throws(() => CAT.criarFunc('l1', 'x'), /2 a 30/);
+  CAT.renomearFunc('l1', f.id, 'Para gestantes');
+  assert.ok(CAT.lerFuncs('l1').lista.some((x) => x.nome === 'Para gestantes'));
+  assert.ok(!CAT.lerFuncs('l2').lista.some((x) => x.id === f.id), 'a lista é de cada loja');
+  assert.throws(() => CAT.marcar('l1', '11124', ['nao-existe']), /não encontrada/);
+  assert.deepStrictEqual(CAT.marcar('l1', '11124', ['sono']), ['sono']);
+  assert.strictEqual(CAT.marcar('l1', '11124', null), null);
+});
+
+// ---------- rotas ----------
+const PORTA = require('./_porta')(8250, 50); // faixa só deste arquivo
+const BASE = `http://127.0.0.1:${PORTA}`;
+let srv;
+const cookies = {};
+before(async () => {
+  const senha = await C.hashSenhaAsync('senha-teste-123');
+  const u = (perfil, extra) => ({ senha, perfil, lojas: ['l1'], ativo: true, ...extra });
+  fs.writeFileSync(CONFIG_FILE, JSON.stringify({
+    lojas: [{ id: 'l1', nome: 'Loja 1', whatsapp: '5562999990000' }, { id: 'l2', nome: 'Loja 2' }],
+    usuarios: { dono: u('franqueado'), ger_est: u('gerente', { telas: ['estoque'], telasV: 8 }), ger_sem: u('gerente', { telas: ['resumo'], telasV: 8 }), vend: u('vendedor', { vendedor: 'ANA' }) },
+  }));
+  srv = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '../..'), env: { ...process.env, PORT: String(PORTA), DATA_DIR: tmp, CONFIG_FILE, SESSION_SECRET: 'teste-catalogo', NODE_ENV: 'test' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  await require('./_subir')(srv, BASE);
+  for (const nome of ['dono', 'ger_est', 'ger_sem', 'vend']) {
+    const r = await fetch(BASE + '/login', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `usuario=${nome}&senha=senha-teste-123` });
+    cookies[nome] = (r.headers.get('set-cookie') || '').split(';')[0];
+  }
+});
+after(async () => {
+  if (srv) { const fim = new Promise((ok) => srv.once('exit', ok)); srv.kill(); await fim; }
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); // dados temporários do teste: apaga
+});
+const pedir = (nome, url, opt = {}) => fetch(BASE + url, { ...opt, headers: { Cookie: cookies[nome] || '', 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+
+test('CAT-06: a tela é de quem tem Estoque (franqueado e gerente com a tela); vendedora e gerente sem a tela, não', async () => {
+  assert.strictEqual((await pedir('dono', '/api/catalogo?loja=l1')).status, 200);
+  assert.strictEqual((await pedir('ger_est', '/api/catalogo?loja=l1')).status, 200);
+  assert.strictEqual((await pedir('ger_sem', '/api/catalogo?loja=l1')).status, 403);
+  assert.strictEqual((await pedir('vend', '/api/catalogo?loja=l1')).status, 403);
+  assert.strictEqual((await pedir('dono', '/api/catalogo?loja=l2')).status, 400, 'loja de outro franqueado');
+  const d = await (await pedir('dono', '/api/catalogo?loja=l1')).json();
+  assert.match(d.link, /^\/catalogo\/[A-Za-z0-9_-]{24}$/);
+  assert.strictEqual(d.podeLink, true);
+  assert.strictEqual((await (await pedir('ger_est', '/api/catalogo?loja=l1')).json()).podeLink, false);
+});
+
+test('CAT-06: gravar exige X-Painel; link novo só admin e franqueado e derruba o antigo', async () => {
+  assert.strictEqual((await pedir('dono', '/api/catalogo/cfg?loja=l1', { method: 'PUT', body: JSON.stringify({ selo: false }) })).status, 403);
+  const H = { 'X-Painel': '1' };
+  assert.strictEqual((await pedir('dono', '/api/catalogo/cfg?loja=l1', { method: 'PUT', headers: H, body: JSON.stringify({ ordem: 'func' }) })).status, 200);
+  assert.strictEqual((await pedir('ger_est', '/api/catalogo/link-novo?loja=l1', { method: 'POST', headers: H })).status, 403);
+  const antes = (await (await pedir('dono', '/api/catalogo?loja=l1')).json()).link;
+  assert.strictEqual((await fetch(BASE + antes)).status, 200, 'página pública sem login');
+  const novo = await (await pedir('dono', '/api/catalogo/link-novo?loja=l1', { method: 'POST', headers: H })).json();
+  assert.notStrictEqual(novo.link, antes);
+  const r = await fetch(BASE + antes);
+  assert.strictEqual(r.status, 404);
+  assert.match(await r.text(), /Peça o link novo à loja/);
+  const pub = await fetch(BASE + novo.link);
+  assert.strictEqual(pub.status, 200);
+  assert.match(pub.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.match(pub.headers.get('x-robots-tag'), /noindex/);
+});
+
+test('CAT-09: WhatsApp da loja — o franqueado grava em Configurações; número inválido é recusado', async () => {
+  const H = { 'X-Painel': '1' };
+  assert.strictEqual((await pedir('dono', '/api/admin/lojas/l1', { method: 'PUT', headers: H, body: JSON.stringify({ whatsapp: '123' }) })).status, 400);
+  assert.strictEqual((await pedir('dono', '/api/admin/lojas/l1', { method: 'PUT', headers: H, body: JSON.stringify({ whatsapp: '62 98888-7777' }) })).status, 200);
+  assert.strictEqual(JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).lojas.find((l) => l.id === 'l1').whatsapp, '5562988887777');
+});
+
+test('CAT-10: apresentação — página e tela com chás fictícios, sem login', async () => {
+  const r = await fetch(BASE + '/catalogo/demo?loja=demo-centro');
+  assert.strictEqual(r.status, 200);
+  assert.match(await r.text(), /Apresentação: chás e loja fictícios/);
+  const d = await (await fetch(BASE + '/api/demo/catalogo?loja=demo-centro')).json();
+  assert.ok(d.chas.length > 10 && d.demo === true);
+  assert.ok(d.chas.every((c) => !('qtd' in c) && !('custo' in c)));
+});

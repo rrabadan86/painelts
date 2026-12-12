@@ -43,7 +43,7 @@ const GRUPOS = [
     { id: 'site', nome: 'Site (preços do e-commerce)', ...ADM, gerente: E, padrao: false, vendedor: N, dica: 'Só os preços do e-commerce comparados com os da loja (sem custos).' },
   ]],
   ['Estoque', [
-    { id: 'estoque', nome: 'Estoque', ...ADM, gerente: E, padrao: false, vendedor: N, custo: true },
+    { id: 'estoque', nome: 'Estoque (e Compartilhar catálogo)', paginas: ['estoque', 'catalogo'], ...ADM, gerente: E, padrao: false, vendedor: N, custo: true },
     { id: 'validade', nome: 'Validade (lotes do chá a granel)', ...ADM, gerente: E, padrao: true, vendedor: S, fixa: 'A vendedora sempre acompanha a validade dos lotes (sem custo).' },
     { id: 'pedido', nome: 'Pedido', ...ADM, gerente: E, padrao: false, vendedor: N, custo: true, dica: 'Quem tem o Pedido também decide as ⭐ sugestões da equipe.' },
     { id: 'notas', nome: 'Notas fiscais (entrada e saída)', paginas: ['notas', 'nfsaida', 'creditos'], ...ADM, gerente: E, padrao: false, vendedor: N, custo: true },

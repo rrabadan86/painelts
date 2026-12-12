@@ -1,0 +1,62 @@
+const { test, expect } = require('./_base');
+
+// Catálogo online de chás (CAT-01…): a tela Estoque → Compartilhar catálogo e a página pública da apresentação
+
+test('CAT-06: Compartilhar catálogo mostra o link, as opções e marca funcionalidade', async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  await page.evaluate(() => { location.hash = '#catalogo'; });
+  await expect(page.locator('.page-title')).toContainText('Compartilhar catálogo');
+  await expect(page.locator('.heroi-col').first()).toContainText('No catálogo agora');
+  const link = page.locator('.cat-link');
+  await expect(link).toHaveValue(/\/catalogo\/demo\?loja=/);
+  await expect(page.locator('a[data-acao=enviar]')).toHaveAttribute('href', /^https:\/\/wa\.me\/\?text=/);
+  // sem foto: aviso com os nomes; ligar "Produtos sem foto" põe todos no catálogo
+  await expect(page.locator('[data-aviso=sem-foto]')).toBeVisible();
+  const antes = Number((await page.locator('.heroi-col').first().locator('.heroi-num').innerText()).replace(/\D/g, ''));
+  await page.locator('input[data-op=semFoto]').check();
+  await expect(page.locator('[data-aviso=sem-foto]')).toHaveCount(0);
+  await expect.poll(async () => Number((await page.locator('.heroi-col').first().locator('.heroi-num').innerText()).replace(/\D/g, ''))).toBeGreaterThan(antes);
+  await expect(link).toHaveValue(/semFoto=1/);
+  // marcar uma funcionalidade num chá: passa a ser "da equipe" e "voltar ao site" desfaz
+  const mob = await page.evaluate(() => matchMedia('(max-width: 860px)').matches);
+  const item = mob ? page.locator('.lmob-it').first() : page.locator('.cat-t tbody tr').first();
+  const chip = item.locator('.cat-f:not(.on)').first();
+  const nome = await chip.innerText();
+  await chip.click();
+  const item2 = mob ? page.locator('.lmob-it').first() : page.locator('.cat-t tbody tr').first();
+  await expect(item2.locator('.cat-f.on', { hasText: nome })).toBeVisible();
+  await expect(item2.getByRole('button', { name: 'voltar ao site' })).toBeVisible();
+  // a lista de funcionalidades: criar uma nova
+  await page.locator('[data-acao=editar-lista]').click();
+  await page.getByRole('textbox', { name: 'Nome da funcionalidade nova' }).fill('Gestantes');
+  await page.getByRole('button', { name: '+ Criar' }).click();
+  await expect(page.locator('.cat-lista')).toContainText('Gestantes');
+  await expect(page.locator('.cat-f', { hasText: 'Gestantes' }).first()).toBeVisible();
+});
+
+test('CAT-01/02: página pública da apresentação sem preço, sem quantidade e sem rolar para o lado', async ({ page }) => {
+  const r = await page.goto('/catalogo/demo?loja=demo-centro');
+  expect(r.status()).toBe(200);
+  expect(r.headers()['x-robots-tag']).toContain('noindex');
+  expect(r.headers()['content-security-policy']).toContain("default-src 'none'");
+  await expect(page.locator('h1')).toHaveText('Nossos chás de hoje');
+  await expect(page.locator('body')).not.toContainText(/R\$|\bkg\b|\bunidades em estoque\b/);
+  const larg = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(larg).toBeLessThanOrEqual(0);
+  // trocar para "por funcionalidade" (sem JavaScript: rádio + CSS)
+  await expect(page.locator('.vista-tipo')).toBeVisible();
+  await page.locator('label[for=v-func]').first().click();
+  await expect(page.locator('.vista-func')).toBeVisible();
+  await expect(page.locator('.vista-tipo')).toBeHidden();
+  // a ficha abre no próprio card
+  await page.locator('label[for=v-tipo]').first().click();
+  const cha = page.locator('.vista-tipo details.cha').first();
+  await cha.locator('summary').click();
+  await expect(cha.locator('.ficha')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  // link que não existe: 404 com a frase para a cliente
+  const r2 = await page.goto('/catalogo/AAAAAAAAAAAAAAAAAAAAAAAA');
+  expect(r2.status()).toBe(404);
+  await expect(page.locator('body')).toContainText('Peça o link novo à loja');
+});

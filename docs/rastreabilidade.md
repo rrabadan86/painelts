@@ -388,6 +388,16 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | RD-PED-01 | Pedido → Produtos sem rolar para o lado a 1100 px (6 colunas, detalhe embaixo) | `pedido.js` colunas, CSS `.ped-t` | `tests/datas/datas.spec.js` (DATA-01 Pedido), `pedido-tabela.spec` | ✅ |
 | VAL-NF-01 | Na Validade, o "NF nº" do lote abre a janela da nota de entrada por cima da tela (a mesma de Notas fiscais), só para quem tem a tela Notas fiscais | `validade.js` `linkNF`, `precos.js` `TS.abrirNotaEntrada` | `validade-nf.spec` | ✅ |
 | VAL-TODOS-01 | Estoque → Validade abre com "Todos" os lotes marcado (pedido do dono, 26/11/2026; antes, "Vence em até 90 dias"); trocar de tipo também volta para "Todos"; aviso do Início continua abrindo já filtrado (`state.valFaixa`) | `validade.js` (`F.faixa`) | `validade-nf.spec` "VAL-TODOS-01" | ✅ |
+| CAT-01 | Catálogo online de chás (pedido do dono, 12/12/2026): só chá a granel e envasado com estoque livre (saldo − reservado), nunca acessório, saco ou embalagem; atualiza sozinho com a planilha de estoque | `src/catalogo.js` (`montar`, `NAO_CHA`), `src/catalogo-api.js` (`chasDaLoja`) | `catalogo.test` CAT-01 | ✅ |
+| CAT-02 | A página pública só mostra nome, tipo, funcionalidades, foto, selo e a ficha do site — nunca preço, quantidade, custo, fornecedor nem código; sem JavaScript, `noindex`, cabeçalho de segurança próprio (foto só de `HOSTS_FOTO`) | `catalogo.js` (`paraPublico`), `catalogo-pagina.js` (`pagina`), `catalogo-api.js` (`CSP`, `enviar`) | `catalogo.test` CAT-02, CAT-06; `catalogo.spec` CAT-01/02 | ✅ |
+| CAT-03 | Selo "Últimas unidades" (decisão do dono): granel < 700 g, envasado ≤ 2; a opção da loja desliga | `catalogo.js` (`POUCO_GRANEL_KG`, `POUCO_ENVASADO_UN`) | `catalogo.test` CAT-03, CAT-02 | ✅ |
+| CAT-04 | Foto e nome do site: envasado pelo código; chá a granel pelo código do pacote (código + dígito do tamanho), a mesma do Pedido; tipo = grupo do AppNext sem puro/aromatizado (TEA MOMENTS = Chás envasados) | `catalogo.js` (`indiceSite`, `doSite`, `tipoNome`, `nomeBonito`) | `catalogo.test` CAT-04 | ✅ |
+| CAT-05 | Ficha do site (descrição, benefícios, ingredientes, preparo) lida da página de cada chá em estoque, uma por vez, 1x por semana, nunca na homologação; funcionalidades marcadas sozinhas pelos benefícios e a marcação da equipe vale mais; lista por loja (criar, renomear) | `src/fichas.js` (`extrair`, `atualizar`, `agendar`), `catalogo.js` (`autoFuncs`, `lerFuncs`, `criarFunc`, `renomearFunc`, `marcar`) | `fichas.test` CAT-05, HOMOLOG-01; `catalogo.test` CAT-05; `catalogo.spec` CAT-06 | ✅ |
+| CAT-06 | Estoque → Compartilhar catálogo: quem tem a tela Estoque (admin, franqueado, gerente com ela), só nas lojas dele; gravar exige `X-Painel` e vai para a auditoria | `catalogo-api.js` (`registrar`), `public/js/catalogo.js`, `main.js`, `src/telas.js` | `catalogo.test` CAT-06; `catalogo.spec` CAT-06 | ✅ |
+| CAT-07 | A cliente troca entre "por tipo" e "por funcionalidade"; chá sem funcionalidade fica em "Outros" | `catalogo.js` (`agrupar`), `catalogo-pagina.js` | `catalogo.test` CAT-07; `catalogo.spec` CAT-01/02 | ✅ |
+| CAT-08 | Link fixo por loja (código assinado, `config/catalogo.key`, nunca o id da loja); "Gerar link novo" só admin e franqueado, e o antigo para de abrir | `catalogo.js` (`codigoDe`, `lojaDoCodigo`), `catalogo-api.js` (`/api/catalogo/link-novo`) | `catalogo.test` CAT-08, CAT-06 | ✅ |
+| CAT-09 | WhatsApp da loja (Configurações → Dados da loja, admin e franqueado): o botão do catálogo; sem número, sem botão e a tela avisa | `admin-api.js` (`PUT /lojas/:id`), `config.js` (`blocoEditar`, `normalizar`), `catalogo.js` (`validarWhats`) | `catalogo.test` CAT-09 | ✅ |
+| CAT-10 | Apresentação: página e tela com chás e fotos fictícios, nada gravado | `catalogo-api.js` (`chasDemo`, `/catalogo/demo`, `/api/demo/catalogo`) | `catalogo.test` CAT-10; `catalogo.spec` | ✅ |
 
 ## 10. Preços, custos e notas de entrada (PRC)
 
@@ -1007,7 +1017,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 62 | 62 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 86 | 80 | 6 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 96 | 90 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 68 | 68 | 0 | 0 |
 | Vendas e métricas (VEN) | 35 | 35 | 0 | 0 |
@@ -1015,7 +1025,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 80 | 79 | 1 | 0 |
-| **Total** | **679** | **663 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **689** | **673 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

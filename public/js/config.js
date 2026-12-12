@@ -1338,10 +1338,12 @@
   function blocoEditar(l) {
     const nome = inp({ value: l.nome });
     const appnext = inp({ value: l.appnext || '' });
+    const zap = inp({ value: l.whatsapp ? String(l.whatsapp).replace(/^55/, '') : '', inputmode: 'tel', placeholder: 'DDD e número', 'data-campo': 'whatsapp-loja' });
     const conf = abertos.has('rem:' + l.id);
     return h('section', { class: 'cfg-bloco cfg-form' }, h('h3', null, 'Dados da loja'),
-      h('div', { class: 'cfg-grid' }, campo('Nome', nome), campo('Nome no AppNext', appnext), campo('Identificador', inp({ value: l.id, disabled: true }))),
-      h('div', { class: 'cfg-acoes' }, acao('Salvar', async () => { await api('PUT', `/lojas/${l.id}`, { nome: nome.value, appnext: appnext.value }); return 'Loja atualizada.'; }, 'btn primary'),
+      h('div', { class: 'cfg-grid' }, campo('Nome', nome), campo('Nome no AppNext', appnext), campo('Identificador', inp({ value: l.id, disabled: true })),
+        campo('WhatsApp da loja', zap, 'O botão "falar no WhatsApp" do catálogo online de chás (Estoque → Compartilhar catálogo). Vazio: o catálogo fica sem o botão.')),
+      h('div', { class: 'cfg-acoes' }, acao('Salvar', async () => { await api('PUT', `/lojas/${l.id}`, { nome: nome.value, appnext: appnext.value, whatsapp: zap.value }); return 'Loja atualizada.'; }, 'btn primary'),
         est.perfil !== 'admin' ? null // remover a loja: só o admin (é da rede)
           : conf ? acao(`Confirmar: remover ${l.nome}`, async () => { await api('DELETE', `/lojas/${l.id}`); abertos.delete('rem:' + l.id); return 'Loja removida (os dados continuam guardados na VPS).'; }, 'btn danger')
             : h('button', { type: 'button', class: 'btn ghost-danger', onclick: () => { abertos.add('rem:' + l.id); pintar(); } }, 'Remover loja…')),

@@ -109,7 +109,7 @@
     document.body.classList.toggle('pg-config', state.page === 'config');
     document.getElementById('btnUsuario')?.classList.toggle('on', state.page === 'config');
     document.body.classList.toggle('pg-minha', state.page === 'minha');
-    document.body.classList.toggle('pg-semfiltros', state.page === 'inicio' || state.page === 'dre' || state.page === 'conferencia' || state.page === 'conversas' || state.page === 'sugestoes'); // não usam os filtros
+    document.body.classList.toggle('pg-semfiltros', state.page === 'inicio' || state.page === 'dre' || state.page === 'conferencia' || state.page === 'conversas' || state.page === 'sugestoes' || state.page === 'catalogo'); // não usam os filtros
     if (state.page === 'config') {
       TS.destroyCharts();
       const root = h('div');
@@ -567,7 +567,7 @@
    * grupo com uma tela só vira uma aba com o nome da tela; com mais de uma, a tela tem um submenu no topo.
    */
   const ROTULO = { inicio: 'Início', resumo: 'Resumo', comparativos: 'Comparativos', promocao: 'Promoção', cupons: 'Cupons', conferencia: 'Conferência', nfsaida: 'Notas fiscais', creditos: 'Notas fiscais', orcamento: 'Orçamento', checklist: 'Checklist', hoje: 'Hoje', clilista: 'Lista de clientes', clientes: 'Indicadores', campanhas: 'Campanhas', conversas: 'Conversas', espera: 'Lista de espera',
-    comissionamento: 'Comissionamento', minha: 'Minha comissão', mapa: 'Movimento e escala', rentab: 'Rentabilidade', precos: 'Preços', site: 'Site', estoque: 'Estoque', pedido: 'Pedido', notas: 'Notas fiscais', inventario: 'Inventário', sugestoes: '⭐ Sugestões', validade: 'Validade', dre: 'Resultado' };
+    comissionamento: 'Comissionamento', minha: 'Minha comissão', mapa: 'Movimento e escala', rentab: 'Rentabilidade', precos: 'Preços', site: 'Site', estoque: 'Estoque', pedido: 'Pedido', notas: 'Notas fiscais', inventario: 'Inventário', sugestoes: '⭐ Sugestões', catalogo: 'Compartilhar catálogo', validade: 'Validade', dre: 'Resultado' };
   TS.GRUPOS = [];
   function montarMenu(grupoEst, temConfig) {
     const tabs = document.getElementById('tabs');
@@ -577,7 +577,7 @@
       ['Clientes', ['hoje', 'clilista', 'clientes', 'campanhas', 'conversas', 'espera']],
       ['Equipe', ['comissionamento', 'minha', 'mapa', 'checklist']],
       ['Produtos', grupoEst.filter((p) => ['rentab', 'precos', 'site'].includes(p))],
-      ['Estoque', grupoEst.filter((p) => ['estoque', 'validade', 'pedido', 'notas', 'inventario', 'sugestoes'].includes(p))],
+      ['Estoque', grupoEst.filter((p) => ['estoque', 'validade', 'pedido', 'notas', 'inventario', 'sugestoes', 'catalogo'].includes(p))],
       ['Resultado', grupoEst.filter((p) => p === 'dre')],
     ].map(([nome, ps]) => [nome, ps.filter((p) => PAGES.includes(p))]).filter(([, ps]) => ps.length);
     TS.GRUPOS = G;
@@ -774,6 +774,8 @@
     // ⭐ sugestões para o pedido: vendedora sempre; gerente só com a tela marcada (sem escolha = padrão, que inclui)
     const veSug = eu.perfil !== 'gerente' || !Array.isArray(eu.telas) || eu.telas.includes('sugestoes');
     if (veSug && !grupoEst.includes('sugestoes')) grupoEst.push('sugestoes');
+    // catálogo online de chás (CAT-06): vem com a tela Estoque (o servidor confere podeTela 'estoque')
+    if (grupoEst.includes('estoque') && !grupoEst.includes('catalogo')) grupoEst.push('catalogo');
     TS.telasEstoque = grupoEst;
     PAGES = [...PAGES.filter((p) => !grupoEst.includes(p)), ...grupoEst, ...(grupoEst.includes('notas') ? ['nfsaida', 'creditos'] : [])];
     // checklist de abertura e fechamento: todo mundo da loja

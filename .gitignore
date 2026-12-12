@@ -33,6 +33,8 @@ test-results-prints/
 prints-report/
 config/ia.json
 config/ia-mestra.key
+# catálogo online: chave que assina o link de cada loja
+config/catalogo.key
 # notificações no aparelho: chave privada VAPID e aparelhos de cada pessoa
 config/push-vapid.json
 config/push.json

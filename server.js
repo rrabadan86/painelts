@@ -306,7 +306,7 @@ const pub = path.join(__dirname, 'public');
 const APP_SCRIPTS = [
   'core.js', 'vigencia.js', 'errostela.js', 'contas.js', 'metadia.js', 'components.js', 'dicas.js', 'rules.js', 'pages.js', 'fidelidade.js',
   'msgwpp.js', 'recompra.js', 'clientes.js', 'qualidadecad.js', 'campretorno.js', 'campanhas.js', 'conversas.js', 'zap.js', 'espera.js', 'extras.js', 'contabilidade.js',
-  'ruptura.js', 'visaodono.js', 'classeprod.js', 'grupoprod.js', 'fotoprod.js', 'custodata.js', 'custovendas.js', 'notasdepois.js', 'estoque.js', 'devolucao.js', 'precos.js', 'inventario.js', 'sugestoes.js', 'validade.js', 'nfsaida.js', 'creditos.js', 'orcamento.js', 'checklist.js',
+  'ruptura.js', 'visaodono.js', 'classeprod.js', 'grupoprod.js', 'fotoprod.js', 'custodata.js', 'custovendas.js', 'notasdepois.js', 'estoque.js', 'devolucao.js', 'precos.js', 'inventario.js', 'sugestoes.js', 'catalogo.js', 'validade.js', 'nfsaida.js', 'creditos.js', 'orcamento.js', 'checklist.js',
   'sitedia.js', 'site.js', 'conferencia.js', 'conferencia-tela.js', 'inicio.js', 'pedido.js', 'ia.js', 'dre.js', 'apagar.js', 'comprasvendas.js', 'efeitopreco.js', 'equipe.js', 'mapa.js', 'bancohoras.js', 'feriados.js', 'fidretorno.js',
   'guia.js', 'notificacoes.js', 'novidades.js', 'ajuda.js', 'config.js', 'script.js', 'fechamento.js', 'sistema.js', 'main.js',
 ];
@@ -1148,6 +1148,7 @@ app.get('/api/demo/meta-hoje', (req, res) => {
   const fechadaHoje = /-(12-25|01-01)$/.test(hj) || !!((DEMO.OPERACAO[L.id] || {}).funcionamento || {})[dia]?.fechado;
   res.json({ minhaParte: 412, vendiHoje: 268.5, temHoje: true, modo: 'igual', restam: 8, semParte: null, fechadaHoje });
 });
+require('./src/catalogo-api').demo(app); // catálogo online na apresentação: chás fictícios, nada gravado (CAT-10)
 app.all('/api/demo/*', (req, res) => res.status(404).json({ erro: 'Isto não está disponível na apresentação.' }));
 
 // ---------- marca da loja (pública: usada na tela de login com ?loja=) ----------
@@ -1171,6 +1172,9 @@ app.get('/marca/:id/logo', (req, res) => {
   res.set({ 'Content-Type': a.tipo, 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': "default-src 'none'" });
   fs.createReadStream(a.f).pipe(res);
 });
+// catálogo online de chás (CAT-01…): página pública, sem login, só com o código do link da loja
+app.locals.arquivoLogo = arquivoLogo;
+require('./src/catalogo-api').publico(app);
 
 // ---------- carrinho do Sistema de Pedidos montado no navegador (favorito "Carrinho Tea Shop") ----------
 // sem login: só com o código de uso único que o painel gerou; responde apenas ao site de pedidos (CORS)
@@ -1819,6 +1823,7 @@ app.put('/api/conferencia/cfg', express.json({ limit: '2kb' }), (req, res) => {
 const podeContabilidade = (req) => req.perfil === 'admin' || req.perfil === 'franqueado';
 /** gerente com a tela liberada em Configurações → Usuários (Estoque e margem, Pedido, Resultado) */
 const podeTela = (req, ...telas) => podeContabilidade(req) || (req.perfil === 'gerente' && (C.telasDo(C.usuario(req.user)) || []).some((t) => telas.includes(t)));
+require('./src/catalogo-api').registrar(app, { podeTela, podeContabilidade }); // Estoque → Compartilhar catálogo (CAT-06)
 const ES = require('./src/estoque');
 const RSV = require('./src/reservas'); // reserva de estoque para encomenda (orçamento aprovado): conta única
 const TAB = require('./src/tabela'), FXM = require('./src/fixosmes');
@@ -4133,6 +4138,7 @@ app.use(require('./src/errosservidor').tratador());
 const srv = app.listen(PORT, () => {
   console.log(`Tea Shop painel em http://localhost:${PORT}`);
   if (!C.homolog()) SITE.agendar(); // preços do e-commerce: todo dia às 10h (a homologação não consulta: HOMOLOG-01)
+  if (!C.homolog() && process.env.NODE_ENV !== 'test') require('./src/fichas').agendar(require('./src/catalogo-api').handlesEmEstoque); // ficha dos chás do catálogo: 1x por semana cada (CAT-05)
   // Google Drive desativado: tira os IDs antigos do lojas.json (uma vez; fica cópia em config/backups)
   try {
     const tinham = [];
