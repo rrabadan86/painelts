@@ -41,7 +41,7 @@ const SENHA = 'senha-perfis-123';
   }, importacoes: [{ de: dia, ate: dia }] })));
 
   const senha = await C.hashSenhaAsync(SENHA);
-  const u = (perfil, extra) => ({ senha, perfil, lojas: ['l1'], ativo: true, telasV: 8, ...extra });
+  const u = (perfil, extra) => ({ senha, perfil, lojas: ['l1'], ativo: true, telasV: 9, ...extra }); // telasV = versão atual da lista de telas (sem migração)
   fs.writeFileSync(CONFIG_FILE, JSON.stringify({
     lojas: [
       { id: 'l1', nome: 'Loja Teste Centro', meta: parte.loja.meta, operacao: parte.loja.operacao },
