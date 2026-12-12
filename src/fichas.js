@@ -113,7 +113,7 @@ async function baixarPagina(handle) {
 function agendar(handlesDe) {
   const tick = () => {
     const hora = +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(new Date()) % 24;
-    if (hora < 11 || hora > 21 || rodando) return;
+    if (hora < 6 || hora > 22 || rodando) return; // de 6h às 23h de Brasília (CAT-07)
     let hs = [];
     try { hs = handlesDe(); } catch (e) { console.error('[fichas]', e.message); return; }
     if (pendentes(hs).length) atualizar(hs).catch((e) => console.error('[fichas] falhou:', e.message));

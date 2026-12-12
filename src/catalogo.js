@@ -28,6 +28,8 @@ const FUNCS_PADRAO = [
   { id: 'relaxar', nome: 'Relaxar' }, { id: 'sono', nome: 'Sono' }, { id: 'digestao', nome: 'Digestão' }, { id: 'energia', nome: 'Energia' },
   { id: 'foco', nome: 'Foco' }, { id: 'imunidade', nome: 'Imunidade' }, { id: 'detox', nome: 'Detox' }, { id: 'termogenico', nome: 'Termogênico' },
   { id: 'semcafeina', nome: 'Sem cafeína' },
+  // pedidas pelo dono em 12/12/2026: entram também na lista de quem já tinha a sua (lerFuncs)
+  { id: 'antioxidante', nome: 'Antioxidante' }, { id: 'diuretico', nome: 'Diurético' }, { id: 'depurativo', nome: 'Depurativo' },
 ];
 // palavras dos Benefícios do site que marcam cada funcionalidade da lista inicial (sem acento, minúsculas)
 const PALAVRAS = {
@@ -37,8 +39,11 @@ const PALAVRAS = {
   energia: /energ|disposicao|estimulant/,
   foco: /\bfoco\b|concentra|memoria|cognit/,
   imunidade: /imun|defesas/,
-  detox: /detox|depurat|diuret|toxina/,
+  detox: /detox|desintox|toxina/,
   termogenico: /termog|metabolismo/,
+  antioxidante: /antioxid/,
+  diuretico: /diuret/,
+  depurativo: /depurat/,
 };
 // ingrediente com cafeína: a infusão que tem um destes não é "Sem cafeína"
 const CAFEINA = /\bcha (verde|preto|branco|oolong|vermelho|amarelo)|camellia|matcha|pu ?erh|sencha|\bmate\b|guarana|\bcafe\b|cacau|chocolate|yerba/;
@@ -60,12 +65,22 @@ const OUTROS_TIPO = 'Outros chás', OUTROS_FUNC = 'Outros';
 // o que não é chá mesmo vindo em kg (saco, embalagem, acessório): fica fora do catálogo
 const NAO_CHA = /ACESS[OÓ]RI|EMBALAG|INSUMO|UTENS[IÍ]LI|\bSACO(LA)?S?\b/i;
 /** grupo do AppNext → tipo do catálogo ("CHÁ VERDE AROMATIZADO" → "Chá verde") */
+const SEM_TIPO = /MAT[EÉ]RIA[\s-]*PRIMA|INSUMO/i; // grupo do cadastro do chá a granel no AppNext: não diz o tipo
+const NAO_PACOTE = /SACH|TEA\s*MOMENTS|CAIXA|MAT[EÉ]RIA[\s-]*PRIMA/i; // sachê, caixa e lata têm o código do chá mas não são o pacote dele (GRP-06)
 function tipoNome(grupo) {
   const g = String(grupo || '').trim().replace(/\s+/g, ' ').replace(/\s+(PUROS?|AROMATIZADOS?)$/i, '');
-  if (!g) return OUTROS_TIPO;
+  if (!g || SEM_TIPO.test(g)) return OUTROS_TIPO;
   if (require('./tipoprod').GRUPO_ENVASADO.test(g)) return 'Chás envasados'; // TEA MOMENTS e FOREST FRIENDLY saem como envasados nas vendas
   const t = g.toLocaleLowerCase('pt-BR');
   return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1);
+}
+/** tipo pelo nome do chá ("Chá Branco Fresh Melon" → Chá branco), quando o grupo não diz */
+function tipoPeloNome(nome) {
+  const t = String(nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const m = /^cha\s+(verde|branco|preto|oolong|vermelho|amarelo)\b/.exec(t);
+  if (m) return 'Chá ' + m[1];
+  if (/^(infusao|rooibos|tisana)\b/.test(t)) return 'Infusões';
+  return null;
 }
 const ordemTipo = (t) => { const i = ORDEM_TIPOS.indexOf(t); return t === OUTROS_TIPO ? 999 : i < 0 ? 500 : i; };
 const PEQ = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'com', 'em', 'a', 'o', 'para']);
@@ -97,6 +112,29 @@ function indiceSite(itens) {
   }
   return { porCod, porBase };
 }
+/**
+ * grupoDe(cod, granel) a partir do mapa código → grupo do AppNext (ES.grupos). O chá a granel é cadastrado como
+ * MATÉRIA PRIMA: o tipo dele vem dos pacotes (código + dígito do tamanho, ou "cod.50g"), o grupo que mais aparece —
+ * a mesma ligação de TS.grupoProd (GRP-06); sachê, caixa e Tea Moments não contam (CAT-04).
+ */
+function grupoDoMapa(grupos) {
+  const m = grupos instanceof Map ? grupos : new Map(Object.entries(grupos || {}));
+  const porBase = new Map();
+  for (const [k, g] of m) {
+    const c = semZeros(k);
+    const b = /\.\d+\s*G$/.test(c) ? c.split('.')[0] : /^\d{6,}$/.test(c) ? c.slice(0, -1) : null;
+    if (!b || !g || NAO_PACOTE.test(g) || NAO_CHA.test(g)) continue;
+    const x = porBase.get(b) || porBase.set(b, new Map()).get(b);
+    x.set(g, (x.get(g) || 0) + 1);
+  }
+  return (cod, granel) => {
+    const g = m.get(String(cod)) || '';
+    if (!granel) return g;
+    const x = porBase.get(semZeros(cod));
+    if (x && x.size) return [...x].sort((a, b) => b[1] - a[1])[0][0];
+    return SEM_TIPO.test(g) ? '' : g;
+  };
+}
 const doSite = (idx, cod, granel) => {
   if (!idx) return null;
   const c = semZeros(cod);
@@ -117,13 +155,16 @@ function montar({ estoque, grupoDe = () => '', livreDe = (i) => Number(i.qtd) ||
     if (it.tipoProd !== 'granel' && it.tipoProd !== 'envasado') continue;
     const livre = Number(livreDe(it)) || 0;
     if (!(livre > 1e-9)) continue;
-    const cod = String(it.cod), granel = it.tipoProd === 'granel', grupo = grupoDe(cod) || '';
+    const cod = String(it.cod), granel = it.tipoProd === 'granel', grupo = grupoDe(cod, granel) || '';
     if (NAO_CHA.test(grupo) || NAO_CHA.test(String(it.desc || ''))) continue;
     const s = doSite(idx, cod, granel);
     const ficha = (s && fichas[s.handle]) || null;
+    const nome = nomeBonito(it.desc, s && s.nome);
+    let tipo = tipoNome(grupo);
+    if (tipo === OUTROS_TIPO) tipo = tipoPeloNome(nome) || OUTROS_TIPO;
     const manual = Array.isArray(marc[cod]) ? marc[cod] : null;
     out.push({
-      cod, nome: nomeBonito(it.desc, s && s.nome), tipo: tipoNome(grupo), granel,
+      cod, nome, tipo, granel,
       funcs: (manual || autoFuncs(ficha, grupo)).filter((f) => ids.has(f)), auto: !manual,
       foto: (s && s.imgs[0]) || null, ficha,
       ultimas: granel ? livre < POUCO_GRANEL_KG : livre <= POUCO_ENVASADO_UN,
@@ -202,6 +243,8 @@ function lerFuncs(id) {
   let j = null;
   try { j = JSON.parse(fs.readFileSync(arqFuncs(id), 'utf8')); } catch { /* ainda não existe: a lista inicial */ }
   const lista = j && Array.isArray(j.lista) && j.lista.length ? j.lista.filter((f) => f && typeof f.id === 'string' && typeof f.nome === 'string') : FUNCS_PADRAO.map((f) => ({ ...f }));
+  // funcionalidade nova da lista inicial entra também na lista já salva (sem repetir uma que a loja criou com o mesmo nome)
+  for (const f of FUNCS_PADRAO) if (!lista.some((x) => x.id === f.id || sem(x.nome) === sem(f.nome))) lista.push({ ...f });
   const marc = j && j.marc && typeof j.marc === 'object' ? j.marc : {};
   return { lista, marc };
 }
@@ -247,6 +290,6 @@ function marcar(id, cod, fids) {
 }
 
 module.exports = { NAO_CHA,
-  montar, paraPublico, agrupar, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, cfgDe, validarCfg, validarWhats,
+  montar, paraPublico, agrupar, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, grupoDoMapa, tipoPeloNome, cfgDe, validarCfg, validarWhats,
   codigoDe, lojaDoCodigo, lerFuncs, criarFunc, renomearFunc, marcar, FUNCS_PADRAO, POUCO_GRANEL_KG, POUCO_ENVASADO_UN, OUTROS_FUNC, OUTROS_TIPO,
 };

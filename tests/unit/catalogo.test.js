@@ -55,9 +55,35 @@ test('CAT-04: foto do chá a granel pelo código do pacote do site; nome do site
   assert.strictEqual(montar().find((x) => x.cod === '50002').foto, null);
 });
 
+test('CAT-04: chá a granel cadastrado como MATÉRIA PRIMA ganha o tipo dos pacotes (sem sachê) ou, sem pacote, do nome', () => {
+  const g = CAT.grupoDoMapa(new Map([
+    ['11124', 'MATÉRIA PRIMA'], ['111241', 'CHÁ BRANCO AROMATIZADO'], ['111242', 'CHÁ BRANCO AROMATIZADO'], ['11124.I', 'SACHÊS PIRAMIDAIS'],
+    ['29114', 'MATERIA PRIMA'], ['291141', 'SACHÊS PIRAMIDAIS'], ['291142', 'SACHÊS PIRAMIDAIS'], ['29114.50g', 'INFUSÕES'],
+    ['33333', 'MATÉRIA PRIMA'], ['50001', 'CHÁS ENVASADOS'],
+  ]));
+  assert.strictEqual(g('11124', true), 'CHÁ BRANCO AROMATIZADO');
+  assert.strictEqual(g('29114', true), 'INFUSÕES');
+  assert.strictEqual(g('33333', true), '');
+  assert.strictEqual(g('50001', false), 'CHÁS ENVASADOS');
+  assert.strictEqual(CAT.tipoNome('MATÉRIA PRIMA'), 'Outros chás');
+  assert.strictEqual(CAT.tipoPeloNome('Chá Branco Fresh Melon'), 'Chá branco');
+  assert.strictEqual(CAT.tipoPeloNome('Rooibos Laranja'), 'Infusões');
+  const chas = CAT.montar({ estoque: { itens: [{ cod: '33333', desc: 'CHA VERDE TESTE', qtd: 1, tipoProd: 'granel' }, { cod: '11124', desc: 'X', qtd: 1, tipoProd: 'granel' }] }, grupoDe: g });
+  assert.deepStrictEqual(chas.map((c) => c.tipo).sort(), ['Chá branco', 'Chá verde']);
+});
+
+test('CAT-05: Antioxidante, Diurético e Depurativo pelos benefícios e na lista já salva da loja', () => {
+  assert.deepStrictEqual(CAT.autoFuncs({ beneficios: 'Rico em antioxidantes, diurético e depurativo do sangue.' }, 'CHÁ VERDE').sort(), ['antioxidante', 'depurativo', 'diuretico']);
+  const dir = path.join(tmp, 'l2'); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'catalogo-funcs.json'), JSON.stringify({ lista: [{ id: 'relaxar', nome: 'Relaxar' }, { id: 'f-x', nome: 'diuretico' }], marc: {} }));
+  const ids = CAT.lerFuncs('l2').lista.map((f) => f.id);
+  assert.ok(ids.includes('antioxidante') && ids.includes('depurativo') && ids.includes('sono'));
+  assert.ok(!ids.includes('diuretico'), 'a loja já tinha criado "diuretico": não repete');
+});
+
 test('CAT-05: funcionalidades marcadas sozinhas pelos benefícios; "Sem cafeína" só na infusão sem ingrediente com cafeína', () => {
   const ch = Object.fromEntries(montar().map((c) => [c.cod, c.funcs]));
-  assert.deepStrictEqual(ch['11124'].sort(), ['energia', 'foco']);
+  assert.deepStrictEqual(ch['11124'].sort(), ['antioxidante', 'energia', 'foco']);
   assert.deepStrictEqual(ch['11125'].sort(), ['relaxar', 'semcafeina', 'sono']);
   assert.deepStrictEqual(CAT.autoFuncs({ beneficios: 'x', ingredientes: 'Hibisco, chá verde' }, 'INFUSÕES'), []);
 });
@@ -79,7 +105,9 @@ test('CAT-02: a página pública recebe só nome, tipo, funcionalidades, foto, s
   assert.ok(!/<script/i.test(html), 'sem JavaScript');
   assert.match(html, /wa\.me\/5562999990000/);
   assert.match(html, /Os valores a loja informa pelo WhatsApp/);
-  assert.ok(!/wa\.me/.test(PAG.pagina({ loja: 'L', pub, grupos: CAT.agrupar(pub), ordem: 'tipo', whats: '' })), 'sem número, sem botão');
+  const semWhats = PAG.pagina({ loja: 'L', pub, grupos: CAT.agrupar(pub), ordem: 'tipo', whats: '' });
+  assert.ok(!/wa\.me|WhatsApp/.test(semWhats), 'sem número, sem botão e sem falar em WhatsApp');
+  assert.match(semWhats, /Pergunte na loja sobre este chá/);
   assert.ok(!/<img src="javascript/i.test(PAG.pagina({ loja: 'L', pub: [{ ...pub[0], foto: 'javascript:alert(1)' }], grupos: { tipos: [], funcs: [] }, ordem: 'tipo' })));
 });
 
