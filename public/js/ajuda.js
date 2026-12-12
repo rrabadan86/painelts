@@ -269,7 +269,7 @@
       ['Por que o botão do WhatsApp sumiu?', 'A loja não tem o WhatsApp cadastrado em Configurações → loja → Dados da loja.'],
       ['Tenho o chá no estoque, mas ele não aparece no catálogo. Por quê?', 'Margem de segurança: o chá a granel só aparece com mais de 130 g livres; o envasado e o acessório, com 2 unidades ou mais (o que está reservado para encomenda não conta). Também fica fora quem não tem foto no site, a não ser com "Produtos sem foto" ligado.'],
       ['Os acessórios aparecem no catálogo?', 'Sim, os do grupo ACESSÓRIOS do AppNext com estoque, num grupo próprio no fim (saco, sacola e embalagem nunca). Para tirar, desmarque "Acessórios" em Como a cliente vê.'],
-      ['Como a cliente pede pelo catálogo?', 'Ela busca por nome ou ingrediente (ex.: camomila), toca em "Quero este" nos chás que quiser e em "Enviar meus chás para a loja": abre o WhatsApp da loja com a lista. Sem o WhatsApp da loja em Configurações, só a busca aparece.'],
+      ['Como a cliente pede pelo catálogo?', 'Ela busca por nome ou ingrediente (ex.: camomila), toca em "＋ Quero" nos produtos que quiser (a busca fica sempre no topo; os tipos e as funcionalidades abrem em "Escolher o tipo") e em "Enviar meus chás para a loja": abre o WhatsApp da loja com a lista. Sem o WhatsApp da loja em Configurações, só a busca aparece.'],
       ['Chegou chá novo e ele está sem ficha. E agora?', 'O franqueado toca em "Ler as fichas agora" (embaixo dos números): o painel lê de novo no site a ficha de cada chá em estoque, uma página por vez, em alguns minutos. As funcionalidades marcadas pela equipe não mudam.'],
     ]],
     ['dre', 'Resultado', 'Resultado (DRE)', 'A DRE da loja mês a mês: da receita bruta ao resultado líquido.', 'Admin, franqueado e gerente com a tela', [
