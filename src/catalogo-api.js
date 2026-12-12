@@ -1,0 +1,210 @@
+'use strict';
+/**
+ * Rotas do catálogo online de chás (CAT-01…12): a página pública (/catalogo/<código>, sem login), a tela Estoque →
+ * Compartilhar catálogo (/api/catalogo, quem tem a tela Estoque, conferido aqui) e a apresentação (/catalogo/demo e
+ * /api/demo/catalogo: chás e fotos fictícios, nada gravado). A conta é só src/catalogo.js.
+ */
+const C = require('./config');
+const CAT = require('./catalogo');
+const PAG = require('./catalogo-pagina');
+
+let idxMemo = null; // índice do site, refeito quando a consulta do site muda
+function indice() {
+  const SITE = require('./site');
+  const d = SITE.ler();
+  const chave = (d && d.em) || '';
+  if (!idxMemo || idxMemo.chave !== chave) idxMemo = { chave, val: CAT.indiceSite((d && d.itens) || []) };
+  return idxMemo.val;
+}
+/** os chás da loja agora (conta única para a página e para a tela) */
+function chasDaLoja(lojaId) {
+  const ES = require('./estoque'), RSV = require('./reservas');
+  const est = ES.atual(lojaId);
+  const grupos = ES.grupos(lojaId);
+  let reservas = null;
+  try { reservas = RSV.reservasDaLoja(lojaId, est); } catch (e) { console.error('[catálogo] reservas:', e.message); }
+  const funcs = CAT.lerFuncs(lojaId);
+  const chas = CAT.montar({ estoque: est, grupoDe: (c) => grupos.get(c) || '', livreDe: (i) => RSV.livre(i.qtd, reservas, i.cod), idx: indice(), fichas: require('./fichas').todas(), funcs });
+  return { em: est ? est.em : null, chas, funcs };
+}
+/** handles do site dos chás em estoque de todas as lojas (o que src/fichas.js precisa ler) */
+function handlesEmEstoque() {
+  const idx = indice(), out = new Set();
+  const ES = require('./estoque');
+  for (const l of C.get().lojas || []) {
+    const est = ES.atual(l.id);
+    for (const it of (est && est.itens) || []) {
+      if ((it.tipoProd !== 'granel' && it.tipoProd !== 'envasado') || !(Number(it.qtd) > 0)) continue;
+      const s = CAT.doSite(idx, it.cod, it.tipoProd === 'granel');
+      if (s) out.add(s.handle);
+    }
+  }
+  return [...out];
+}
+
+// ---------- página ----------
+const nomeLoja = (l) => (l.marca && l.marca.nome) || l.nome;
+function html(l, { em, chas, funcs }, logo, demo) {
+  const cfg = CAT.cfgDe(l);
+  const pub = CAT.paraPublico(chas, cfg, funcs.lista);
+  return PAG.pagina({ loja: nomeLoja(l), logo, em, pub, grupos: CAT.agrupar(pub, funcs.lista), ordem: cfg.ordem, whats: demo ? '5500000000000' : l.whatsapp || '', demo });
+}
+const CSP = (demo) => `default-src 'none'; img-src 'self' ${demo ? 'data: ' : ''}${require('./site').HOSTS_FOTO.map((x) => 'https://' + x).join(' ')}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+function enviar(res, corpo, demo) {
+  res.set({ 'Content-Security-Policy': CSP(demo), 'Cache-Control': 'private, max-age=60', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' }).type('html').send(corpo);
+}
+const NAO = 'Este link de catálogo não existe mais. Peça o link novo à loja.';
+const naoExiste = (res) => res.status(404).set({ 'Content-Security-Policy': "default-src 'none'", 'X-Robots-Tag': 'noindex' }).type('text/plain; charset=utf-8').send(NAO);
+
+// limite por endereço: 120 aberturas por minuto (a página é pública)
+const acessos = new Map();
+function limite(req, res, next) {
+  const agora = Date.now(), k = req.ip || '?';
+  let a = acessos.get(k);
+  if (!a || agora - a.t > 60e3) { a = { t: agora, n: 0 }; acessos.set(k, a); }
+  if (++a.n > 120) return res.status(429).type('text/plain; charset=utf-8').send('Muitos acessos seguidos. Tente de novo em um minuto.');
+  if (acessos.size > 5000) for (const [kk, v] of acessos) if (agora - v.t > 60e3) acessos.delete(kk);
+  next();
+}
+
+// ---------- apresentação ----------
+const hashTxt = (s) => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+const CORES = [['#F3E3D8', '#D9716A', '#6E9A6B'], ['#DCE9F2', '#3F6FA3', '#9DB9D4'], ['#F7EFD2', '#C9A227', '#2C5234'], ['#EDE3F2', '#8A5FA8', '#D9A7C7'], ['#E2F0E4', '#2C7A4B', '#F6C94B']];
+const desenho = ([f, a, b]) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#FAF8F3"/><path d="M70 40h8a12 12 0 010 24h-8" fill="none" stroke="#b9b2a2" stroke-width="5"/><rect x="24" y="26" width="48" height="52" rx="8" fill="${f}"/>${[0, 1, 2, 3].map((n) => `<circle cx="${36 + (n % 2) * 24}" cy="${42 + Math.floor(n / 2) * 22}" r="6" fill="${n % 2 ? a : b}"/>`).join('')}</svg>`);
+const FICHAS_DEMO = [
+  { beneficios: 'Calmante e relaxante: ajuda a desacelerar no fim do dia e favorece o sono.', ingredientes: 'Camomila, lavanda, erva-cidreira (texto fictício).' },
+  { beneficios: 'Digestivo e depurativo, ótimo depois das refeições.', ingredientes: 'Erva-doce, maçã desidratada, hortelã (texto fictício).' },
+  { beneficios: 'Energético, ajuda no foco e na concentração.', ingredientes: 'Chá verde, gengibre, limão (texto fictício).' },
+  { beneficios: 'Termogênico e rico em antioxidantes; contribui para o metabolismo.', ingredientes: 'Chá preto, canela, cravo (texto fictício).' },
+  { beneficios: 'Fonte de vitamina C, ajuda nas defesas do organismo (imunidade).', ingredientes: 'Hibisco, frutas vermelhas, rosa mosqueta (texto fictício).' },
+];
+/** os chás da loja fictícia: o estoque da apresentação, com desenhos no lugar das fotos (1 em cada 8 sem foto) e fichas fictícias */
+function chasDemo(lojaId) {
+  const DEMO = require('./demo');
+  const d = DEMO.estoqueDemo(lojaId);
+  if (!d) return null;
+  const grupos = d.grupos || {};
+  const porCod = new Map(), porBase = new Map(), fichas = {};
+  for (const it of d.estoque.itens) {
+    const h = hashTxt(lojaId + it.cod);
+    if (h % 8 === 0) continue; // sem foto no site
+    const v = { handle: 'demo-' + it.cod, nome: '', imgs: [desenho(CORES[h % CORES.length])] };
+    porCod.set(String(it.cod), v); porBase.set(String(it.cod), v);
+    fichas[v.handle] = { descricao: `${CAT.nomeBonito(it.desc)}: texto fictício da apresentação. Na loja de verdade, aqui aparece a descrição que o site mostra.`, ...FICHAS_DEMO[h % FICHAS_DEMO.length], preparo: 'Temperatura da água: 85°C\nTempo de infusão: 4 min' };
+  }
+  const funcs = { lista: CAT.FUNCS_PADRAO, marc: {} };
+  // quantidade fictícia de vitrine (a do estoque da apresentação é pequena): 1 em cada 6 com o selo "Últimas unidades"
+  const livreDe = (i) => { const h = hashTxt('q' + lojaId + i.cod); return h % 6 === 0 ? (i.tipoProd === 'granel' ? 0.4 : 1) : i.tipoProd === 'granel' ? 1.5 : 8; };
+  const chas = CAT.montar({ estoque: d.estoque, grupoDe: (c) => grupos[c] || '', livreDe: (i) => (Number(i.qtd) > 0 ? livreDe(i) : 0), idx: { porCod, porBase }, fichas, funcs });
+  return { em: d.estoque.em, chas, funcs };
+}
+
+/** o que a tela recebe (sem quantidade: só o selo) */
+function paraTela(l, dados, extra) {
+  const cfg = CAT.cfgDe(l);
+  const entram = dados.chas.filter((c) => c.foto || cfg.semFoto);
+  return {
+    cfg: { ordem: cfg.ordem, selo: cfg.selo, semFoto: cfg.semFoto }, link: '/catalogo/' + (extra.codigo || ''), whats: l.whatsapp || '', em: dados.em,
+    total: entram.length, emEstoque: dados.chas.length, semFoto: dados.chas.filter((c) => !c.foto).map((c) => c.nome),
+    comFicha: dados.chas.filter((c) => c.ficha).length,
+    chas: dados.chas.map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, funcs: c.funcs, auto: c.auto, foto: c.foto, ultimas: c.ultimas, ficha: !!c.ficha })),
+    funcs: dados.funcs.lista, ...extra,
+  };
+}
+
+/** sem login: a página da loja (antes do login do painel) e a da apresentação */
+function publico(app) {
+  app.get('/catalogo/demo', limite, (req, res) => {
+    const DEMO = require('./demo');
+    const L = DEMO.LOJAS.find((x) => x.id === String(req.query.loja || '')) || DEMO.LOJAS[0];
+    const cfgLoja = { id: L.id, nome: L.nome, catalogo: { ordem: req.query.ordem === 'func' ? 'func' : 'tipo', selo: req.query.selo !== '0', semFoto: req.query.semFoto === '1' } };
+    try { enviar(res, html(cfgLoja, chasDemo(L.id), null, true), true); } catch (e) { res.status(500).type('text/plain; charset=utf-8').send('O catálogo não abriu agora. Tente de novo.'); console.error('[catálogo demo]', C.msgErro(e)); }
+  });
+  app.get('/catalogo/:codigo/logo', limite, (req, res) => {
+    const l = CAT.lojaDoCodigo(req.params.codigo);
+    const a = l && app.locals.arquivoLogo && app.locals.arquivoLogo(l.id);
+    if (!a) return res.status(404).end();
+    res.set({ 'Content-Type': a.tipo, 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': "default-src 'none'" });
+    require('fs').createReadStream(a.f).pipe(res);
+  });
+  app.get('/catalogo/:codigo', limite, (req, res) => {
+    const l = CAT.lojaDoCodigo(req.params.codigo);
+    if (!l) return naoExiste(res);
+    try {
+      const temLogo = !!(app.locals.arquivoLogo && app.locals.arquivoLogo(l.id));
+      enviar(res, html(l, chasDaLoja(l.id), temLogo ? `/catalogo/${req.params.codigo}/logo` : null, false), false);
+    } catch (e) { console.error('[catálogo]', C.msgErro(e)); res.status(500).type('text/plain; charset=utf-8').send('O catálogo não abriu agora. Tente de novo em instantes.'); }
+  });
+}
+
+/** apresentação: a tela Compartilhar com os chás fictícios (mudanças só no navegador) */
+function demo(app) {
+  app.get('/api/demo/catalogo', (req, res) => {
+    const DEMO = require('./demo');
+    const L = DEMO.LOJAS.find((x) => x.id === String(req.query.loja || ''));
+    if (!L) return res.status(400).json({ erro: 'Escolha uma loja.' });
+    try { res.json(paraTela({ id: L.id, nome: L.nome, whatsapp: '5500000000000' }, chasDemo(L.id), { link: `/catalogo/demo?loja=${encodeURIComponent(L.id)}`, podeLink: true, demo: true })); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+  });
+}
+
+/** tela Estoque → Compartilhar catálogo: quem tem a tela Estoque (admin, franqueado e o gerente com ela marcada) */
+function registrar(app, { podeTela, podeContabilidade }) {
+  const json = require('express').json({ limit: '4kb' });
+  const daLoja = (req, res, grava) => {
+    if (grava && req.get('X-Painel') !== '1') { res.status(403).json({ erro: 'Pedido inválido.' }); return null; }
+    if (!podeTela(req, 'estoque')) { res.status(403).json({ erro: 'Sem permissão.' }); return null; }
+    const loja = req.lojas.find((l) => l.id === String(req.query.loja || ''));
+    if (!loja) { res.status(400).json({ erro: 'Escolha uma loja.' }); return null; }
+    return C.get().lojas.find((l) => l.id === loja.id);
+  };
+  const resposta = (req, l) => paraTela(l, chasDaLoja(l.id), { codigo: CAT.codigoDe(l.id, CAT.cfgDe(l).versao), podeLink: podeContabilidade(req), lendoFichas: require('./fichas').rodando() });
+  app.get('/api/catalogo', (req, res) => {
+    const l = daLoja(req, res); if (!l) return;
+    try { res.json(resposta(req, l)); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+  });
+  app.put('/api/catalogo/cfg', json, (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    const antes = CAT.cfgDe(l);
+    const v = CAT.validarCfg(req.body || {}, antes);
+    if (v.erro) return res.status(400).json({ erro: v.erro });
+    C.alterar((cfg) => { cfg.lojas.find((x) => x.id === l.id).catalogo = v.ok; });
+    C.auditar(req.user, 'alterou as opções do catálogo online', l.id, { loja: l.id, antes: { ordem: antes.ordem, selo: antes.selo, semFoto: antes.semFoto }, depois: { ordem: v.ok.ordem, selo: v.ok.selo, semFoto: v.ok.semFoto } });
+    res.json(resposta(req, C.get().lojas.find((x) => x.id === l.id)));
+  });
+  // link novo: o antigo para de funcionar (só admin e franqueado da loja)
+  app.post('/api/catalogo/link-novo', (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    if (!podeContabilidade(req)) return res.status(403).json({ erro: 'Só o administrador e o franqueado trocam o link.' });
+    const c = CAT.cfgDe(l);
+    C.alterar((cfg) => { cfg.lojas.find((x) => x.id === l.id).catalogo = { ...c, versao: c.versao + 1 }; });
+    C.auditar(req.user, 'gerou um link novo do catálogo online (o antigo parou de funcionar)', l.id, { loja: l.id });
+    res.json(resposta(req, C.get().lojas.find((x) => x.id === l.id)));
+  });
+  app.post('/api/catalogo/funcs', json, (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    try {
+      const f = CAT.criarFunc(l.id, (req.body || {}).nome);
+      C.auditar(req.user, `criou a funcionalidade "${f.nome}" do catálogo`, l.id, { loja: l.id, id: f.id });
+      res.json(resposta(req, l));
+    } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+  });
+  app.put('/api/catalogo/funcs/:fid', json, (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    try {
+      const r = CAT.renomearFunc(l.id, String(req.params.fid), (req.body || {}).nome);
+      C.auditar(req.user, `renomeou a funcionalidade "${r.antes}" para "${r.depois}" no catálogo`, l.id, { loja: l.id, id: req.params.fid });
+      res.json(resposta(req, l));
+    } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+  });
+  app.put('/api/catalogo/marcar', json, (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    const b = req.body || {};
+    try {
+      const m = CAT.marcar(l.id, b.cod, b.funcs === null ? null : b.funcs);
+      C.auditar(req.user, m ? 'marcou as funcionalidades de um chá no catálogo' : 'voltou um chá às funcionalidades do site no catálogo', l.id, { loja: l.id, cod: String(b.cod), funcs: m });
+      res.json(resposta(req, l));
+    } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+  });
+}
+
+module.exports = { publico, demo, registrar, chasDaLoja, chasDemo, handlesEmEstoque, paraTela };

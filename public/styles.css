@@ -5028,3 +5028,27 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   /* o que sobra sozinho na última linha ocupa a largura toda (visual.md) */
   .heroi-cards .vp2-apoio .linhas-num li:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+/* Estoque → Compartilhar catálogo (CAT-06…) */
+.cat-link { width: 100%; margin: 10px 0 12px; }
+.cat-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cat-acoes .cat-novo { margin-left: auto; }
+.cat-ops { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-end; margin-top: 10px; }
+.cat-op-ordem { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cat-op { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.cat-op input { width: 18px; height: 18px; accent-color: var(--green); }
+.cat-cha { min-width: 0; }
+.cat-cha .badge { margin-right: 4px; }
+.cat-tipo { display: block; }
+.cat-funcs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.cat-funcs .chip.cat-f { font-size: 12px; padding: 3px 9px; min-height: 28px; }
+.cat-editor { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 10px 0 14px; margin: 6px 0 12px; }
+.cat-lista { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 20px; }
+.cat-lista li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); min-height: 40px; }
+.cat-nova { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.cat-nova .f-input { flex: 1 1 180px; min-width: 0; max-width: 320px; }
+@media (max-width: 860px) {
+  .cat-acoes .btn { flex: 1 1 100%; justify-content: center; }
+  .cat-acoes .cat-novo { margin-left: 0; }
+  .cat-funcs { margin-top: 6px; }
+}

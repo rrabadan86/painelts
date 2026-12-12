@@ -9,6 +9,12 @@ paths:
   - "tests/e2e/validade-nf.spec.js"
   - "tests/unit/lotes.test.js"
   - "tests/unit/tipoprod.test.js"
+  - "src/catalogo*.js"
+  - "src/fichas.js"
+  - "public/js/catalogo.js"
+  - "tests/unit/catalogo.test.js"
+  - "tests/unit/fichas.test.js"
+  - "tests/e2e/catalogo.spec.js"
 ---
 # Estoque: envasados, alimentação e validade do chá a granel (decisões do dono)
 
@@ -22,3 +28,16 @@ Movido do CLAUDE.md em 11/12/2026 (o CLAUDE.md guarda só o que vale para o proj
 - **Validade do chá aberto = 6 meses a partir da abertura** (decisão do dono; `MESES_ABERTO`, `PACOTE_KG` em `src/lotes.js`). A data da chegada e a validade digitada na chegada continuam guardadas, mas no lote com chá aberto a data que vale e que aparece (coluna Validade, `dias`, `faixa`) é a data final de consumo, sem teto pela validade do pacote. Lote só com pacote fechado: a validade do pacote (12 meses da chegada até alguém digitar a impressa). Toda data vem preenchida e pode ser editada; "voltar à data final de consumo" desfaz a edição.
 - O painel não tem estoque próprio dos lotes: o total é sempre o do AppNext, distribuído entre os lotes (saída sai do mais antigo, como venda; entrada sem nota vira "saldo sem nota"; inventário por lote vale como a foto certa). A abertura segue a mesma conta: o que falta para um número inteiro de quilos está na lata.
 - A data de abertura é estimada (ritmo de compra do chá, nunca antes da chegada) e guardada na primeira observação (`observarAberturas`, que roda depois de cada atualização dos dados, nunca numa leitura de tela). A equipe só corrige se souber o dia certo, ou usa "Abrir lote" na janela dos lotes do chá (`TS.validade.janelaPacotes`, a mesma ao clicar no nome do chá no Estoque e na Validade: aberto em cima, fechados embaixo), que marca a abertura hoje mesmo sem venda daquele pacote ou com outro pacote da mesma nota ainda na lata (`l.abertos` pode ter mais de um). Quando o pacote acaba, a abertura dele vai para o histórico do chá (`historico` em `validade/lotes.json`, 3 anos; mostrado na janela dos lotes). Quem usa `dias`/`faixa` do lote já recebe a data que vale; valor em risco e perdas contam só o que está na lata quando o prazo é o da abertura (`kgVence`).
+
+## Catálogo online de chás (CAT-01…10, pedido do dono de 12/12/2026)
+- **Estoque → Compartilhar catálogo** (`public/js/catalogo.js`, rotas em `src/catalogo-api.js`): vem com a tela Estoque (admin, franqueado, gerente com ela; o servidor confere `podeTela(req, 'estoque')` e a loja). Link, opções (abrir por tipo ou por funcionalidade, selo, produtos sem foto) e as funcionalidades de cada chá.
+- **Página pública** `/catalogo/<código>` (sem login, sem JavaScript, `noindex`, `src/catalogo-pagina.js`): só nome, tipo, funcionalidades, foto, selo "Últimas unidades" e a ficha do site. **Nunca** preço, quantidade, custo, fornecedor nem código — a conta que decide o que sai é só `paraPublico` (`src/catalogo.js`). Foto só de `HOSTS_FOTO` (cabeçalho de segurança próprio da página).
+- **Quem entra:** chá a granel e envasado (`tipoProd`) com estoque **livre** (`RSV.livre`, desconta a reserva de encomenda); acessório, saco e embalagem nunca (`NAO_CHA`). Sem foto no site fica fora, a não ser com "Produtos sem foto" ligado.
+- **Selo "Últimas unidades"** (decisão do dono): granel < 700 g, envasado ≤ 2 un. A cliente vê só o selo.
+- **Foto e nome:** os do site (`src/site.js`); chá a granel pelo pacote (código + dígito do tamanho, a mesma do Pedido). Tipo = grupo do AppNext sem PURO/AROMATIZADO (`tipoNome`).
+- **Ficha do site** (`src/fichas.js`): descrição, benefícios, ingredientes e modo de preparo da página de cada chá em estoque em alguma loja; uma página por vez, cada ficha vale 7 dias (erro, 1 dia), só texto em `dados/site/fichas.json`; a homologação não consulta.
+- **Funcionalidades** (lista por loja em `dados/<loja>/catalogo-funcs.json`, começa com as 9 padrão): marcadas sozinhas pelos Benefícios do site (`autoFuncs`; "Sem cafeína" só infusão sem ingrediente com cafeína); quem tem a tela marca/tira e aí vale a marcação da equipe ("voltar ao site" desfaz); "Editar a lista" cria e renomeia.
+- **Link:** código assinado com `config/catalogo.key` (fora do Git), nunca o id da loja; muda só com "Gerar link novo" (admin e franqueado), e o antigo para de abrir. "Atualizado em" é a hora da planilha de estoque.
+- **WhatsApp da loja** (`lojas[].whatsapp`, Configurações → Dados da loja, admin e franqueado): o botão "Quero um destes"; sem número, sem botão e a tela avisa.
+- Apresentação: `/catalogo/demo` e `/api/demo/catalogo` (desenhos no lugar das fotos, fichas fictícias).
+

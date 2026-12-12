@@ -167,6 +167,7 @@
       espera: [[], 'A lista de espera não usa estes filtros.'],
       inventario: [[], 'O inventário não usa estes filtros.'],
       sugestoes: [[], 'As sugestões não usam estes filtros.'],
+      catalogo: [[], 'O catálogo mostra o estoque de agora: não usa estes filtros.'],
       conversas: [[], 'As conversas não usam estes filtros.'],
     }[state.page];
     const usa = (k) => !USO || USO[0].includes(k);

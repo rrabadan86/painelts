@@ -351,6 +351,7 @@ function estoqueDemo(id) {
     historico: hist,
     compras: { atualizado: em, notas: notas.length, itens: comp },
     catalogo,
+    grupos: Object.fromEntries(grupos), // grupo do AppNext por código (o catálogo online da apresentação separa por tipo)
     estoqueCfg: {
       simplesPct: 6, cartaoPct: 2.2, segurancaPct: 50,
       outros: [

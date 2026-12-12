@@ -226,7 +226,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
         metaAuto: l.metaAuto, totaisSemEG: totaisSemEG(l.id), vendasMetaMes: vendasMetaMes ? vendasMetaMes(l.id) : {},
         // CFOP das NF-e (escolhido e os que o robô leu do AppNext)
         nfeCfop: require('./nfecfop').daLoja(l.id), cfopsAppNext: require('./nfecfop').listaAppNext(l.id),
-        id: l.id, nome: l.nome, appnext: l.appnext, meta: l.meta, metas: l.metas, criadaEm: l.criadaEm, regras: l.regras, marca: l.marca, wppModelos: l.wppModelos, wppApresentacao: l.wppApresentacao || null, wppIntervalo: l.wppIntervalo ?? null,
+        id: l.id, nome: l.nome, appnext: l.appnext, meta: l.meta, metas: l.metas, criadaEm: l.criadaEm, regras: l.regras, marca: l.marca, wppModelos: l.wppModelos, wppApresentacao: l.wppApresentacao || null, wppIntervalo: l.wppIntervalo ?? null, whatsapp: l.whatsapp || '',
         nomesVenda: (() => { const raw = rawDe(l.id); return raw ? [...new Set(raw.vendas.slice(-500).map((v) => v.loja).filter(Boolean))] : []; })(),
         base: B.resumo(l.id), xml: XB.resumo(l.id), estoque: (() => { const e = ES.atual(l.id); return e ? { em: e.em, itens: e.itens.length, origem: e.origem || '' } : null; })(), fechEmail: NOTIF.publicoLoja(l.id), eventos: require('./eventos').lista(l.id), horarios: (() => { const a = AG.ler(); return { propria: !!a.lojas[l.id], semana: a.lojas[l.id] || a.padrao, hoje: AG.doDia(l.id) }; })(), fontes, vendedores: vendedoresDe(l.id),
         fixe: { url: (env && env.FIXE_URL) || '', usuario: (env && env.FIXE_USER) || '', email: (env && env.FIXE_EMAIL) || '', temSenha: !!(env && env.FIXE_PASS), apelido: !(env && env.FIXE_APELIDO_USAR === '0'), enderecoPedido: env && env.FIXE_EMAIL ? (env.FIXE_APELIDO_USAR === '0' ? env.FIXE_EMAIL : require('./fixemail').comApelido(env.FIXE_EMAIL, l.id)) : '', ...require('./fixemail').situacao(l.id), logs: require('./fidelidade').resumo(l.id), saldos: require('./fidelidade').resumoSaldos(l.id), fidelidade: require('./fidelidade').regrasDe(l) },
@@ -277,6 +277,12 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
       const m = b.meta === '' || b.meta == null ? null : Number(b.meta);
       if (m != null && !(m >= 0)) return res.status(400).json({ erro: 'Meta inválida.' });
       mud.meta = m;
+    }
+    // WhatsApp da loja: o botão do catálogo online (CAT-09); admin e franqueado da loja
+    if (b.whatsapp !== undefined && (req.perfil === 'admin' || req.perfil === 'franqueado')) {
+      const w = require('./catalogo').validarWhats(b.whatsapp);
+      if (w.erro) return res.status(400).json({ erro: w.erro });
+      mud.whatsapp = w.ok;
     }
     C.alterar((cfg) => { const l = cfg.lojas.find((x) => x.id === req.loja.id); Object.assign(l, mud); });
     if (mud.appnext !== undefined && lerEnv(req.loja.id)) gravarEnv(req.loja.id, { APPNEXT_LOJA_DESTINO: mud.appnext });

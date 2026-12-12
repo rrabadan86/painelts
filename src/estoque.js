@@ -172,6 +172,19 @@ function atualCru(id) {
  * estoque, as notas e a tabela não mudam (a mesma lista de itens: os caches de quem usa continuam valendo).
  */
 const normCache = new Map(); // id -> { cru, notas, tab, val }
+/** grupo do AppNext por código: o da nota de entrada e, sem nota, o do cadastro de preços */
+function mapaGrupos(ns, tab) {
+  const grupos = new Map();
+  for (const t of (tab && tab.itens) || []) if (t.grupo) grupos.set(String(t.cod), t.grupo);
+  for (const n of (ns && ns.notas) || []) for (const i of n.itens || []) if (i.grupo) grupos.set(String(i.cod), i.grupo); // a nota vale mais
+  return grupos;
+}
+/** grupo do AppNext de cada código da loja (o mesmo que decide o tipo do produto em `atual`): Map cod → grupo */
+function grupos(id) {
+  let tab = null;
+  try { tab = require('./tabela').resumo(id); } catch { /* sem tabela */ }
+  return mapaGrupos(lerComCache(notasCache, id, arqCompras(id), montarNotas), tab);
+}
 function atual(id) {
   const cru = atualCru(id);
   if (!cru) return cru;
@@ -180,9 +193,7 @@ function atual(id) {
   try { tab = require('./tabela').resumo(id); } catch { /* sem tabela */ }
   const hit = normCache.get(id);
   if (hit && base && hit.cru === base.val && hit.notas === ns && hit.tab === tab) return { ...hit.val };
-  const grupos = new Map();
-  for (const t of (tab && tab.itens) || []) if (t.grupo) grupos.set(String(t.cod), t.grupo);
-  for (const n of (ns && ns.notas) || []) for (const i of n.itens || []) if (i.grupo) grupos.set(String(i.cod), i.grupo); // a nota vale mais
+  const grupos = mapaGrupos(ns, tab);
   const val = require('./tipoprod').normalizar(cru, (c) => grupos.get(c) || '');
   if (base) normCache.set(id, { cru: base.val, notas: ns, tab, val });
   return { ...val };
@@ -397,4 +408,4 @@ function alterarClasse(atual, b, quem) {
   return { ok: c };
 }
 
-module.exports = { travaParcial, ler, atual, atualCru, historico, compras, notas, importar, pendentes, processar, cfg, validarCfg, quantidade, PADRAO, classeCfg, alterarClasse };
+module.exports = { travaParcial, ler, atual, atualCru, grupos, historico, compras, notas, importar, pendentes, processar, cfg, validarCfg, quantidade, PADRAO, classeCfg, alterarClasse };

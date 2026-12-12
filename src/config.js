@@ -80,6 +80,9 @@ function normalizar(cfg) {
     conferencia: l.conferencia && typeof l.conferencia === 'object' ? l.conferencia : null,
     // CFOP das NF-e emitidas pelo robô ('' = automático): src/nfecfop.js
     nfeCfop: l.nfeCfop && typeof l.nfeCfop === 'object' ? { venda: /^[56]\d{3}$/.test(String(l.nfeCfop.venda || '')) ? String(l.nfeCfop.venda) : '', devolucao: /^[56]\d{3}$/.test(String(l.nfeCfop.devolucao || '')) ? String(l.nfeCfop.devolucao) : '' } : null,
+    // catálogo online de chás (src/catalogo.js, CAT-08/09): opções e versão do link; WhatsApp da loja (só dígitos, com 55)
+    catalogo: l.catalogo && typeof l.catalogo === 'object' ? { ordem: l.catalogo.ordem === 'func' ? 'func' : 'tipo', selo: l.catalogo.selo !== false, semFoto: l.catalogo.semFoto === true, versao: Number.isInteger(l.catalogo.versao) && l.catalogo.versao >= 0 ? l.catalogo.versao : 0 } : null,
+    whatsapp: /^55\d{10,11}$/.test(String(l.whatsapp || '')) ? String(l.whatsapp) : '',
     contabilidade: Array.isArray(l.contabilidade) ? l.contabilidade.map(String).slice(0, 10) : [],
     criadaEm: l.criadaEm || null,
     uploadToken: l.uploadToken || null,

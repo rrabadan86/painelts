@@ -258,6 +258,16 @@
       ['Resposta', 'Quem faz o pedido decide; a resposta aparece aqui.'],
       ['⏳ clientes esperando', 'Quantos clientes da Lista de espera aguardam o produto. A estrela de quem é "Lista de espera" veio de um pedido anotado com "Pedir no próximo pedido".'],
     ], []],
+    ['catalogo', 'Estoque', 'Compartilhar catálogo', 'Um link fixo para mandar às clientes com os chás que a loja tem agora: foto, para que serve e a ficha do site, sem preço e sem quantidade.', 'Admin, franqueado e gerente com a tela Estoque', [
+      ['No catálogo agora', 'Chás a granel e envasados com estoque livre (saldo − reservado para encomenda) e com foto no site (ou todos, com "Produtos sem foto" ligado). Atualiza sozinho a cada planilha de estoque.'],
+      ['Últimas unidades', 'Selo na foto: chá a granel com menos de 700 g, envasado com 2 unidades ou menos. A cliente nunca vê a quantidade.'],
+      ['Com ficha do site', 'Chás com a descrição, os benefícios, os ingredientes e o modo de preparo lidos da página do site (uma vez por semana).'],
+      ['Funcionalidades', 'Marcadas sozinhas pelos benefícios do site; a equipe toca para marcar ou tirar e aí vale a marcação dela ("voltar ao site" desfaz). "Editar a lista" cria e renomeia.'],
+    ], [
+      ['O que a cliente vê?', 'Só o nome, o tipo, as funcionalidades, a foto, o selo e a ficha do site. Nunca preço, quantidade, custo, fornecedor nem código.'],
+      ['O link vazou, e agora?', 'O franqueado toca em "Gerar link novo": o antigo para de funcionar na hora.'],
+      ['Por que o botão do WhatsApp sumiu?', 'A loja não tem o WhatsApp cadastrado em Configurações → loja → Dados da loja.'],
+    ]],
     ['dre', 'Resultado', 'Resultado (DRE)', 'A DRE da loja mês a mês: da receita bruta ao resultado líquido.', 'Admin, franqueado e gerente com a tela', [
       ['Receita bruta', 'Vendas pelo preço cheio (Loja e Espaço Gourmet). A taxa de serviço aparece à parte e fica fora.'],
       ['Receita líquida', 'Receita bruta − descontos − Simples. Os % das linhas são sobre ela.'],
