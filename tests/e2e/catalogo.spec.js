@@ -44,6 +44,24 @@ test('CAT-11: "Ler as fichas agora" aparece para o dono e, na apresentação, s�
   await expect(page.locator('.ts-aviso-bg')).toContainText('fichas são fictícias');
 });
 
+test('CAT-12/13: a cliente escolhe os chás, busca por ingrediente sem perder a escolha e envia a lista', async ({ page }) => {
+  await page.goto('/catalogo/demo?loja=demo-centro');
+  const quero = page.locator('.vista-tipo label.sel:visible');
+  await quero.nth(0).click();
+  await quero.nth(1).click();
+  await expect(page.locator('.rod .esc')).toBeVisible();
+  await expect(page.locator('.rod .chip:visible')).toHaveCount(2); // o número (2) é contador do CSS
+  await page.locator('input[name=q]').fill('camomila');
+  await page.locator('.busca button').first().click();
+  await expect(page).toHaveURL(/q=camomila/);
+  await expect(page.locator('.res')).toContainText('camomila');
+  await expect(page.locator('.rod .chip:visible'), 'a busca não perde a escolha').toHaveCount(2);
+  const [nova] = await Promise.all([page.context().waitForEvent('page'), page.locator('button.env').click()]);
+  await nova.waitForLoadState();
+  await expect(nova.locator('body')).toContainText('quero estes chás');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test('CAT-01/02: página pública da apresentação sem preço, sem quantidade e sem rolar para o lado', async ({ page }) => {
   const r = await page.goto('/catalogo/demo?loja=demo-centro');
   expect(r.status()).toBe(200);

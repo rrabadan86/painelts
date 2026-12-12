@@ -182,6 +182,36 @@ function paraPublico(chas, cfg, lista) {
     ficha: c.ficha ? Object.fromEntries(['descricao', 'beneficios', 'ingredientes', 'preparo'].filter((k) => c.ficha[k]).map((k) => [k, String(c.ficha[k])])) : null,
   }));
 }
+// ---------- busca e chás escolhidos pela cliente (CAT-12/13, pedido do dono de 12/12/2026) ----------
+const MAX_BUSCA = 60, MAX_ESCOLHIDOS = 40;
+/** busca de um campo só: cada palavra (sem acento, 2+ letras) aparece no nome, no tipo, nas funcionalidades ou nos ingredientes */
+function buscar(pub, q) {
+  const pals = sem(q).split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
+  if (!pals.length) return pub;
+  return pub.filter((c) => {
+    const t = sem([c.nome, c.tipo, ...(c.funcs || []), c.ficha && c.ficha.ingredientes].filter(Boolean).join(' '));
+    return pals.every((w) => t.includes(w));
+  });
+}
+/** o que vem na URL da página pública: busca, chás escolhidos (pelo nome, como a cliente vê), vista e "enviar" */
+function lerPedido(query) {
+  const qy = query || {};
+  const um = (v) => (typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : '');
+  const lista = [].concat(qy.c || []).filter((x) => typeof x === 'string').map((x) => x.trim().slice(0, 120)).filter(Boolean);
+  return {
+    q: qy.limpar ? '' : um(qy.q).replace(/\s+/g, ' ').trim().slice(0, MAX_BUSCA),
+    sel: [...new Set(lista)].slice(0, MAX_ESCOLHIDOS),
+    v: um(qy.v) === 'func' ? 'func' : um(qy.v) === 'tipo' ? 'tipo' : null,
+    enviar: um(qy.acao) === 'enviar',
+  };
+}
+/** mensagem do WhatsApp com os chás escolhidos — só nomes que estão no catálogo agora */
+function mensagemPedido(loja, sel, pub) {
+  const ok = new Set(pub.map((c) => c.nome));
+  const nomes = sel.filter((n) => ok.has(n));
+  if (!nomes.length) return null;
+  return `Olá! Vi o catálogo da ${loja} e quero ${nomes.length === 1 ? 'este chá' : 'estes chás'}:\n${nomes.map((n) => '• ' + n).join('\n')}`;
+}
 /** grupos da página: por tipo (ordem fixa) e por funcionalidade (ordem da lista, "Outros" no fim) */
 function agrupar(pub, lista) {
   const porTipo = new Map();
@@ -290,6 +320,6 @@ function marcar(id, cod, fids) {
 }
 
 module.exports = { NAO_CHA,
-  montar, paraPublico, agrupar, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, grupoDoMapa, tipoPeloNome, cfgDe, validarCfg, validarWhats,
+  montar, paraPublico, agrupar, buscar, lerPedido, mensagemPedido, MAX_ESCOLHIDOS, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, grupoDoMapa, tipoPeloNome, cfgDe, validarCfg, validarWhats,
   codigoDe, lojaDoCodigo, lerFuncs, criarFunc, renomearFunc, marcar, FUNCS_PADRAO, POUCO_GRANEL_KG, POUCO_ENVASADO_UN, OUTROS_FUNC, OUTROS_TIPO,
 };
