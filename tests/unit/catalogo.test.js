@@ -184,6 +184,16 @@ test('CAT-06: a tela é de quem tem Estoque (franqueado e gerente com a tela); v
   assert.strictEqual((await (await pedir('ger_est', '/api/catalogo?loja=l1')).json()).podeLink, false);
 });
 
+test('CAT-11: "Ler as fichas agora" exige X-Painel e é só de admin e franqueado', async () => {
+  const H = { 'X-Painel': '1' };
+  assert.strictEqual((await pedir('dono', '/api/catalogo/fichas-agora?loja=l1', { method: 'POST' })).status, 403);
+  assert.strictEqual((await pedir('ger_est', '/api/catalogo/fichas-agora?loja=l1', { method: 'POST', headers: H })).status, 403);
+  assert.strictEqual((await pedir('dono', '/api/catalogo/fichas-agora?loja=l2', { method: 'POST', headers: H })).status, 400, 'loja de outro franqueado');
+  const r = await pedir('dono', '/api/catalogo/fichas-agora?loja=l1', { method: 'POST', headers: H });
+  assert.strictEqual(r.status, 400, 'sem chá em estoque na loja de teste: nada para ler (e nada vai ao site)');
+  assert.match((await r.json()).erro, /Nenhum chá em estoque/);
+});
+
 test('CAT-06: gravar exige X-Painel; link novo só admin e franqueado e derruba o antigo', async () => {
   assert.strictEqual((await pedir('dono', '/api/catalogo/cfg?loja=l1', { method: 'PUT', body: JSON.stringify({ selo: false }) })).status, 403);
   const H = { 'X-Painel': '1' };

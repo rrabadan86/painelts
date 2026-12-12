@@ -27,11 +27,11 @@ function chasDaLoja(lojaId) {
   const chas = CAT.montar({ estoque: est, grupoDe: CAT.grupoDoMapa(grupos), livreDe: (i) => RSV.livre(i.qtd, reservas, i.cod), idx: indice(), fichas: require('./fichas').todas(), funcs });
   return { em: est ? est.em : null, chas, funcs };
 }
-/** handles do site dos chás em estoque de todas as lojas (o que src/fichas.js precisa ler) */
-function handlesEmEstoque() {
+/** handles do site dos chás em estoque de todas as lojas (ou só das `ids`) — o que src/fichas.js precisa ler */
+function handlesEmEstoque(ids) {
   const idx = indice(), out = new Set();
   const ES = require('./estoque');
-  for (const l of C.get().lojas || []) {
+  for (const l of (C.get().lojas || []).filter((x) => !ids || ids.includes(x.id))) {
     const est = ES.atual(l.id);
     for (const it of (est && est.itens) || []) {
       if ((it.tipoProd !== 'granel' && it.tipoProd !== 'envasado') || !(Number(it.qtd) > 0)) continue;
@@ -157,7 +157,7 @@ function registrar(app, { podeTela, podeContabilidade }) {
     if (!loja) { res.status(400).json({ erro: 'Escolha uma loja.' }); return null; }
     return C.get().lojas.find((l) => l.id === loja.id);
   };
-  const resposta = (req, l) => paraTela(l, chasDaLoja(l.id), { codigo: CAT.codigoDe(l.id, CAT.cfgDe(l).versao), podeLink: podeContabilidade(req), lendoFichas: require('./fichas').rodando() });
+  const resposta = (req, l) => paraTela(l, chasDaLoja(l.id), { codigo: CAT.codigoDe(l.id, CAT.cfgDe(l).versao), podeLink: podeContabilidade(req), lendoFichas: require('./fichas').progresso() });
   app.get('/api/catalogo', (req, res) => {
     const l = daLoja(req, res); if (!l) return;
     try { res.json(resposta(req, l)); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
@@ -179,6 +179,20 @@ function registrar(app, { podeTela, podeContabilidade }) {
     C.alterar((cfg) => { cfg.lojas.find((x) => x.id === l.id).catalogo = { ...c, versao: c.versao + 1 }; });
     C.auditar(req.user, 'gerou um link novo do catálogo online (o antigo parou de funcionar)', l.id, { loja: l.id });
     res.json(resposta(req, C.get().lojas.find((x) => x.id === l.id)));
+  });
+  // "Ler as fichas agora" (CAT-11): relê a ficha do site de todos os chás em estoque da loja, uma página por vez (só admin e franqueado)
+  app.post('/api/catalogo/fichas-agora', (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    if (!podeContabilidade(req)) return res.status(403).json({ erro: 'Só o administrador e o franqueado pedem a leitura das fichas.' });
+    if (C.homolog()) return res.status(409).json({ erro: 'A homologação não consulta o site da Tea Shop. As fichas chegam da produção na próxima cópia.' });
+    const F = require('./fichas');
+    if (!F.rodando()) {
+      const hs = handlesEmEstoque([l.id]);
+      if (!hs.length) return res.status(400).json({ erro: 'Nenhum chá em estoque com página no site para ler agora.' });
+      F.atualizar(hs, { forcar: true }).catch((e) => console.error('[fichas] falhou:', C.msgErro(e)));
+      C.auditar(req.user, 'pediu a leitura das fichas do site para o catálogo', l.id, { loja: l.id, chas: Math.min(hs.length, F.MAX_POR_VEZ) });
+    }
+    res.json(resposta(req, l));
   });
   app.post('/api/catalogo/funcs', json, (req, res) => {
     const l = daLoja(req, res, true); if (!l) return;

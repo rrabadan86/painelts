@@ -81,24 +81,25 @@ function pendentes(handles, agora = Date.now()) {
   });
 }
 
-let rodando = null;
-/** lê as páginas pendentes, uma por vez, com pausa entre elas */
-function atualizar(handles, { baixar = baixarPagina, pausa = PAUSA_MS } = {}) {
+let rodando = null, prog = null;
+/** lê as páginas pendentes (com `forcar`, todas as de `handles`: "Ler as fichas agora", CAT-11), uma por vez, com pausa entre elas */
+function atualizar(handles, { baixar = baixarPagina, pausa = PAUSA_MS, forcar = false } = {}) {
   if (C.homolog()) return Promise.resolve({ lidas: 0, erros: 0, n: 0, homolog: true }); // a homologação não consulta o site (HOMOLOG-01)
   if (rodando) return rodando;
+  const fila = (forcar ? [...new Set(handles)].filter((h) => HANDLE_OK.test(h)) : pendentes(handles)).slice(0, MAX_POR_VEZ);
+  prog = { feitas: 0, total: fila.length };
   rodando = (async () => {
-    const fila = pendentes(handles).slice(0, MAX_POR_VEZ);
     let ok = 0, erro = 0;
     for (let i = 0; i < fila.length; i++) {
       const h = fila[i];
       let reg;
       try { const f = extrair(await baixar(h)); reg = f ? { em: new Date().toISOString(), f } : { em: new Date().toISOString(), erro: 'sem ficha' }; ok += f ? 1 : 0; erro += f ? 0 : 1; } catch (e) { reg = { em: new Date().toISOString(), erro: String(e.message || e).slice(0, 120) }; erro++; }
-      const j = ler(); j[h] = reg; gravar(j);
+      const j = ler(); j[h] = reg; gravar(j); prog.feitas = i + 1;
       if (pausa && i < fila.length - 1) await new Promise((r) => setTimeout(r, pausa));
     }
     if (fila.length) console.log(`[fichas] ${ok} lidas, ${erro} sem ficha ou com erro`);
     return { lidas: ok, erros: erro, n: fila.length };
-  })().finally(() => { rodando = null; });
+  })().finally(() => { rodando = null; prog = null; });
   return rodando;
 }
 async function baixarPagina(handle) {
@@ -122,4 +123,4 @@ function agendar(handlesDe) {
   setInterval(tick, 30 * 60e3).unref();
 }
 
-module.exports = { extrair, texto, todas, pendentes, atualizar, agendar, HANDLE_OK, rodando: () => !!rodando };
+module.exports = { extrair, texto, todas, pendentes, atualizar, agendar, HANDLE_OK, rodando: () => !!rodando, progresso: () => (prog ? { ...prog } : null), MAX_POR_VEZ, PAUSA_MS };

@@ -81,7 +81,7 @@ Hooks (`.claude/settings.json`): bloqueiam commit/push de segredos, limpam os re
 - **Regra forte (decisão do dono):** a equipe não consegue mandar mensagem pelo painel (Hoje, ficha, Campanhas e o link "● WhatsApp" que abre a conversa vazia) para quem já recebeu dentro do intervalo da loja, não quer ou está na fila do robô: o servidor confere antes de o WhatsApp abrir e explica o porquê. Sem liberação manual. Na Lista de espera só "não quer mensagens" trava (avisar que chegou é pedido do cliente). No Hoje, um toque sem querer se desfaz em até 10 s ("Desfazer").
 - Dados temporários de teste: apague depois.
 
-**Catálogo online de chás** (Estoque → Compartilhar catálogo, CAT-01…10): página pública sem login com só nome, tipo, funcionalidades, foto, selo e a ficha do site — nunca preço, quantidade nem custo; regras em `.claude/rules/estoque.md`.
+**Catálogo online de chás** (Estoque → Compartilhar catálogo, CAT-01…11): página pública sem login com só nome, tipo, funcionalidades, foto, selo e a ficha do site — nunca preço, quantidade nem custo; regras em `.claude/rules/estoque.md`.
 
 **Estoque: envasados, alimentação e validade do chá a granel** — decisões do dono em `.claude/rules/estoque.md`: envasado contado em **unidade** (`ES.atual`/`src/tipoprod.js`, nunca kg em outra tela; a trava de 100 g é só do granel); envasado e alimentação têm só lote e validade; chá aberto vale **6 meses a partir da abertura** (`src/lotes.js`); o total dos lotes é sempre o do AppNext.
 

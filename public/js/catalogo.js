@@ -48,6 +48,11 @@
     if (funcs === null) { c.funcs = c.funcsSite || c.funcs; c.auto = true; } else { if (c.auto) c.funcsSite = c.funcs; c.funcs = funcs; c.auto = false; }
     return recontar(DEMO.d);
   }
+  async function lerFichas(loja) {
+    if (!TS.demo) return enviar('POST', `/api/catalogo/fichas-agora?${q(loja)}`);
+    await TS.avisar('Na apresentação as fichas são fictícias. Na loja de verdade, o painel lê de novo no site a ficha de cada chá em estoque, uma página por vez (uns 2 a 3 segundos cada), e o número "Com ficha do site" sobe enquanto lê.', { titulo: 'Apresentação' });
+    return DEMO.d;
+  }
   async function criarFunc(loja, nome) {
     if (!TS.demo) return enviar('POST', `/api/catalogo/funcs?${q(loja)}`, { nome });
     const n = String(nome || '').trim().replace(/\s+/g, ' ');
@@ -108,8 +113,22 @@
       { rot: 'Últimas unidades', num: d.cfg.selo ? TS.fmt.int(ultimas) : '—', dica: 'Selo que aparece na foto: chá a granel com menos de 700 g, envasado com 2 unidades ou menos. A cliente vê só o selo, nunca a quantidade.',
         linhas: [d.cfg.selo ? 'com o selo na foto' : 'selo desligado'] },
       { rot: 'Com ficha do site', num: TS.fmt.int(d.comFicha), dica: 'Descrição, benefícios, ingredientes e modo de preparo lidos da página do chá no site (uma vez por semana). As funcionalidades saem dos benefícios.',
-        linhas: [d.lendoFichas ? 'lendo as fichas do site agora…' : `de ${TS.fmt.int(d.emEstoque)} chás`] },
+        linhas: [d.lendoFichas ? `lendo as fichas do site: ${TS.fmt.int(d.lendoFichas.feitas)} de ${TS.fmt.int(d.lendoFichas.total)}…` : `de ${TS.fmt.int(d.emEstoque)} chás`] },
     ]);
+    // "Ler as fichas agora" (CAT-11, pedido do dono 12/12/2026): só admin e franqueado; o servidor confere e a homologação recusa
+    const linhaFichas = d.podeLink ? h('p', { class: 'muted cat-fichas' },
+      d.lendoFichas ? 'Lendo as fichas no site agora; esta tela se atualiza sozinha.' : 'As fichas do site são lidas sozinhas uma vez por semana. Chegou chá novo ou o site mudou? ',
+      d.lendoFichas ? null : h('button', { type: 'button', class: 'link-btn', 'data-acao': 'fichas', title: 'Lê de novo no site a descrição, os benefícios, os ingredientes e o modo de preparo de cada chá em estoque desta loja, uma página por vez. Leva alguns minutos; as funcionalidades marcadas pela equipe não mudam.',
+        onclick: async (ev) => {
+          const b = ev.currentTarget; b.disabled = true;
+          try { repintar(await lerFichas(loja)); } catch (e) { TS.avisarErro(e); if (b.isConnected) b.disabled = false; }
+        } }, 'Ler as fichas agora')) : null;
+    clearTimeout(vis.timer);
+    if (d.lendoFichas && !TS.demo) vis.timer = setTimeout(() => {
+      if (!corpo.isConnected) return;
+      if (document.visibilityState !== 'visible' || vis.editar) { repintar(); return; } // tenta de novo daqui a pouco
+      carregar(loja).then((nd) => { if (corpo.isConnected) repintar(nd); }).catch(() => repintar());
+    }, 15000);
 
     // ---------- o link ----------
     const campoLink = h('input', { class: 'f-input cat-link', value: url, readonly: true, 'aria-label': 'Link do catálogo', onfocus: (e) => e.target.select() });
@@ -171,7 +190,7 @@
         h('button', { type: 'button', class: 'btn', 'data-acao': 'editar-lista', onclick: () => { vis.editar = !vis.editar; repintar(); } }, vis.editar ? 'Fechar a lista' : 'Editar a lista')),
       lista, tabela);
 
-    corpo.replaceChildren(...[...avisos, heroi, cartaoLink, cartaoOpcoes, cartaoChas].filter(Boolean));
+    corpo.replaceChildren(...[...avisos, heroi, linhaFichas, cartaoLink, cartaoOpcoes, cartaoChas].filter(Boolean));
   }
 
   /** criar e renomear as funcionalidades da loja */

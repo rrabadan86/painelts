@@ -35,6 +35,15 @@ test('CAT-06: Compartilhar catálogo mostra o link, as opções e marca funciona
   await expect(page.locator('.cat-f', { hasText: 'Gestantes' }).first()).toBeVisible();
 });
 
+test('CAT-11: "Ler as fichas agora" aparece para o dono e, na apresentação, só explica', async ({ page }) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  await page.evaluate(() => { location.hash = '#catalogo'; });
+  const b = page.locator('[data-acao=fichas]');
+  await expect(b).toHaveText('Ler as fichas agora');
+  await b.click();
+  await expect(page.locator('.ts-aviso-bg')).toContainText('fichas são fictícias');
+});
+
 test('CAT-01/02: página pública da apresentação sem preço, sem quantidade e sem rolar para o lado', async ({ page }) => {
   const r = await page.goto('/catalogo/demo?loja=demo-centro');
   expect(r.status()).toBe(200);
