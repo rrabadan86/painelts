@@ -168,9 +168,29 @@ function pagina(d) {
     + `</nav><main>${corpo}</main>`
     + `<footer class="rod">`
     + (ids ? `<div class="esc"><span class="esc-t">Seus chás (<span class="n"></span>) · toque para tirar</span>${chips}</div>`
-      + `<button class="bt env" type="submit" name="acao" value="enviar" formtarget="_blank">${BALAO}Enviar meus chás para a loja</button>` : '')
+      + `<button class="bt env" type="submit" name="acao" value="enviar">${BALAO}Enviar meus chás para a loja</button>` : '')
     + (d.whats ? `<a class="bt geral" href="${esc(wa(d.whats, `Olá! Vi o catálogo da ${d.loja} e quero saber mais.`))}" rel="noopener" target="_blank">${BALAO}Quero um destes: falar no WhatsApp</a>` : '')
     + `<p>${d.whats ? 'Toque em "Quero este" nos chás que quiser e envie a lista para a loja. Os valores a loja informa pelo WhatsApp.' : 'Os valores a loja informa no atendimento.'}</p></footer></form></body></html>`;
 }
 
-module.exports = { pagina, quando, esc };
+/**
+ * CAT-13: lista pronta. O WhatsApp abre pelo toque da cliente (num redirecionamento automático o Android mostra a
+ * página "Abrir app" do site do WhatsApp em vez de abrir o aplicativo). whatsapp:// abre o aplicativo; wa.me fica de reserva.
+ */
+function paginaPronta({ loja, msg, whats, voltar, demo }) {
+  const txt = encodeURIComponent(msg);
+  const app = `whatsapp://send?phone=${whats}&text=${txt}`, web = `https://wa.me/${whats}?text=${txt}`;
+  const botoes = demo
+    ? `<p class="aviso">Apresentação: na loja de verdade, o botão abaixo abre o WhatsApp da loja com esta mensagem (a cliente só aperta enviar).</p><span class="bt">${BALAO}Abrir no WhatsApp</span>`
+    : `<a class="bt" href="${esc(app)}">${BALAO}Abrir no WhatsApp</a><p class="alt">Não abriu? <a href="${esc(web)}">Toque aqui</a>.</p>`;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>Sua lista · ${esc(loja)}</title><style>
+:root{--fundo:#f6f5f1;--cab:#2f4a3a;--tinta:#1f2a24;--apoio:#55635b;--linha:#e3e2db}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--tinta);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:28px 16px 40px}h1{font-size:26px;line-height:1.2;margin:0 0 6px}p{margin:0 0 14px;color:var(--apoio)}
+pre{white-space:pre-wrap;background:#fff;border:1px solid var(--linha);border-radius:12px;padding:16px;font:inherit;color:var(--tinta);margin:0 0 18px}
+.bt{min-height:52px;border-radius:12px;background:var(--cab);color:#fff;font-weight:600;font-size:16px;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px}
+.alt{text-align:center;margin-top:12px}.alt a,.volta{color:var(--tinta)}.volta{display:inline-block;margin-top:22px}.aviso{background:#fff4cc;color:#5c4400;border-radius:10px;padding:10px 12px}
+</style></head><body><main><h1>Sua lista está pronta</h1><p>Toque no botão para mandar para a ${esc(loja)}.</p><pre>${esc(msg)}</pre>${botoes}<a class="volta" href="${esc(voltar)}">← Voltar ao catálogo</a></main></body></html>`;
+}
+
+module.exports = { pagina, paginaPronta, quando, esc };

@@ -221,17 +221,30 @@ test('CAT-13: a lista enviada à loja só leva chás que estão no catálogo ago
   assert.match(sem, /name="q"/, 'a busca continua');
 });
 
+test('CAT-13: a lista pronta abre o aplicativo do WhatsApp pelo toque (whatsapp://) e deixa o site de reserva', () => {
+  const msg = 'Olá! Vi o catálogo da L e quero este chá:\n• Chá & Cia';
+  const h = PAG.paginaPronta({ loja: 'L', msg, whats: '5562999990000', voltar: '/catalogo/X?c=Ch%C3%A1', demo: false });
+  const t = encodeURIComponent(msg);
+  assert.ok(h.includes('href="whatsapp://send?phone=5562999990000&amp;text=' + t + '"'));
+  assert.ok(h.includes('href="https://wa.me/5562999990000?text=' + t + '"'), 'reserva: o site do WhatsApp');
+  assert.ok(!/<script|<form/i.test(h), 'sem JavaScript e sem formulário');
+  assert.match(h, /Chá &amp; Cia/);
+});
+
 test('CAT-13: "Enviar" na apresentação só mostra a mensagem; nome que não está no catálogo volta para a página', async () => {
   const pag = await (await fetch(BASE + '/catalogo/demo')).text();
   const nome = /class="sel-in"[^>]*value="([^"]+)"/.exec(pag)[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
   const r = await fetch(BASE + '/catalogo/demo?acao=enviar&c=' + encodeURIComponent(nome), { redirect: 'manual' });
   assert.strictEqual(r.status, 200);
   const t = await r.text();
-  assert.match(t, /Na loja de verdade, aqui abre o WhatsApp/);
+  assert.match(t, /Sua lista está pronta/);
+  assert.match(t, /Apresentação: na loja de verdade/);
+  assert.ok(!/whatsapp:\/\/|wa\.me/.test(t), 'a apresentação nunca leva ao WhatsApp');
+  assert.match(t, /href="\/catalogo\/demo\?c=[^"]+"[^>]*>← Voltar/, 'voltar sem o enviar, com a escolha');
   assert.ok(t.includes('• '));
   const r2 = await fetch(BASE + '/catalogo/demo?acao=enviar&c=Inventado', { redirect: 'manual' });
   assert.match(await r2.text(), /<form method="get"/);
-  assert.match(r2.headers.get('content-security-policy'), /form-action 'self' https:\/\/wa\.me/);
+  assert.match(r2.headers.get('content-security-policy'), /form-action 'self';/);
 });
 
 test('CAT-06: gravar exige X-Painel; link novo só admin e franqueado e derruba o antigo', async () => {

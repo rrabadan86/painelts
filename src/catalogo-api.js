@@ -52,22 +52,22 @@ function html(l, { em, chas, funcs }, logo, demo, pedido = CAT.lerPedido({}), oc
 }
 /** "Enviar meus chás para a loja" (CAT-13): o WhatsApp da loja com a lista dos escolhidos que estão no catálogo agora.
  *  Na apresentação nada sai: mostra a mensagem que iria. Sem nome válido (ou sem WhatsApp), volta a mostrar a página. */
-function pedidoDaCliente(res, l, dados, demo, pedido) {
+function pedidoDaCliente(req, res, l, dados, demo, pedido) {
   const whats = demo ? '5500000000000' : l.whatsapp || '';
   if (!pedido.enviar || !whats) return false;
   const todos = CAT.paraPublico(dados.chas, CAT.cfgDe(l), dados.funcs.lista);
   const msg = CAT.mensagemPedido(nomeLoja(l), pedido.sel, todos);
   if (!msg) return false;
-  if (demo) {
-    res.set({ 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' }).type('html')
-      .send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Apresentação</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:24px;background:#f6f5f1;color:#1f2a24}pre{white-space:pre-wrap;background:#fff;border:1px solid #e3e2db;border-radius:12px;padding:16px;font:inherit}</style></head><body><h1>Apresentação</h1><p>Na loja de verdade, aqui abre o WhatsApp da loja com esta mensagem pronta (a cliente só aperta enviar):</p><pre>${PAG.esc(msg)}</pre></body></html>`);
-    return true;
-  }
-  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).redirect(303, `https://wa.me/${whats}?text=${encodeURIComponent(msg)}`);
+  // "Voltar ao catálogo": o mesmo endereço sem o "enviar" (a escolha e a busca continuam)
+  const q = new URLSearchParams(req.originalUrl.split('?')[1] || '');
+  q.delete('acao');
+  const voltar = req.path + (q.toString() ? '?' + q : '');
+  res.set({ 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' })
+    .type('html').send(PAG.paginaPronta({ loja: nomeLoja(l), msg, whats, voltar, demo }));
   return true;
 }
-// form-action: a busca fica na própria página; "Enviar" vai ao servidor, que leva ao WhatsApp (wa.me → api.whatsapp.com)
-const CSP = (demo) => `default-src 'none'; img-src 'self' ${demo ? 'data: ' : ''}${require('./site').HOSTS_FOTO.map((x) => 'https://' + x).join(' ')}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self' https://wa.me https://api.whatsapp.com; frame-ancestors 'none'`;
+// form-action: a busca e o "Enviar" ficam na própria página (o WhatsApp abre pelo toque na lista pronta)
+const CSP = (demo) => `default-src 'none'; img-src 'self' ${demo ? 'data: ' : ''}${require('./site').HOSTS_FOTO.map((x) => 'https://' + x).join(' ')}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 function enviar(res, corpo, demo) {
   res.set({ 'Content-Security-Policy': CSP(demo), 'Cache-Control': 'private, max-age=60', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' }).type('html').send(corpo);
 }
@@ -138,7 +138,7 @@ function publico(app) {
     const cfgLoja = { id: L.id, nome: L.nome, catalogo: { ordem: req.query.ordem === 'func' ? 'func' : 'tipo', selo: req.query.selo !== '0', semFoto: req.query.semFoto === '1' } };
     try {
       const dados = chasDemo(L.id), pedido = CAT.lerPedido(req.query);
-      if (pedidoDaCliente(res, cfgLoja, dados, true, pedido)) return;
+      if (pedidoDaCliente(req, res, cfgLoja, dados, true, pedido)) return;
       const ocultos = { loja: L.id, ordem: cfgLoja.catalogo.ordem, selo: cfgLoja.catalogo.selo ? '1' : '0', semFoto: cfgLoja.catalogo.semFoto ? '1' : '0' };
       enviar(res, html(cfgLoja, dados, null, true, pedido, ocultos), true);
     } catch (e) { res.status(500).type('text/plain; charset=utf-8').send('O catálogo não abriu agora. Tente de novo.'); console.error('[catálogo demo]', C.msgErro(e)); }
@@ -156,7 +156,7 @@ function publico(app) {
     try {
       const temLogo = !!(app.locals.arquivoLogo && app.locals.arquivoLogo(l.id));
       const dados = chasDaLoja(l.id), pedido = CAT.lerPedido(req.query);
-      if (pedidoDaCliente(res, l, dados, false, pedido)) return;
+      if (pedidoDaCliente(req, res, l, dados, false, pedido)) return;
       enviar(res, html(l, dados, temLogo ? `/catalogo/${req.params.codigo}/logo` : null, false, pedido), false);
     } catch (e) { console.error('[catálogo]', C.msgErro(e)); res.status(500).type('text/plain; charset=utf-8').send('O catálogo não abriu agora. Tente de novo em instantes.'); }
   });
