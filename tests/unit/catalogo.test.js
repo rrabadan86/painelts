@@ -74,6 +74,23 @@ test('CAT-14: acessórios do grupo ACESSÓRIOS entram num grupo próprio no fim,
   assert.ok(!/20018|20019/.test(html), 'sem código');
 });
 
+test('CAT-16: margem de segurança — chá a granel só acima de 130 g livres; acessório só com 2 ou mais; envasado com 1', () => {
+  const itens = [
+    { cod: '11124', desc: 'CHÁ A', un: 'Kg', qtd: 0.13, tipoProd: 'granel' },
+    { cod: '11125', desc: 'CHÁ B', un: 'Kg', qtd: 0.131, tipoProd: 'granel' },
+    { cod: '50001', desc: 'LATA', un: 'Un', qtd: 1, tipoProd: 'envasado' },
+    { cod: '20018', desc: 'MUG UMA', un: 'Un', qtd: 1, tipoProd: null },
+    { cod: '20019', desc: 'MUG DUAS', un: 'Un', qtd: 2, tipoProd: null }];
+  const grupos = { 11124: 'INFUSÕES', 11125: 'INFUSÕES', 50001: 'CHÁS ENVASADOS', 20018: 'ACESSÓRIOS', 20019: 'ACESSÓRIOS' };
+  const cods = CAT.montar({ estoque: { itens }, grupoDe: CAT.grupoDoMapa(grupos) }).map((c) => c.cod).sort();
+  assert.deepStrictEqual(cods, ['11125', '20019', '50001']);
+  // a margem conta sobre o livre (depois da reserva de encomenda)
+  const res = CAT.montar({ estoque: { itens }, grupoDe: CAT.grupoDoMapa(grupos), livreDe: (i) => (i.cod === '11125' ? 0.1 : Number(i.qtd)) }).map((c) => c.cod);
+  assert.ok(!res.includes('11125'));
+  assert.strictEqual(CAT.MIN_GRANEL_KG, 0.13);
+  assert.strictEqual(CAT.MIN_ACESS_UN, 2);
+});
+
 test('CAT-03: selo "Últimas unidades" — granel < 700 g, envasado ≤ 2', () => {
   const s = Object.fromEntries(montar().map((c) => [c.cod, c.ultimas]));
   assert.deepStrictEqual(s, { 11124: true, 11125: false, 50001: true, 50002: false });

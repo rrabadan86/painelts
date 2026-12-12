@@ -259,7 +259,7 @@
       ['⏳ clientes esperando', 'Quantos clientes da Lista de espera aguardam o produto. A estrela de quem é "Lista de espera" veio de um pedido anotado com "Pedir no próximo pedido".'],
     ], []],
     ['catalogo', 'Estoque', 'Compartilhar catálogo', 'Um link fixo para mandar às clientes com os chás que a loja tem agora: foto, para que serve e a ficha do site, sem preço e sem quantidade.', 'Admin, franqueado e gerente com a tela Compartilhar catálogo (Configurações → Usuários)', [
-      ['No catálogo agora', 'Chás a granel e envasados com estoque livre (saldo − reservado para encomenda) e com foto no site (ou todos, com "Produtos sem foto" ligado). Atualiza sozinho a cada planilha de estoque.'],
+      ['No catálogo agora', 'Chás a granel, envasados e acessórios com estoque livre (saldo − reservado para encomenda) e com foto no site (ou todos, com "Produtos sem foto" ligado). Margem de segurança: chá a granel só acima de 130 g e acessório só com 2 unidades ou mais. Atualiza sozinho a cada planilha de estoque.'],
       ['Últimas unidades', 'Selo na foto: chá a granel com menos de 700 g, envasado com 2 unidades ou menos. A cliente nunca vê a quantidade.'],
       ['Com ficha do site', 'Chás com a descrição, os benefícios, os ingredientes e o modo de preparo lidos da página do site (uma vez por semana).'],
       ['Funcionalidades', 'Marcadas sozinhas pelos benefícios do site; a equipe toca para marcar ou tirar e aí vale a marcação dela ("voltar ao site" desfaz). "Editar a lista" cria e renomeia.'],
@@ -267,6 +267,7 @@
       ['O que a cliente vê?', 'Só o nome, o tipo, as funcionalidades, a foto, o selo e a ficha do site. Nunca preço, quantidade, custo, fornecedor nem código.'],
       ['O link vazou, e agora?', 'O franqueado toca em "Gerar link novo": o antigo para de funcionar na hora.'],
       ['Por que o botão do WhatsApp sumiu?', 'A loja não tem o WhatsApp cadastrado em Configurações → loja → Dados da loja.'],
+      ['Tenho o chá no estoque, mas ele não aparece no catálogo. Por quê?', 'Margem de segurança: o chá a granel só aparece com mais de 130 g livres e o acessório com 2 unidades ou mais (o que está reservado para encomenda não conta). Também fica fora quem não tem foto no site, a não ser com "Produtos sem foto" ligado.'],
       ['Os acessórios aparecem no catálogo?', 'Sim, os do grupo ACESSÓRIOS do AppNext com estoque, num grupo próprio no fim (saco, sacola e embalagem nunca). Para tirar, desmarque "Acessórios" em Como a cliente vê.'],
       ['Como a cliente pede pelo catálogo?', 'Ela busca por nome ou ingrediente (ex.: camomila), toca em "Quero este" nos chás que quiser e em "Enviar meus chás para a loja": abre o WhatsApp da loja com a lista. Sem o WhatsApp da loja em Configurações, só a busca aparece.'],
       ['Chegou chá novo e ele está sem ficha. E agora?', 'O franqueado toca em "Ler as fichas agora" (embaixo dos números): o painel lê de novo no site a ficha de cada chá em estoque, uma página por vez, em alguns minutos. As funcionalidades marcadas pela equipe não mudam.'],

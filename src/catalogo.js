@@ -24,6 +24,9 @@ const crypto = require('crypto');
 const C = require('./config');
 
 const POUCO_GRANEL_KG = 0.7, POUCO_ENVASADO_UN = 2;
+// margem de segurança para entrar no catálogo (CAT-16, decisão do dono de 12/12/2026): chá a granel só acima de 130 g livres e
+// acessório só com 2 unidades ou mais (o estoque do AppNext pode estar um pouco à frente do que tem na loja); envasado, 1 ou mais
+const MIN_GRANEL_KG = 0.13, MIN_ACESS_UN = 2;
 const FUNCS_PADRAO = [
   { id: 'relaxar', nome: 'Relaxar' }, { id: 'sono', nome: 'Sono' }, { id: 'digestao', nome: 'Digestão' }, { id: 'energia', nome: 'Energia' },
   { id: 'foco', nome: 'Foco' }, { id: 'imunidade', nome: 'Imunidade' }, { id: 'detox', nome: 'Detox' }, { id: 'termogenico', nome: 'Termogênico' },
@@ -162,6 +165,8 @@ function montar({ estoque, grupoDe = () => '', livreDe = (i) => Number(i.qtd) ||
     if (!cha && !acess) continue;
     const livre = Number(livreDe(it)) || 0;
     if (!(livre > 1e-9)) continue;
+    if (it.tipoProd === 'granel' && !(livre > MIN_GRANEL_KG + 1e-9)) continue;
+    if (acess && livre < MIN_ACESS_UN - 1e-9) continue;
     const cod = String(it.cod), granel = it.tipoProd === 'granel', grupo = grupoDe(cod, granel) || '';
     if (acess) {
       const s = doSite(idx, cod, false), manual = Array.isArray(marc[cod]) ? marc[cod] : null;
@@ -340,5 +345,5 @@ function marcar(id, cod, fids) {
 
 module.exports = { NAO_CHA,
   montar, entra, paraPublico, agrupar, ACESS_TIPO, buscar, lerPedido, mensagemPedido, MAX_ESCOLHIDOS, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, grupoDoMapa, tipoPeloNome, cfgDe, validarCfg, validarWhats,
-  codigoDe, lojaDoCodigo, lerFuncs, criarFunc, renomearFunc, marcar, FUNCS_PADRAO, POUCO_GRANEL_KG, POUCO_ENVASADO_UN, OUTROS_FUNC, OUTROS_TIPO,
+  codigoDe, lojaDoCodigo, lerFuncs, criarFunc, renomearFunc, marcar, FUNCS_PADRAO, POUCO_GRANEL_KG, POUCO_ENVASADO_UN, MIN_GRANEL_KG, MIN_ACESS_UN, OUTROS_FUNC, OUTROS_TIPO,
 };
