@@ -50,13 +50,13 @@ test('CAT-12/13: a cliente escolhe os chás, busca por ingrediente sem perder a 
   // sem nada escolhido: só o botão geral (o "Enviar" aparece com o 1º chá escolhido)
   await expect(page.locator('button.env')).toBeHidden();
   // CAT-13: escolher não leva a página de volta ao topo (a caixa escondida fica fixa na tela)
-  await quero.nth(6).scrollIntoViewIfNeeded();
+  await quero.nth(16).scrollIntoViewIfNeeded();
   const antes = await page.evaluate(() => scrollY);
   expect(antes).toBeGreaterThan(200);
-  await quero.nth(6).click();
-  await expect(quero.nth(6)).toContainText('Escolhido');
+  await quero.nth(16).click();
+  await expect(quero.nth(16)).toContainText('Escolhido');
   expect(Math.abs(await page.evaluate(() => scrollY) - antes)).toBeLessThan(50);
-  await quero.nth(6).click(); // tira de novo
+  await quero.nth(16).click(); // tira de novo
   await quero.nth(0).click();
   await quero.nth(1).click();
   await expect(page.locator('.rod .esc')).toBeVisible();
@@ -75,7 +75,7 @@ test('CAT-12/13: a cliente escolhe os chás, busca por ingrediente sem perder a 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test('CAT-01/02: página pública da apresentação sem preço, sem quantidade e sem rolar para o lado', async ({ page }) => {
+test('CAT-01/02/17: página pública da apresentação sem preço, sem quantidade, sem rolar para o lado e com os tipos recolhidos', async ({ page }) => {
   const r = await page.goto('/catalogo/demo?loja=demo-centro');
   expect(r.status()).toBe(200);
   expect(r.headers()['x-robots-tag']).toContain('noindex');
@@ -95,6 +95,15 @@ test('CAT-01/02: página pública da apresentação sem preço, sem quantidade e
   await cha.locator('summary').click();
   await expect(cha.locator('.ficha')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  // CAT-17: os tipos ficam recolhidos numa linha e abrem em grade; a busca fica presa no topo ao rolar
+  const fil = page.locator('details.fil.at-tipo');
+  await expect(fil.locator('.ats')).toBeHidden();
+  await fil.locator('summary').click();
+  await expect(fil.locator('.at', { hasText: 'Acessórios' })).toBeVisible();
+  await fil.locator('.at', { hasText: 'Acessórios' }).click();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(400);
+  await expect(page.locator('.topo .busca input')).toBeInViewport();
+  expect(await page.evaluate(() => document.querySelector('.topo').getBoundingClientRect().top)).toBe(0);
   // link que não existe: 404 com a frase para a cliente
   const r2 = await page.goto('/catalogo/AAAAAAAAAAAAAAAAAAAAAAAA');
   expect(r2.status()).toBe(404);

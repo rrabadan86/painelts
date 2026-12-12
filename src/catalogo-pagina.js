@@ -24,19 +24,25 @@ function cartao(c, ctx) {
   const ficha = c.ficha ? Object.keys(ROT).filter((k) => c.ficha[k]).map((k) => `<h4>${ROT[k]}</h4><p>${esc(c.ficha[k])}</p>`).join('') : '';
   const quero = whats ? `<a class="bt bt-cha" href="${esc(wa(whats, `Olá! Vi no catálogo da ${loja} e quero o chá ${c.nome}.`))}" rel="noopener" target="_blank">${BALAO}Quero este: falar no WhatsApp</a>` : '';
   const id = ctx.ids && ctx.ids.get(c.nome);
-  // "Quero este" é um rótulo da caixinha única do chá, que fica no começo do formulário (assim o chá que aparece nas
+  // "＋ Quero" é um rótulo da caixinha única do chá, que fica no começo do formulário (assim o chá que aparece nas
   // duas vistas e em várias funcionalidades é uma escolha só, e continua escolhido durante a busca)
-  const sel = id ? `<label class="sel" for="${id}"><span class="s1">＋ Quero este</span><span class="s2">✓ Escolhido</span></label>` : '';
-  return `<div class="cha-w"><details class="cha"><summary><span class="foto">${foto}${c.ultimas ? '<span class="selo">Últimas unidades</span>' : ''}</span>`
-    + `<span class="info"><b class="nome">${esc(c.nome)}</b>${etqs}<span class="mais">Ver detalhes</span></span></summary>`
+  const sel = id ? `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>` : '';
+  // CAT-17: uma linha por produto (foto pequena, nome, selo e funcionalidades; tocar abre a ficha) e o "＋ Quero" ao lado
+  return `<div class="cha-w"><details class="cha"><summary><span class="foto">${foto}</span>`
+    + `<span class="info"><b class="nome">${esc(c.nome)}</b>${c.ultimas ? '<span class="selo">Últimas unidades</span>' : ''}${etqs}</span></summary>`
     + `<div class="ficha">${ficha || (whats ? '<p class="nada">A loja conta tudo sobre este chá pelo WhatsApp.</p>' : '<p class="nada">Pergunte na loja sobre este chá.</p>')}${quero}</div></details>${sel}</div>`;
 }
 function vista(grupos, pre, ctx) {
   return grupos.map((g, i) => `<section id="${pre}${i}" class="grupo"><h2>${esc(g.nome)} <span>· ${g.chas.length} ${g.chas.length === 1 ? 'disponível' : 'disponíveis'}</span></h2>`
     + `<div class="grade">${g.chas.map((c) => cartao(c, ctx)).join('')}</div></section>`).join('');
 }
-const atalhos = (grupos, pre, total, topo) => `<a class="at on" href="#${topo}">Todos · ${total}</a>`
-  + grupos.map((g, i) => `<a class="at" href="#${pre}${i}">${esc(g.nome)} · ${g.chas.length}</a>`).join('');
+const qtos = (n) => `<span class="c">${n} ${n === 1 ? 'produto' : 'produtos'}</span>`;
+const DIF = /^(Acessórios|Chás envasados|Outros)$/; // o que não é chá a granel fica com a borda tracejada
+const atalhos = (grupos, pre, total, topo) => `<a class="at on" href="#${topo}"><span>Todos</span>${qtos(total)}</a>`
+  + grupos.map((g, i) => `<a class="at${DIF.test(g.nome) ? ' dif' : ''}" href="#${pre}${i}"><span>${esc(g.nome)}</span>${qtos(g.chas.length)}</a>`).join('');
+/** CAT-17: os atalhos ficam recolhidos numa linha ("Escolher o tipo ▾") e abrem em grade, sem JavaScript */
+const filtro = (cls, rot, grupos, pre, total, topo) => `<details class="fil ${cls}"><summary><span>${rot}<span class="q">${grupos.length} ${grupos.length === 1 ? 'opção' : 'opções'}</span></span></summary>`
+  + `<div class="ats">${atalhos(grupos, pre, total, topo)}</div></details>`;
 
 /** horário do estoque em Brasília: "12/12, às 10:40" */
 function quando(iso) {
@@ -52,35 +58,51 @@ const CSS = `
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--fundo);color:var(--tinta);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-wrap:anywhere}
 .v-in{position:fixed;top:0;left:0;opacity:0;pointer-events:none}
-.cab{background:var(--cab);color:#f6f5f1;padding:26px 20px 22px}
-.marca{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
-.marca img{width:40px;height:40px;border-radius:10px;object-fit:contain;background:#fff}
-h1{margin:12px 0 4px;font-size:28px;line-height:1.15;font-weight:650}
-.cab p{margin:0 auto;font-size:14px;color:var(--cab-t)}
+.cab{background:var(--cab);color:#f6f5f1;padding:14px 16px 12px}
+.marca{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.marca img{width:32px;height:32px;border-radius:8px;object-fit:contain;background:#fff}
+h1{margin:4px 0 2px;font-size:20px;line-height:1.2;font-weight:650}
+.cab p{margin:0 auto;font-size:12px;color:var(--cab-t)}
+.topo{position:sticky;top:0;z-index:5;background:var(--fundo);padding:10px 16px;box-shadow:0 1px 0 var(--linha);display:flex;flex-direction:column;gap:6px}
+.topo>*{width:100%;max-width:940px;margin:0 auto}
 .cab>*{max-width:940px;margin-left:auto;margin-right:auto}
-.org{padding:16px 20px 0;display:flex;flex-direction:column;gap:12px;max-width:980px;margin:0 auto}
+.org{padding:6px 16px 0;display:flex;flex-direction:column;gap:8px;max-width:972px;margin:0 auto}
 .seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--seg);border-radius:12px;padding:4px}
-.seg label{min-height:42px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-weight:500;font-size:14px;color:#3f4c45;cursor:pointer;text-align:center;padding:0 6px}
+.seg label{min-height:36px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-weight:500;font-size:14px;color:#3f4c45;cursor:pointer;text-align:center;padding:0 6px}
 #v-tipo:checked~.org label[for=v-tipo],#v-func:checked~.org label[for=v-func]{background:var(--branco);color:var(--tinta);font-weight:650;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 #v-tipo:focus-visible~.org label[for=v-tipo],#v-func:focus-visible~.org label[for=v-func]{outline:2px solid var(--cab);outline-offset:2px}
-.ats{display:flex;gap:8px;flex-wrap:wrap}
-.at{font-size:13px;padding:8px 12px;border-radius:999px;background:var(--branco);border:1px solid #d6d5cd;color:#2f3a33;text-decoration:none;min-height:36px;display:inline-flex;align-items:center}
-.at.on{background:var(--cab);border-color:var(--cab);color:#fff;font-weight:600}
+.fil{background:var(--branco);border:1px solid #d6d5cd;border-radius:12px}
+.fil summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 14px;font-size:14px;font-weight:600;cursor:pointer}
+.fil summary::-webkit-details-marker{display:none}
+.fil summary::after{content:"▾";color:var(--apoio)}
+.fil[open] summary::after{content:"▴"}
+.fil[open] summary{border-bottom:1px solid var(--linha)}
+.fil summary:focus-visible{outline:2px solid var(--cab);outline-offset:2px}
+.fil .q{font-weight:400;color:var(--apoio);font-size:13px;margin-left:6px}
+.ats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px}
+@media (min-width:700px){.ats{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.at{font-size:13px;font-weight:600;line-height:1.2;padding:6px 10px;border-radius:10px;background:var(--branco);border:1px solid #d6d5cd;color:#2f3a33;text-decoration:none;min-height:44px;display:flex;flex-direction:column;justify-content:center;gap:1px}
+.at .c{font-size:11px;font-weight:400;color:var(--apoio)}
+.at.dif{border-style:dashed}
+.at.on{background:var(--cab);border-color:var(--cab);color:#fff}
+.at.on .c{color:var(--cab-t)}
 .at-func,.vista-func{display:none}
-#v-func:checked~.org .at-func,#v-func:checked~main .vista-func{display:flex}
+#v-func:checked~.org .at-func{display:block}
+#v-func:checked~main .vista-func{display:flex}
 #v-func:checked~.org .at-tipo,#v-func:checked~main .vista-tipo{display:none}
-main{padding:20px;max-width:980px;margin:0 auto}
-.vista{flex-direction:column;gap:28px}
+main{padding:14px 16px;max-width:972px;margin:0 auto}
+.vista{flex-direction:column;gap:20px}
 .vista-tipo{display:flex}
-.grupo{scroll-margin-top:12px}
-h2{margin:0 0 12px;font-size:20px;font-weight:650}
+.grupo{scroll-margin-top:76px}
+h2{margin:0 0 8px;font-size:17px;font-weight:650}
 h2 span{font-size:14px;font-weight:500;color:var(--apoio)}
-.grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-@media (min-width:700px){.grade{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.cha-w{background:var(--branco);border:1px solid var(--linha);border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
-.cha-w:has(.cha[open]){grid-column:1/-1}
-.cha{flex:1}
-.sel{min-height:44px;display:flex;align-items:center;justify-content:center;border-top:1px solid var(--linha);font-size:14px;font-weight:600;color:var(--cab);cursor:pointer;padding:0 8px;text-align:center}
+.grade{display:grid;grid-template-columns:minmax(0,1fr);background:var(--branco);border:1px solid var(--linha);border-radius:12px;overflow:hidden}
+@media (min-width:700px){.grade{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cha-w{min-width:0;display:flex;align-items:center;border-bottom:1px solid var(--linha);margin-bottom:-1px}
+.cha-w:has(.cha[open]){grid-column:1/-1;flex-direction:column;align-items:stretch}
+.cha{flex:1;min-width:0}
+.sel{flex:none;min-height:40px;display:flex;align-items:center;justify-content:center;margin:0 10px 0 6px;padding:0 14px;border:1px solid #cfe0d5;border-radius:999px;background:#e6efe9;font-size:14px;font-weight:600;color:var(--cab);cursor:pointer;text-align:center;white-space:nowrap}
+.cha-w:has(.cha[open]) .sel{margin:0 12px 12px;min-height:44px}
 .sel .s2{display:none}
 .sel-in{position:fixed;top:0;left:0;opacity:0;width:1px;height:1px;pointer-events:none}
 form{counter-reset:sel}
@@ -97,30 +119,30 @@ form{counter-reset:sel}
 .esc-t .n::after{content:counter(sel)}
 .chip{display:none;align-items:center;gap:4px;font-size:13px;padding:5px 10px;border-radius:999px;background:#e6efe9;color:var(--cab);font-weight:600;cursor:pointer;min-height:32px}
 button.bt{border:0;width:100%;font:inherit;font-weight:600;cursor:pointer}
-.cha summary{list-style:none;cursor:pointer;display:block}
+.cha summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 0 8px 8px}
 .cha summary::-webkit-details-marker{display:none}
-.cha summary:focus-visible{outline:2px solid var(--cab);outline-offset:-2px;border-radius:14px}
-.foto{position:relative;display:block;aspect-ratio:1/1;background:#ece7df}
-.cha[open] .foto{max-width:260px;margin:0 auto}
+.cha summary:focus-visible{outline:2px solid var(--cab);outline-offset:-2px;border-radius:10px}
+.foto{position:relative;display:block;flex:none;width:64px;aspect-ratio:1/1;background:#ece7df;border-radius:8px;overflow:hidden}
+.cha[open] .foto{width:120px}
 .foto img{width:100%;height:100%;object-fit:cover;display:block}
 .sem-foto{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#6d6252}
-.sem-foto small{font-size:12px}
-.selo{position:absolute;left:8px;top:8px;font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--branco);color:var(--etq-t);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-.info{display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px}
-.nome{font-size:14px;line-height:1.3}
+.sem-foto small{font-size:9px;text-align:center;line-height:1.1}
+.sem-foto svg{width:22px;height:22px}
+.selo{font-size:11px;font-weight:700;color:var(--etq-t)}
+.info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.nome{font-size:14px;line-height:1.25}
 .etqs{display:flex;gap:4px;flex-wrap:wrap}
-.etq{font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--etq);color:var(--etq-t)}
-.mais{font-size:12px;color:var(--apoio);text-decoration:underline}
-.cha[open] .mais{display:none}
-.ficha{padding:0 16px 16px;font-size:14px}
+.etq{font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--etq);color:var(--etq-t)}
+.cha:not([open]) .etq:nth-child(n+4){display:none}
+.ficha{padding:0 16px 14px;font-size:14px}
 .ficha h4{margin:14px 0 4px;font-size:14px}
 .ficha p{margin:0;white-space:pre-line;color:#33403a}
 .ficha .nada{margin-top:6px;color:var(--apoio)}
 .bt{min-height:48px;border-radius:12px;background:var(--cab);color:#fff;font-weight:600;font-size:15px;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px;text-align:center}
 .bt-cha{margin-top:16px}
 .vazio{background:var(--branco);border:1px solid var(--linha);border-radius:14px;padding:22px;text-align:center;color:var(--apoio)}
-.rod{position:sticky;bottom:0;padding:12px 20px 18px;background:var(--branco);border-top:1px solid var(--linha);display:flex;flex-direction:column;gap:6px}
-.rod p{margin:0 auto;font-size:12px;color:var(--apoio);text-align:center}
+.rod{position:sticky;bottom:0;padding:8px 16px 10px;background:var(--branco);border-top:1px solid var(--linha);display:flex;flex-direction:column;gap:6px}
+.rod p{margin:0 auto;font-size:11px;color:var(--apoio);text-align:center}
 .rod>*{width:100%;max-width:520px;margin-left:auto;margin-right:auto}
 .demo{background:#fff4cc;color:#5c4400;font-size:13px;text-align:center;padding:8px 16px}
 `;
@@ -141,7 +163,7 @@ function pagina(d) {
   const titulo = todos.some((c) => c.acess) ? 'Nossos chás e acessórios de hoje' : 'Nossos chás de hoje';
   const caixas = ids ? [...ids].map(([nome, id]) => `<input class="sel-in" type="checkbox" name="c" id="${id}" value="${esc(nome)}" aria-label="Quero ${esc(nome)}"${sel.has(nome) ? ' checked' : ''}>`).join('') : '';
   // estado de cada escolha (o cartão marcado e o nome na lista do rodapé), sem JavaScript: uma regra por chá
-  const css = ids && ids.size ? [...ids.values()].map((id) => `#${id}:checked~main [for=${id}]`).join(',') + '{background:#e6efe9}'
+  const css = ids && ids.size ? [...ids.values()].map((id) => `#${id}:checked~main [for=${id}]`).join(',') + '{background:var(--cab);border-color:var(--cab);color:#fff}'
     + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s1`).join(',') + '{display:none}'
     + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s2`).join(',') + '{display:inline}'
     + [...ids.values()].map((id) => `#${id}:checked~.rod [for=${id}]`).join(',') + '{display:inline-flex}'
@@ -161,17 +183,17 @@ function pagina(d) {
     + caixas
     + `<header class="cab"><div class="marca">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ''}<span>${esc(d.loja)}</span></div>`
     + `<h1>${titulo}</h1><p>Só o que temos em estoque agora.${atual ? ` Atualizado em ${atual}.` : ''}</p></header>`
-    + `<nav class="org" aria-label="Buscar e organizar os chás">`
-    + `<div class="busca"><input type="search" name="q" value="${esc(q)}" maxlength="60" placeholder="Buscar por nome ou ingrediente (ex.: camomila)" aria-label="Buscar por nome ou ingrediente"><button class="bt-b" type="submit">Buscar</button></div>`
+    + `<div class="topo"><div class="busca"><input type="search" name="q" value="${esc(q)}" maxlength="60" placeholder="Buscar por nome ou ingrediente (ex.: camomila)" aria-label="Buscar por nome ou ingrediente"><button class="bt-b" type="submit">Buscar</button></div>`
     + (q ? `<p class="res">${total} ${total === 1 ? 'chá' : 'chás'} com "${esc(q)}" · <button class="lk" type="submit" name="limpar" value="1">limpar a busca</button></p>` : '')
+    + `</div><nav class="org" aria-label="Organizar os produtos">`
     + (total ? `<div class="seg"><label for="v-tipo">Por tipo</label><label for="v-func">Por funcionalidade</label></div>`
-      + `<div class="ats at-tipo">${atalhos(d.grupos.tipos, 't', total, 'todos-tipo')}</div><div class="ats at-func">${atalhos(d.grupos.funcs, 'f', total, 'todos-func')}</div>` : '')
+      + filtro('at-tipo', 'Escolher o tipo', d.grupos.tipos, 't', total, 'todos-tipo') + filtro('at-func', 'Escolher a funcionalidade', d.grupos.funcs, 'f', total, 'todos-func') : '')
     + `</nav><main>${corpo}</main>`
     + `<footer class="rod">`
     + (ids ? `<div class="esc"><span class="esc-t">Seus chás (<span class="n"></span>) · toque para tirar</span>${chips}</div>`
       + `<button class="bt env" type="submit" name="acao" value="enviar">${BALAO}Enviar meus chás para a loja</button>` : '')
     + (d.whats ? `<a class="bt geral" href="${esc(wa(d.whats, `Olá! Vi o catálogo da ${d.loja} e quero saber mais.`))}" rel="noopener" target="_blank">${BALAO}Quero um destes: falar no WhatsApp</a>` : '')
-    + `<p>${d.whats ? 'Toque em "Quero este" nos chás que quiser e envie a lista para a loja. Os valores a loja informa pelo WhatsApp.' : 'Os valores a loja informa no atendimento.'}</p></footer></form></body></html>`;
+    + `<p>${d.whats ? 'Toque em "Quero" nos produtos que quiser e envie a lista para a loja. Os valores a loja informa pelo WhatsApp.' : 'Os valores a loja informa no atendimento.'}</p></footer></form></body></html>`;
 }
 
 /**
