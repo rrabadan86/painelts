@@ -51,7 +51,7 @@ const CSS = `
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--fundo);color:var(--tinta);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;overflow-wrap:anywhere}
-.v-in{position:absolute;opacity:0;pointer-events:none}
+.v-in{position:fixed;top:0;left:0;opacity:0;pointer-events:none}
 .cab{background:var(--cab);color:#f6f5f1;padding:26px 20px 22px}
 .marca{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
 .marca img{width:40px;height:40px;border-radius:10px;object-fit:contain;background:#fff}
@@ -82,7 +82,7 @@ h2 span{font-size:14px;font-weight:500;color:var(--apoio)}
 .cha{flex:1}
 .sel{min-height:44px;display:flex;align-items:center;justify-content:center;border-top:1px solid var(--linha);font-size:14px;font-weight:600;color:var(--cab);cursor:pointer;padding:0 8px;text-align:center}
 .sel .s2{display:none}
-.sel-in{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.sel-in{position:fixed;top:0;left:0;opacity:0;width:1px;height:1px;pointer-events:none}
 form{counter-reset:sel}
 .sel-in:checked{counter-increment:sel}
 .busca{display:flex;gap:8px}
