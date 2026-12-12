@@ -22,9 +22,10 @@
 
   // ---------- apresentação: tudo na memória da página ----------
   function recontar(d) {
-    const entram = d.chas.filter((c) => c.foto || d.cfg.semFoto);
+    const entra = (c) => (c.foto || d.cfg.semFoto) && (!c.acess || d.cfg.acessorios);
+    const entram = d.chas.filter(entra);
     d.total = entram.length;
-    const p = new URLSearchParams({ loja: DEMO.loja, ordem: d.cfg.ordem, selo: d.cfg.selo ? '1' : '0', semFoto: d.cfg.semFoto ? '1' : '0' });
+    const p = new URLSearchParams({ loja: DEMO.loja, ordem: d.cfg.ordem, selo: d.cfg.selo ? '1' : '0', semFoto: d.cfg.semFoto ? '1' : '0', acessorios: d.cfg.acessorios ? '1' : '0' });
     d.link = '/catalogo/demo?' + p.toString();
     return d;
   }
@@ -95,7 +96,7 @@
       try { repintar(await fn()); } catch (e) { if (!e.cancelou) TS.naoSalvo(e); if (b && b.isConnected) b.disabled = false; }
     };
     const url = location.origin + d.link;
-    const ultimas = d.chas.filter((c) => c.ultimas && (c.foto || d.cfg.semFoto)).length;
+    const ultimas = d.chas.filter((c) => c.ultimas && (c.foto || d.cfg.semFoto) && (!c.acess || d.cfg.acessorios)).length;
 
     // ---------- avisos ----------
     const avisos = [
@@ -158,7 +159,8 @@
         h('div', { class: 'cat-op-ordem' }, h('span', { class: 'f-label' }, 'Abrir separado por'),
           TS.seg([['Tipo', 'tipo', 'Chá verde, chá preto, infusões… (o grupo do AppNext, sem puro/aromatizado)'], ['Funcionalidade', 'func', 'Relaxar, sono, digestão… (a cliente pode trocar na página)']], d.cfg.ordem, (v) => acao(() => salvarCfg(loja, { ordem: v }))())),
         caixa('Selo "Últimas unidades"', 'selo', 'Na foto do chá a granel com menos de 700 g e do envasado com 2 unidades ou menos. Nunca mostra a quantidade.'),
-        caixa('Produtos sem foto', 'semFoto', 'Mostra também os chás que não têm foto no site, com um desenho no lugar. Desligado, eles ficam fora do catálogo.')));
+        caixa('Produtos sem foto', 'semFoto', 'Mostra também os chás que não têm foto no site, com um desenho no lugar. Desligado, eles ficam fora do catálogo.'),
+        caixa('Acessórios', 'acessorios', 'Mostra também os acessórios em estoque (bules, mugs, infusores…: o grupo ACESSÓRIOS do AppNext), num grupo próprio no fim. O selo "Últimas unidades" vale com 2 unidades ou menos.')));
 
     // ---------- chás e funcionalidades ----------
     const chipsDe = (c) => h('div', { class: 'cat-funcs' }, d.funcs.map((f) => {

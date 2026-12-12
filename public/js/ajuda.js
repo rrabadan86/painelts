@@ -267,6 +267,7 @@
       ['O que a cliente vê?', 'Só o nome, o tipo, as funcionalidades, a foto, o selo e a ficha do site. Nunca preço, quantidade, custo, fornecedor nem código.'],
       ['O link vazou, e agora?', 'O franqueado toca em "Gerar link novo": o antigo para de funcionar na hora.'],
       ['Por que o botão do WhatsApp sumiu?', 'A loja não tem o WhatsApp cadastrado em Configurações → loja → Dados da loja.'],
+      ['Os acessórios aparecem no catálogo?', 'Sim, os do grupo ACESSÓRIOS do AppNext com estoque, num grupo próprio no fim (saco, sacola e embalagem nunca). Para tirar, desmarque "Acessórios" em Como a cliente vê.'],
       ['Como a cliente pede pelo catálogo?', 'Ela busca por nome ou ingrediente (ex.: camomila), toca em "Quero este" nos chás que quiser e em "Enviar meus chás para a loja": abre o WhatsApp da loja com a lista. Sem o WhatsApp da loja em Configurações, só a busca aparece.'],
       ['Chegou chá novo e ele está sem ficha. E agora?', 'O franqueado toca em "Ler as fichas agora" (embaixo dos números): o painel lê de novo no site a ficha de cada chá em estoque, uma página por vez, em alguns minutos. As funcionalidades marcadas pela equipe não mudam.'],
     ]],

@@ -91,7 +91,7 @@ form{counter-reset:sel}
 .bt-b{min-height:44px;border:0;border-radius:12px;background:var(--cab);color:#fff;font:inherit;font-weight:600;padding:0 16px;cursor:pointer}
 .res{margin:0;font-size:14px;color:var(--apoio)}
 .lk{border:0;background:none;padding:4px 2px;font:inherit;color:var(--cab);text-decoration:underline;cursor:pointer}
-.esc,.env{display:none}
+.rod .esc,.rod .env{display:none}
 .esc{flex-wrap:wrap;gap:6px;align-items:center;max-height:28vh;overflow:auto;font-size:13px}
 .esc-t{font-weight:600;width:100%}
 .esc-t .n::after{content:counter(sel)}
@@ -138,6 +138,7 @@ function pagina(d) {
   const ctx = { whats: d.whats, demo: !!d.demo, loja: d.loja, ids };
   const total = d.pub.length, func = d.ordem === 'func';
   const atual = quando(d.em);
+  const titulo = todos.some((c) => c.acess) ? 'Nossos chás e acessórios de hoje' : 'Nossos chás de hoje';
   const caixas = ids ? [...ids].map(([nome, id]) => `<input class="sel-in" type="checkbox" name="c" id="${id}" value="${esc(nome)}" aria-label="Quero ${esc(nome)}"${sel.has(nome) ? ' checked' : ''}>`).join('') : '';
   // estado de cada escolha (o cartão marcado e o nome na lista do rodapé), sem JavaScript: uma regra por chá
   const css = ids && ids.size ? [...ids.values()].map((id) => `#${id}:checked~main [for=${id}]`).join(',') + '{background:#e6efe9}'
@@ -153,13 +154,13 @@ function pagina(d) {
   const chips = ids ? [...ids].map(([nome, id]) => `<label class="chip" for="${id}">${esc(nome)} <span aria-hidden="true">✕</span></label>`).join('') : '';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + `<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#2f4a3a">`
-    + `<title>Nossos chás de hoje · ${esc(d.loja)}</title><style>${CSS}${css}</style></head><body>`
+    + `<title>${titulo} · ${esc(d.loja)}</title><style>${CSS}${css}</style></head><body>`
     + (d.demo ? '<p class="demo">Apresentação: chás e loja fictícios.</p>' : '')
     + `<form method="get" action="${esc(d.acao || '')}">${ocultos}`
     + `<input class="v-in" type="radio" name="v" value="tipo" id="v-tipo" aria-label="Por tipo"${func ? '' : ' checked'}><input class="v-in" type="radio" name="v" value="func" id="v-func" aria-label="Por funcionalidade"${func ? ' checked' : ''}>`
     + caixas
     + `<header class="cab"><div class="marca">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ''}<span>${esc(d.loja)}</span></div>`
-    + `<h1>Nossos chás de hoje</h1><p>Só o que temos em estoque agora.${atual ? ` Atualizado em ${atual}.` : ''}</p></header>`
+    + `<h1>${titulo}</h1><p>Só o que temos em estoque agora.${atual ? ` Atualizado em ${atual}.` : ''}</p></header>`
     + `<nav class="org" aria-label="Buscar e organizar os chás">`
     + `<div class="busca"><input type="search" name="q" value="${esc(q)}" maxlength="60" placeholder="Buscar por nome ou ingrediente (ex.: camomila)" aria-label="Buscar por nome ou ingrediente"><button class="bt-b" type="submit">Buscar</button></div>`
     + (q ? `<p class="res">${total} ${total === 1 ? 'chá' : 'chás'} com "${esc(q)}" · <button class="lk" type="submit" name="limpar" value="1">limpar a busca</button></p>` : '')

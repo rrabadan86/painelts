@@ -61,7 +61,11 @@ function autoFuncs(ficha, grupo) {
 
 // ---------- tipo e nome para a cliente ----------
 const ORDEM_TIPOS = ['Infusões', 'Chá verde', 'Chá preto', 'Chá branco', 'Chá oolong', 'Chá vermelho', 'Chá amarelo', 'Chás envasados'];
-const OUTROS_TIPO = 'Outros chás', OUTROS_FUNC = 'Outros';
+const OUTROS_TIPO = 'Outros chás', OUTROS_FUNC = 'Outros', ACESS_TIPO = 'Acessórios';
+// acessórios (CAT-14, pedido do dono de 12/12/2026): o grupo ACESSÓRIOS do AppNext (o mesmo da parte "Acessórios" do Resultado);
+// saco, sacola, embalagem e insumo nunca entram
+const GRUPO_ACESS = /^ACESS[OÓ]RIOS?$/i;
+const NAO_ACESS = /EMBALAG|INSUMO|\bSACO(LA)?S?\b/i;
 // o que não é chá mesmo vindo em kg (saco, embalagem, acessório): fica fora do catálogo
 const NAO_CHA = /ACESS[OÓ]RI|EMBALAG|INSUMO|UTENS[IÍ]LI|\bSACO(LA)?S?\b/i;
 /** grupo do AppNext → tipo do catálogo ("CHÁ VERDE AROMATIZADO" → "Chá verde") */
@@ -82,7 +86,7 @@ function tipoPeloNome(nome) {
   if (/^(infusao|rooibos|tisana)\b/.test(t)) return 'Infusões';
   return null;
 }
-const ordemTipo = (t) => { const i = ORDEM_TIPOS.indexOf(t); return t === OUTROS_TIPO ? 999 : i < 0 ? 500 : i; };
+const ordemTipo = (t) => { const i = ORDEM_TIPOS.indexOf(t); return t === ACESS_TIPO ? 1000 : t === OUTROS_TIPO ? 999 : i < 0 ? 500 : i; };
 const PEQ = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'com', 'em', 'a', 'o', 'para']);
 /** nome do produto para a cliente: o do site (sem o " - Tea Shop" do fim) ou o do AppNext com só a 1ª letra das palavras maiúscula */
 function nomeBonito(desc, nomeSite) {
@@ -145,17 +149,26 @@ const doSite = (idx, cod, granel) => {
  * A lista do catálogo (conta pura, CAT-01).
  * estoque: ES.atual (itens com tipoProd); grupoDe(cod) → grupo do AppNext; livreDe(item) → saldo livre;
  * idx: indiceSite(...); fichas: { handle: ficha }; funcs: { lista, marc }.
- * → [{ cod, nome, tipo, funcs: [ids], auto, foto, imgs, ficha, ultimas, granel }] em ordem de nome
+ * → [{ cod, nome, tipo, funcs: [ids], auto, foto, imgs, ficha, ultimas, granel, acess }] em ordem de nome (acessórios com acess: true;
+ *   quem decide se aparecem é a opção da loja, em paraPublico)
  */
 function montar({ estoque, grupoDe = () => '', livreDe = (i) => Number(i.qtd) || 0, idx = null, fichas = {}, funcs = null } = {}) {
   const lista = (funcs && funcs.lista) || FUNCS_PADRAO, marc = (funcs && funcs.marc) || {};
   const ids = new Set(lista.map((f) => f.id));
   const out = [];
   for (const it of (estoque && estoque.itens) || []) {
-    if (it.tipoProd !== 'granel' && it.tipoProd !== 'envasado') continue;
+    const cha = it.tipoProd === 'granel' || it.tipoProd === 'envasado';
+    const acess = !cha && it.tipoProd == null && GRUPO_ACESS.test(String(grupoDe(String(it.cod), false) || '').trim()) && !NAO_ACESS.test(String(it.desc || ''));
+    if (!cha && !acess) continue;
     const livre = Number(livreDe(it)) || 0;
     if (!(livre > 1e-9)) continue;
     const cod = String(it.cod), granel = it.tipoProd === 'granel', grupo = grupoDe(cod, granel) || '';
+    if (acess) {
+      const s = doSite(idx, cod, false), manual = Array.isArray(marc[cod]) ? marc[cod] : null;
+      out.push({ cod, nome: nomeBonito(it.desc, s && s.nome), tipo: ACESS_TIPO, granel: false, acess: true,
+        funcs: (manual || []).filter((f) => ids.has(f)), auto: !manual, foto: (s && s.imgs[0]) || null, ficha: (s && fichas[s.handle]) || null, ultimas: livre <= POUCO_ENVASADO_UN });
+      continue;
+    }
     if (NAO_CHA.test(grupo) || NAO_CHA.test(String(it.desc || ''))) continue;
     const s = doSite(idx, cod, granel);
     const ficha = (s && fichas[s.handle]) || null;
@@ -173,11 +186,13 @@ function montar({ estoque, grupoDe = () => '', livreDe = (i) => Number(i.qtd) ||
   return out.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
+/** entra no catálogo da cliente? (foto ou "Produtos sem foto"; acessório só com "Acessórios" ligado) */
+const entra = (c, cfg) => (c.foto || cfg.semFoto) && (!c.acess || cfg.acessorios);
 /** só o que a cliente pode ver (CAT-02): nome, tipo, funcionalidades (nomes), foto, selo e a ficha; nunca código nem quantidade */
 function paraPublico(chas, cfg, lista) {
   const nomes = new Map((lista || FUNCS_PADRAO).map((f) => [f.id, f.nome]));
-  return chas.filter((c) => c.foto || cfg.semFoto).map((c) => ({
-    nome: c.nome, tipo: c.tipo, funcs: c.funcs.map((f) => nomes.get(f)).filter(Boolean), foto: c.foto || null,
+  return chas.filter((c) => entra(c, cfg)).map((c) => ({
+    nome: c.nome, tipo: c.tipo, acess: !!c.acess, funcs: c.funcs.map((f) => nomes.get(f)).filter(Boolean), foto: c.foto || null,
     ultimas: !!(cfg.selo && c.ultimas),
     ficha: c.ficha ? Object.fromEntries(['descricao', 'beneficios', 'ingredientes', 'preparo'].filter((k) => c.ficha[k]).map((k) => [k, String(c.ficha[k])])) : null,
   }));
@@ -210,7 +225,9 @@ function mensagemPedido(loja, sel, pub) {
   const ok = new Set(pub.map((c) => c.nome));
   const nomes = sel.filter((n) => ok.has(n));
   if (!nomes.length) return null;
-  return `Olá! Vi o catálogo da ${loja} e quero ${nomes.length === 1 ? 'este chá' : 'estes chás'}:\n${nomes.map((n) => '• ' + n).join('\n')}`;
+  const soCha = nomes.every((n) => !pub.find((c) => c.nome === n).acess);
+  const o = nomes.length === 1 ? (soCha ? 'este chá' : 'este produto') : soCha ? 'estes chás' : 'estes produtos';
+  return `Olá! Vi o catálogo da ${loja} e quero ${o}:\n${nomes.map((n) => '• ' + n).join('\n')}`;
 }
 /** grupos da página: por tipo (ordem fixa) e por funcionalidade (ordem da lista, "Outros" no fim) */
 function agrupar(pub, lista) {
@@ -218,18 +235,20 @@ function agrupar(pub, lista) {
   for (const c of pub) { if (!porTipo.has(c.tipo)) porTipo.set(c.tipo, []); porTipo.get(c.tipo).push(c); }
   const tipos = [...porTipo].sort((a, b) => ordemTipo(a[0]) - ordemTipo(b[0]) || a[0].localeCompare(b[0], 'pt-BR')).map(([nome, chas]) => ({ nome, chas }));
   const funcs = (lista || FUNCS_PADRAO).map((f) => ({ nome: f.nome, chas: pub.filter((c) => c.funcs.includes(f.nome)) })).filter((g) => g.chas.length);
-  const outros = pub.filter((c) => !c.funcs.length);
+  const outros = pub.filter((c) => !c.funcs.length && !c.acess), acess = pub.filter((c) => !c.funcs.length && c.acess);
   if (outros.length) funcs.push({ nome: OUTROS_FUNC, chas: outros });
+  if (acess.length) funcs.push({ nome: ACESS_TIPO, chas: acess });
   return { tipos, funcs };
 }
 
 // ---------- configuração da loja (cfg.lojas[].catalogo) ----------
-const cfgDe = (l) => { const c = (l && l.catalogo) || {}; return { ordem: c.ordem === 'func' ? 'func' : 'tipo', selo: c.selo !== false, semFoto: c.semFoto === true, versao: Number.isInteger(c.versao) && c.versao >= 0 ? c.versao : 0 }; };
+const cfgDe = (l) => { const c = (l && l.catalogo) || {}; return { ordem: c.ordem === 'func' ? 'func' : 'tipo', selo: c.selo !== false, semFoto: c.semFoto === true, acessorios: c.acessorios !== false, versao: Number.isInteger(c.versao) && c.versao >= 0 ? c.versao : 0 }; };
 function validarCfg(b, antes) {
   const o = { ...antes };
   if (b.ordem !== undefined) { if (!['tipo', 'func'].includes(b.ordem)) return { erro: 'Escolha tipo ou funcionalidade.' }; o.ordem = b.ordem; }
   if (b.selo !== undefined) o.selo = b.selo === true;
   if (b.semFoto !== undefined) o.semFoto = b.semFoto === true;
+  if (b.acessorios !== undefined) o.acessorios = b.acessorios === true;
   return { ok: o };
 }
 /** WhatsApp da loja para o botão "Quero um destes" (Configurações → Dados da loja): só dígitos, com o 55 do Brasil */
@@ -320,6 +339,6 @@ function marcar(id, cod, fids) {
 }
 
 module.exports = { NAO_CHA,
-  montar, paraPublico, agrupar, buscar, lerPedido, mensagemPedido, MAX_ESCOLHIDOS, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, grupoDoMapa, tipoPeloNome, cfgDe, validarCfg, validarWhats,
+  montar, entra, paraPublico, agrupar, ACESS_TIPO, buscar, lerPedido, mensagemPedido, MAX_ESCOLHIDOS, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, grupoDoMapa, tipoPeloNome, cfgDe, validarCfg, validarWhats,
   codigoDe, lojaDoCodigo, lerFuncs, criarFunc, renomearFunc, marcar, FUNCS_PADRAO, POUCO_GRANEL_KG, POUCO_ENVASADO_UN, OUTROS_FUNC, OUTROS_TIPO,
 };
