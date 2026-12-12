@@ -24,7 +24,7 @@ function cartao(c, { whats, demo, loja }) {
   const quero = whats ? `<a class="bt bt-cha" href="${esc(wa(whats, `Olá! Vi no catálogo da ${loja} e quero o chá ${c.nome}.`))}" rel="noopener" target="_blank">${BALAO}Quero este: falar no WhatsApp</a>` : '';
   return `<details class="cha"><summary><span class="foto">${foto}${c.ultimas ? '<span class="selo">Últimas unidades</span>' : ''}</span>`
     + `<span class="info"><b class="nome">${esc(c.nome)}</b>${etqs}<span class="mais">Ver detalhes</span></span></summary>`
-    + `<div class="ficha">${ficha || '<p class="nada">A loja conta tudo sobre este chá pelo WhatsApp.</p>'}${quero}</div></details>`;
+    + `<div class="ficha">${ficha || (whats ? '<p class="nada">A loja conta tudo sobre este chá pelo WhatsApp.</p>' : '<p class="nada">Pergunte na loja sobre este chá.</p>')}${quero}</div></details>`;
 }
 function vista(grupos, pre, ctx) {
   return grupos.map((g, i) => `<section id="${pre}${i}" class="grupo"><h2>${esc(g.nome)} <span>· ${g.chas.length} ${g.chas.length === 1 ? 'disponível' : 'disponíveis'}</span></h2>`
@@ -121,7 +121,7 @@ function pagina(d) {
       + `<div class="ats at-tipo">${atalhos(d.grupos.tipos, 't', total, 'todos-tipo')}</div><div class="ats at-func">${atalhos(d.grupos.funcs, 'f', total, 'todos-func')}</div></nav>` : '')
     + `<main>${corpo}</main>`
     + `<footer class="rod">${d.whats ? `<a class="bt" href="${esc(wa(d.whats, `Olá! Vi o catálogo da ${d.loja} e quero saber mais.`))}" rel="noopener" target="_blank">${BALAO}Quero um destes: falar no WhatsApp</a>` : ''}`
-    + `<p>Os valores a loja informa pelo WhatsApp.</p></footer></body></html>`;
+    + `<p>${d.whats ? 'Os valores a loja informa pelo WhatsApp.' : 'Os valores a loja informa no atendimento.'}</p></footer></body></html>`;
 }
 
 module.exports = { pagina, quando, esc };

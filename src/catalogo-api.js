@@ -24,7 +24,7 @@ function chasDaLoja(lojaId) {
   let reservas = null;
   try { reservas = RSV.reservasDaLoja(lojaId, est); } catch (e) { console.error('[catálogo] reservas:', e.message); }
   const funcs = CAT.lerFuncs(lojaId);
-  const chas = CAT.montar({ estoque: est, grupoDe: (c) => grupos.get(c) || '', livreDe: (i) => RSV.livre(i.qtd, reservas, i.cod), idx: indice(), fichas: require('./fichas').todas(), funcs });
+  const chas = CAT.montar({ estoque: est, grupoDe: CAT.grupoDoMapa(grupos), livreDe: (i) => RSV.livre(i.qtd, reservas, i.cod), idx: indice(), fichas: require('./fichas').todas(), funcs });
   return { em: est ? est.em : null, chas, funcs };
 }
 /** handles do site dos chás em estoque de todas as lojas (o que src/fichas.js precisa ler) */
@@ -95,7 +95,7 @@ function chasDemo(lojaId) {
   const funcs = { lista: CAT.FUNCS_PADRAO, marc: {} };
   // quantidade fictícia de vitrine (a do estoque da apresentação é pequena): 1 em cada 6 com o selo "Últimas unidades"
   const livreDe = (i) => { const h = hashTxt('q' + lojaId + i.cod); return h % 6 === 0 ? (i.tipoProd === 'granel' ? 0.4 : 1) : i.tipoProd === 'granel' ? 1.5 : 8; };
-  const chas = CAT.montar({ estoque: d.estoque, grupoDe: (c) => grupos[c] || '', livreDe: (i) => (Number(i.qtd) > 0 ? livreDe(i) : 0), idx: { porCod, porBase }, fichas, funcs });
+  const chas = CAT.montar({ estoque: d.estoque, grupoDe: CAT.grupoDoMapa(grupos), livreDe: (i) => (Number(i.qtd) > 0 ? livreDe(i) : 0), idx: { porCod, porBase }, fichas, funcs });
   return { em: d.estoque.em, chas, funcs };
 }
 
