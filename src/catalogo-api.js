@@ -32,9 +32,10 @@ function handlesEmEstoque(ids) {
   const idx = indice(), out = new Set();
   const ES = require('./estoque');
   for (const l of (C.get().lojas || []).filter((x) => !ids || ids.includes(x.id))) {
-    const est = ES.atual(l.id);
+    const est = ES.atual(l.id), grupos = ES.grupos(l.id) || {};
     for (const it of (est && est.itens) || []) {
-      if ((it.tipoProd !== 'granel' && it.tipoProd !== 'envasado') || !(Number(it.qtd) > 0)) continue;
+      const acess = it.tipoProd == null && /^ACESS[OÓ]RIOS?$/i.test(String(grupos.get ? grupos.get(String(it.cod)) || '' : grupos[it.cod] || '').trim());
+      if ((it.tipoProd !== 'granel' && it.tipoProd !== 'envasado' && !acess) || !(Number(it.qtd) > 0)) continue;
       const s = CAT.doSite(idx, it.cod, it.tipoProd === 'granel');
       if (s) out.add(s.handle);
     }
@@ -120,12 +121,12 @@ function chasDemo(lojaId) {
 /** o que a tela recebe (sem quantidade: só o selo) */
 function paraTela(l, dados, extra) {
   const cfg = CAT.cfgDe(l);
-  const entram = dados.chas.filter((c) => c.foto || cfg.semFoto);
+  const entram = dados.chas.filter((c) => CAT.entra(c, cfg));
   return {
-    cfg: { ordem: cfg.ordem, selo: cfg.selo, semFoto: cfg.semFoto }, link: '/catalogo/' + (extra.codigo || ''), whats: l.whatsapp || '', em: dados.em,
+    cfg: { ordem: cfg.ordem, selo: cfg.selo, semFoto: cfg.semFoto, acessorios: cfg.acessorios }, link: '/catalogo/' + (extra.codigo || ''), whats: l.whatsapp || '', em: dados.em,
     total: entram.length, emEstoque: dados.chas.length, semFoto: dados.chas.filter((c) => !c.foto).map((c) => c.nome),
     comFicha: dados.chas.filter((c) => c.ficha).length,
-    chas: dados.chas.map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, funcs: c.funcs, auto: c.auto, foto: c.foto, ultimas: c.ultimas, ficha: !!c.ficha })),
+    chas: dados.chas.map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, acess: !!c.acess, funcs: c.funcs, auto: c.auto, foto: c.foto, ultimas: c.ultimas, ficha: !!c.ficha })),
     funcs: dados.funcs.lista, ...extra,
   };
 }
@@ -135,11 +136,11 @@ function publico(app) {
   app.get('/catalogo/demo', limite, (req, res) => {
     const DEMO = require('./demo');
     const L = DEMO.LOJAS.find((x) => x.id === String(req.query.loja || '')) || DEMO.LOJAS[0];
-    const cfgLoja = { id: L.id, nome: L.nome, catalogo: { ordem: req.query.ordem === 'func' ? 'func' : 'tipo', selo: req.query.selo !== '0', semFoto: req.query.semFoto === '1' } };
+    const cfgLoja = { id: L.id, nome: L.nome, catalogo: { ordem: req.query.ordem === 'func' ? 'func' : 'tipo', selo: req.query.selo !== '0', semFoto: req.query.semFoto === '1', acessorios: req.query.acessorios !== '0' } };
     try {
       const dados = chasDemo(L.id), pedido = CAT.lerPedido(req.query);
       if (pedidoDaCliente(req, res, cfgLoja, dados, true, pedido)) return;
-      const ocultos = { loja: L.id, ordem: cfgLoja.catalogo.ordem, selo: cfgLoja.catalogo.selo ? '1' : '0', semFoto: cfgLoja.catalogo.semFoto ? '1' : '0' };
+      const ocultos = { loja: L.id, ordem: cfgLoja.catalogo.ordem, selo: cfgLoja.catalogo.selo ? '1' : '0', semFoto: cfgLoja.catalogo.semFoto ? '1' : '0', acessorios: cfgLoja.catalogo.acessorios ? '1' : '0' };
       enviar(res, html(cfgLoja, dados, null, true, pedido, ocultos), true);
     } catch (e) { res.status(500).type('text/plain; charset=utf-8').send('O catálogo não abriu agora. Tente de novo.'); console.error('[catálogo demo]', C.msgErro(e)); }
   });
@@ -172,12 +173,12 @@ function demo(app) {
   });
 }
 
-/** tela Estoque → Compartilhar catálogo: quem tem a tela Estoque (admin, franqueado e o gerente com ela marcada) */
+/** tela Estoque → Compartilhar catálogo: admin, franqueado e o gerente com a tela Compartilhar catálogo marcada (CAT-15) */
 function registrar(app, { podeTela, podeContabilidade }) {
   const json = require('express').json({ limit: '4kb' });
   const daLoja = (req, res, grava) => {
     if (grava && req.get('X-Painel') !== '1') { res.status(403).json({ erro: 'Pedido inválido.' }); return null; }
-    if (!podeTela(req, 'estoque')) { res.status(403).json({ erro: 'Sem permissão.' }); return null; }
+    if (!podeTela(req, 'catalogo')) { res.status(403).json({ erro: 'Sem permissão.' }); return null; }
     const loja = req.lojas.find((l) => l.id === String(req.query.loja || ''));
     if (!loja) { res.status(400).json({ erro: 'Escolha uma loja.' }); return null; }
     return C.get().lojas.find((l) => l.id === loja.id);
@@ -193,7 +194,7 @@ function registrar(app, { podeTela, podeContabilidade }) {
     const v = CAT.validarCfg(req.body || {}, antes);
     if (v.erro) return res.status(400).json({ erro: v.erro });
     C.alterar((cfg) => { cfg.lojas.find((x) => x.id === l.id).catalogo = v.ok; });
-    C.auditar(req.user, 'alterou as opções do catálogo online', l.id, { loja: l.id, antes: { ordem: antes.ordem, selo: antes.selo, semFoto: antes.semFoto }, depois: { ordem: v.ok.ordem, selo: v.ok.selo, semFoto: v.ok.semFoto } });
+    C.auditar(req.user, 'alterou as opções do catálogo online', l.id, { loja: l.id, antes: { ordem: antes.ordem, selo: antes.selo, semFoto: antes.semFoto, acessorios: antes.acessorios }, depois: { ordem: v.ok.ordem, selo: v.ok.selo, semFoto: v.ok.semFoto, acessorios: v.ok.acessorios } });
     res.json(resposta(req, C.get().lojas.find((x) => x.id === l.id)));
   });
   // link novo: o antigo para de funcionar (só admin e franqueado da loja)

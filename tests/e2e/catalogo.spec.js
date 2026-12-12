@@ -47,6 +47,8 @@ test('CAT-11: "Ler as fichas agora" aparece para o dono e, na apresentação, s�
 test('CAT-12/13: a cliente escolhe os chás, busca por ingrediente sem perder a escolha e envia a lista', async ({ page }) => {
   await page.goto('/catalogo/demo?loja=demo-centro');
   const quero = page.locator('.vista-tipo label.sel:visible');
+  // sem nada escolhido: só o botão geral (o "Enviar" aparece com o 1º chá escolhido)
+  await expect(page.locator('button.env')).toBeHidden();
   // CAT-13: escolher não leva a página de volta ao topo (a caixa escondida fica fixa na tela)
   await quero.nth(6).scrollIntoViewIfNeeded();
   const antes = await page.evaluate(() => scrollY);
@@ -78,7 +80,7 @@ test('CAT-01/02: página pública da apresentação sem preço, sem quantidade e
   expect(r.status()).toBe(200);
   expect(r.headers()['x-robots-tag']).toContain('noindex');
   expect(r.headers()['content-security-policy']).toContain("default-src 'none'");
-  await expect(page.locator('h1')).toHaveText('Nossos chás de hoje');
+  await expect(page.locator('h1')).toHaveText('Nossos chás e acessórios de hoje'); // CAT-14: com acessórios (opção ligada por padrão)
   await expect(page.locator('body')).not.toContainText(/R\$|\bkg\b|\bunidades em estoque\b/);
   const larg = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(larg).toBeLessThanOrEqual(0);

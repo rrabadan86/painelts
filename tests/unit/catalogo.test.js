@@ -1,4 +1,4 @@
-// Catálogo online de chás (CAT-01…12): a conta pura, o link e as rotas com permissão (dados fictícios)
+// Catálogo online de chás (CAT-01…14): a conta pura, o link e as rotas com permissão (dados fictícios)
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const os = require('os');
@@ -38,6 +38,40 @@ const montar = (funcs) => CAT.montar({ estoque: { itens: ITENS }, grupoDe: (c) =
 test('CAT-01: só chá a granel e envasado com estoque; nada de acessório, saco ou zerado', () => {
   const chas = montar();
   assert.deepStrictEqual(chas.map((c) => c.cod).sort(), ['11124', '11125', '50001', '50002']);
+});
+
+test('CAT-14: acessórios do grupo ACESSÓRIOS entram num grupo próprio no fim, com a opção da loja (vem ligada)', () => {
+  const itens = [...ITENS,
+    { cod: '20018', desc: 'MUG FICTÍCIA AZUL', un: 'Un', qtd: 2, tipoProd: null },
+    { cod: '20019', desc: 'BULE FICTÍCIO', un: 'Un', qtd: 6, tipoProd: null },
+    { cod: '20020', desc: 'SACOLA FICTÍCIA', un: 'Un', qtd: 40, tipoProd: null },
+    { cod: '20021', desc: 'INFUSOR ESGOTADO', un: 'Un', qtd: 0, tipoProd: null },
+    { cod: '20022', desc: 'COPO DO TEA ROOM', un: 'Un', qtd: 9, tipoProd: null }];
+  const grupos = { ...GRUPOS, 20018: 'ACESSÓRIOS', 20019: 'ACESSORIOS', 20020: 'ACESSÓRIOS', 20021: 'ACESSÓRIOS', 20022: 'TEA ROOM' };
+  const site = [...SITE, { sku: '20018', produto: 'Mug Fictícia Azul - Tea Shop', url: '/products/mug-azul', imgs: ['https://cdn.shopify.com/m.jpg'] }];
+  const chas = CAT.montar({ estoque: { itens }, grupoDe: CAT.grupoDoMapa(grupos), idx: CAT.indiceSite(site), fichas: FICHAS });
+  const ac = chas.filter((c) => c.acess);
+  assert.deepStrictEqual(ac.map((c) => c.cod).sort(), ['20018', '20019'], 'sem sacola, sem zerado e só do grupo ACESSÓRIOS');
+  const mug = ac.find((c) => c.cod === '20018');
+  assert.strictEqual(mug.tipo, 'Acessórios');
+  assert.strictEqual(mug.nome, 'Mug Fictícia Azul');
+  assert.strictEqual(mug.ultimas, true, '2 unidades ou menos');
+  assert.deepStrictEqual(mug.funcs, [], 'acessório não ganha funcionalidade sozinho');
+  assert.strictEqual(CAT.cfgDe({}).acessorios, true);
+  const cfg = CAT.cfgDe({ catalogo: { semFoto: true } });
+  const pub = CAT.paraPublico(chas, cfg, CAT.FUNCS_PADRAO);
+  const g = CAT.agrupar(pub, CAT.FUNCS_PADRAO);
+  assert.strictEqual(g.tipos[g.tipos.length - 1].nome, 'Acessórios', 'no fim, por tipo');
+  assert.strictEqual(g.funcs[g.funcs.length - 1].nome, 'Acessórios', 'no fim, por funcionalidade (não se mistura com "Outros")');
+  assert.ok(!g.funcs.find((x) => x.nome === 'Outros').chas.some((c) => c.acess));
+  const fora = CAT.paraPublico(chas, CAT.cfgDe({ catalogo: { semFoto: true, acessorios: false } }), CAT.FUNCS_PADRAO);
+  assert.ok(!fora.some((c) => c.acess), 'desligado, nenhum acessório');
+  assert.deepStrictEqual(CAT.validarCfg({ acessorios: false }, CAT.cfgDe({})).ok.acessorios, false);
+  assert.match(CAT.mensagemPedido('L', ['Mug Fictícia Azul', 'Lata Fictícia'], pub), /quero estes produtos:/);
+  assert.match(CAT.mensagemPedido('L', ['Lata Fictícia'], pub), /quero este chá:/);
+  const html = PAG.pagina({ loja: 'L', pub, todos: pub, grupos: g, ordem: 'tipo', whats: '' });
+  assert.match(html, /<h1>Nossos chás e acessórios de hoje<\/h1>/);
+  assert.ok(!/20018|20019/.test(html), 'sem código');
 });
 
 test('CAT-03: selo "Últimas unidades" — granel < 700 g, envasado ≤ 2', () => {
@@ -97,7 +131,7 @@ test('CAT-05: a marcação da equipe vale mais que a do site', () => {
 test('CAT-02: a página pública recebe só nome, tipo, funcionalidades, foto, selo e ficha (nunca código, quantidade, custo)', () => {
   const pub = CAT.paraPublico(montar(), CAT.cfgDe({}), CAT.FUNCS_PADRAO);
   assert.strictEqual(pub.length, 3, 'sem foto fica de fora por padrão');
-  for (const p of pub) assert.deepStrictEqual(Object.keys(p).sort(), ['ficha', 'foto', 'funcs', 'nome', 'tipo', 'ultimas']);
+  for (const p of pub) assert.deepStrictEqual(Object.keys(p).sort(), ['acess', 'ficha', 'foto', 'funcs', 'nome', 'tipo', 'ultimas']);
   assert.strictEqual(CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO).length, 4);
   assert.ok(CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { selo: false } }), CAT.FUNCS_PADRAO).every((p) => p.ultimas === false));
   const html = PAG.pagina({ loja: 'Loja Fictícia', em: new Date().toISOString(), pub, grupos: CAT.agrupar(pub, CAT.FUNCS_PADRAO), ordem: 'tipo', whats: '5562999990000' });
@@ -157,11 +191,11 @@ before(async () => {
   const u = (perfil, extra) => ({ senha, perfil, lojas: ['l1'], ativo: true, ...extra });
   fs.writeFileSync(CONFIG_FILE, JSON.stringify({
     lojas: [{ id: 'l1', nome: 'Loja 1', whatsapp: '5562999990000' }, { id: 'l2', nome: 'Loja 2' }],
-    usuarios: { dono: u('franqueado'), ger_est: u('gerente', { telas: ['estoque'], telasV: 8 }), ger_sem: u('gerente', { telas: ['resumo'], telasV: 8 }), vend: u('vendedor', { vendedor: 'ANA' }) },
+    usuarios: { dono: u('franqueado'), ger_est: u('gerente', { telas: ['estoque'], telasV: 8 }), ger_sem: u('gerente', { telas: ['resumo'], telasV: 8 }), ger_cat: u('gerente', { telas: ['catalogo'], telasV: 9 }), ger_so_est: u('gerente', { telas: ['estoque'], telasV: 9 }), vend: u('vendedor', { vendedor: 'ANA' }) },
   }));
   srv = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '../..'), env: { ...process.env, PORT: String(PORTA), DATA_DIR: tmp, CONFIG_FILE, SESSION_SECRET: 'teste-catalogo', NODE_ENV: 'test' }, stdio: ['ignore', 'ignore', 'pipe'] });
   await require('./_subir')(srv, BASE);
-  for (const nome of ['dono', 'ger_est', 'ger_sem', 'vend']) {
+  for (const nome of ['dono', 'ger_est', 'ger_sem', 'ger_cat', 'ger_so_est', 'vend']) {
     const r = await fetch(BASE + '/login', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `usuario=${nome}&senha=senha-teste-123` });
     cookies[nome] = (r.headers.get('set-cookie') || '').split(';')[0];
   }
@@ -172,12 +206,16 @@ after(async () => {
 });
 const pedir = (nome, url, opt = {}) => fetch(BASE + url, { ...opt, headers: { Cookie: cookies[nome] || '', 'Content-Type': 'application/json', ...(opt.headers || {}) } });
 
-test('CAT-06: a tela é de quem tem Estoque (franqueado e gerente com a tela); vendedora e gerente sem a tela, não', async () => {
+test('CAT-06/15: a tela é do franqueado e do gerente com Compartilhar catálogo; vendedora e gerente sem a tela, não', async () => {
   assert.strictEqual((await pedir('dono', '/api/catalogo?loja=l1')).status, 200);
   assert.strictEqual((await pedir('ger_est', '/api/catalogo?loja=l1')).status, 200);
   assert.strictEqual((await pedir('ger_sem', '/api/catalogo?loja=l1')).status, 403);
   assert.strictEqual((await pedir('vend', '/api/catalogo?loja=l1')).status, 403);
   assert.strictEqual((await pedir('dono', '/api/catalogo?loja=l2')).status, 400, 'loja de outro franqueado');
+  // CAT-15: tela própria — o gerente com só "Compartilhar catálogo" entra; com só o Estoque (já na lista nova), não;
+  // quem já tinha o Estoque antes ganhou a tela na mudança (ger_est, telasV 8)
+  assert.strictEqual((await pedir('ger_cat', '/api/catalogo?loja=l1')).status, 200);
+  assert.strictEqual((await pedir('ger_so_est', '/api/catalogo?loja=l1')).status, 403);
   const d = await (await pedir('dono', '/api/catalogo?loja=l1')).json();
   assert.match(d.link, /^\/catalogo\/[A-Za-z0-9_-]{24}$/);
   assert.strictEqual(d.podeLink, true);

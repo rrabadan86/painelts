@@ -111,7 +111,7 @@ test('PERFIL-TELA-04: gerente com a tela Estoque — vê o custo no Estoque e no
   expect(ps.filter((p) => !ok.has(p)), 'telas fora da regra').toEqual([]);
   expect(await abrirPagina(page, 'estoque')).toBe('estoque');
   await expect(page.locator('main .heroi-col', { hasText: /estoque a custo/i }).first()).toBeVisible({ timeout: 30000 });
-  for (const p of ['pedido', 'notas', 'rentab', 'dre', 'config']) expect(await abrirPagina(page, p), `#${p} abriu sem estar liberada`).not.toBe(p);
+  for (const p of ['pedido', 'notas', 'rentab', 'dre', 'config', 'catalogo']) expect(await abrirPagina(page, p), `#${p} abriu sem estar liberada`).not.toBe(p); // CAT-15: catálogo é tela própria
   expect(erros).toEqual([]);
 });
 
