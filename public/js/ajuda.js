@@ -258,7 +258,7 @@
       ['Resposta', 'Quem faz o pedido decide; a resposta aparece aqui.'],
       ['⏳ clientes esperando', 'Quantos clientes da Lista de espera aguardam o produto. A estrela de quem é "Lista de espera" veio de um pedido anotado com "Pedir no próximo pedido".'],
     ], []],
-    ['catalogo', 'Estoque', 'Compartilhar catálogo', 'Um link fixo para mandar às clientes com os chás que a loja tem agora: foto, para que serve e a ficha do site, sem preço e sem quantidade.', 'Admin, franqueado e gerente com a tela Estoque', [
+    ['catalogo', 'Estoque', 'Compartilhar catálogo', 'Um link fixo para mandar às clientes com os chás que a loja tem agora: foto, para que serve e a ficha do site, sem preço e sem quantidade.', 'Admin, franqueado e gerente com a tela Compartilhar catálogo (Configurações → Usuários)', [
       ['No catálogo agora', 'Chás a granel e envasados com estoque livre (saldo − reservado para encomenda) e com foto no site (ou todos, com "Produtos sem foto" ligado). Atualiza sozinho a cada planilha de estoque.'],
       ['Últimas unidades', 'Selo na foto: chá a granel com menos de 700 g, envasado com 2 unidades ou menos. A cliente nunca vê a quantidade.'],
       ['Com ficha do site', 'Chás com a descrição, os benefícios, os ingredientes e o modo de preparo lidos da página do site (uma vez por semana).'],

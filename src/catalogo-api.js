@@ -173,12 +173,12 @@ function demo(app) {
   });
 }
 
-/** tela Estoque → Compartilhar catálogo: quem tem a tela Estoque (admin, franqueado e o gerente com ela marcada) */
+/** tela Estoque → Compartilhar catálogo: admin, franqueado e o gerente com a tela Compartilhar catálogo marcada (CAT-15) */
 function registrar(app, { podeTela, podeContabilidade }) {
   const json = require('express').json({ limit: '4kb' });
   const daLoja = (req, res, grava) => {
     if (grava && req.get('X-Painel') !== '1') { res.status(403).json({ erro: 'Pedido inválido.' }); return null; }
-    if (!podeTela(req, 'estoque')) { res.status(403).json({ erro: 'Sem permissão.' }); return null; }
+    if (!podeTela(req, 'catalogo')) { res.status(403).json({ erro: 'Sem permissão.' }); return null; }
     const loja = req.lojas.find((l) => l.id === String(req.query.loja || ''));
     if (!loja) { res.status(400).json({ erro: 'Escolha uma loja.' }); return null; }
     return C.get().lojas.find((l) => l.id === loja.id);

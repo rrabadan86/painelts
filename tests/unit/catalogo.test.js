@@ -191,11 +191,11 @@ before(async () => {
   const u = (perfil, extra) => ({ senha, perfil, lojas: ['l1'], ativo: true, ...extra });
   fs.writeFileSync(CONFIG_FILE, JSON.stringify({
     lojas: [{ id: 'l1', nome: 'Loja 1', whatsapp: '5562999990000' }, { id: 'l2', nome: 'Loja 2' }],
-    usuarios: { dono: u('franqueado'), ger_est: u('gerente', { telas: ['estoque'], telasV: 8 }), ger_sem: u('gerente', { telas: ['resumo'], telasV: 8 }), vend: u('vendedor', { vendedor: 'ANA' }) },
+    usuarios: { dono: u('franqueado'), ger_est: u('gerente', { telas: ['estoque'], telasV: 8 }), ger_sem: u('gerente', { telas: ['resumo'], telasV: 8 }), ger_cat: u('gerente', { telas: ['catalogo'], telasV: 9 }), ger_so_est: u('gerente', { telas: ['estoque'], telasV: 9 }), vend: u('vendedor', { vendedor: 'ANA' }) },
   }));
   srv = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '../..'), env: { ...process.env, PORT: String(PORTA), DATA_DIR: tmp, CONFIG_FILE, SESSION_SECRET: 'teste-catalogo', NODE_ENV: 'test' }, stdio: ['ignore', 'ignore', 'pipe'] });
   await require('./_subir')(srv, BASE);
-  for (const nome of ['dono', 'ger_est', 'ger_sem', 'vend']) {
+  for (const nome of ['dono', 'ger_est', 'ger_sem', 'ger_cat', 'ger_so_est', 'vend']) {
     const r = await fetch(BASE + '/login', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `usuario=${nome}&senha=senha-teste-123` });
     cookies[nome] = (r.headers.get('set-cookie') || '').split(';')[0];
   }
@@ -206,12 +206,16 @@ after(async () => {
 });
 const pedir = (nome, url, opt = {}) => fetch(BASE + url, { ...opt, headers: { Cookie: cookies[nome] || '', 'Content-Type': 'application/json', ...(opt.headers || {}) } });
 
-test('CAT-06: a tela é de quem tem Estoque (franqueado e gerente com a tela); vendedora e gerente sem a tela, não', async () => {
+test('CAT-06/15: a tela é do franqueado e do gerente com Compartilhar catálogo; vendedora e gerente sem a tela, não', async () => {
   assert.strictEqual((await pedir('dono', '/api/catalogo?loja=l1')).status, 200);
   assert.strictEqual((await pedir('ger_est', '/api/catalogo?loja=l1')).status, 200);
   assert.strictEqual((await pedir('ger_sem', '/api/catalogo?loja=l1')).status, 403);
   assert.strictEqual((await pedir('vend', '/api/catalogo?loja=l1')).status, 403);
   assert.strictEqual((await pedir('dono', '/api/catalogo?loja=l2')).status, 400, 'loja de outro franqueado');
+  // CAT-15: tela própria — o gerente com só "Compartilhar catálogo" entra; com só o Estoque (já na lista nova), não;
+  // quem já tinha o Estoque antes ganhou a tela na mudança (ger_est, telasV 8)
+  assert.strictEqual((await pedir('ger_cat', '/api/catalogo?loja=l1')).status, 200);
+  assert.strictEqual((await pedir('ger_so_est', '/api/catalogo?loja=l1')).status, 403);
   const d = await (await pedir('dono', '/api/catalogo?loja=l1')).json();
   assert.match(d.link, /^\/catalogo\/[A-Za-z0-9_-]{24}$/);
   assert.strictEqual(d.podeLink, true);

@@ -767,15 +767,13 @@
     if (['admin', 'franqueado'].includes(eu.perfil) && eu.pode?.conversas !== false && PAGES.includes('campanhas')) PAGES.splice(PAGES.indexOf('campanhas') + 1, 0, 'conversas');
     // Estoque e Margem: admin e franqueado veem tudo; gerente só as telas liberadas em Configurações → Usuários
     // Produtos (Rentabilidade, Preços, Site), Estoque (Estoque, Pedido, Notas fiscais) e Resultado
-    const EST = ['rentab', 'precos', 'site', 'estoque', 'validade', 'pedido', 'notas', 'inventario', 'dre'];
+    const EST = ['rentab', 'precos', 'site', 'estoque', 'validade', 'pedido', 'notas', 'inventario', 'catalogo', 'dre'];
     const grupoEst = eu.pode?.configurar ? EST : EST.filter((p) => (eu.telas || []).includes(p));
     if (eu.perfil === 'vendedor' && !grupoEst.includes('inventario')) grupoEst.push('inventario'); // a vendedora conta o estoque
     if (eu.perfil === 'vendedor' && !grupoEst.includes('validade')) grupoEst.unshift('validade'); // e acompanha a validade dos lotes
     // ⭐ sugestões para o pedido: vendedora sempre; gerente só com a tela marcada (sem escolha = padrão, que inclui)
     const veSug = eu.perfil !== 'gerente' || !Array.isArray(eu.telas) || eu.telas.includes('sugestoes');
     if (veSug && !grupoEst.includes('sugestoes')) grupoEst.push('sugestoes');
-    // catálogo online de chás (CAT-06): vem com a tela Estoque (o servidor confere podeTela 'estoque')
-    if (grupoEst.includes('estoque') && !grupoEst.includes('catalogo')) grupoEst.push('catalogo');
     TS.telasEstoque = grupoEst;
     PAGES = [...PAGES.filter((p) => !grupoEst.includes(p)), ...grupoEst, ...(grupoEst.includes('notas') ? ['nfsaida', 'creditos'] : [])];
     // checklist de abertura e fechamento: todo mundo da loja
