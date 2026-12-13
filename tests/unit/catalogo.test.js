@@ -410,7 +410,8 @@ test('CAT-18: a aba mostra preço só no EG (preço de venda), chás marcados se
   assert.match(html, /id="v-eg"[^>]*checked/);
   assert.match(html, /Xícara R\$\s?14,00 · Take away R\$\s?12,00/);
   assert.match(html, /Pão de Queijo[\s\S]*R\$\s?9,00/);
-  const fora = html.replace(/<div class="vista vista-eg"[\s\S]*$/, '');
+  // a janela do chá do EG (CAT-19, fora do <main>) também é do Espaço Gourmet
+  const fora = html.replace(/<div class="vista vista-eg"[\s\S]*$/, '').replace(/<div class="pop-bg"[\s\S]*?<\/div><\/div>/g, '');
   assert.ok(!/R\$/.test(fora), 'preço só dentro da aba do Espaço Gourmet');
   const semEg = PAG.pagina({ loja: 'L', pub: pubCat, todos: pubCat, grupos: CAT.agrupar(pubCat), ordem: 'tipo', whats: '' });
   assert.ok(!/id="v-eg"|vista-eg"|R\$/.test(semEg), 'aba desligada ou vazia: nada do EG');
@@ -457,4 +458,31 @@ test('CAT-18: complemento (Adicional de Leite) sai da lista e aparece dentro de 
   // só complemento disponível, sem chá: a aba não aparece
   const soComp = EG.paraPublico(EG.resolver({ xicara: null, take: null, escolheu: false, disp: { 9008: true }, secao: {}, chas: [] }, it), [], CAT.cfgDe({}), CAT.FUNCS_PADRAO);
   assert.ok(EG.vazio(soComp));
+});
+
+test('CAT-19: janela do chá do Espaço Gourmet — servir e complementos entram na mensagem, conferidos contra a aba', () => {
+  const it = EG.itensEg(TAB_EG);
+  const r = EG.resolver({ xicara: null, take: null, escolheu: false, disp: { 9003: true, 9008: true }, secao: {}, chas: ['11126'] }, it);
+  const base = { estoque: { itens: ITENS }, grupoDe: (c) => GRUPOS[c] || '', idx: CAT.indiceSite(SITE), fichas: FICHAS, funcs: CAT.lerFuncs('l2') };
+  const pub = EG.paraPublico(r, CAT.todosChas({ ...base, so: r.chas }), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  const cha = EG.nomesPedido(pub)[0];
+  assert.match(cha, /\(Espaço Gourmet\)$/);
+  const ped = CAT.lerPedido({ c: [cha, 'Pão de Queijo'], o0: `${cha}|t`, o: [`${cha}|+Adicional de Leite`, `${cha}|+Inventado`, 'Outro chá (Espaço Gourmet)|x'], p: cha, acao: 'enviar' });
+  assert.deepStrictEqual(ped.prontos, [cha]);
+  const det = EG.detalhePedido(pub, ped.ops);
+  assert.deepStrictEqual([...det], [[cha, 'take away, com Adicional de Leite']], 'complemento inventado e chá fora da aba não entram');
+  const pubCat = CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  const msg = CAT.mensagemPedido('Loja X', ped.sel, pubCat, EG.nomesPedido(pub), det);
+  assert.match(msg, /• .+ \(Espaço Gourmet\) — take away, com Adicional de Leite\n• Pão de Queijo$/);
+  assert.ok(!/R\$/.test(msg), 'nunca preço na mensagem');
+  assert.strictEqual(EG.detalhePedido(pub, [`${cha}|x`, `${cha}|+Adicional de Leite`, `${cha}|+Adicional de Leite`]).get(cha), 'na xícara, com Adicional de Leite');
+  // a página: janela com servir e complementos, submenu fixo com as partes que existem
+  const html = PAG.pagina({ loja: 'L', pub: pubCat, todos: pubCat, grupos: CAT.agrupar(pubCat), ordem: 'eg', whats: '5562999990000', eg: pub, egTodo: pub, egNomes: EG.nomesPedido(pub), ops: ped.ops, prontos: [] });
+  assert.ok(!/<script/i.test(html), 'continua sem JavaScript');
+  assert.match(html, /class="pop-bg" id="p(s\d+)"[\s\S]*Na xícara[\s\S]*Take away[\s\S]*Adicional de Leite[\s\S]*class="pronto" for="ok\1"/);
+  assert.match(html, /value="[^"]+\|t" checked/, 'a escolha volta marcada depois da busca');
+  assert.match(html, /<nav class="egnav"[^>]*><a href="#e-chas">Chás servidos<span>1<\/span><\/a><a href="#e0">Para comer<span>1<\/span><\/a><\/nav>/);
+  assert.match(html, /#(s\d+):checked~#ok\1:not\(:checked\)~#p\1\{display:flex\}/);
+  const semWhats = PAG.pagina({ loja: 'L', pub: pubCat, todos: pubCat, grupos: CAT.agrupar(pubCat), ordem: 'eg', whats: '', eg: pub, egTodo: pub, egNomes: [] });
+  assert.ok(!/class="pop-bg"/.test(semWhats), 'sem WhatsApp da loja não há lista, nem janela');
 });

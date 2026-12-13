@@ -32,7 +32,10 @@ function cartao(c, ctx) {
     + (c.eg && ctx.eg && ctx.eg.comps && ctx.eg.comps.length ? `<span class="pr-comp">${ctx.eg.comps.map((i) => `+ ${esc(i.nome)} ${brl(i.preco)}`).join(' · ')}</span>` : '');
   // "＋ Quero" é um rótulo da caixinha única do chá, que fica no começo do formulário (assim o chá que aparece nas
   // duas vistas e em várias funcionalidades é uma escolha só, e continua escolhido durante a busca)
-  const sel = id ? `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>` : '';
+  // CAT-19: o chá do Espaço Gourmet com opções abre a janela "Como você quer?"; escolhido, o botão reabre a janela
+  const sel = !id ? '' : c.eg && ctx.pops && ctx.pops.has(chave)
+    ? `<label class="sel sel-q" for="${id}"><span class="s1">＋ Quero</span></label><label class="sel sel-m" for="ok${id}">✓ Escolhido · mudar</label>`
+    : `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>`;
   // CAT-17: uma linha por produto (foto pequena, nome, selo e funcionalidades; tocar abre a ficha) e o "＋ Quero" ao lado
   return `<div class="cha-w"><details class="cha"><summary><span class="foto">${foto}</span>`
     + `<span class="info"><b class="nome">${esc(c.nome)}</b>${c.ultimas ? '<span class="selo">Últimas unidades</span>' : ''}${etqs}${pr}</span></summary>`
@@ -117,6 +120,27 @@ h1{margin:4px 0 2px;font-size:20px;line-height:1.2;font-weight:650}
 .item-eg .pr{font-size:13px;color:var(--apoio)}
 .pr-eg{font-size:12.5px;font-weight:600;color:var(--cab)}
 .pr-comp{font-size:12.5px;color:var(--apoio)}
+.egnav{display:none;gap:8px}
+#v-eg:checked~.topo .egnav{display:flex}
+.egnav a{flex:1 1 0;min-width:0;min-height:38px;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;border-radius:999px;background:var(--branco);border:1px solid var(--linha);color:var(--tinta);text-decoration:none;font-size:13.5px;font-weight:600;white-space:nowrap}
+.egnav a span{font-weight:500;color:var(--apoio);font-size:12.5px}
+.egnav a:active{background:var(--seg)}
+.vista-eg .grupo{scroll-margin-top:150px}
+.ok-in{position:fixed;top:0;left:0;opacity:0;width:1px;height:1px;pointer-events:none}
+.sel.sel-m{display:none;background:var(--cab);border-color:var(--cab);color:#fff}
+.pop-bg{display:none;position:fixed;inset:0;z-index:30;align-items:flex-end;justify-content:center}
+.pop-fora{position:absolute;inset:0;background:rgba(20,30,25,.45);cursor:pointer}
+.pop{position:relative;width:100%;max-width:520px;max-height:88vh;overflow-y:auto;background:var(--branco);border-radius:18px 18px 0 0;padding:18px 18px 16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 -6px 24px rgba(0,0,0,.15)}
+.pop h3{margin:0;font-size:18px;line-height:1.25}
+.pop .sub{margin:-4px 0 0;font-size:13px;color:var(--apoio)}
+.pop .rot{font-size:13px;font-weight:650;color:var(--cab);margin-top:4px}
+.pop .op{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border:1px solid var(--linha);border-radius:12px;font-size:15px;cursor:pointer}
+.pop .op:has(input:checked){border-color:var(--cab);background:#eef4f0}
+.pop .op input{width:20px;height:20px;margin:0;accent-color:var(--cab);flex:none}
+.pop .op b{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.pop .op span{color:var(--apoio);font-size:14px;white-space:nowrap}
+.pop .pronto{margin-top:4px;min-height:48px;border-radius:12px;background:var(--cab);color:#fff;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.pop .tirar{align-self:center;padding:6px;font-size:14px;color:var(--apoio);text-decoration:underline;cursor:pointer}
 #v-func:checked~.org .at-func{display:block}
 #v-func:checked~main .vista-func{display:flex}
 #v-func:checked~.org .at-tipo,#v-func:checked~main .vista-tipo{display:none}
@@ -178,6 +202,35 @@ button.bt{border:0;width:100%;font:inherit;font-weight:600;cursor:pointer}
 `;
 
 /**
+ * CAT-19 (mockup aprovado pelo dono em 13/12/2026): a janela de cada chá do Espaço Gourmet, sem JavaScript. Ao marcar
+ * "＋ Quero" (#sN) ela aparece enquanto a caixa "Pronto" (#okN) está desmarcada; "Pronto" marca a caixa e fecha;
+ * "Tirar este chá da lista" desmarca o chá. Servir (xícara ou take away, um só) e complementos (quantos quiser) vão no
+ * formulário como "o" ("<chá>|x", "<chá>|t", "<chá>|+<complemento>") e entram na mensagem (EG.detalhePedido).
+ */
+function janelas(pops, eg, ops, prontos) {
+  return [...pops].map(([nome, id], k) => {
+    const cha = nome.replace(/ \(Espaço Gourmet\)$/, '');
+    const marcado = (v) => ops.has(`${nome}|${v}`);
+    const algum = [...ops].some((o) => o.startsWith(nome + '|'));
+    const servir = [eg.xicara ? ['x', 'Na xícara', eg.xicara] : null, eg.take ? ['t', 'Take away', eg.take] : null].filter(Boolean);
+    const padrao = algum ? null : (servir[0] || [])[0];
+    const op = (tipo, nm, v, rot, pr) => `<label class="op"><input type="${tipo}" name="${nm}" value="${esc(nome + '|' + v)}"${marcado(v) || v === padrao ? ' checked' : ''}><b>${esc(rot)}</b><span>${pr}</span></label>`;
+    return `<input class="ok-in" type="checkbox" name="p" id="ok${id}" value="${esc(nome)}" aria-label="Pronto: ${esc(cha)}"${prontos.has(nome) ? ' checked' : ''}>`
+      + `<div class="pop-bg" id="p${id}" role="dialog" aria-label="${esc(cha)}: como você quer?"><label class="pop-fora" for="ok${id}" aria-hidden="true"></label><div class="pop">`
+      + `<h3>${esc(cha)}</h3><p class="sub">Como você quer? Marque e toque em Pronto.</p>`
+      + (servir.length ? `<div class="rot">Servir</div>${servir.map(([v, rot, pr]) => op('radio', 'o' + k, v, rot, brl(pr))).join('')}` : '')
+      + ((eg.comps || []).length ? `<div class="rot">Complementos</div>${eg.comps.map((i) => op('checkbox', 'o', '+' + i.nome, i.nome, '+ ' + brl(i.preco))).join('')}` : '')
+      + `<label class="pronto" for="ok${id}">Pronto</label><label class="tirar" for="${id}">Tirar este chá da lista</label></div></div>`;
+  }).join('');
+}
+/** CAT-19: submenu fixo da aba do Espaço Gourmet (Chás servidos · Bebidas · Para comer), só com as partes que existem */
+function navEg(eg) {
+  if (!eg) return '';
+  const partes = [eg.chas.length ? ['e-chas', 'Chás servidos', eg.chas.length] : null, ...eg.secoes.map((g, i) => [`e${i}`, g.nome, g.itens.length])].filter(Boolean);
+  return partes.length > 1 ? `<nav class="egnav" aria-label="Partes do Espaço Gourmet">${partes.map(([h, n, q]) => `<a href="#${h}">${esc(n)}<span>${q}</span></a>`).join('')}</nav>` : '';
+}
+
+/**
  * a página inteira. d: { loja, logo (url ou null), em (ISO do estoque), pub (os chás que aparecem, já com a busca), todos (todos
  * os chás do catálogo: a caixinha de cada um), grupos (agrupar de pub), ordem, whats, demo, q (busca), sel ([nomes escolhidos]),
  * ocultos ({ nome: valor } que a busca precisa manter, ex.: os da apresentação) }
@@ -188,7 +241,10 @@ function pagina(d) {
   const todos = d.todos || d.pub, sel = new Set(d.sel || []), q = d.q || '';
   const nomes = [...new Set([...todos.map((c) => c.nome), ...(d.egNomes || [])])];
   const ids = d.whats ? new Map(nomes.map((n, i) => [n, 's' + i])) : null;
-  const ctx = { whats: d.whats, demo: !!d.demo, loja: d.loja, ids, eg: d.eg };
+  const egT = d.egTodo || d.eg;
+  const comOpcoes = !!(ids && egT && (egT.xicara || egT.take || (egT.comps || []).length));
+  const pops = comOpcoes ? new Map(egT.chas.map((c) => `${c.nome} (Espaço Gourmet)`).filter((n) => ids.has(n)).map((n) => [n, ids.get(n)])) : null;
+  const ctx = { whats: d.whats, demo: !!d.demo, loja: d.loja, ids, eg: d.eg, pops };
   const total = d.pub.length, func = d.ordem === 'func', eg = d.eg || null, naEg = !!eg && d.ordem === 'eg';
   const atual = quando(d.em);
   const titulo = todos.some((c) => c.acess) ? 'Nossos chás e acessórios de hoje' : 'Nossos chás de hoje';
@@ -198,7 +254,10 @@ function pagina(d) {
     + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s1`).join(',') + '{display:none}'
     + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s2`).join(',') + '{display:inline}'
     + [...ids.values()].map((id) => `#${id}:checked~.rod [for=${id}]`).join(',') + '{display:inline-flex}'
-    + '.sel-in:checked~.rod .esc,.sel-in:checked~.rod .env{display:flex}.sel-in:checked~.rod .geral,.sel-in:checked~.rod p{display:none}' : '';
+    + '.sel-in:checked~.rod .esc,.sel-in:checked~.rod .env{display:flex}.sel-in:checked~.rod .geral,.sel-in:checked~.rod p{display:none}'
+    + (pops && pops.size ? [...pops.values()].map((id) => `#${id}:checked~#ok${id}:not(:checked)~#p${id}`).join(',') + '{display:flex}'
+      + [...pops.values()].map((id) => `#${id}:checked~main .sel-q[for=${id}]`).join(',') + '{display:none}'
+      + [...pops.values()].map((id) => `#${id}:checked~main .sel-m[for=ok${id}]`).join(',') + '{display:flex}' : '') : '';
   const nada = q ? `<p class="vazio">Nenhum chá com "${esc(q)}" agora. <button class="lk" type="submit" name="limpar" value="1">Ver todos os chás</button></p>`
     : '<p class="vazio">Estamos repondo os chás. Fale com a loja pelo WhatsApp para saber o que chega.</p>';
   const corpo = (total
@@ -214,10 +273,10 @@ function pagina(d) {
     + `<form method="get" action="${esc(d.acao || '')}">${ocultos}`
     + `<input class="v-in" type="radio" name="v" value="tipo" id="v-tipo" aria-label="Por tipo"${func || naEg ? '' : ' checked'}><input class="v-in" type="radio" name="v" value="func" id="v-func" aria-label="Por funcionalidade"${func ? ' checked' : ''}>`
     + (eg ? `<input class="v-in" type="radio" name="v" value="eg" id="v-eg" aria-label="Espaço Gourmet"${naEg ? ' checked' : ''}>` : '')
-    + caixas
+    + caixas + (pops && pops.size ? janelas(pops, egT, new Set(d.ops || []), new Set(d.prontos || [])) : '')
     + `<header class="cab"><div class="marca">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ''}<span>${esc(d.loja)}</span></div>`
     + `<h1>${titulo}</h1><p>Só o que temos em estoque agora.${atual ? ` Atualizado em ${atual}.` : ''}</p></header>`
-    + `<div class="topo"><div class="busca"><input type="search" name="q" value="${esc(q)}" maxlength="60" placeholder="Buscar por nome ou ingrediente (ex.: camomila)" aria-label="Buscar por nome ou ingrediente"><button class="bt-b" type="submit">Buscar</button></div>`
+    + `<div class="topo"><div class="busca"><input type="search" name="q" value="${esc(q)}" maxlength="60" placeholder="Buscar por nome ou ingrediente (ex.: camomila)" aria-label="Buscar por nome ou ingrediente"><button class="bt-b" type="submit">Buscar</button></div>${navEg(eg)}`
     + (q ? `<p class="res">${total} ${total === 1 ? 'chá' : 'chás'} com "${esc(q)}" · <button class="lk" type="submit" name="limpar" value="1">limpar a busca</button></p>` : '')
     + `</div><nav class="org" aria-label="Organizar os produtos">`
     + (total || eg ? `<div class="seg${eg ? ' seg3' : ''}"><label for="v-tipo">Por tipo</label><label for="v-func">Por funcionalidade</label>${eg ? '<label for="v-eg">☕ Espaço Gourmet</label>' : ''}</div>` : '')

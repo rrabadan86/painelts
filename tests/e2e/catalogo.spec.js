@@ -172,6 +172,37 @@ test('CAT-18: a aba ☕ Espaço Gourmet da página mostra os chás com o preço 
   await expect(eg.locator('.pr-comp').first()).toContainText(/\+ Adicional de Leite R\$\s?3,90/);
   await expect(eg.locator('.item-eg', { hasText: 'Adicional de' })).toHaveCount(0);
   await eg.locator('label.sel').first().click();
+  await page.locator('.pop-bg:visible .pronto').click(); // CAT-19: a janela "Como você quer?"
   await page.locator('button.env').click();
   await expect(page.locator('pre')).toContainText('(Espaço Gourmet)');
+});
+
+test('CAT-19: chá do Espaço Gourmet abre "Como você quer?" (servir e complementos) e o submenu fixo leva às partes', async ({ page }) => {
+  await page.goto('/catalogo/demo?loja=demo-centro');
+  await expect(page.locator('.egnav')).toBeHidden();
+  await page.locator('label[for=v-eg]').click();
+  const nav = page.locator('.egnav');
+  await expect(nav).toBeVisible();
+  await expect(nav.locator('a')).toHaveText([/Chás servidos\s*\d+/, /Bebidas\s*\d+/, /Para comer\s*\d+/]);
+  const eg = page.locator('.vista-eg');
+  await eg.locator('.sel-q').first().click();
+  const pop = page.locator('.pop-bg:visible');
+  await expect(pop).toHaveCount(1);
+  await expect(pop.locator('.op', { hasText: 'Na xícara' }).locator('input')).toBeChecked();
+  await pop.locator('.op', { hasText: 'Take away' }).click();
+  await pop.locator('.op', { hasText: 'Adicional de Leite' }).click();
+  await pop.locator('.pronto').click();
+  await expect(page.locator('.pop-bg:visible')).toHaveCount(0);
+  // escolhido: o botão reabre a janela para mudar
+  await expect(eg.locator('.sel-m:visible')).toHaveCount(1);
+  await eg.locator('.sel-m:visible').click();
+  await expect(page.locator('.pop-bg:visible')).toHaveCount(1);
+  await page.locator('.pop-bg:visible .pronto').click();
+  // o submenu continua à vista ao rolar e leva à parte
+  await nav.locator('a', { hasText: 'Bebidas' }).click();
+  await expect(nav).toBeInViewport();
+  await expect(page.locator('#e0 h2')).toBeInViewport();
+  await page.locator('button.env').click();
+  await expect(page.locator('pre')).toContainText(/\(Espaço Gourmet\) — take away, com Adicional de Leite/);
+  await expect(page.locator('pre')).not.toContainText('R$');
 });
