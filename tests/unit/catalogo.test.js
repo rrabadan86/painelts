@@ -1,4 +1,4 @@
-// Catálogo online de chás (CAT-01…14): a conta pura, o link e as rotas com permissão (dados fictícios)
+// Catálogo online de chás (CAT-01…18): a conta pura, o link e as rotas com permissão (dados fictícios)
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const os = require('os');
@@ -336,4 +336,98 @@ test('CAT-10: apresentação — página e tela com chás fictícios, sem login'
   const d = await (await fetch(BASE + '/api/demo/catalogo?loja=demo-centro')).json();
   assert.ok(d.chas.length > 10 && d.demo === true);
   assert.ok(d.chas.every((c) => !('qtd' in c) && !('custo' in c)));
+});
+
+// ---------- Espaço Gourmet (CAT-18) ----------
+const EG = require('../../src/catalogo-eg');
+const TAB_EG = { itens: [
+  { cod: '9001', desc: 'CHA NA XICARA', grupo: 'ESPAÇO GOURMET (Xícara EG)', preco: 14 },
+  { cod: '9002', desc: 'CHA TAKE AWAY 400ML', grupo: 'ESPAÇO GOURMET (Take Aways)', preco: 12 },
+  { cod: '9003', desc: 'PÃO DE QUEIJO', grupo: 'ESPAÇO GOURMET', preco: 9 },
+  { cod: '9004', desc: 'CHAI LATTE', grupo: 'ESPAÇO GOURMET (Take Aways)', preco: 18.5 },
+  { cod: '9005', desc: 'TAXA DE SERVICO', grupo: 'ESPAÇO GOURMET', preco: 3 },
+  { cod: '9006', desc: 'BULE PARA 2 PESSOAS', grupo: 'TEA ROOM (BULE PARA 2 PESSOAS)', preco: 32 },
+  { cod: '9007', desc: 'BOLO DE CHÁ VERDE', grupo: 'TEA ROOM', preco: 11 },
+  { cod: '11124', desc: 'CHÁ FICTÍCIO DA MANHÃ', grupo: 'CHÁ VERDE AROMATIZADO', preco: 40 },
+] };
+
+test('CAT-18: itens do EG pelo grupo do cadastro (ESPAÇO GOURMET / TEA ROOM), sem taxa; xícara e take away sugeridos pelo nome', () => {
+  const it = EG.itensEg(TAB_EG);
+  assert.deepStrictEqual(it.map((i) => i.cod).sort(), ['9001', '9002', '9003', '9004', '9006', '9007']);
+  const r = EG.resolver(EG.ler('l1'), it);
+  assert.strictEqual(r.xicara, '9001'); assert.strictEqual(r.take, '9002');
+  assert.strictEqual(r.precoXicara, 14); assert.strictEqual(r.precoTake, 12);
+  assert.ok(!r.itens.some((i) => i.cod === '9001' || i.cod === '9002'), 'xícara e take away não viram item');
+  assert.ok(r.itens.every((i) => i.disp === false), 'item novo começa fora (decisão do dono)');
+  const sec = Object.fromEntries(r.itens.map((i) => [i.cod, i.secao]));
+  assert.deepStrictEqual(sec, { 9003: 'com', 9004: 'beb', 9006: 'beb', 9007: 'com' }, '"Aparece em" adivinhado pelo nome (bolo de chá é de comer)');
+});
+
+test('CAT-18: alterar — uma mudança por vez, só itens do cadastro e chás da loja', () => {
+  const it = EG.itensEg(TAB_EG), chas = new Set(['11124', '11125']);
+  assert.throws(() => EG.alterar('l1', { disp: { cod: '9999', on: true } }, it, chas), /não encontrado/);
+  assert.throws(() => EG.alterar('l1', { disp: { cod: '9005', on: true } }, it, chas), /não encontrado/, 'taxa não é item');
+  assert.throws(() => EG.alterar('l1', { secao: { cod: '9003', v: 'xx' } }, it, chas), /Bebidas ou Para comer/);
+  assert.throws(() => EG.alterar('l1', { cha: { cod: '99999', on: true } }, it, chas), /não encontrado/);
+  assert.throws(() => EG.alterar('l1', {}, it, chas), /Nada para mudar/);
+  EG.alterar('l1', { disp: { cod: '9003', on: true } }, it, chas);
+  EG.alterar('l1', { disp: { cod: '9004', on: true } }, it, chas);
+  EG.alterar('l1', { secao: { cod: '9003', v: 'beb' } }, it, chas);
+  EG.alterar('l1', { cha: { cod: '11124', on: true } }, it, chas);
+  EG.alterar('l1', { take: '' }, it, chas);
+  const r = EG.resolver(EG.ler('l1'), it);
+  assert.strictEqual(r.xicara, '9001', 'a primeira escolha guarda a outra sugestão');
+  assert.strictEqual(r.take, null);
+  assert.ok(r.itens.some((i) => i.cod === '9002'), 'sem take away escolhido, o item volta à lista');
+  assert.deepStrictEqual([...r.chas], ['11124']);
+  assert.strictEqual(r.itens.find((i) => i.cod === '9003').secao, 'beb');
+  EG.alterar('l1', { secao: { cod: '9003', v: null } }, it, chas);
+  assert.strictEqual(EG.resolver(EG.ler('l1'), it).itens.find((i) => i.cod === '9003').secao, 'com', '"voltar" ao sugerido');
+  assert.deepStrictEqual(EG.ler('l2').chas, [], 'cada loja tem o seu');
+});
+
+test('CAT-18: a aba mostra preço só no EG (preço de venda), chás marcados sem depender do estoque; lista da cliente com os nomes do EG', () => {
+  const it = EG.itensEg(TAB_EG);
+  const r = EG.resolver({ xicara: null, take: null, escolheu: false, disp: { 9003: true, 9006: true }, secao: {}, chas: ['11126'] }, it);
+  const base = { estoque: { itens: ITENS }, grupoDe: (c) => GRUPOS[c] || '', idx: CAT.indiceSite(SITE), fichas: FICHAS, funcs: CAT.lerFuncs('l2') };
+  const chasEg = CAT.todosChas({ ...base, so: r.chas });
+  assert.deepStrictEqual(chasEg.map((c) => c.cod), ['11126'], 'chá zerado no estoque entra no EG');
+  const pub = EG.paraPublico(r, chasEg, CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  assert.deepStrictEqual(Object.keys(pub).sort(), ['chas', 'secoes', 'take', 'xicara']);
+  assert.strictEqual(pub.xicara, 14);
+  for (const c of pub.chas) assert.deepStrictEqual(Object.keys(c).sort(), ['eg', 'ficha', 'foto', 'funcs', 'nome', 'tipo', 'ultimas']);
+  assert.deepStrictEqual(pub.secoes, [{ nome: 'Bebidas', itens: [{ nome: 'Bule para 2 Pessoas', preco: 32 }] }, { nome: 'Para comer', itens: [{ nome: 'Pão de Queijo', preco: 9 }] }]);
+  assert.strictEqual(EG.paraPublico(r, chasEg, CAT.cfgDe({}), CAT.FUNCS_PADRAO).chas.length, 0, 'sem foto fica fora, como no catálogo');
+  const pubCat = CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  const nomes = EG.nomesPedido(pub);
+  const msg = CAT.mensagemPedido('Loja X', [nomes[0], 'Pão de Queijo', 'Inventado'], pubCat, nomes);
+  assert.match(msg, /• .+ \(Espaço Gourmet\)\n• Pão de Queijo$/);
+  assert.ok(!/R\$/.test(msg), 'nunca preço na mensagem');
+  const html = PAG.pagina({ loja: 'L', pub: pubCat, todos: pubCat, grupos: CAT.agrupar(pubCat), ordem: 'eg', whats: '5562999990000', eg: pub, egNomes: nomes });
+  assert.ok(!/<script/i.test(html));
+  assert.match(html, /id="v-eg"[^>]*checked/);
+  assert.match(html, /Xícara R\$\s?14,00 · Take away R\$\s?12,00/);
+  assert.match(html, /Pão de Queijo[\s\S]*R\$\s?9,00/);
+  const fora = html.replace(/<div class="vista vista-eg"[\s\S]*$/, '');
+  assert.ok(!/R\$/.test(fora), 'preço só dentro da aba do Espaço Gourmet');
+  const semEg = PAG.pagina({ loja: 'L', pub: pubCat, todos: pubCat, grupos: CAT.agrupar(pubCat), ordem: 'tipo', whats: '' });
+  assert.ok(!/id="v-eg"|vista-eg"|R\$/.test(semEg), 'aba desligada ou vazia: nada do EG');
+  assert.strictEqual(EG.buscarEg(pub, 'queijo', CAT.buscar).secoes.length, 1);
+});
+
+test('CAT-18: mudar o Espaço Gourmet exige X-Painel e a tela; item fora do cadastro é recusado', async () => {
+  const H = { 'X-Painel': '1' }, corpo = JSON.stringify({ disp: { cod: '9003', on: true } });
+  assert.strictEqual((await pedir('dono', '/api/catalogo/eg?loja=l1', { method: 'PUT', body: corpo })).status, 403);
+  assert.strictEqual((await pedir('vend', '/api/catalogo/eg?loja=l1', { method: 'PUT', headers: H, body: corpo })).status, 403);
+  assert.strictEqual((await pedir('ger_sem', '/api/catalogo/eg?loja=l1', { method: 'PUT', headers: H, body: corpo })).status, 403);
+  assert.strictEqual((await pedir('dono', '/api/catalogo/eg?loja=l2', { method: 'PUT', headers: H, body: corpo })).status, 400, 'loja de outro franqueado');
+  const r = await pedir('ger_cat', '/api/catalogo/eg?loja=l1', { method: 'PUT', headers: H, body: corpo });
+  assert.strictEqual(r.status, 400, 'sem cadastro de produtos na loja de teste: item não encontrado');
+  const d = await (await pedir('dono', '/api/catalogo?loja=l1')).json();
+  assert.strictEqual(d.eg.cadastro, false);
+  assert.strictEqual(d.cfg.eg, true, 'a aba vem ligada');
+  const demo = await (await fetch(BASE + '/api/demo/catalogo?loja=demo-centro')).json();
+  assert.ok(demo.eg.itens.every((i) => !('custo' in i)) && demo.eg.chas.length > 0);
+  const pag = await (await fetch(BASE + '/catalogo/demo?loja=demo-centro&v=eg')).text();
+  assert.match(pag, /Chás servidos aqui/);
 });

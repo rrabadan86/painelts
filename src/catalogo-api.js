@@ -7,6 +7,7 @@
 const C = require('./config');
 const CAT = require('./catalogo');
 const PAG = require('./catalogo-pagina');
+const EG = require('./catalogo-eg');
 
 let idxMemo = null; // índice do site, refeito quando a consulta do site muda
 function indice() {
@@ -24,8 +25,19 @@ function chasDaLoja(lojaId) {
   let reservas = null;
   try { reservas = RSV.reservasDaLoja(lojaId, est); } catch (e) { console.error('[catálogo] reservas:', e.message); }
   const funcs = CAT.lerFuncs(lojaId);
-  const chas = CAT.montar({ estoque: est, grupoDe: CAT.grupoDoMapa(grupos), livreDe: (i) => RSV.livre(i.qtd, reservas, i.cod), idx: indice(), fichas: require('./fichas').todas(), funcs });
-  return { em: est ? est.em : null, chas, funcs };
+  const base = { estoque: est, grupoDe: CAT.grupoDoMapa(grupos), idx: indice(), fichas: require('./fichas').todas(), funcs };
+  const chas = CAT.montar({ ...base, livreDe: (i) => RSV.livre(i.qtd, reservas, i.cod) });
+  // Espaço Gourmet (CAT-18): itens e preços do cadastro do AppNext; os chás marcados não dependem do estoque
+  const itens = EG.itensEg(require('./tabela').resumo(lojaId));
+  const eg = EG.resolver(EG.ler(lojaId), itens);
+  return { em: est ? est.em : null, chas, funcs, eg, todosChas: () => CAT.todosChas(base), chasEg: () => CAT.todosChas({ ...base, so: eg.chas }), itensEg: itens };
+}
+/** a aba do Espaço Gourmet para a página (null: desligada ou sem nada para mostrar) */
+function egPublico(l, dados) {
+  const cfg = CAT.cfgDe(l);
+  if (!cfg.eg || !dados.eg) return null;
+  const pub = EG.paraPublico(dados.eg, dados.chasEg(), cfg, dados.funcs.lista);
+  return EG.vazio(pub) ? null : pub;
 }
 /** handles do site dos chás em estoque de todas as lojas (ou só das `ids`) — o que src/fichas.js precisa ler */
 function handlesEmEstoque(ids) {
@@ -45,11 +57,16 @@ function handlesEmEstoque(ids) {
 
 // ---------- página ----------
 const nomeLoja = (l) => (l.marca && l.marca.nome) || l.nome;
-function html(l, { em, chas, funcs }, logo, demo, pedido = CAT.lerPedido({}), ocultos = null) {
+function html(l, dados, logo, demo, pedido = CAT.lerPedido({}), ocultos = null) {
+  const { em, chas, funcs } = dados;
   const cfg = CAT.cfgDe(l);
   const todos = CAT.paraPublico(chas, cfg, funcs.lista);
   const pub = CAT.buscar(todos, pedido.q);
-  return PAG.pagina({ loja: nomeLoja(l), logo, em, pub, todos, grupos: CAT.agrupar(pub, funcs.lista), ordem: pedido.v || cfg.ordem, whats: demo ? '5500000000000' : l.whatsapp || '', demo, q: pedido.q, sel: pedido.sel, ocultos });
+  const egTodo = egPublico(l, dados);
+  const eg = EG.buscarEg(egTodo, pedido.q, CAT.buscar);
+  const ordem = pedido.v === 'eg' && !egTodo ? cfg.ordem : pedido.v || cfg.ordem;
+  return PAG.pagina({ loja: nomeLoja(l), logo, em, pub, todos, grupos: CAT.agrupar(pub, funcs.lista), ordem, whats: demo ? '5500000000000' : l.whatsapp || '', demo, q: pedido.q, sel: pedido.sel, ocultos,
+    eg, egNomes: EG.nomesPedido(egTodo) });
 }
 /** "Enviar meus chás para a loja" (CAT-13): o WhatsApp da loja com a lista dos escolhidos que estão no catálogo agora.
  *  Na apresentação nada sai: mostra a mensagem que iria. Sem nome válido (ou sem WhatsApp), volta a mostrar a página. */
@@ -57,7 +74,7 @@ function pedidoDaCliente(req, res, l, dados, demo, pedido) {
   const whats = demo ? '5500000000000' : l.whatsapp || '';
   if (!pedido.enviar || !whats) return false;
   const todos = CAT.paraPublico(dados.chas, CAT.cfgDe(l), dados.funcs.lista);
-  const msg = CAT.mensagemPedido(nomeLoja(l), pedido.sel, todos);
+  const msg = CAT.mensagemPedido(nomeLoja(l), pedido.sel, todos, EG.nomesPedido(egPublico(l, dados)));
   if (!msg) return false;
   // "Voltar ao catálogo": o mesmo endereço sem o "enviar" (a escolha e a busca continuam)
   const q = new URLSearchParams(req.originalUrl.split('?')[1] || '');
@@ -114,20 +131,42 @@ function chasDemo(lojaId) {
   const funcs = { lista: CAT.FUNCS_PADRAO, marc: {} };
   // quantidade fictícia de vitrine (a do estoque da apresentação é pequena): 1 em cada 6 com o selo "Últimas unidades"
   const livreDe = (i) => { const h = hashTxt('q' + lojaId + i.cod); return h % 6 === 0 ? (i.tipoProd === 'granel' ? 0.4 : 1) : i.tipoProd === 'granel' ? 1.5 : 8; };
-  const chas = CAT.montar({ estoque: d.estoque, grupoDe: CAT.grupoDoMapa(grupos), livreDe: (i) => (Number(i.qtd) > 0 ? livreDe(i) : 0), idx: { porCod, porBase }, fichas, funcs });
-  return { em: d.estoque.em, chas, funcs };
+  const base = { estoque: d.estoque, grupoDe: CAT.grupoDoMapa(grupos), idx: { porCod, porBase }, fichas, funcs };
+  const chas = CAT.montar({ ...base, livreDe: (i) => (Number(i.qtd) > 0 ? livreDe(i) : 0) });
+  // Espaço Gourmet fictício (CAT-18): cardápio de exemplo; 6 chás servidos (um deles sem estoque), a maioria disponível
+  const itensEg = EG.itensEg({ itens: EG_DEMO.map(([desc, preco, grupo], i) => ({ cod: 'eg' + (i + 1), desc, preco, grupo })) });
+  const todos = CAT.todosChas(base);
+  const semEst = todos.find((c) => !chas.some((x) => x.cod === c.cod));
+  const marcados = [...chas.filter((c) => !c.acess && c.foto).filter((c, i) => i % 9 === 0).slice(0, 5).map((c) => c.cod), ...(semEst ? [semEst.cod] : [])];
+  const cfgEg = { escolheu: false, xicara: null, take: null, disp: Object.fromEntries(itensEg.filter((x, i) => i % 5 !== 3).map((x) => [x.cod, true])), secao: {}, chas: marcados };
+  const eg = EG.resolver(cfgEg, itensEg);
+  return { em: d.estoque.em, chas, funcs, eg, itensEg, todosChas: () => todos, chasEg: () => CAT.todosChas({ ...base, so: eg.chas }) };
 }
+const EG_DEMO = [['CHÁ NA XÍCARA', 14, 'ESPAÇO GOURMET (Xícara EG)'], ['CHÁ TAKE AWAY 400ML', 12, 'ESPAÇO GOURMET (Take Aways)'], ['CHAI LATTE', 18, 'ESPAÇO GOURMET (Take Aways)'],
+  ['MATCHA LATTE', 19, 'ESPAÇO GOURMET (Take Aways)'], ['CHÁ GELADO DA CASA', 15, 'ESPAÇO GOURMET (Take Aways)'], ['ÁGUA COM GÁS', 6, 'ESPAÇO GOURMET'], ['BULE PARA 2 PESSOAS', 32, 'TEA ROOM (BULE PARA 2 PESSOAS)'],
+  ['PÃO DE QUEIJO (PORÇÃO)', 9, 'ESPAÇO GOURMET'], ['BOLO DE LARANJA (FATIA)', 12, 'ESPAÇO GOURMET'], ['SCONE COM GELEIA', 13, 'TEA ROOM'], ['CROISSANT', 11, 'ESPAÇO GOURMET'], ['TAXA DE SERVIÇO', 5, 'ESPAÇO GOURMET']];
 
 /** o que a tela recebe (sem quantidade: só o selo) */
 function paraTela(l, dados, extra) {
   const cfg = CAT.cfgDe(l);
   const entram = dados.chas.filter((c) => CAT.entra(c, cfg));
   return {
-    cfg: { ordem: cfg.ordem, selo: cfg.selo, semFoto: cfg.semFoto, acessorios: cfg.acessorios }, link: '/catalogo/' + (extra.codigo || ''), whats: l.whatsapp || '', em: dados.em,
+    cfg: { ordem: cfg.ordem, selo: cfg.selo, semFoto: cfg.semFoto, acessorios: cfg.acessorios, eg: cfg.eg }, link: '/catalogo/' + (extra.codigo || ''), whats: l.whatsapp || '', em: dados.em,
     total: entram.length, emEstoque: dados.chas.length, semFoto: dados.chas.filter((c) => !c.foto).map((c) => c.nome),
     comFicha: dados.chas.filter((c) => c.ficha).length,
-    chas: dados.chas.map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, acess: !!c.acess, funcs: c.funcs, auto: c.auto, foto: c.foto, ultimas: c.ultimas, ficha: !!c.ficha })),
-    funcs: dados.funcs.lista, ...extra,
+    chas: dados.chas.map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, acess: !!c.acess, funcs: c.funcs, auto: c.auto, foto: c.foto, ultimas: c.ultimas, ficha: !!c.ficha, eg: !c.acess && dados.eg.chas.has(c.cod) })),
+    funcs: dados.funcs.lista, eg: egTela(dados), ...extra,
+  };
+}
+/** o quadro "☕ Espaço Gourmet" da tela (CAT-18): itens do cadastro com preço de venda (nunca custo), os chás marcados e todos os chás */
+function egTela(dados) {
+  const e = dados.eg, emEstoque = new Set(dados.chas.map((c) => c.cod));
+  return {
+    cadastro: dados.itensEg.length > 0, xicara: e.xicara, take: e.take, precoXicara: e.precoXicara, precoTake: e.precoTake,
+    opcoes: dados.itensEg.map((i) => ({ cod: i.cod, nome: i.nome, preco: i.preco })),
+    itens: e.itens.map((i) => ({ cod: i.cod, nome: i.nome, grupo: i.grupo, preco: i.preco, secao: i.secao, secaoAuto: i.secaoAuto, disp: i.disp })),
+    chas: dados.chasEg().map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, foto: !!c.foto, estoque: emEstoque.has(c.cod) })),
+    todos: dados.todosChas().map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo })),
   };
 }
 
@@ -136,11 +175,11 @@ function publico(app) {
   app.get('/catalogo/demo', limite, (req, res) => {
     const DEMO = require('./demo');
     const L = DEMO.LOJAS.find((x) => x.id === String(req.query.loja || '')) || DEMO.LOJAS[0];
-    const cfgLoja = { id: L.id, nome: L.nome, catalogo: { ordem: req.query.ordem === 'func' ? 'func' : 'tipo', selo: req.query.selo !== '0', semFoto: req.query.semFoto === '1', acessorios: req.query.acessorios !== '0' } };
+    const cfgLoja = { id: L.id, nome: L.nome, catalogo: { ordem: req.query.ordem === 'func' ? 'func' : 'tipo', selo: req.query.selo !== '0', semFoto: req.query.semFoto === '1', acessorios: req.query.acessorios !== '0', eg: req.query.eg !== '0' } };
     try {
       const dados = chasDemo(L.id), pedido = CAT.lerPedido(req.query);
       if (pedidoDaCliente(req, res, cfgLoja, dados, true, pedido)) return;
-      const ocultos = { loja: L.id, ordem: cfgLoja.catalogo.ordem, selo: cfgLoja.catalogo.selo ? '1' : '0', semFoto: cfgLoja.catalogo.semFoto ? '1' : '0', acessorios: cfgLoja.catalogo.acessorios ? '1' : '0' };
+      const ocultos = { loja: L.id, ordem: cfgLoja.catalogo.ordem, selo: cfgLoja.catalogo.selo ? '1' : '0', semFoto: cfgLoja.catalogo.semFoto ? '1' : '0', acessorios: cfgLoja.catalogo.acessorios ? '1' : '0', eg: cfgLoja.catalogo.eg ? '1' : '0' };
       enviar(res, html(cfgLoja, dados, null, true, pedido, ocultos), true);
     } catch (e) { res.status(500).type('text/plain; charset=utf-8').send('O catálogo não abriu agora. Tente de novo.'); console.error('[catálogo demo]', C.msgErro(e)); }
   });
@@ -194,7 +233,7 @@ function registrar(app, { podeTela, podeContabilidade }) {
     const v = CAT.validarCfg(req.body || {}, antes);
     if (v.erro) return res.status(400).json({ erro: v.erro });
     C.alterar((cfg) => { cfg.lojas.find((x) => x.id === l.id).catalogo = v.ok; });
-    C.auditar(req.user, 'alterou as opções do catálogo online', l.id, { loja: l.id, antes: { ordem: antes.ordem, selo: antes.selo, semFoto: antes.semFoto, acessorios: antes.acessorios }, depois: { ordem: v.ok.ordem, selo: v.ok.selo, semFoto: v.ok.semFoto, acessorios: v.ok.acessorios } });
+    C.auditar(req.user, 'alterou as opções do catálogo online', l.id, { loja: l.id, antes: { ordem: antes.ordem, selo: antes.selo, semFoto: antes.semFoto, acessorios: antes.acessorios, eg: antes.eg }, depois: { ordem: v.ok.ordem, selo: v.ok.selo, semFoto: v.ok.semFoto, acessorios: v.ok.acessorios, eg: v.ok.eg } });
     res.json(resposta(req, C.get().lojas.find((x) => x.id === l.id)));
   });
   // link novo: o antigo para de funcionar (só admin e franqueado da loja)
@@ -233,6 +272,16 @@ function registrar(app, { podeTela, podeContabilidade }) {
     try {
       const r = CAT.renomearFunc(l.id, String(req.params.fid), (req.body || {}).nome);
       C.auditar(req.user, `renomeou a funcionalidade "${r.antes}" para "${r.depois}" no catálogo`, l.id, { loja: l.id, id: req.params.fid });
+      res.json(resposta(req, l));
+    } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+  });
+  // Espaço Gourmet (CAT-18): xícara e take away, item disponível, "Aparece em" e chás servidos no EG
+  app.put('/api/catalogo/eg', json, (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    try {
+      const dados = chasDaLoja(l.id);
+      const o = EG.alterar(l.id, req.body || {}, dados.itensEg, new Set(dados.todosChas().map((c) => c.cod).concat(dados.chas.filter((c) => !c.acess).map((c) => c.cod))));
+      C.auditar(req.user, 'alterou o Espaço Gourmet do catálogo online', l.id, { loja: l.id, ...o });
       res.json(resposta(req, l));
     } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
   });

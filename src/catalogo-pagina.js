@@ -15,26 +15,44 @@ const FOLHA = '<svg aria-hidden="true" viewBox="0 0 24 24" width="34" height="34
 const BALAO = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>';
 const ROT = { descricao: 'Sobre', beneficios: 'Benefícios', ingredientes: 'Ingredientes', preparo: 'Modo de preparo' };
 
+const brl = (v) => 'R$ ' + (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
+/** preço do chá servido no Espaço Gourmet: "Xícara R$ 14,00 · Take away R$ 12,00" (CAT-18) */
+const precoEg = (eg) => [eg.xicara ? `Xícara ${brl(eg.xicara)}` : '', eg.take ? `Take away ${brl(eg.take)}` : ''].filter(Boolean).join(' · ');
 function cartao(c, ctx) {
   const { whats, demo, loja } = ctx;
+  const chave = c.eg ? `${c.nome} (Espaço Gourmet)` : c.nome; // o mesmo nome de EG.nomePedidoCha
   const foto = fotoValida(c.foto, demo)
     ? `<img src="${esc(fotoUrl(c.foto, 360))}" alt="" width="180" height="180" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
     : `<span class="sem-foto">${FOLHA}<small>${esc(c.tipo)}</small></span>`;
   const etqs = c.funcs.length ? `<span class="etqs">${c.funcs.map((f) => `<span class="etq">${esc(f)}</span>`).join('')}</span>` : '';
   const ficha = c.ficha ? Object.keys(ROT).filter((k) => c.ficha[k]).map((k) => `<h4>${ROT[k]}</h4><p>${esc(c.ficha[k])}</p>`).join('') : '';
-  const quero = whats ? `<a class="bt bt-cha" href="${esc(wa(whats, `Olá! Vi no catálogo da ${loja} e quero o chá ${c.nome}.`))}" rel="noopener" target="_blank">${BALAO}Quero este: falar no WhatsApp</a>` : '';
-  const id = ctx.ids && ctx.ids.get(c.nome);
+  const quero = whats ? `<a class="bt bt-cha" href="${esc(wa(whats, `Olá! Vi no catálogo da ${loja} e quero o chá ${c.nome}${c.eg ? ' no Espaço Gourmet' : ''}.`))}" rel="noopener" target="_blank">${BALAO}Quero este: falar no WhatsApp</a>` : '';
+  const id = ctx.ids && ctx.ids.get(chave);
+  const pr = c.eg && ctx.eg && precoEg(ctx.eg) ? `<span class="pr-eg">${precoEg(ctx.eg)}</span>` : '';
   // "＋ Quero" é um rótulo da caixinha única do chá, que fica no começo do formulário (assim o chá que aparece nas
   // duas vistas e em várias funcionalidades é uma escolha só, e continua escolhido durante a busca)
   const sel = id ? `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>` : '';
   // CAT-17: uma linha por produto (foto pequena, nome, selo e funcionalidades; tocar abre a ficha) e o "＋ Quero" ao lado
   return `<div class="cha-w"><details class="cha"><summary><span class="foto">${foto}</span>`
-    + `<span class="info"><b class="nome">${esc(c.nome)}</b>${c.ultimas ? '<span class="selo">Últimas unidades</span>' : ''}${etqs}</span></summary>`
+    + `<span class="info"><b class="nome">${esc(c.nome)}</b>${c.ultimas ? '<span class="selo">Últimas unidades</span>' : ''}${etqs}${pr}</span></summary>`
     + `<div class="ficha">${ficha || (whats ? '<p class="nada">A loja conta tudo sobre este chá pelo WhatsApp.</p>' : '<p class="nada">Pergunte na loja sobre este chá.</p>')}${quero}</div></details>${sel}</div>`;
 }
 function vista(grupos, pre, ctx) {
   return grupos.map((g, i) => `<section id="${pre}${i}" class="grupo"><h2>${esc(g.nome)} <span>· ${g.chas.length} ${g.chas.length === 1 ? 'disponível' : 'disponíveis'}</span></h2>`
     + `<div class="grade">${g.chas.map((c) => cartao(c, ctx)).join('')}</div></section>`).join('');
+}
+/** a aba "☕ Espaço Gourmet" (CAT-18): os chás servidos com o preço da xícara e do take away e os itens disponíveis com preço */
+function vistaEg(eg, ctx) {
+  const item = (i) => {
+    const id = ctx.ids && ctx.ids.get(i.nome);
+    const sel = id ? `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>` : '';
+    return `<div class="cha-w"><div class="item-eg"><b class="nome">${esc(i.nome)}</b><span class="pr">${brl(i.preco)}</span></div>${sel}</div>`;
+  };
+  const vazio = !eg.chas.length && !eg.secoes.length ? '<p class="vazio">Nada do Espaço Gourmet com essa busca.</p>' : '';
+  return `<div class="vista vista-eg" id="todos-eg"><p class="eg-intro">Para tomar aqui ou levar. Os valores são os da loja hoje.</p>${vazio}`
+    + (eg.chas.length ? `<section id="e-chas" class="grupo"><h2>Chás servidos aqui <span>· ${eg.chas.length} ${eg.chas.length === 1 ? 'opção' : 'opções'}</span></h2><div class="grade">${eg.chas.map((c) => cartao(c, ctx)).join('')}</div></section>` : '')
+    + eg.secoes.map((g, i) => `<section id="e${i}" class="grupo"><h2>${esc(g.nome)} <span>· ${g.itens.length}</span></h2><div class="grade">${g.itens.map(item).join('')}</div></section>`).join('')
+    + '</div>';
 }
 const qtos = (n) => `<span class="c">${n} ${n === 1 ? 'produto' : 'produtos'}</span>`;
 const DIF = /^(Acessórios|Chás envasados|Outros)$/; // o que não é chá a granel fica com a borda tracejada
@@ -86,7 +104,17 @@ h1{margin:4px 0 2px;font-size:20px;line-height:1.2;font-weight:650}
 .at.dif{border-style:dashed}
 .at.on{background:var(--cab);border-color:var(--cab);color:#fff}
 .at.on .c{color:var(--cab-t)}
-.at-func,.vista-func{display:none}
+.at-func,.vista-func,.vista-eg{display:none}
+#v-eg:checked~main .vista-eg{display:flex}
+#v-eg:checked~main .vista-tipo,#v-eg:checked~.org .fil{display:none!important}
+.seg.seg3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg3 label{font-size:13px;line-height:1.2;padding:2px 4px}
+#v-eg:checked~.org label[for=v-eg]{background:var(--branco);color:var(--tinta);font-weight:650;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+#v-eg:focus-visible~.org label[for=v-eg]{outline:2px solid var(--cab);outline-offset:2px}
+.eg-intro{margin:0;font-size:13px;color:var(--apoio)}
+.item-eg{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:10px 0 10px 14px}
+.item-eg .pr{font-size:13px;color:var(--apoio)}
+.pr-eg{font-size:12.5px;font-weight:600;color:var(--cab)}
 #v-func:checked~.org .at-func{display:block}
 #v-func:checked~main .vista-func{display:flex}
 #v-func:checked~.org .at-tipo,#v-func:checked~main .vista-tipo{display:none}
@@ -156,9 +184,10 @@ button.bt{border:0;width:100%;font:inherit;font-weight:600;cursor:pointer}
  */
 function pagina(d) {
   const todos = d.todos || d.pub, sel = new Set(d.sel || []), q = d.q || '';
-  const ids = d.whats ? new Map(todos.map((c, i) => [c.nome, 's' + i])) : null;
-  const ctx = { whats: d.whats, demo: !!d.demo, loja: d.loja, ids };
-  const total = d.pub.length, func = d.ordem === 'func';
+  const nomes = [...new Set([...todos.map((c) => c.nome), ...(d.egNomes || [])])];
+  const ids = d.whats ? new Map(nomes.map((n, i) => [n, 's' + i])) : null;
+  const ctx = { whats: d.whats, demo: !!d.demo, loja: d.loja, ids, eg: d.eg };
+  const total = d.pub.length, func = d.ordem === 'func', eg = d.eg || null, naEg = !!eg && d.ordem === 'eg';
   const atual = quando(d.em);
   const titulo = todos.some((c) => c.acess) ? 'Nossos chás e acessórios de hoje' : 'Nossos chás de hoje';
   const caixas = ids ? [...ids].map(([nome, id]) => `<input class="sel-in" type="checkbox" name="c" id="${id}" value="${esc(nome)}" aria-label="Quero ${esc(nome)}"${sel.has(nome) ? ' checked' : ''}>`).join('') : '';
@@ -168,10 +197,12 @@ function pagina(d) {
     + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s2`).join(',') + '{display:inline}'
     + [...ids.values()].map((id) => `#${id}:checked~.rod [for=${id}]`).join(',') + '{display:inline-flex}'
     + '.sel-in:checked~.rod .esc,.sel-in:checked~.rod .env{display:flex}.sel-in:checked~.rod .geral,.sel-in:checked~.rod p{display:none}' : '';
-  const corpo = total
+  const nada = q ? `<p class="vazio">Nenhum chá com "${esc(q)}" agora. <button class="lk" type="submit" name="limpar" value="1">Ver todos os chás</button></p>`
+    : '<p class="vazio">Estamos repondo os chás. Fale com a loja pelo WhatsApp para saber o que chega.</p>';
+  const corpo = (total
     ? `<div class="vista vista-tipo" id="todos-tipo">${vista(d.grupos.tipos, 't', ctx)}</div><div class="vista vista-func" id="todos-func">${vista(d.grupos.funcs, 'f', ctx)}</div>`
-    : q ? `<p class="vazio">Nenhum chá com "${esc(q)}" agora. <button class="lk" type="submit" name="limpar" value="1">Ver todos os chás</button></p>`
-      : '<p class="vazio">Estamos repondo os chás. Fale com a loja pelo WhatsApp para saber o que chega.</p>';
+    : eg ? `<div class="vista vista-tipo">${nada}</div><div class="vista vista-func">${nada}</div>` : nada)
+    + (eg ? vistaEg(eg, ctx) : '');
   const ocultos = Object.entries(d.ocultos || {}).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
   const chips = ids ? [...ids].map(([nome, id]) => `<label class="chip" for="${id}">${esc(nome)} <span aria-hidden="true">✕</span></label>`).join('') : '';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
@@ -179,15 +210,16 @@ function pagina(d) {
     + `<title>${titulo} · ${esc(d.loja)}</title><style>${CSS}${css}</style></head><body>`
     + (d.demo ? '<p class="demo">Apresentação: chás e loja fictícios.</p>' : '')
     + `<form method="get" action="${esc(d.acao || '')}">${ocultos}`
-    + `<input class="v-in" type="radio" name="v" value="tipo" id="v-tipo" aria-label="Por tipo"${func ? '' : ' checked'}><input class="v-in" type="radio" name="v" value="func" id="v-func" aria-label="Por funcionalidade"${func ? ' checked' : ''}>`
+    + `<input class="v-in" type="radio" name="v" value="tipo" id="v-tipo" aria-label="Por tipo"${func || naEg ? '' : ' checked'}><input class="v-in" type="radio" name="v" value="func" id="v-func" aria-label="Por funcionalidade"${func ? ' checked' : ''}>`
+    + (eg ? `<input class="v-in" type="radio" name="v" value="eg" id="v-eg" aria-label="Espaço Gourmet"${naEg ? ' checked' : ''}>` : '')
     + caixas
     + `<header class="cab"><div class="marca">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ''}<span>${esc(d.loja)}</span></div>`
     + `<h1>${titulo}</h1><p>Só o que temos em estoque agora.${atual ? ` Atualizado em ${atual}.` : ''}</p></header>`
     + `<div class="topo"><div class="busca"><input type="search" name="q" value="${esc(q)}" maxlength="60" placeholder="Buscar por nome ou ingrediente (ex.: camomila)" aria-label="Buscar por nome ou ingrediente"><button class="bt-b" type="submit">Buscar</button></div>`
     + (q ? `<p class="res">${total} ${total === 1 ? 'chá' : 'chás'} com "${esc(q)}" · <button class="lk" type="submit" name="limpar" value="1">limpar a busca</button></p>` : '')
     + `</div><nav class="org" aria-label="Organizar os produtos">`
-    + (total ? `<div class="seg"><label for="v-tipo">Por tipo</label><label for="v-func">Por funcionalidade</label></div>`
-      + filtro('at-tipo', 'Escolher o tipo', d.grupos.tipos, 't', total, 'todos-tipo') + filtro('at-func', 'Escolher a funcionalidade', d.grupos.funcs, 'f', total, 'todos-func') : '')
+    + (total || eg ? `<div class="seg${eg ? ' seg3' : ''}"><label for="v-tipo">Por tipo</label><label for="v-func">Por funcionalidade</label>${eg ? '<label for="v-eg">☕ Espaço Gourmet</label>' : ''}</div>` : '')
+    + (total ? filtro('at-tipo', 'Escolher o tipo', d.grupos.tipos, 't', total, 'todos-tipo') + filtro('at-func', 'Escolher a funcionalidade', d.grupos.funcs, 'f', total, 'todos-func') : '')
     + `</nav><main>${corpo}</main>`
     + `<footer class="rod">`
     + (ids ? `<div class="esc"><span class="esc-t">Seus chás (<span class="n"></span>) · toque para tirar</span>${chips}</div>`
