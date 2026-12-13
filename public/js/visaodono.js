@@ -291,7 +291,9 @@
     const S = semana(hojeD, db.maxDay, db.minDay);
     const cur = S ? soma(S.de, S.ate, null) : null, ant = S && S.antDe >= db.minDay ? soma(S.antDe, S.antAte, null) : null;
     const periodo = !S ? '' : S.n === 1 ? `${DS[0]} (${brD(S.de)})` : `de segunda a ${DS[S.n - 1]} (${brD(S.de)} a ${brD(S.ate)})`;
-    return { ym, mes, meta, P, Pm, abertos, passados, esperado: abertos ? passados / abertos : null, restam, falta, hojeMeta, porDia: falta > 0 && restam > 0 ? faltaOntem / restam : 0,
+    // META-FECHADA-01: no dia em que a loja não abre, os dias que faltam já não contam hoje (o herói não fala em "hoje")
+    const abertaHoje = hojeD >= ini && hojeD <= ultimo && TS.lojaAberta(cfg, TS.dayToIso(hojeD));
+    return { ym, mes, meta, P, Pm, abertos, passados, esperado: abertos ? passados / abertos : null, restam, falta, hojeMeta, abertaHoje, porDia: falta > 0 && restam > 0 ? faltaOntem / restam : 0,
       S, periodo, cur, ant, dv: ant && ant.vt > 0 && cur ? cur.vt / ant.vt - 1 : null };
   };
   /**

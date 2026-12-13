@@ -117,7 +117,7 @@ test.describe('robô do WhatsApp', () => {
     await expect(faixa).toContainText(/próxima mensagem por volta de \d\d:\d\d|hoje não sai mais nenhuma .* volta .* às \d\d:\d\d/i);
     // ZAP-ONTEM-01: a linha "Ontem" com enviadas, puladas e quando parou
     const ontem = faixa.locator('.zap-ontem');
-    await expect(ontem).toContainText(/Ontem \(\w+ \d\d\/\d\d\): 27 enviadas · 14 puladas · parou das 15:05 às 18:30: sem clientes para enviar/);
+    await expect(ontem).toContainText(/Ontem \(\S+ \d\d\/\d\d\): 27 enviadas · 14 puladas · parou das 15:05 às 18:30: sem clientes para enviar/);
     // CAMP-NAOENV-HEROI-01: o número grande = só as que pedem ação; as de propósito em cinza; o total = "Todas" da aba
     const ne = faixa.locator('.heroi-col', { hasText: 'Não enviadas' });
     await expect(ne.locator('.heroi-num')).toHaveText(/^\d+ precisa(m)? de atenção$/);

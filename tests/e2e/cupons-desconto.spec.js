@@ -32,7 +32,8 @@ test('CUP-DESC-01: cupom com desconto mostra pago, preço cheio riscado e descon
   expect(m, det).not.toBeNull();
   const pagoI = brl(await item.locator('b').innerText());
   const descI = (await item.locator('.cup-desc').count()) ? brl((await item.locator('.cup-desc').innerText()).split('(')[0]) : 0;
-  expect(Math.abs(+m[1] * brl(m[2]) - descI - pagoI)).toBeLessThan(0.05);
+  // o preço de cada unidade é arredondado a centavos: com N unidades a conta pode errar até N × meio centavo (ex.: 30 × R$ 45,31)
+  expect(Math.abs(+m[1] * brl(m[2]) - descI - pagoI)).toBeLessThan(0.02 + +m[1] * 0.005);
 });
 
 test('CUP-DESC-02: "Só cupons com desconto" deixa só os cupons com desconto, nos dois modos, e o botão reflete o estado', async ({ page }) => {

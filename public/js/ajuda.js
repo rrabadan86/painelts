@@ -13,7 +13,7 @@
   const FICHAS = [
     ['inicio', 'Início', 'Início', 'Como está o mês da loja e o que fazer agora.', 'Admin, franqueado e gerente', [
       ['Meta do mês', 'Sempre o mês corrente (no dia 1º já é o mês novo, com 0%). Vendas da meta do mês ÷ meta da loja. A marca na barra é onde a loja deveria estar hoje: dias de loja aberta já completos ÷ dias de loja aberta do mês.'],
-      ['Para bater a meta', 'O que falta da meta ÷ dias de loja aberta que faltam (com hoje). Com a meta batida, mostra quanto passou.'],
+      ['Para bater a meta', 'O que falta da meta ÷ dias de loja aberta que faltam (com hoje; no dia em que a loja não abre, a partir do próximo). Com a meta batida, mostra quanto passou.'],
       ['No ritmo de agora', 'Projeção das vendas da meta até o fim do mês, pelo ritmo dos dias que já passaram. O ⓘ mostra a conta.'],
       ['Esta semana', 'Vendas da semana contra a semana passada, nos mesmos dias, e o que mais pesou na diferença.'],
       ['O que fazer agora', 'As ações mais importantes do momento, cada uma com o botão que leva à tela certa.'],

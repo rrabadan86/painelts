@@ -203,6 +203,8 @@ test('Início: meta do dia da loja e a parte de cada vendedora (saiu de Clientes
   const c = page.locator('.md-card');
   await expect(c).toContainText('Meta de hoje');
   await expect(c).toContainText(/Falta R\$/);
+  // META-FECHADA-01: no dia em que a loja não abre não há parte de ninguém, só a meta do próximo dia aberto
+  if (await c.getAttribute('data-fechada')) { await expect(c.locator('.md-num')).toContainText('Loja fechada hoje'); return; }
   await expect(c.locator('.md-v').first()).toBeVisible();
 });
 
