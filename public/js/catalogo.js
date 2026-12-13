@@ -247,7 +247,7 @@
       precoCampo('Chá take away', 'take', 'O item do cadastro que a loja lança quando vende um chá para levar. O preço dele aparece ao lado do nome de cada chá servido aqui.')) : null;
 
     // a aba só aparece na página com algo para mostrar (CAT-18): um chá marcado (com foto, ou com "Produtos sem foto") ou um item disponível
-    const chasVisiveis = e.chas.filter((c) => c.foto || d.cfg.semFoto).length, itensDisp = e.itens.filter((i) => i.disp).length;
+    const chasVisiveis = e.chas.filter((c) => c.foto || d.cfg.semFoto).length, itensDisp = e.itens.filter((i) => i.disp && i.secao !== 'comp').length; // complemento só aparece dentro dos chás
     const aviso = !e.cadastro ? h('div', { class: 'notice warn', 'data-aviso': 'eg-cadastro' }, 'O cadastro de produtos do AppNext ainda não chegou ao painel: sem ele não há itens nem preços do Espaço Gourmet. Ele vem com a próxima atualização dos dados.')
       : !e.opcoes.length ? h('div', { class: 'notice warn', 'data-aviso': 'eg-sem-itens' }, 'Nenhum item do Espaço Gourmet no cadastro do AppNext: o painel procura os grupos com "ESPAÇO GOURMET" ou "TEA ROOM" no nome. Se os itens da loja estão em outro grupo, avise o desenvolvedor.')
       : !chasVisiveis && !itensDisp ? h('div', { class: 'notice warn', 'data-aviso': 'eg-vazio' }, 'A aba ☕ Espaço Gourmet ainda não aparece no catálogo: ela só aparece quando há algo marcado. Adicione os chás servidos aqui (ou toque em "☕ EG" nos chás da aba 🍃 Loja) e marque "Disponível" nas comidas e bebidas que estão à venda.',
@@ -284,19 +284,22 @@
         empty: 'Nenhum chá marcado. Adicione acima ou toque em "☕ EG" nos chás da aba 🍃 Loja.' }));
     } else {
       const secaoSel = (i) => h('select', { class: 'f-input cat-eg-sec', 'data-eg-sec': i.cod, 'aria-label': `Onde ${i.nome} aparece`, onchange: (ev) => alt({ secao: { cod: i.cod, v: ev.target.value === i.secaoAuto ? null : ev.target.value } })(ev) },
-        [['beb', 'Bebidas'], ['com', 'Para comer']].map(([v, n]) => h('option', { value: v, selected: i.secao === v }, n)));
+        [['beb', 'Bebidas'], ['com', 'Para comer'], ['comp', 'Complemento']].map(([v, n]) => h('option', { value: v, selected: i.secao === v }, n)));
+      // complemento (Adicional de Leite, mel…): não fica solto na lista, aparece dentro de cada chá servido
+      const notaComp = (i) => (i.secao === 'comp' ? h('small', { class: 'cat-eg-comp', 'data-eg-comp': i.cod }, `Aparece dentro de cada chá: "+ ${i.nome} ${brl(i.preco)}"`) : null);
+      const secaoCel = (i) => h('div', { class: 'cat-eg-sec-w' }, secaoSel(i), notaComp(i));
       const dispCx = (i) => h('label', { class: 'cat-op cat-eg-disp' }, h('input', { type: 'checkbox', checked: !!i.disp, 'data-eg-disp': i.cod, onchange: alt({ disp: { cod: i.cod, on: !i.disp } }) }), h('span', null, i.disp ? 'Disponível' : 'Fora'));
       const cols = [
         { key: 'nome', label: 'Item', align: 'l', sticky: true, wrap: true, title: 'O nome do cadastro do AppNext. Embaixo, o grupo em que ele está.',
           render: (i) => h('div', null, h('b', null, i.nome), h('small', { class: 'muted cat-tipo' }, i.grupo)) },
-        { key: 'secao', label: 'Aparece em', align: 'l', title: 'Em que parte da aba ele aparece. O painel adivinha pelo nome (latte, suco, água… vão para Bebidas); se errar, troque aqui.',
-          render: secaoSel, sortVal: (i) => i.secao },
+        { key: 'secao', label: 'Aparece em', align: 'l', title: 'Em que parte da aba ele aparece. O painel adivinha pelo nome (latte, suco, água… vão para Bebidas; "Adicional…" é Complemento); se errar, troque aqui. Complemento (leite, mel…) não aparece solto: o valor dele vai dentro de cada chá servido.',
+          render: secaoCel, sortVal: (i) => i.secao },
         { key: 'preco', label: 'Preço', align: 'r', fmt: brl, title: 'O preço de venda do cadastro do AppNext, o mesmo do caixa. A cliente vê este valor.' },
         { key: 'disp', label: 'Disponível', align: 'l', title: 'Marcado: aparece no catálogo. Item novo do cadastro começa fora; marque o que a loja está vendendo.', render: dispCx, sortVal: (i) => (i.disp ? 1 : 0) },
       ];
       corpoAba = TS.table({ cols, rows: e.itens, estado: vis.egEst, sortKey: 'nome', sortDir: 'asc', search: 'Buscar item…', searchKeys: ['nome', 'grupo'], cls: 'cat-eg-t',
         linhaMob: (i) => h('div', { class: 'lmob-it' }, h('div', { class: 'lmob-l1' }, h('b', null, i.nome), h('span', null, brl(i.preco))), h('div', { class: 'lmob-l2' }, i.grupo),
-          h('div', { class: 'cat-eg-mob' }, secaoSel(i), dispCx(i))),
+          h('div', { class: 'cat-eg-mob' }, secaoSel(i), dispCx(i)), notaComp(i)),
         empty: e.cadastro ? 'Nenhum item do Espaço Gourmet no cadastro além dos chás.' : 'O cadastro ainda não chegou.' });
     }
 

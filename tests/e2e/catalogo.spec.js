@@ -111,7 +111,7 @@ test('CAT-01/02/17: página pública da apresentação sem preço, sem quantidad
   await expect(page.locator('body')).toContainText('Peça o link novo à loja');
 });
 
-test('CAT-18: Espaço Gourmet na tela — marcar chá "☕ EG", tirar, item disponível e "Aparece em"', async ({ page }) => {
+test('CAT-18: Espaço Gourmet na tela — marcar chá "☕ EG", tirar, item disponível, "Aparece em" e complemento', async ({ page }) => {
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
   await page.evaluate(() => { location.hash = '#catalogo'; });
   const card = page.locator('[data-card=eg]');
@@ -135,6 +135,8 @@ test('CAT-18: Espaço Gourmet na tela — marcar chá "☕ EG", tirar, item disp
   await expect.poll(contar).toBe(antes);
   // comidas e bebidas: marcar disponível e trocar onde aparece
   await card.locator('.seg button').nth(1).click();
+  // complemento (Adicional de Leite): a tela diz que ele vai dentro de cada chá
+  await expect(card.locator('[data-eg-comp]').first()).toContainText('Aparece dentro de cada chá: "+ Adicional de');
   const fora = card.locator('input[data-eg-disp]:not(:checked)').first();
   const cod = await fora.getAttribute('data-eg-disp');
   await fora.click(); // o quadro se redesenha
@@ -166,6 +168,9 @@ test('CAT-18: a aba ☕ Espaço Gourmet da página mostra os chás com o preço 
   await expect(page.locator('.vista-tipo')).toBeHidden();
   await expect(eg.locator('.pr-eg').first()).toContainText(/Xícara R\$\s?\d+,\d\d · Take away R\$/);
   await expect(eg).toContainText('Para comer');
+  // complemento: dentro de cada chá servido, nunca solto na lista
+  await expect(eg.locator('.pr-comp').first()).toContainText(/\+ Adicional de Leite R\$\s?3,90/);
+  await expect(eg.locator('.item-eg', { hasText: 'Adicional de' })).toHaveCount(0);
   await eg.locator('label.sel').first().click();
   await page.locator('button.env').click();
   await expect(page.locator('pre')).toContainText('(Espaço Gourmet)');
