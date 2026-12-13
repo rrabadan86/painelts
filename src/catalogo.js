@@ -242,8 +242,8 @@ function lerPedido(query) {
   return {
     q: qy.limpar ? '' : um(qy.q).replace(/\s+/g, ' ').trim().slice(0, MAX_BUSCA),
     sel: [...new Set(lista)].slice(0, MAX_ESCOLHIDOS),
-    // CAT-19: o que a cliente marcou na janela do chá do Espaço Gourmet ("<chá>|x", "<chá>|t", "<chá>|+<complemento>")
-    // e os chás em que ela já tocou "Pronto" (a janela não abre de novo depois da busca)
+    // CAT-19/20: quantos de cada opção a cliente escolheu na janela do Espaço Gourmet ("<nome>|<opção>|<quantidade>",
+    // conferido em EG.detalhePedido) e os itens em que ela já tocou "Pronto" (a janela não abre de novo depois da busca)
     ops: [...new Set(Object.keys(qy).filter((k) => /^o\d{0,3}$/.test(k)).flatMap((k) => [].concat(qy[k])).filter((x) => typeof x === 'string' && x.length <= 200))].slice(0, 200),
     prontos: [...new Set([].concat(qy.p || []).filter((x) => typeof x === 'string' && x.length <= 120))].slice(0, MAX_ESCOLHIDOS),
     v: ['func', 'tipo', 'eg'].includes(um(qy.v)) ? um(qy.v) : null,
@@ -257,7 +257,7 @@ function mensagemPedido(loja, sel, pub, doEg = [], detalhe = null) {
   if (!nomes.length) return null;
   const soCha = nomes.every((n) => { const c = pub.find((x) => x.nome === n); return c ? !c.acess : false; });
   const o = nomes.length === 1 ? (soCha ? 'este chá' : 'este produto') : soCha ? 'estes chás' : 'estes produtos';
-  return `Olá! Vi o catálogo da ${loja} e quero ${o}:\n${nomes.map((n) => '• ' + n + (detalhe && detalhe.get(n) ? ' — ' + detalhe.get(n) : '')).join('\n')}`;
+  return `Olá! Vi o catálogo da ${loja} e quero ${o}:\n${nomes.map((n) => '• ' + n + (detalhe && detalhe.get(n) ? ': ' + detalhe.get(n) : '')).join('\n')}`;
 }
 /** grupos da página: por tipo (ordem fixa) e por funcionalidade (ordem da lista, "Outros" no fim) */
 function agrupar(pub, lista) {

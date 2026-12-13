@@ -82,6 +82,9 @@
       e.itens = e._base.filter((i) => i.cod !== e.xicara && i.cod !== e.take);
     } else if (corpo.disp) { const i = e._base.find((x) => x.cod === corpo.disp.cod); if (i) i.disp = corpo.disp.on; }
     else if (corpo.secao) { const i = e._base.find((x) => x.cod === corpo.secao.cod); if (i) i.secao = corpo.secao.v || i.secaoAuto; }
+    else if (corpo.tipoBule) { const i = e._base.find((x) => x.cod === corpo.tipoBule.cod); if (i) { i.tipo = corpo.tipoBule.v; i.tipoAuto = false; } }
+    else if (corpo.desc) { const i = e._base.find((x) => x.cod === corpo.desc.cod); if (i) i.desc = String(corpo.desc.txt || '').replace(/\s+/g, ' ').trim().slice(0, 160); }
+    else if (corpo.foto) { const i = e._base.find((x) => x.cod === corpo.foto.cod); if (i) i.foto = corpo.foto.url; }
     else if (corpo.cha) {
       const { cod, on } = corpo.cha;
       if (on && !e.chas.some((c) => c.cod === cod)) {
@@ -91,6 +94,81 @@
       const c = d.chas.find((x) => x.cod === cod); if (c) c.eg = on;
     }
     return recontar(d);
+  }
+
+  // foto da comida ou bebida (CAT-20): a tela diminui a foto (até 900 px, JPG) antes de mandar; o servidor confere de novo
+  function diminuir(arquivo) {
+    return new Promise((ok, falha) => {
+      if (!/^image\/(jpeg|png|webp)$/.test(arquivo.type)) { falha(new Error('Use uma foto JPG, PNG ou WebP.')); return; }
+      const img = new Image(), u = URL.createObjectURL(arquivo);
+      img.onload = () => {
+        const k = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(u);
+        cv.toBlob((b) => (b ? ok(b) : falha(new Error('Não deu para ler a foto.'))), 'image/jpeg', 0.85);
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); falha(new Error('Não deu para ler a foto.')); };
+      img.src = u;
+    });
+  }
+  async function egFoto(loja, cod, blob) {
+    if (TS.demo) {
+      const url = blob ? await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }) : null;
+      return egAlterar(loja, { foto: { cod, url } });
+    }
+    const r = await fetch(`/api/catalogo/eg/foto?${q(loja)}&cod=${encodeURIComponent(cod)}`, blob
+      ? { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': blob.type || 'image/jpeg', 'X-Painel': '1' }, body: blob }
+      : { method: 'DELETE', credentials: 'same-origin', headers: { 'X-Painel': '1' } });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.erro || (r.status === 413 ? 'A foto pode ter até 2 MB.' : 'Não deu certo.'));
+    return j;
+  }
+  const fotoSrc = (loja, i) => (typeof i.foto === 'number' ? `/api/catalogo/eg/foto?${q(loja)}&cod=${encodeURIComponent(i.cod)}&v=${i.foto}` : i.foto || null);
+  /** janela "Foto e descrição" de uma comida ou bebida (CAT-20) */
+  function janelaFoto(loja, i, acao) {
+    const fundo = h('div', { class: 'cp-modal-bg' });
+    const fechar = () => fundo.remove();
+    fundo.addEventListener('click', (ev) => { if (ev.target === fundo) fechar(); });
+    let nova = null, tirar = false;
+    const prev = h('div', { class: 'cat-eg-fprev' });
+    const arq = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', class: 'cat-eg-arq', 'aria-label': 'Escolher a foto' });
+    const btTrocar = h('button', { type: 'button', class: 'btn', 'data-acao': 'eg-foto-escolher', onclick: () => arq.click() });
+    const btTirar = h('button', { type: 'button', class: 'btn ghost-danger', 'data-acao': 'eg-foto-tirar', onclick: () => { nova = null; tirar = true; mostrar(); } }, 'Tirar a foto');
+    const mostrar = () => {
+      const src = nova ? URL.createObjectURL(nova) : tirar ? null : fotoSrc(loja, i);
+      prev.replaceChildren(src ? h('img', { src, alt: '' }) : h('span', { class: 'muted' }, 'Sem foto'));
+      btTrocar.textContent = src ? '📷 Trocar a foto' : '📷 Escolher a foto';
+      btTirar.hidden = !src;
+    };
+    arq.addEventListener('change', async () => {
+      const f = arq.files && arq.files[0]; arq.value = '';
+      if (!f) return;
+      try { nova = await diminuir(f); tirar = false; mostrar(); } catch (e) { TS.naoSalvo(e); }
+    });
+    const txt = h('textarea', { class: 'f-input', maxlength: 160, rows: 3, 'data-eg-desc': i.cod, placeholder: 'ex.: Massa folhada amanteigada, assada na hora.' });
+    txt.value = i.desc || '';
+    const conta = h('small', { class: 'muted' });
+    const contar = () => { conta.textContent = `${txt.value.length} de 160`; };
+    txt.addEventListener('input', contar); contar(); mostrar();
+    fundo.append(h('div', { class: 'card cat-eg-fjan', role: 'dialog', 'aria-label': `Foto e descrição: ${i.nome}` },
+      h('div', { class: 'cfl-cab' }, h('h3', null, i.nome), h('button', { type: 'button', class: 'cf-b', 'aria-label': 'Fechar', onclick: fechar }, '✕')),
+      h('p', { class: 'muted' }, 'Foto e descrição que a cliente vê no catálogo. O preço vem do caixa.'),
+      h('div', { class: 'cat-eg-fl' }, prev, h('div', { class: 'cat-eg-fbts' }, btTrocar, btTirar)), arq,
+      h('p', { class: 'muted cat-eg-fdica' }, 'Foto do celular ou do computador (JPG, PNG ou WebP). O painel diminui a foto antes de guardar.'),
+      h('label', { class: 'f-label' }, h('b', null, 'Descrição'), ' (até 160 letras)'), txt, conta,
+      h('div', { class: 'cp-acoes' }, h('span', { style: { flex: 1 } }), h('button', { type: 'button', class: 'btn', onclick: fechar }, 'Cancelar'),
+        h('button', { type: 'button', class: 'btn primary', 'data-acao': 'eg-foto-salvar', onclick: acao(async () => {
+          let r = null;
+          if (nova) r = await egFoto(loja, i.cod, nova);
+          else if (tirar && i.foto) r = await egFoto(loja, i.cod, null);
+          if (txt.value.replace(/\s+/g, ' ').trim() !== (i.desc || '')) r = await egAlterar(loja, { desc: { cod: i.cod, txt: txt.value } });
+          fechar();
+          return r;
+        }) }, 'Salvar'))));
+    document.body.append(fundo);
+    txt.focus();
   }
 
   TS.pages.catalogo = function (root) {
@@ -247,7 +325,7 @@
       precoCampo('Chá take away', 'take', 'O item do cadastro que a loja lança quando vende um chá para levar. O preço dele aparece ao lado do nome de cada chá servido aqui.')) : null;
 
     // a aba só aparece na página com algo para mostrar (CAT-18): um chá marcado (com foto, ou com "Produtos sem foto") ou um item disponível
-    const chasVisiveis = e.chas.filter((c) => c.foto || d.cfg.semFoto).length, itensDisp = e.itens.filter((i) => i.disp && i.secao !== 'comp').length; // complemento só aparece dentro dos chás
+    const chasVisiveis = e.chas.filter((c) => c.foto || d.cfg.semFoto).length, itensDisp = e.itens.filter((i) => i.disp && i.secao !== 'comp' && i.secao !== 'bule').length; // complemento e bule só aparecem dentro dos chás
     const aviso = !e.cadastro ? h('div', { class: 'notice warn', 'data-aviso': 'eg-cadastro' }, 'O cadastro de produtos do AppNext ainda não chegou ao painel: sem ele não há itens nem preços do Espaço Gourmet. Ele vem com a próxima atualização dos dados.')
       : !e.opcoes.length ? h('div', { class: 'notice warn', 'data-aviso': 'eg-sem-itens' }, 'Nenhum item do Espaço Gourmet no cadastro do AppNext: o painel procura os grupos com "ESPAÇO GOURMET" ou "TEA ROOM" no nome. Se os itens da loja estão em outro grupo, avise o desenvolvedor.')
       : !chasVisiveis && !itensDisp ? h('div', { class: 'notice warn', 'data-aviso': 'eg-vazio' }, 'A aba ☕ Espaço Gourmet ainda não aparece no catálogo: ela só aparece quando há algo marcado. Adicione os chás servidos aqui (ou toque em "☕ EG" nos chás da aba 🍃 Loja) e marque "Disponível" nas comidas e bebidas que estão à venda.',
@@ -284,22 +362,31 @@
         empty: 'Nenhum chá marcado. Adicione acima ou toque em "☕ EG" nos chás da aba 🍃 Loja.' }));
     } else {
       const secaoSel = (i) => h('select', { class: 'f-input cat-eg-sec', 'data-eg-sec': i.cod, 'aria-label': `Onde ${i.nome} aparece`, onchange: (ev) => alt({ secao: { cod: i.cod, v: ev.target.value === i.secaoAuto ? null : ev.target.value } })(ev) },
-        [['beb', 'Bebidas'], ['com', 'Para comer'], ['comp', 'Complemento']].map(([v, n]) => h('option', { value: v, selected: i.secao === v }, n)));
+        [['beb', 'Bebidas'], ['com', 'Para comer'], ['bule', 'Bule'], ['comp', 'Complemento']].map(([v, n]) => h('option', { value: v, selected: i.secao === v }, n)));
       // complemento (Adicional de Leite, mel…): não fica solto na lista, aparece dentro de cada chá servido
       const notaComp = (i) => (i.secao === 'comp' ? h('small', { class: 'cat-eg-comp', 'data-eg-comp': i.cod }, `Aparece dentro de cada chá: "+ ${i.nome} ${brl(i.preco)}"`) : null);
-      const secaoCel = (i) => h('div', { class: 'cat-eg-sec-w' }, secaoSel(i), notaComp(i));
+      // bule (CAT-20): uma forma de servir, como a xícara e o take away, só nos chás do tipo escolhido
+      const notaBule = (i) => (i.secao !== 'bule' ? null : h('label', { class: 'cat-eg-comp cat-eg-bule', 'data-eg-bule': i.cod }, 'Aparece como forma de servir nos chás do tipo: ',
+        h('select', { class: 'f-input cat-eg-tipo', 'data-eg-tipo': i.cod, 'aria-label': `Tipo de chá do ${i.nome}`, onchange: (ev) => alt({ tipoBule: { cod: i.cod, v: ev.target.value } })(ev) },
+          [['*', 'Todos os chás'], ...[...new Set([...(e.tipos || []), ...(i.tipo && i.tipo !== '*' ? [i.tipo] : [])])].map((t) => [t, t])].map(([v, n]) => h('option', { value: v, selected: i.tipo === v }, n)))));
+      // foto e descrição (CAT-20): o AppNext não tem, a equipe põe aqui
+      const fotoDesc = (i) => (i.secao !== 'com' && i.secao !== 'beb' ? null : h('div', { class: 'cat-eg-fd' },
+        i.foto ? h('img', { class: 'cat-eg-mini', src: fotoSrc(loja, i), alt: '', loading: 'lazy' }) : null,
+        h('div', { class: 'cat-eg-fd-t' }, i.desc ? h('small', { class: 'muted' }, i.desc) : null,
+          h('button', { type: 'button', class: 'link-btn', 'data-eg-foto': i.cod, onclick: () => janelaFoto(loja, i, acao) }, i.foto || i.desc ? '📷 Foto e descrição ✎' : '📷 + Foto e descrição'))));
+      const secaoCel = (i) => h('div', { class: 'cat-eg-sec-w' }, secaoSel(i), notaComp(i), notaBule(i));
       const dispCx = (i) => h('label', { class: 'cat-op cat-eg-disp' }, h('input', { type: 'checkbox', checked: !!i.disp, 'data-eg-disp': i.cod, onchange: alt({ disp: { cod: i.cod, on: !i.disp } }) }), h('span', null, i.disp ? 'Disponível' : 'Fora'));
       const cols = [
         { key: 'nome', label: 'Item', align: 'l', sticky: true, wrap: true, title: 'O nome do cadastro do AppNext. Embaixo, o grupo em que ele está.',
-          render: (i) => h('div', null, h('b', null, i.nome), h('small', { class: 'muted cat-tipo' }, i.grupo)) },
-        { key: 'secao', label: 'Aparece em', align: 'l', title: 'Em que parte da aba ele aparece. O painel adivinha pelo nome (latte, suco, água… vão para Bebidas; "Adicional…" é Complemento); se errar, troque aqui. Complemento (leite, mel…) não aparece solto: o valor dele vai dentro de cada chá servido.',
+          render: (i) => h('div', null, h('b', null, i.nome), h('small', { class: 'muted cat-tipo' }, i.grupo), fotoDesc(i)) },
+        { key: 'secao', label: 'Aparece em', align: 'l', title: 'Em que parte da aba ele aparece. O painel adivinha pelo nome (latte, suco, água… vão para Bebidas; "Bule…" é Bule; "Adicional…" é Complemento); se errar, troque aqui. Bule e complemento não aparecem soltos: o bule é uma forma de servir nos chás do tipo escolhido, e o complemento (leite, mel…) vai dentro de cada chá servido.',
           render: secaoCel, sortVal: (i) => i.secao },
         { key: 'preco', label: 'Preço', align: 'r', fmt: brl, title: 'O preço de venda do cadastro do AppNext, o mesmo do caixa. A cliente vê este valor.' },
         { key: 'disp', label: 'Disponível', align: 'l', title: 'Marcado: aparece no catálogo. Item novo do cadastro começa fora; marque o que a loja está vendendo.', render: dispCx, sortVal: (i) => (i.disp ? 1 : 0) },
       ];
       corpoAba = TS.table({ cols, rows: e.itens, estado: vis.egEst, sortKey: 'nome', sortDir: 'asc', search: 'Buscar item…', searchKeys: ['nome', 'grupo'], cls: 'cat-eg-t',
         linhaMob: (i) => h('div', { class: 'lmob-it' }, h('div', { class: 'lmob-l1' }, h('b', null, i.nome), h('span', null, brl(i.preco))), h('div', { class: 'lmob-l2' }, i.grupo),
-          h('div', { class: 'cat-eg-mob' }, secaoSel(i), dispCx(i)), notaComp(i)),
+          h('div', { class: 'cat-eg-mob' }, secaoSel(i), dispCx(i)), notaComp(i), notaBule(i), fotoDesc(i)),
         empty: e.cadastro ? 'Nenhum item do Espaço Gourmet no cadastro além dos chás.' : 'O cadastro ainda não chegou.' });
     }
 

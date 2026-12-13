@@ -177,7 +177,7 @@ test('CAT-18: a aba ☕ Espaço Gourmet da página mostra os chás com o preço 
   await expect(page.locator('pre')).toContainText('(Espaço Gourmet)');
 });
 
-test('CAT-19: chá do Espaço Gourmet abre "Como você quer?" (servir e complementos) e o submenu fixo leva às partes', async ({ page }) => {
+test('CAT-19: chá do Espaço Gourmet abre "Como você quer?" com a quantidade de cada opção, e o submenu fixo leva às partes', async ({ page }) => {
   await page.goto('/catalogo/demo?loja=demo-centro');
   await expect(page.locator('.egnav')).toBeHidden();
   await page.locator('label[for=v-eg]').click();
@@ -188,9 +188,12 @@ test('CAT-19: chá do Espaço Gourmet abre "Como você quer?" (servir e compleme
   await eg.locator('.sel-q').first().click();
   const pop = page.locator('.pop-bg:visible');
   await expect(pop).toHaveCount(1);
-  await expect(pop.locator('.op', { hasText: 'Na xícara' }).locator('input')).toBeChecked();
-  await pop.locator('.op', { hasText: 'Take away' }).click();
-  await pop.locator('.op', { hasText: 'Adicional de Leite' }).click();
+  const linha = (t) => pop.locator('.ln', { hasText: t }).locator('select');
+  await expect(linha('Na xícara')).toHaveValue(/\|x\|1$/); // 1 na xícara já vem escolhido
+  // pode misturar: 2 na xícara e 1 take away, mais 1 Adicional de Leite
+  await linha('Na xícara').selectOption({ label: '2' });
+  await linha('Take away').selectOption({ label: '1' });
+  await linha('Adicional de Leite').selectOption({ label: '1' });
   await pop.locator('.pronto').click();
   await expect(page.locator('.pop-bg:visible')).toHaveCount(0);
   // escolhido: o botão reabre a janela para mudar
@@ -203,6 +206,58 @@ test('CAT-19: chá do Espaço Gourmet abre "Como você quer?" (servir e compleme
   await expect(nav).toBeInViewport();
   await expect(page.locator('#e0 h2')).toBeInViewport();
   await page.locator('button.env').click();
-  await expect(page.locator('pre')).toContainText(/\(Espaço Gourmet\) — take away, com Adicional de Leite/);
+  await expect(page.locator('pre')).toContainText(/\(Espaço Gourmet\): 2 na xícara, 1 take away, 1 Adicional de Leite/);
   await expect(page.locator('pre')).not.toContainText('R$');
+});
+
+test('CAT-20: bule do tipo do chá, quantidade da comida e foto com descrição na página', async ({ page }) => {
+  await page.goto('/catalogo/demo?loja=demo-centro');
+  await page.locator('label[for=v-eg]').click();
+  const eg = page.locator('.vista-eg');
+  // Bule Infusão só nos chás do tipo Infusões; "Bule para 2 Pessoas" em todos
+  const inf = eg.locator('.cha-w', { hasText: 'Bule Infusão' }).first();
+  await expect(inf.locator('.pr-eg')).toContainText(/Bule Infusão R\$\s?29,90/);
+  await expect(eg.locator('.pr-eg')).not.toHaveCount(await eg.locator('.pr-eg', { hasText: 'Bule Infusão' }).count());
+  await inf.locator('.sel-q').click();
+  const pop = page.locator('.pop-bg:visible');
+  await pop.locator('.ln', { hasText: 'Bule Infusão' }).locator('select').selectOption({ label: '1' });
+  await pop.locator('.pronto').click();
+  // comida com foto e descrição; "Quero" abre a quantidade
+  const pq = eg.locator('.cha-w', { hasText: 'Pão de Queijo' });
+  await expect(pq.locator('.item-eg img')).toBeVisible();
+  await expect(pq.locator('.desc')).toContainText('Porção com 6 unidades');
+  await pq.locator('.sel-q').click();
+  await page.locator('.pop-bg:visible select').selectOption({ label: '3' });
+  await page.locator('.pop-bg:visible .pronto').click();
+  await page.locator('button.env').click();
+  await expect(page.locator('pre')).toContainText(/\(Espaço Gourmet\): 1 na xícara, 1 Bule Infusão/);
+  await expect(page.locator('pre')).toContainText('• Pão de Queijo (porção): 3');
+});
+
+test('CAT-20: na tela, bule com o tipo de chá e "Foto e descrição" da comida (apresentação: só no navegador)', async ({ page }) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  await page.evaluate(() => { location.hash = '#catalogo'; });
+  await page.locator('.cat-secoes button', { hasText: 'Espaço Gourmet' }).click();
+  const card = page.locator('[data-card=eg]');
+  await card.locator('.seg button').nth(1).click();
+  const tipo = card.locator('select[data-eg-tipo]').first();
+  await expect(tipo).toBeVisible();
+  const cod = await tipo.getAttribute('data-eg-tipo');
+  await tipo.selectOption('*');
+  await expect(card.locator(`select[data-eg-tipo="${cod}"]`)).toHaveValue('*');
+  // foto e descrição: só em comidas e bebidas
+  const bt = card.locator('[data-eg-foto]', { hasText: '+ Foto e descrição' }).first();
+  const fcod = await bt.getAttribute('data-eg-foto');
+  await bt.click();
+  const jan = page.locator('.cat-eg-fjan');
+  await expect(jan).toBeVisible();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await jan.locator('input[type=file]').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: png });
+  await expect(jan.locator('.cat-eg-fprev img')).toBeVisible();
+  await jan.locator('[data-eg-desc]').fill('Feito na loja todos os dias.');
+  await jan.locator('[data-acao=eg-foto-salvar]').click();
+  await expect(jan).toHaveCount(0);
+  const linha = card.locator(`[data-eg-foto="${fcod}"]`).locator('xpath=../..');
+  await expect(linha).toContainText('Feito na loja todos os dias.');
+  await expect(linha.locator('img.cat-eg-mini')).toBeVisible();
 });

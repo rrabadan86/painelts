@@ -8,8 +8,13 @@
  *    marcados "Disponível" (item novo começa desligado: decisão do dono), separados em Bebidas e Para comer pela coluna
  *    "Aparece em" (o painel sugere pelo nome e a equipe corrige);
  *  - os complementos ("Aparece em" = Complemento, mockup aprovado pelo dono em 13/12/2026: Adicional de Leite, mel…):
- *    não ficam soltos na lista, aparecem dentro de cada chá servido ("+ Adicional de Leite R$ 3,90").
- * Guardado por loja em dados/<loja>/catalogo-eg.json: { xicara, take, disp: { cod: true }, secao: { cod: 'beb'|'com'|'comp' }, chas: [cod] }.
+ *    não ficam soltos na lista, aparecem dentro de cada chá servido ("+ Adicional de Leite R$ 3,90");
+ *  - os bules ("Aparece em" = Bule, mockup aprovado pelo dono em 13/12/2026): uma forma de servir, como a xícara e o take
+ *    away, só nos chás do tipo escolhido na tela (Bule Infusão → as infusões; "Todos os chás" → todos);
+ *  - foto e descrição das comidas e bebidas (CAT-20): o AppNext não tem, então a equipe põe na tela (a foto fica no painel
+ *    da loja, em dados/<loja>/catalogo-eg-fotos/, e a página pública mostra pelo próprio endereço do catálogo).
+ * Guardado por loja em dados/<loja>/catalogo-eg.json: { xicara, take, disp: { cod: true }, secao: { cod: 'beb'|'com'|'bule'|'comp' },
+ *   tipoBule: { cod: '<tipo>'|'*' }, desc: { cod: texto }, fotos: { cod: { ext, v } }, chas: [cod] }.
  */
 const fs = require('fs');
 const path = require('path');
@@ -23,9 +28,21 @@ const BEBIDA = new RegExp('LATTE|\\bCH[AÁ]' + FIM + '|SUCO|[AÁ]GUA|CAF[EÉ]|BU
 const XICARA = /X[IÍ]CARA/i, TAKE = /TAKE/i;
 const SECOES = { beb: 'Bebidas', com: 'Para comer' };
 /** "Aparece em" da tela: as seções da lista e o complemento (que vai dentro de cada chá) */
-const APARECE = { ...SECOES, comp: 'Complemento' };
+const APARECE = { ...SECOES, bule: 'Bule', comp: 'Complemento' };
 const COMPLEMENTO = /^(ADICIONAL|EXTRA|ACR[EÉ]SCIMO)(?![A-Za-zÀ-ÿ])/i;
-const MAX_CHAS = 200;
+const BULE = /^BULE(?![A-Za-zÀ-ÿ])/i;
+const MAX_CHAS = 200, MAX_DESC = 160, MAX_QTD = 10, FOTO_MAX = 2 * 1024 * 1024;
+const TODOS = '*'; // bule que aparece em todos os chás
+const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+/** tipo de chá sugerido para o bule pelo nome ("BULE INFUSÃO" → Infusão; "BULE PARA 2 PESSOAS" → todos os chás) */
+// raiz da palavra sem plural ("INFUSÕES" e "INFUSÃO" → "INFUSAO")
+const raizes = (s) => semAcento(s).split(/[^A-Z0-9]+/).filter(Boolean).map((w) => w.replace(/OES$/, 'AO').replace(/S$/, ''));
+function tipoSugerido(nome, tipos) {
+  const n = new Set(raizes(nome));
+  const t = (tipos || []).find((x) => { const k = raizes(x).filter((w) => w !== 'CHA'); return k.length > 0 && k.every((w) => w.length > 2 && n.has(w)); });
+  return t || TODOS;
+}
+const tipoCasa = (tipoBule, tipoCha) => tipoBule === TODOS || raizes(tipoBule).join(' ') === raizes(tipoCha).join(' ');
 
 const nomeItem = (desc) => require('./catalogo').nomeBonito(desc);
 /** itens do EG no cadastro do AppNext (com preço), sem taxa: [{ cod, nome, grupo, preco }] em ordem de nome */
@@ -43,7 +60,7 @@ function sugerir(itens, re) {
 }
 // comida primeiro ("Bolo de chá verde" é de comer)
 const COMIDA = /BOLO|P[AÃ]O|TORTA|COOKIE|BISCOIT|SCONE|CROISSANT|SALGAD|SANDU|QUICHE|BRIGADEIRO|MUFFIN|TORRADA|TOAST|WAFFLE|PANQUECA|MACARON|BROWNIE|CUPCAKE|FATIA|POR[CÇ][AÃ]O/i;
-const secaoSugerida = (i) => (COMPLEMENTO.test(i.nome) ? 'comp' : !COMIDA.test(i.nome) && BEBIDA.test(i.nome) ? 'beb' : 'com');
+const secaoSugerida = (i) => (COMPLEMENTO.test(i.nome) ? 'comp' : BULE.test(i.nome) ? 'bule' : !COMIDA.test(i.nome) && BEBIDA.test(i.nome) ? 'beb' : 'com');
 
 const arq = (id) => path.join(C.pastaLoja(id), 'catalogo-eg.json');
 function ler(id) {
@@ -51,7 +68,8 @@ function ler(id) {
   try { j = JSON.parse(fs.readFileSync(arq(id), 'utf8')); } catch { /* ainda não existe */ }
   const o = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   return { xicara: j && typeof j.xicara === 'string' ? j.xicara : null, take: j && typeof j.take === 'string' ? j.take : null,
-    escolheu: !!(j && j.escolheu), disp: o(j && j.disp), secao: o(j && j.secao), chas: Array.isArray(j && j.chas) ? j.chas.filter((x) => typeof x === 'string') : [] };
+    escolheu: !!(j && j.escolheu), disp: o(j && j.disp), secao: o(j && j.secao),
+    tipoBule: o(j && j.tipoBule), desc: o(j && j.desc), fotos: o(j && j.fotos), chas: Array.isArray(j && j.chas) ? j.chas.filter((x) => typeof x === 'string') : [] };
 }
 function gravar(id, d) {
   fs.mkdirSync(path.dirname(arq(id)), { recursive: true });
@@ -59,13 +77,16 @@ function gravar(id, d) {
 }
 
 /** a configuração com a sugestão aplicada: xícara e take away (o escolhido ou o sugerido), seção de cada item */
-function resolver(cfg, itens) {
+function resolver(cfg, itens, tipos = []) {
   const tem = new Set(itens.map((i) => i.cod));
   const xicara = cfg.escolheu ? (tem.has(cfg.xicara) ? cfg.xicara : null) : sugerir(itens, XICARA);
   const take = cfg.escolheu ? (tem.has(cfg.take) ? cfg.take : null) : sugerir(itens, TAKE);
   const preco = (cod) => (itens.find((i) => i.cod === cod) || {}).preco || null;
+  const tb = cfg.tipoBule || {}, ds = cfg.desc || {}, fts = cfg.fotos || {};
   const lista = itens.filter((i) => i.cod !== xicara && i.cod !== take).map((i) => ({
     ...i, secao: Object.hasOwn(APARECE, String(cfg.secao[i.cod])) ? cfg.secao[i.cod] : secaoSugerida(i), secaoAuto: !cfg.secao[i.cod], disp: cfg.disp[i.cod] === true,
+    tipo: typeof tb[i.cod] === 'string' ? tb[i.cod] : tipoSugerido(i.nome, tipos), tipoAuto: typeof tb[i.cod] !== 'string',
+    desc: typeof ds[i.cod] === 'string' ? ds[i.cod] : '', foto: fotoOk(fts[i.cod]) ? fts[i.cod] : null,
   }));
   return { xicara, take, precoXicara: preco(xicara), precoTake: preco(take), itens: lista, chas: new Set(cfg.chas) };
 }
@@ -74,48 +95,58 @@ function resolver(cfg, itens) {
  * o que a página pública recebe da aba (CAT-18): só nome, preço e o que o catálogo já mostra dos chás
  * chasEg: os chás marcados (montados como no catálogo, com ou sem estoque); r: resolver(...)
  */
-function paraPublico(r, chasEg, cfgCat, lista) {
+function paraPublico(r, chasEg, cfgCat, lista, fotoDe = () => null) {
   const nomes = new Map((lista || []).map((f) => [f.id, f.nome]));
+  const disp = (s) => r.itens.filter((i) => i.disp && i.secao === s);
+  const bules = disp('bule');
   const chas = chasEg.filter((c) => c.foto || cfgCat.semFoto).map((c) => ({
     nome: c.nome, tipo: c.tipo, eg: true, funcs: c.funcs.map((f) => nomes.get(f)).filter(Boolean), foto: c.foto || null, ultimas: false,
     ficha: c.ficha ? Object.fromEntries(['descricao', 'beneficios', 'ingredientes', 'preparo'].filter((k) => c.ficha[k]).map((k) => [k, String(c.ficha[k])])) : null,
+    bules: bules.filter((b) => tipoCasa(b.tipo, c.tipo)).map((b) => ({ nome: b.nome, preco: b.preco })),
   }));
-  const it = (s) => r.itens.filter((i) => i.disp && i.secao === s).map((i) => ({ nome: i.nome, preco: i.preco }));
-  return { chas, xicara: r.precoXicara, take: r.precoTake, comps: it('comp'), secoes: Object.entries(SECOES).map(([k, nome]) => ({ nome, itens: it(k) })).filter((s) => s.itens.length) };
+  const it = (s) => disp(s).map((i) => ({ nome: i.nome, preco: i.preco, desc: i.desc || '', foto: i.foto ? fotoDe(i.cod, i.foto) : null }));
+  return { chas, xicara: r.precoXicara, take: r.precoTake, comps: it('comp').map(({ nome, preco }) => ({ nome, preco })), secoes: Object.entries(SECOES).map(([k, nome]) => ({ nome, itens: it(k) })).filter((s) => s.itens.length) };
 }
+const fotoOk = (f) => !!(f && typeof f === 'object' && /^(jpg|png|webp)$/.test(f.ext) && Number.isFinite(f.v));
 const vazio = (eg) => !eg || (!eg.chas.length && !eg.secoes.length);
 /** busca na aba: os chás pela busca do catálogo, os itens pelo nome */
 function buscarEg(eg, q, buscar) {
   if (!eg || !String(q || '').trim()) return eg;
-  return { ...eg, chas: buscar(eg.chas, q), secoes: eg.secoes.map((s) => ({ ...s, itens: buscar(s.itens.map((i) => ({ ...i, funcs: [], tipo: s.nome })), q).map(({ nome, preco }) => ({ nome, preco })) })).filter((s) => s.itens.length) };
+  return { ...eg, chas: buscar(eg.chas, q), secoes: eg.secoes.map((s) => ({ ...s, itens: buscar(s.itens.map((i) => ({ ...i, funcs: [], tipo: s.nome, ficha: i.desc ? { ingredientes: i.desc } : null })), q).map(({ nome, preco, desc, foto }) => ({ nome, preco, desc, foto })) })).filter((s) => s.itens.length) };
 }
 /** nome que vai na lista da cliente (e na mensagem do WhatsApp) para um chá servido no EG */
 const nomePedidoCha = (nome) => `${nome} (Espaço Gourmet)`;
 /**
- * CAT-19 (mockup aprovado pelo dono em 13/12/2026): o que a cliente marcou na janela de cada chá do Espaço Gourmet
- * (servir na xícara ou take away e os complementos), conferido contra a aba de agora. Devolve Map(nome na lista → texto
- * que vai depois do nome na mensagem: "na xícara, com Adicional de Leite"). Nunca preço.
+ * CAT-19/20 (mockups aprovados pelo dono em 13/12/2026): quantos de cada opção a cliente escolheu na janela de cada chá
+ * do Espaço Gourmet (na xícara, take away, cada bule do tipo do chá, cada complemento) e de cada comida ou bebida,
+ * conferido contra a aba de agora. ops: ["<nome na lista>|<opção>|<quantidade>"], opção = x | t | b:<bule> | +<complemento>
+ * (chá) ou q (comida e bebida). Devolve Map(nome na lista → texto da mensagem: "2 na xícara, 1 Bule Infusão, 1 Adicional
+ * de Leite" / "3"). Nunca preço.
  */
 function detalhePedido(eg, ops) {
   const out = new Map();
   if (vazio(eg) || !Array.isArray(ops)) return out;
-  const chas = new Set(eg.chas.map((c) => nomePedidoCha(c.nome))), comps = (eg.comps || []).map((i) => i.nome);
+  const chas = new Map(eg.chas.map((c) => [nomePedidoCha(c.nome), c])), comps = (eg.comps || []).map((i) => i.nome);
+  const itens = new Set(eg.secoes.flatMap((s) => s.itens.map((i) => i.nome)));
   const por = new Map();
   for (const o of ops) {
-    const k = o.indexOf(')|') + 1; // o nome do chá termina em "(Espaço Gourmet)"
-    if (k < 1) continue;
-    const cha = o.slice(0, k), v = o.slice(k + 1);
-    if (!chas.has(cha)) continue;
-    if (!por.has(cha)) por.set(cha, { serv: null, comps: [] });
-    const d = por.get(cha);
-    if (v === 'x' && eg.xicara) d.serv = 'na xícara';
-    else if (v === 't' && eg.take) d.serv = 'take away';
-    else if (v[0] === '+' && comps.includes(v.slice(1)) && !d.comps.includes(v.slice(1))) d.comps.push(v.slice(1));
+    const j = o.lastIndexOf('|'), i = o.lastIndexOf('|', j - 1);
+    if (i < 1) continue;
+    const nome = o.slice(0, i), v = o.slice(i + 1, j), n = Number(o.slice(j + 1));
+    if (!Number.isInteger(n) || n < 1 || n > MAX_QTD) continue;
+    const c = chas.get(nome);
+    const ok = c ? (v === 'x' && eg.xicara) || (v === 't' && eg.take) || (v.startsWith('b:') && (c.bules || []).some((b) => b.nome === v.slice(2))) || (v[0] === '+' && comps.includes(v.slice(1)))
+        || (v === 'q' && !eg.xicara && !eg.take && !(c.bules || []).length)
+      : v === 'q' && itens.has(nome);
+    if (!ok) continue;
+    if (!por.has(nome)) por.set(nome, new Map());
+    por.get(nome).set(v, n);
   }
-  const juntar = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]);
-  for (const [cha, d] of por) {
-    const txt = [d.serv, d.comps.length ? 'com ' + juntar(d.comps) : ''].filter(Boolean).join(', ');
-    if (txt) out.set(cha, txt);
+  const ordem = (v) => (v === 'x' ? 0 : v === 't' ? 1 : v.startsWith('b:') ? 2 : v === 'q' ? 0 : 3);
+  const rot = (v) => (v === 'x' ? 'na xícara' : v === 't' ? 'take away' : v.slice(v.startsWith('b:') ? 2 : 1));
+  for (const [nome, m] of por) {
+    const l = [...m].sort((a, b) => ordem(a[0]) - ordem(b[0]));
+    out.set(nome, l.length === 1 && l[0][0] === 'q' ? String(l[0][1]) : l.map(([v, n]) => `${n} ${rot(v)}`).join(', '));
   }
   return out;
 }
@@ -126,7 +157,7 @@ const nomesPedido = (eg) => (vazio(eg) ? [] : [...eg.chas.map((c) => nomePedidoC
  * mudança vinda da tela (uma de cada vez): { xicara | take: cod|'' } · { disp: { cod, on } } · { secao: { cod, v: 'beb'|'com'|'comp'|null } } · { cha: { cod, on } }
  * itens: itensEg(...); chasLoja: códigos dos chás da loja (com ou sem estoque)
  */
-function alterar(id, b, itens, chasLoja) {
+function alterar(id, b, itens, chasLoja, tipos = new Set()) {
   const d = ler(id);
   const tem = new Set(itens.map((i) => i.cod));
   const codOk = (c) => typeof c === 'string' && /^[\w.-]{1,30}$/.test(c);
@@ -148,8 +179,22 @@ function alterar(id, b, itens, chasLoja) {
     if (!codOk(b.secao.cod) || !tem.has(b.secao.cod)) throw new Error('Item do Espaço Gourmet não encontrado no cadastro.');
     if (b.secao.v == null) delete d.secao[b.secao.cod];
     else if (typeof b.secao.v === 'string' && Object.hasOwn(APARECE, b.secao.v)) d.secao[b.secao.cod] = b.secao.v;
-    else throw new Error('Escolha Bebidas, Para comer ou Complemento.');
+    else throw new Error('Escolha Bebidas, Para comer, Bule ou Complemento.');
     o = { cod: b.secao.cod, secao: b.secao.v || null };
+  } else if (b.tipoBule) {
+    if (!codOk(b.tipoBule.cod) || !tem.has(b.tipoBule.cod)) throw new Error('Item do Espaço Gourmet não encontrado no cadastro.');
+    const v = b.tipoBule.v;
+    if (v == null) delete d.tipoBule[b.tipoBule.cod];
+    else if (typeof v === 'string' && (v === TODOS || tipos.has(v))) d.tipoBule[b.tipoBule.cod] = v;
+    else throw new Error('Escolha um tipo de chá da loja ou "Todos os chás".');
+    o = { cod: b.tipoBule.cod, tipoBule: v == null ? null : v };
+  } else if (b.desc) {
+    if (!codOk(b.desc.cod) || !tem.has(b.desc.cod)) throw new Error('Item do Espaço Gourmet não encontrado no cadastro.');
+    if (typeof b.desc.txt !== 'string') throw new Error('Descrição inválida.');
+    const t = b.desc.txt.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (t.length > MAX_DESC) throw new Error(`A descrição pode ter até ${MAX_DESC} letras.`);
+    if (t) d.desc[b.desc.cod] = t; else delete d.desc[b.desc.cod];
+    o = { cod: b.desc.cod, desc: t.length }; // na auditoria vai só o tamanho
   } else if (b.cha) {
     if (!codOk(b.cha.cod)) throw new Error('Chá inválido.');
     const s = new Set(d.chas);
@@ -164,4 +209,45 @@ function alterar(id, b, itens, chasLoja) {
   return o;
 }
 
-module.exports = { GRUPO_EG, SECOES, APARECE, itensEg, sugerir, secaoSugerida, ler, resolver, paraPublico, vazio, buscarEg, nomePedidoCha, nomesPedido, detalhePedido, alterar, XICARA, TAKE };
+// ---------- foto das comidas e bebidas (CAT-20) ----------
+const pastaFotos = (id) => path.join(C.pastaLoja(id), 'catalogo-eg-fotos');
+const TIPO_FOTO = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+/** o formato pela assinatura do arquivo (nunca pelo nome ou pelo cabeçalho que veio) */
+function extDaFoto(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'webp';
+  return null;
+}
+/** grava a foto de um item (buf: o arquivo; só JPG, PNG ou WebP até 2 MB); null tira a foto */
+function gravarFoto(id, cod, buf, itens) {
+  if (typeof cod !== 'string' || !/^[\w.-]{1,30}$/.test(cod) || !itens.some((i) => i.cod === cod)) throw new Error('Item do Espaço Gourmet não encontrado no cadastro.');
+  const d = ler(id);
+  const apagar = () => { for (const e of Object.keys(TIPO_FOTO)) { try { fs.unlinkSync(path.join(pastaFotos(id), `${cod}.${e}`)); } catch { /* não tinha */ } } };
+  if (buf == null) {
+    apagar(); delete d.fotos[cod]; gravar(id, d);
+    return { cod, foto: false };
+  }
+  if (!Buffer.isBuffer(buf) || !buf.length) throw new Error('Escolha uma foto.');
+  if (buf.length > FOTO_MAX) throw new Error('A foto pode ter até 2 MB.');
+  const ext = extDaFoto(buf);
+  if (!ext) throw new Error('Use uma foto JPG, PNG ou WebP.');
+  apagar();
+  fs.mkdirSync(pastaFotos(id), { recursive: true });
+  C.gravarAtomico(path.join(pastaFotos(id), `${cod}.${ext}`), buf, 0o640);
+  d.fotos[cod] = { ext, v: Date.now() };
+  gravar(id, d);
+  return { cod, foto: true, bytes: buf.length };
+}
+/** o arquivo da foto de um item (para a página pública e a tela): { f, tipo } ou null */
+function arquivoFoto(id, cod) {
+  if (typeof cod !== 'string' || !/^[\w.-]{1,30}$/.test(cod)) return null;
+  const f = ler(id).fotos[cod];
+  if (!fotoOk(f)) return null;
+  const arqF = path.join(pastaFotos(id), `${cod}.${f.ext}`);
+  return fs.existsSync(arqF) ? { f: arqF, tipo: TIPO_FOTO[f.ext] } : null;
+}
+
+module.exports = { GRUPO_EG, SECOES, APARECE, itensEg, sugerir, secaoSugerida, ler, resolver, paraPublico, vazio, buscarEg, nomePedidoCha, nomesPedido, detalhePedido, alterar, XICARA, TAKE,
+  TODOS, MAX_DESC, MAX_QTD, FOTO_MAX, tipoSugerido, tipoCasa, extDaFoto, gravarFoto, arquivoFoto };

@@ -16,8 +16,12 @@ const BALAO = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18
 const ROT = { descricao: 'Sobre', beneficios: 'Benefícios', ingredientes: 'Ingredientes', preparo: 'Modo de preparo' };
 
 const brl = (v) => 'R$ ' + (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
-/** preço do chá servido no Espaço Gourmet: "Xícara R$ 14,00 · Take away R$ 12,00" (CAT-18) */
-const precoEg = (eg) => [eg.xicara ? `Xícara ${brl(eg.xicara)}` : '', eg.take ? `Take away ${brl(eg.take)}` : ''].filter(Boolean).join(' · ');
+/** preço do chá servido no Espaço Gourmet: "Xícara R$ 14,00 · Take away R$ 12,00 · Bule Infusão R$ 29,90" (CAT-18/20) */
+const precoEg = (eg, c) => [eg.xicara ? `Xícara ${brl(eg.xicara)}` : '', eg.take ? `Take away ${brl(eg.take)}` : '', ...((c && c.bules) || []).map((b) => `${esc(b.nome)} ${brl(b.preco)}`)].filter(Boolean).join(' · ');
+/** foto de comida ou bebida do EG (CAT-20): só a do próprio catálogo (guardada no painel) ou o desenho da apresentação */
+const fotoItemOk = (u, demo) => typeof u === 'string' && (/^\/catalogo\/[\w-]+\/eg-foto\?i=[\w.%-]+&v=\d+$/.test(u) || (demo && /^data:image\/svg\+xml,/.test(u)));
+/** o "＋ Quero" de quem abre a janela (CAT-19/20): escolhido, vira "✓ Escolhido · mudar" e reabre a janela */
+const selJanela = (id) => `<label class="sel sel-q" for="${id}"><span class="s1">＋ Quero</span></label><label class="sel sel-m" for="ok${id}">✓ Escolhido · mudar</label>`;
 function cartao(c, ctx) {
   const { whats, demo, loja } = ctx;
   const chave = c.eg ? `${c.nome} (Espaço Gourmet)` : c.nome; // o mesmo nome de EG.nomePedidoCha
@@ -28,13 +32,13 @@ function cartao(c, ctx) {
   const ficha = c.ficha ? Object.keys(ROT).filter((k) => c.ficha[k]).map((k) => `<h4>${ROT[k]}</h4><p>${esc(c.ficha[k])}</p>`).join('') : '';
   const quero = whats ? `<a class="bt bt-cha" href="${esc(wa(whats, `Olá! Vi no catálogo da ${loja} e quero o chá ${c.nome}${c.eg ? ' no Espaço Gourmet' : ''}.`))}" rel="noopener" target="_blank">${BALAO}Quero este: falar no WhatsApp</a>` : '';
   const id = ctx.ids && ctx.ids.get(chave);
-  const pr = (c.eg && ctx.eg && precoEg(ctx.eg) ? `<span class="pr-eg">${precoEg(ctx.eg)}</span>` : '')
+  const pr = (c.eg && ctx.eg && precoEg(ctx.eg, c) ? `<span class="pr-eg">${precoEg(ctx.eg, c)}</span>` : '')
     + (c.eg && ctx.eg && ctx.eg.comps && ctx.eg.comps.length ? `<span class="pr-comp">${ctx.eg.comps.map((i) => `+ ${esc(i.nome)} ${brl(i.preco)}`).join(' · ')}</span>` : '');
   // "＋ Quero" é um rótulo da caixinha única do chá, que fica no começo do formulário (assim o chá que aparece nas
   // duas vistas e em várias funcionalidades é uma escolha só, e continua escolhido durante a busca)
   // CAT-19: o chá do Espaço Gourmet com opções abre a janela "Como você quer?"; escolhido, o botão reabre a janela
   const sel = !id ? '' : c.eg && ctx.pops && ctx.pops.has(chave)
-    ? `<label class="sel sel-q" for="${id}"><span class="s1">＋ Quero</span></label><label class="sel sel-m" for="ok${id}">✓ Escolhido · mudar</label>`
+    ? selJanela(id)
     : `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>`;
   // CAT-17: uma linha por produto (foto pequena, nome, selo e funcionalidades; tocar abre a ficha) e o "＋ Quero" ao lado
   return `<div class="cha-w"><details class="cha"><summary><span class="foto">${foto}</span>`
@@ -49,8 +53,10 @@ function vista(grupos, pre, ctx) {
 function vistaEg(eg, ctx) {
   const item = (i) => {
     const id = ctx.ids && ctx.ids.get(i.nome);
-    const sel = id ? `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>` : '';
-    return `<div class="cha-w"><div class="item-eg"><b class="nome">${esc(i.nome)}</b><span class="pr">${brl(i.preco)}</span></div>${sel}</div>`;
+    const sel = !id ? '' : ctx.pops && ctx.pops.has(i.nome) ? selJanela(id) : `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>`;
+    // CAT-20: foto e descrição que a equipe pôs na tela
+    const foto = fotoItemOk(i.foto, ctx.demo) ? `<span class="foto"><img src="${esc(i.foto)}" alt="" width="64" height="64" loading="lazy" decoding="async"></span>` : '';
+    return `<div class="cha-w"><div class="item-eg${foto ? ' com-foto' : ''}">${foto}<span class="info"><b class="nome">${esc(i.nome)}</b>${i.desc ? `<span class="desc">${esc(i.desc)}</span>` : ''}<span class="pr">${brl(i.preco)}</span></span></div>${sel}</div>`;
   };
   const vazio = !eg.chas.length && !eg.secoes.length ? '<p class="vazio">Nada do Espaço Gourmet com essa busca.</p>' : '';
   return `<div class="vista vista-eg" id="todos-eg"><p class="eg-intro">Para tomar aqui ou levar. Os valores são os da loja hoje.</p>${vazio}`
@@ -116,8 +122,10 @@ h1{margin:4px 0 2px;font-size:20px;line-height:1.2;font-weight:650}
 #v-eg:checked~.org label[for=v-eg]{background:var(--branco);color:var(--tinta);font-weight:650;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 #v-eg:focus-visible~.org label[for=v-eg]{outline:2px solid var(--cab);outline-offset:2px}
 .eg-intro{margin:0;font-size:13px;color:var(--apoio)}
-.item-eg{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:10px 0 10px 14px}
+.item-eg{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:10px 0 10px 14px}
+.item-eg.com-foto{padding-left:8px}
 .item-eg .pr{font-size:13px;color:var(--apoio)}
+.item-eg .desc{font-size:13px;color:var(--apoio);line-height:1.35}
 .pr-eg{font-size:12.5px;font-weight:600;color:var(--cab)}
 .pr-comp{font-size:12.5px;color:var(--apoio)}
 .egnav{display:none;gap:8px}
@@ -134,11 +142,13 @@ h1{margin:4px 0 2px;font-size:20px;line-height:1.2;font-weight:650}
 .pop h3{margin:0;font-size:18px;line-height:1.25}
 .pop .sub{margin:-4px 0 0;font-size:13px;color:var(--apoio)}
 .pop .rot{font-size:13px;font-weight:650;color:var(--cab);margin-top:4px}
-.pop .op{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px;border:1px solid var(--linha);border-radius:12px;font-size:15px;cursor:pointer}
-.pop .op:has(input:checked){border-color:var(--cab);background:#eef4f0}
-.pop .op input{width:20px;height:20px;margin:0;accent-color:var(--cab);flex:none}
-.pop .op b{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
-.pop .op span{color:var(--apoio);font-size:14px;white-space:nowrap}
+.pop .ln{display:flex;align-items:center;gap:12px;min-height:56px;padding:6px 8px 6px 14px;border:1px solid var(--linha);border-radius:12px}
+.pop .ln:has(option:checked:not([value=""])){border-color:var(--cab);background:#eef4f0}
+.pop .ln .t{flex:1;min-width:0;display:flex;flex-direction:column}
+.pop .ln b{font-size:15px;font-weight:600}
+.pop .ln .t span{font-size:13px;color:var(--apoio)}
+.pop .ln select{flex:none;width:76px;min-height:44px;border-radius:10px;border:1px solid #cfd6d1;background:var(--branco);font:inherit;font-size:17px;font-weight:600;padding:0 8px;color:var(--tinta)}
+.pop .ln:has(option:checked:not([value=""])) select{border-color:var(--cab)}
 .pop .pronto{margin-top:4px;min-height:48px;border-radius:12px;background:var(--cab);color:#fff;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .pop .tirar{align-self:center;padding:6px;font-size:14px;color:var(--apoio);text-decoration:underline;cursor:pointer}
 #v-func:checked~.org .at-func{display:block}
@@ -202,25 +212,38 @@ button.bt{border:0;width:100%;font:inherit;font-weight:600;cursor:pointer}
 `;
 
 /**
- * CAT-19 (mockup aprovado pelo dono em 13/12/2026): a janela de cada chá do Espaço Gourmet, sem JavaScript. Ao marcar
- * "＋ Quero" (#sN) ela aparece enquanto a caixa "Pronto" (#okN) está desmarcada; "Pronto" marca a caixa e fecha;
- * "Tirar este chá da lista" desmarca o chá. Servir (xícara ou take away, um só) e complementos (quantos quiser) vão no
- * formulário como "o" ("<chá>|x", "<chá>|t", "<chá>|+<complemento>") e entram na mensagem (EG.detalhePedido).
+ * CAT-19/20 (mockups aprovados pelo dono em 13/12/2026): a janela "Como você quer?" de cada chá e de cada comida ou bebida
+ * do Espaço Gourmet, sem JavaScript. Ao marcar "＋ Quero" (#sN) ela aparece enquanto a caixa "Pronto" (#okN) está
+ * desmarcada; "Pronto" marca a caixa e fecha; "Tirar … da lista" desmarca. Cada linha tem a quantidade (0 a 10): no chá,
+ * na xícara, take away, cada bule do tipo do chá e cada complemento (pode misturar: 2 na xícara e 1 bule); na comida e na
+ * bebida, só a quantidade. Vai no formulário como "o" = "<nome>|<opção>|<quantidade>" (EG.detalhePedido).
  */
 function janelas(pops, eg, ops, prontos) {
-  return [...pops].map(([nome, id], k) => {
-    const cha = nome.replace(/ \(Espaço Gourmet\)$/, '');
-    const marcado = (v) => ops.has(`${nome}|${v}`);
-    const algum = [...ops].some((o) => o.startsWith(nome + '|'));
-    const servir = [eg.xicara ? ['x', 'Na xícara', eg.xicara] : null, eg.take ? ['t', 'Take away', eg.take] : null].filter(Boolean);
-    const padrao = algum ? null : (servir[0] || [])[0];
-    const op = (tipo, nm, v, rot, pr) => `<label class="op"><input type="${tipo}" name="${nm}" value="${esc(nome + '|' + v)}"${marcado(v) || v === padrao ? ' checked' : ''}><b>${esc(rot)}</b><span>${pr}</span></label>`;
-    return `<input class="ok-in" type="checkbox" name="p" id="ok${id}" value="${esc(nome)}" aria-label="Pronto: ${esc(cha)}"${prontos.has(nome) ? ' checked' : ''}>`
-      + `<div class="pop-bg" id="p${id}" role="dialog" aria-label="${esc(cha)}: como você quer?"><label class="pop-fora" for="ok${id}" aria-hidden="true"></label><div class="pop">`
-      + `<h3>${esc(cha)}</h3><p class="sub">Como você quer? Marque e toque em Pronto.</p>`
-      + (servir.length ? `<div class="rot">Servir</div>${servir.map(([v, rot, pr]) => op('radio', 'o' + k, v, rot, brl(pr))).join('')}` : '')
-      + ((eg.comps || []).length ? `<div class="rot">Complementos</div>${eg.comps.map((i) => op('checkbox', 'o', '+' + i.nome, i.nome, '+ ' + brl(i.preco))).join('')}` : '')
-      + `<label class="pronto" for="ok${id}">Pronto</label><label class="tirar" for="${id}">Tirar este chá da lista</label></div></div>`;
+  const chas = new Map(eg.chas.map((c) => [`${c.nome} (Espaço Gourmet)`, c]));
+  const itens = new Map(eg.secoes.flatMap((g) => g.itens.map((i) => [i.nome, i])));
+  return [...pops].map(([nome, id]) => {
+    const c = chas.get(nome), it = itens.get(nome);
+    if (!c && !it) return '';
+    const titulo = c ? c.nome : it.nome;
+    const ja = new Map([...ops].filter((o) => o.startsWith(nome + '|')).map((o) => { const j = o.lastIndexOf('|'); return [o.slice(nome.length + 1, j), Number(o.slice(j + 1))]; }));
+    const servir = c ? [eg.xicara ? ['x', 'Na xícara', brl(eg.xicara) + ' cada'] : null, eg.take ? ['t', 'Take away', brl(eg.take) + ' cada'] : null,
+      ...(c.bules || []).map((b) => ['b:' + b.nome, b.nome, brl(b.preco) + ' cada'])].filter(Boolean) : [];
+    const linhas = c ? (servir.length ? servir : [['q', 'Quantidade', '']]) : [['q', 'Quantidade', brl(it.preco) + ' cada']];
+    const padrao = ja.size ? null : linhas[0][0];
+    const ln = (v, rot, pr) => {
+      const q = ja.has(v) ? ja.get(v) : v === padrao ? 1 : 0;
+      return `<label class="ln"><span class="t"><b>${esc(rot)}</b>${pr ? `<span>${esc(pr)}</span>` : ''}</span><select name="o" aria-label="Quantidade: ${esc(rot)}">`
+        + `<option value=""${q ? '' : ' selected'}>0</option>${Array.from({ length: 10 }, (_, k) => k + 1).map((n) => `<option value="${esc(`${nome}|${v}|${n}`)}"${n === q ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`;
+    };
+    const comps = c ? (eg.comps || []) : [];
+    const sub = !c ? 'Quantos você quer? Escolha e toque em Pronto.'
+      : `Escolha quantos de cada. Pode misturar: ${linhas.length > 1 ? `2 ${linhas[0][0] === 'x' ? 'na xícara' : linhas[0][1]} e 1 ${linhas[1][0] === 't' ? 'take away' : linhas[1][1]}` : '2 de um e 1 de outro'}, por exemplo.`;
+    return `<input class="ok-in" type="checkbox" name="p" id="ok${id}" value="${esc(nome)}" aria-label="Pronto: ${esc(titulo)}"${prontos.has(nome) ? ' checked' : ''}>`
+      + `<div class="pop-bg" id="p${id}" role="dialog" aria-label="${esc(titulo)}: como você quer?"><label class="pop-fora" for="ok${id}" aria-hidden="true"></label><div class="pop">`
+      + `<h3>${esc(titulo)}</h3><p class="sub">${sub}</p>`
+      + (c && servir.length ? '<div class="rot">Servir</div>' : '') + linhas.map(([v, rot, pr]) => ln(v, rot, pr)).join('')
+      + (comps.length ? `<div class="rot">Complementos</div>${comps.map((i) => ln('+' + i.nome, i.nome, '+ ' + brl(i.preco) + ' cada')).join('')}` : '')
+      + `<label class="pronto" for="ok${id}">Pronto</label><label class="tirar" for="${id}">Tirar ${c ? 'este chá' : 'este item'} da lista</label></div></div>`;
   }).join('');
 }
 /** CAT-19: submenu fixo da aba do Espaço Gourmet (Chás servidos · Bebidas · Para comer), só com as partes que existem */
@@ -242,8 +265,8 @@ function pagina(d) {
   const nomes = [...new Set([...todos.map((c) => c.nome), ...(d.egNomes || [])])];
   const ids = d.whats ? new Map(nomes.map((n, i) => [n, 's' + i])) : null;
   const egT = d.egTodo || d.eg;
-  const comOpcoes = !!(ids && egT && (egT.xicara || egT.take || (egT.comps || []).length));
-  const pops = comOpcoes ? new Map(egT.chas.map((c) => `${c.nome} (Espaço Gourmet)`).filter((n) => ids.has(n)).map((n) => [n, ids.get(n)])) : null;
+  // CAT-19/20: todo chá, comida e bebida do Espaço Gourmet abre a janela da quantidade (com WhatsApp da loja)
+  const pops = ids && egT ? new Map([...egT.chas.map((c) => `${c.nome} (Espaço Gourmet)`), ...egT.secoes.flatMap((g) => g.itens.map((i) => i.nome))].filter((n) => ids.has(n)).map((n) => [n, ids.get(n)])) : null;
   const ctx = { whats: d.whats, demo: !!d.demo, loja: d.loja, ids, eg: d.eg, pops };
   const total = d.pub.length, func = d.ordem === 'func', eg = d.eg || null, naEg = !!eg && d.ordem === 'eg';
   const atual = quando(d.em);
