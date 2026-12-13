@@ -29,14 +29,16 @@ function chasDaLoja(lojaId) {
   const chas = CAT.montar({ ...base, livreDe: (i) => RSV.livre(i.qtd, reservas, i.cod) });
   // Espaço Gourmet (CAT-18): itens e preços do cadastro do AppNext; os chás marcados não dependem do estoque
   const itens = EG.itensEg(require('./tabela').resumo(lojaId));
-  const eg = EG.resolver(EG.ler(lojaId), itens);
-  return { em: est ? est.em : null, chas, funcs, eg, todosChas: () => CAT.todosChas(base), chasEg: () => CAT.todosChas({ ...base, so: eg.chas }), itensEg: itens };
+  const todosMemo = (() => { let t = null; return () => (t = t || CAT.todosChas(base)); })();
+  const tipos = () => [...new Set(todosMemo().filter((c) => c.granel).map((c) => c.tipo))]; // os bules servem chá a granel
+  const eg = EG.resolver(EG.ler(lojaId), itens, itens.some((i) => /^BULE/i.test(i.nome)) ? tipos() : []);
+  return { em: est ? est.em : null, chas, funcs, eg, todosChas: todosMemo, tipos, chasEg: () => CAT.todosChas({ ...base, so: eg.chas }), itensEg: itens };
 }
 /** a aba do Espaço Gourmet para a página (null: desligada ou sem nada para mostrar) */
-function egPublico(l, dados) {
+function egPublico(l, dados, fotoDe) {
   const cfg = CAT.cfgDe(l);
   if (!cfg.eg || !dados.eg) return null;
-  const pub = EG.paraPublico(dados.eg, dados.chasEg(), cfg, dados.funcs.lista);
+  const pub = EG.paraPublico(dados.eg, dados.chasEg(), cfg, dados.funcs.lista, dados.fotoDemo || fotoDe);
   return EG.vazio(pub) ? null : pub;
 }
 /** handles do site dos chás em estoque de todas as lojas (ou só das `ids`) — o que src/fichas.js precisa ler */
@@ -57,12 +59,12 @@ function handlesEmEstoque(ids) {
 
 // ---------- página ----------
 const nomeLoja = (l) => (l.marca && l.marca.nome) || l.nome;
-function html(l, dados, logo, demo, pedido = CAT.lerPedido({}), ocultos = null) {
+function html(l, dados, logo, demo, pedido = CAT.lerPedido({}), ocultos = null, fotoDe = undefined) {
   const { em, chas, funcs } = dados;
   const cfg = CAT.cfgDe(l);
   const todos = CAT.paraPublico(chas, cfg, funcs.lista);
   const pub = CAT.buscar(todos, pedido.q);
-  const egTodo = egPublico(l, dados);
+  const egTodo = egPublico(l, dados, fotoDe);
   const eg = EG.buscarEg(egTodo, pedido.q, CAT.buscar);
   const ordem = pedido.v === 'eg' && !egTodo ? cfg.ordem : pedido.v || cfg.ordem;
   return PAG.pagina({ loja: nomeLoja(l), logo, em, pub, todos, grupos: CAT.agrupar(pub, funcs.lista), ordem, whats: demo ? '5500000000000' : l.whatsapp || '', demo, q: pedido.q, sel: pedido.sel, ocultos,
@@ -139,14 +141,22 @@ function chasDemo(lojaId) {
   const todos = CAT.todosChas(base);
   const semEst = todos.find((c) => !chas.some((x) => x.cod === c.cod));
   const marcados = [...chas.filter((c) => !c.acess && c.foto).filter((c, i) => i % 9 === 0).slice(0, 5).map((c) => c.cod), ...(semEst ? [semEst.cod] : [])];
-  const cfgEg = { escolheu: false, xicara: null, take: null, disp: Object.fromEntries(itensEg.filter((x, i) => i % 5 !== 3 || /^ADICIONAL/.test(x.nome)).map((x) => [x.cod, true])), secao: {}, chas: marcados };
-  const eg = EG.resolver(cfgEg, itensEg);
-  return { em: d.estoque.em, chas, funcs, eg, itensEg, todosChas: () => todos, chasEg: () => CAT.todosChas({ ...base, so: eg.chas }) };
+  const tipos = [...new Set(todos.filter((c) => c.granel).map((c) => c.tipo))];
+  // foto e descrição fictícias das comidas (CAT-20): desenhos no lugar das fotos
+  const desc = {}, fotos = {}, fotoDemo = (cod) => DESENHO_EG[cod] || null;
+  for (const i of itensEg) { const k = EG_DESC_DEMO[i.nome]; if (k) { desc[i.cod] = k[0]; fotos[i.cod] = { ext: 'png', v: 1 }; DESENHO_EG[i.cod] = desenhoEg(k[1]); } }
+  const cfgEg = { escolheu: false, xicara: null, take: null, disp: Object.fromEntries(itensEg.filter((x, i) => i % 5 !== 3 || /^(ADICIONAL|BULE)/.test(x.nome)).map((x) => [x.cod, true])), secao: {}, tipoBule: {}, desc, fotos, chas: marcados };
+  const eg = EG.resolver(cfgEg, itensEg, tipos);
+  return { em: d.estoque.em, chas, funcs, eg, itensEg, todosChas: () => todos, tipos: () => tipos, chasEg: () => CAT.todosChas({ ...base, so: eg.chas }), fotoDemo };
 }
 const EG_DEMO = [['CHÁ NA XÍCARA', 14, 'ESPAÇO GOURMET (Xícara EG)'], ['CHÁ TAKE AWAY 400ML', 12, 'ESPAÇO GOURMET (Take Aways)'], ['CHAI LATTE', 18, 'ESPAÇO GOURMET (Take Aways)'],
   ['MATCHA LATTE', 19, 'ESPAÇO GOURMET (Take Aways)'], ['CHÁ GELADO DA CASA', 15, 'ESPAÇO GOURMET (Take Aways)'], ['ÁGUA COM GÁS', 6, 'ESPAÇO GOURMET'], ['BULE PARA 2 PESSOAS', 32, 'TEA ROOM (BULE PARA 2 PESSOAS)'],
   ['PÃO DE QUEIJO (PORÇÃO)', 9, 'ESPAÇO GOURMET'], ['BOLO DE LARANJA (FATIA)', 12, 'ESPAÇO GOURMET'], ['SCONE COM GELEIA', 13, 'TEA ROOM'], ['CROISSANT', 11, 'ESPAÇO GOURMET'], ['TAXA DE SERVIÇO', 5, 'ESPAÇO GOURMET'],
-  ['ADICIONAL DE LEITE', 3.9, 'TEA ROOM'], ['ADICIONAL DE MEL', 2, 'ESPAÇO GOURMET']];
+  ['ADICIONAL DE LEITE', 3.9, 'TEA ROOM'], ['ADICIONAL DE MEL', 2, 'ESPAÇO GOURMET'], ['BULE INFUSÃO', 29.9, 'TEA ROOM (BULE PARA 2 PESSOAS)']];
+const EG_DESC_DEMO = { Croissant: ['Massa folhada amanteigada, assada na hora (texto fictício).', '#D9A05B'], 'Pão de Queijo (porção)': ['Porção com 6 unidades, quentinhos (texto fictício).', '#E9C46A'],
+  'Scone com Geleia': ['Scone inglês com geleia da casa (texto fictício).', '#C98B5E'] };
+const DESENHO_EG = {};
+const desenhoEg = (cor) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#F3E6D3"/><ellipse cx="50" cy="66" rx="34" ry="10" fill="#E3D3BC"/><path d="M22 62c4-22 52-22 56 0z" fill="${cor}"/><path d="M28 56c8-14 36-14 44 0" fill="none" stroke="#9a6a35" stroke-width="3"/></svg>`);
 
 /** o que a tela recebe (sem quantidade: só o selo) */
 function paraTela(l, dados, extra) {
@@ -166,7 +176,9 @@ function egTela(dados) {
   return {
     cadastro: dados.itensEg.length > 0, xicara: e.xicara, take: e.take, precoXicara: e.precoXicara, precoTake: e.precoTake,
     opcoes: dados.itensEg.map((i) => ({ cod: i.cod, nome: i.nome, preco: i.preco })),
-    itens: e.itens.map((i) => ({ cod: i.cod, nome: i.nome, grupo: i.grupo, preco: i.preco, secao: i.secao, secaoAuto: i.secaoAuto, disp: i.disp })),
+    itens: e.itens.map((i) => ({ cod: i.cod, nome: i.nome, grupo: i.grupo, preco: i.preco, secao: i.secao, secaoAuto: i.secaoAuto, disp: i.disp, tipo: i.tipo, tipoAuto: i.tipoAuto,
+      desc: i.desc, foto: i.foto ? (dados.fotoDemo ? dados.fotoDemo(i.cod) : i.foto.v) : null })),
+    tipos: (dados.tipos ? dados.tipos() : []).filter((t) => t && t !== CAT.ACESS_TIPO).sort((a, b) => a.localeCompare(b, 'pt-BR')),
     chas: dados.chasEg().map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, foto: !!c.foto, estoque: emEstoque.has(c.cod) })),
     todos: dados.todosChas().map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo })),
   };
@@ -192,6 +204,14 @@ function publico(app) {
     res.set({ 'Content-Type': a.tipo, 'Cache-Control': 'public, max-age=300', 'Content-Security-Policy': "default-src 'none'" });
     require('fs').createReadStream(a.f).pipe(res);
   });
+  // foto de comida ou bebida do Espaço Gourmet (CAT-20): guardada no painel da loja, mostrada pelo endereço do catálogo
+  app.get('/catalogo/:codigo/eg-foto', limite, (req, res) => {
+    const l = CAT.lojaDoCodigo(req.params.codigo);
+    const a = l && EG.arquivoFoto(l.id, String(req.query.i || ''));
+    if (!a) return res.status(404).end();
+    res.set({ 'Content-Type': a.tipo, 'Cache-Control': 'public, max-age=86400', 'Content-Security-Policy': "default-src 'none'", 'X-Content-Type-Options': 'nosniff' });
+    require('fs').createReadStream(a.f).pipe(res);
+  });
   app.get('/catalogo/:codigo', limite, (req, res) => {
     const l = CAT.lojaDoCodigo(req.params.codigo);
     if (!l) return naoExiste(res);
@@ -199,7 +219,8 @@ function publico(app) {
       const temLogo = !!(app.locals.arquivoLogo && app.locals.arquivoLogo(l.id));
       const dados = chasDaLoja(l.id), pedido = CAT.lerPedido(req.query);
       if (pedidoDaCliente(req, res, l, dados, false, pedido)) return;
-      enviar(res, html(l, dados, temLogo ? `/catalogo/${req.params.codigo}/logo` : null, false, pedido), false);
+      const fotoDe = (cod, f) => `/catalogo/${encodeURIComponent(req.params.codigo)}/eg-foto?i=${encodeURIComponent(cod)}&v=${f.v}`;
+      enviar(res, html(l, dados, temLogo ? `/catalogo/${req.params.codigo}/logo` : null, false, pedido, null, fotoDe), false);
     } catch (e) { console.error('[catálogo]', C.msgErro(e)); res.status(500).type('text/plain; charset=utf-8').send('O catálogo não abriu agora. Tente de novo em instantes.'); }
   });
 }
@@ -282,10 +303,36 @@ function registrar(app, { podeTela, podeContabilidade }) {
     const l = daLoja(req, res, true); if (!l) return;
     try {
       const dados = chasDaLoja(l.id);
-      const o = EG.alterar(l.id, req.body || {}, dados.itensEg, new Set(dados.todosChas().map((c) => c.cod).concat(dados.chas.filter((c) => !c.acess).map((c) => c.cod))));
+      const o = EG.alterar(l.id, req.body || {}, dados.itensEg, new Set(dados.todosChas().map((c) => c.cod).concat(dados.chas.filter((c) => !c.acess).map((c) => c.cod))), new Set(dados.tipos()));
       C.auditar(req.user, 'alterou o Espaço Gourmet do catálogo online', l.id, { loja: l.id, ...o });
       res.json(resposta(req, l));
     } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+  });
+  // foto da comida ou bebida do Espaço Gourmet (CAT-20): o arquivo vem cru (a tela já diminuiu), até 2 MB; DELETE tira
+  const cru = require('express').raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: EG.FOTO_MAX });
+  app.put('/api/catalogo/eg/foto', cru, (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    try {
+      if (!Buffer.isBuffer(req.body) || !req.body.length) throw new Error('Use uma foto JPG, PNG ou WebP.');
+      const o = EG.gravarFoto(l.id, String(req.query.cod || ''), req.body, EG.itensEg(require('./tabela').resumo(l.id)));
+      C.auditar(req.user, 'pôs a foto de um item do Espaço Gourmet no catálogo online', l.id, { loja: l.id, cod: o.cod, bytes: o.bytes });
+      res.json(resposta(req, l));
+    } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+  });
+  app.delete('/api/catalogo/eg/foto', (req, res) => {
+    const l = daLoja(req, res, true); if (!l) return;
+    try {
+      const o = EG.gravarFoto(l.id, String(req.query.cod || ''), null, EG.itensEg(require('./tabela').resumo(l.id)));
+      C.auditar(req.user, 'tirou a foto de um item do Espaço Gourmet no catálogo online', l.id, { loja: l.id, cod: o.cod });
+      res.json(resposta(req, l));
+    } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+  });
+  app.get('/api/catalogo/eg/foto', (req, res) => {
+    const l = daLoja(req, res); if (!l) return;
+    const a = EG.arquivoFoto(l.id, String(req.query.cod || ''));
+    if (!a) return res.status(404).end();
+    res.set({ 'Content-Type': a.tipo, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+    require('fs').createReadStream(a.f).pipe(res);
   });
   app.put('/api/catalogo/marcar', json, (req, res) => {
     const l = daLoja(req, res, true); if (!l) return;
