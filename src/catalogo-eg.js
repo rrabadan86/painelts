@@ -91,6 +91,34 @@ function buscarEg(eg, q, buscar) {
 }
 /** nome que vai na lista da cliente (e na mensagem do WhatsApp) para um chá servido no EG */
 const nomePedidoCha = (nome) => `${nome} (Espaço Gourmet)`;
+/**
+ * CAT-19 (mockup aprovado pelo dono em 13/12/2026): o que a cliente marcou na janela de cada chá do Espaço Gourmet
+ * (servir na xícara ou take away e os complementos), conferido contra a aba de agora. Devolve Map(nome na lista → texto
+ * que vai depois do nome na mensagem: "na xícara, com Adicional de Leite"). Nunca preço.
+ */
+function detalhePedido(eg, ops) {
+  const out = new Map();
+  if (vazio(eg) || !Array.isArray(ops)) return out;
+  const chas = new Set(eg.chas.map((c) => nomePedidoCha(c.nome))), comps = (eg.comps || []).map((i) => i.nome);
+  const por = new Map();
+  for (const o of ops) {
+    const k = o.indexOf(')|') + 1; // o nome do chá termina em "(Espaço Gourmet)"
+    if (k < 1) continue;
+    const cha = o.slice(0, k), v = o.slice(k + 1);
+    if (!chas.has(cha)) continue;
+    if (!por.has(cha)) por.set(cha, { serv: null, comps: [] });
+    const d = por.get(cha);
+    if (v === 'x' && eg.xicara) d.serv = 'na xícara';
+    else if (v === 't' && eg.take) d.serv = 'take away';
+    else if (v[0] === '+' && comps.includes(v.slice(1)) && !d.comps.includes(v.slice(1))) d.comps.push(v.slice(1));
+  }
+  const juntar = (l) => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1]);
+  for (const [cha, d] of por) {
+    const txt = [d.serv, d.comps.length ? 'com ' + juntar(d.comps) : ''].filter(Boolean).join(', ');
+    if (txt) out.set(cha, txt);
+  }
+  return out;
+}
 /** todos os nomes que a cliente pode escolher na aba */
 const nomesPedido = (eg) => (vazio(eg) ? [] : [...eg.chas.map((c) => nomePedidoCha(c.nome)), ...eg.secoes.flatMap((s) => s.itens.map((i) => i.nome))]);
 
@@ -136,4 +164,4 @@ function alterar(id, b, itens, chasLoja) {
   return o;
 }
 
-module.exports = { GRUPO_EG, SECOES, APARECE, itensEg, sugerir, secaoSugerida, ler, resolver, paraPublico, vazio, buscarEg, nomePedidoCha, nomesPedido, alterar, XICARA, TAKE };
+module.exports = { GRUPO_EG, SECOES, APARECE, itensEg, sugerir, secaoSugerida, ler, resolver, paraPublico, vazio, buscarEg, nomePedidoCha, nomesPedido, detalhePedido, alterar, XICARA, TAKE };

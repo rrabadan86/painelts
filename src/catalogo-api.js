@@ -66,7 +66,7 @@ function html(l, dados, logo, demo, pedido = CAT.lerPedido({}), ocultos = null) 
   const eg = EG.buscarEg(egTodo, pedido.q, CAT.buscar);
   const ordem = pedido.v === 'eg' && !egTodo ? cfg.ordem : pedido.v || cfg.ordem;
   return PAG.pagina({ loja: nomeLoja(l), logo, em, pub, todos, grupos: CAT.agrupar(pub, funcs.lista), ordem, whats: demo ? '5500000000000' : l.whatsapp || '', demo, q: pedido.q, sel: pedido.sel, ocultos,
-    eg, egNomes: EG.nomesPedido(egTodo) });
+    eg, egTodo, egNomes: EG.nomesPedido(egTodo), ops: pedido.ops, prontos: pedido.prontos });
 }
 /** "Enviar meus chás para a loja" (CAT-13): o WhatsApp da loja com a lista dos escolhidos que estão no catálogo agora.
  *  Na apresentação nada sai: mostra a mensagem que iria. Sem nome válido (ou sem WhatsApp), volta a mostrar a página. */
@@ -74,7 +74,8 @@ function pedidoDaCliente(req, res, l, dados, demo, pedido) {
   const whats = demo ? '5500000000000' : l.whatsapp || '';
   if (!pedido.enviar || !whats) return false;
   const todos = CAT.paraPublico(dados.chas, CAT.cfgDe(l), dados.funcs.lista);
-  const msg = CAT.mensagemPedido(nomeLoja(l), pedido.sel, todos, EG.nomesPedido(egPublico(l, dados)));
+  const egTodo = egPublico(l, dados);
+  const msg = CAT.mensagemPedido(nomeLoja(l), pedido.sel, todos, EG.nomesPedido(egTodo), EG.detalhePedido(egTodo, pedido.ops));
   if (!msg) return false;
   // "Voltar ao catálogo": o mesmo endereço sem o "enviar" (a escolha e a busca continuam)
   const q = new URLSearchParams(req.originalUrl.split('?')[1] || '');

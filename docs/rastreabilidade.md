@@ -405,6 +405,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | CAT-15 | Compartilhar catálogo é tela própria em Configurações → Usuários (pedido do dono, 12/12/2026): o gerente recebe com a tela marcada (não vem no padrão; sem custo), independente do Estoque; o gerente que já tinha o Estoque ganhou a tela uma vez (migração `telasV` 9) | `src/telas.js`, `catalogo-api.js` (`podeTela(req, 'catalogo')`), `server.js` (migração v9), `public/js/main.js` | `catalogo.test` CAT-06/15; `tests/perfis/perfis.spec.js` PERFIL-TELA-04 (gerente com Estoque e sem a tela não abre o catálogo) | ✅ |
 | CAT-16 | Margem de segurança para entrar no catálogo (decisão do dono, 12/12/2026): chá a granel só acima de 130 g livres, envasado e acessório só com 2 unidades ou mais (envasado igual ao acessório: pedido do dono no mesmo dia); conta sobre o livre (depois da reserva de encomenda) | `catalogo.js` (`MIN_GRANEL_KG`, `MIN_ACESS_UN`, `MIN_ENVASADO_UN`, `montar`) | `catalogo.test` CAT-16 | ✅ |
 | CAT-17 | Página pública mais compacta (pedido do dono, 12/12/2026): uma linha por produto (foto pequena, nome, selo "Últimas unidades" ao lado do nome, até 3 funcionalidades; tocar abre a ficha) com o "＋ Quero" verde claro ao lado (verde cheio quando escolhido); a busca fica presa no topo ao rolar; os tipos e as funcionalidades ficam recolhidos numa linha ("Escolher o tipo ▾") que abre em grade de 3 com a contagem (envasados, acessórios e outros com borda tracejada); tudo sem JavaScript | `catalogo-pagina.js` (`cartao`, `filtro`, `.topo`, `CSS`) | `catalogo.spec` CAT-01/02/17, CAT-12/13 | ✅ |
+| CAT-19 | Janela "Como você quer?" no chá do Espaço Gourmet (mockup aprovado pelo dono, 13/12/2026; sem JavaScript): Servir (xícara/take away, um só) e complementos; "Pronto" fecha, "✓ Escolhido · mudar" reabre, "Tirar" desmarca; a escolha volta marcada depois da busca e entra na mensagem do WhatsApp conferida contra a aba (complemento inventado ou chá fora da aba não entram; nunca preço); submenu fixo "Chás servidos · Bebidas · Para comer" na aba do EG | `catalogo-pagina.js` (`janelas`, `navEg`), `catalogo-eg.js` (`detalhePedido`), `catalogo.js` (`lerPedido` ops/prontos, `mensagemPedido`), `catalogo-api.js` | `catalogo.test` CAT-19, `catalogo.spec` CAT-19, CAT-18 | ✅ |
 | CAT-18 | Aba ☕ Espaço Gourmet no catálogo (pedido do dono, 13/12/2026): opção "Aba Espaço Gourmet" (vem ligada); itens dos grupos ESPAÇO GOURMET / TEA ROOM do cadastro do AppNext, sem taxa, com o preço de venda (a única parte do catálogo com preço; nunca custo); chás marcados "☕ EG" sem depender do estoque, com o preço do item da xícara e do take away escolhidos na tela (sugeridos pelo nome); comidas e bebidas só as "Disponível" (item novo começa fora), em Bebidas / Para comer pela coluna "Aparece em" (adivinhada pelo nome, a equipe corrige); "Complemento" (Adicional de Leite, mel…; sugerido pelo nome que começa com Adicional/Extra/Acréscimo) não aparece solto: o preço vai dentro de cada chá servido (`comps`, `.pr-comp`), não entra na lista da cliente e sozinho não faz a aba aparecer; chá vai à lista da cliente como "(Espaço Gourmet)", sem preço na mensagem; sem nada marcado a aba não aparece e o quadro da tela avisa (também sem cadastro ou sem item dos grupos do EG); gravar exige X-Painel e a tela, auditado | `catalogo-eg.js`, `catalogo-api.js` (`egPublico`, `egTela`, `PUT /api/catalogo/eg`), `catalogo.js` (`todosChas`, `mensagemPedido`), `catalogo-pagina.js` (`vistaEg`, `precoEg`), `public/js/catalogo.js` (`cartaoEspacoGourmet`, `chipEg`) | `catalogo.test` CAT-18 (5), `catalogo.spec` CAT-18 (2), CAT-01/02/17 | ✅ |
 
 ## 10. Preços, custos e notas de entrada (PRC)
@@ -1026,7 +1027,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 62 | 62 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 104 | 98 | 6 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 105 | 99 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 68 | 68 | 0 | 0 |
 | Vendas e métricas (VEN) | 36 | 36 | 0 | 0 |
@@ -1034,7 +1035,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 80 | 79 | 1 | 0 |
-| **Total** | **698** | **682 (98%)** | **16 (2%)** | **0 (0%)** |
+| **Total** | **699** | **683 (98%)** | **16 (2%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
