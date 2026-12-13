@@ -183,8 +183,7 @@
           TS.seg([['Tipo', 'tipo', 'Chá verde, chá preto, infusões… (o grupo do AppNext, sem puro/aromatizado)'], ['Funcionalidade', 'func', 'Relaxar, sono, digestão… (a cliente pode trocar na página)']], d.cfg.ordem, (v) => acao(() => salvarCfg(loja, { ordem: v }))())),
         caixa('Selo "Últimas unidades"', 'selo', 'Na foto do chá a granel com menos de 700 g e do envasado com 2 unidades ou menos. Nunca mostra a quantidade.'),
         caixa('Produtos sem foto', 'semFoto', 'Mostra também os chás que não têm foto no site, com um desenho no lugar. Desligado, eles ficam fora do catálogo.'),
-        caixa('Acessórios', 'acessorios', 'Mostra também os acessórios em estoque (bules, mugs, infusores…: o grupo ACESSÓRIOS do AppNext), num grupo próprio no fim. O selo "Últimas unidades" vale com 2 unidades ou menos.'),
-        caixa('Aba Espaço Gourmet', 'eg', 'Mostra a aba ☕ Espaço Gourmet: os chás servidos aqui (com o preço da xícara e do take away) e as comidas e bebidas marcadas como disponíveis, com o preço da loja. Configure no quadro "☕ Espaço Gourmet" abaixo.')));
+        caixa('Acessórios', 'acessorios', 'Mostra também os acessórios em estoque (bules, mugs, infusores…: o grupo ACESSÓRIOS do AppNext), num grupo próprio no fim. O selo "Últimas unidades" vale com 2 unidades ou menos.')));
 
     // ---------- chás e funcionalidades ----------
     const chipEg = (c) => (c.acess || !d.cfg.eg ? null : h('button', { type: 'button', class: 'chip cat-f cat-f-eg' + (c.eg ? ' on' : ''), 'aria-pressed': c.eg ? 'true' : 'false', 'data-eg': c.cod,
@@ -219,13 +218,24 @@
         h('button', { type: 'button', class: 'btn', 'data-acao': 'editar-lista', onclick: () => { vis.editar = !vis.editar; repintar(); } }, vis.editar ? 'Fechar a lista' : 'Editar a lista')),
       lista, tabela);
 
-    const cartaoEg = d.cfg.eg && d.eg ? cartaoEspacoGourmet(loja, d, vis, acao) : null;
-    corpo.replaceChildren(...[...avisos, heroi, linhaFichas, cartaoLink, cartaoOpcoes, cartaoChas, cartaoEg].filter(Boolean));
+    // duas partes da tela (pedido do dono, 13/12/2026): a loja (chás e acessórios) e o Espaço Gourmet
+    if (!d.eg) vis.aba = 'loja';
+    const aba = vis.aba || 'loja';
+    const secoes = d.eg ? h('div', { class: 'cat-secoes' }, TS.seg([
+      ['🍃 Loja', 'loja', 'Como a cliente vê o catálogo e as funcionalidades dos chás e acessórios em estoque.'],
+      ['☕ Espaço Gourmet', 'eg', 'A aba do Espaço Gourmet: chás servidos aqui, preço da xícara e do take away, comidas e bebidas à venda.']], aba, (v) => { vis.aba = v; repintar(); })) : null;
+    // as abas em cima, como submenu; o link vale para as duas (é o mesmo link)
+    const parte = aba === 'eg' ? [avisos[0], cartaoEspacoGourmet(loja, d, vis, acao, caixa), cartaoLink] : [...avisos, heroi, linhaFichas, cartaoLink, cartaoOpcoes, cartaoChas];
+    corpo.replaceChildren(...[secoes, ...parte].filter(Boolean));
   }
 
   /** ☕ Espaço Gourmet (CAT-18): preço da xícara e do take away, chás servidos aqui e o que está disponível para vender */
-  function cartaoEspacoGourmet(loja, d, vis, acao) {
+  function cartaoEspacoGourmet(loja, d, vis, acao, caixa) {
     const e = d.eg, brl = TS.fmt.brl;
+    const liga = h('div', { class: 'cat-ops cat-eg-liga' }, caixa('Mostrar a aba Espaço Gourmet no catálogo', 'eg', 'Desligada, o link fica só com os chás e acessórios da loja. Ligada, a aba aparece assim que houver um chá marcado ou um item disponível.'));
+    const cab = h('div', { class: 'card-head' }, h('div', null, h('div', { class: 'card-title' }, '☕ Espaço Gourmet'),
+      h('div', { class: 'card-sub' }, 'A aba do catálogo com o que a loja serve aqui, com o preço do caixa. Os chás não dependem do estoque.')));
+    if (!d.cfg.eg) return h('div', { class: 'card mt cat-card-eg', 'data-card': 'eg' }, cab, liga);
     const alt = (corpo) => acao(() => egAlterar(loja, corpo));
     if (!vis.egAba) vis.egAba = 'chas';
     vis.egEst = vis.egEst || {}; vis.egEstC = vis.egEstC || {};
@@ -236,7 +246,13 @@
       precoCampo('Chá na xícara', 'xicara', 'O item do cadastro que a loja lança quando vende um chá na xícara. O preço dele aparece ao lado do nome de cada chá servido aqui.'),
       precoCampo('Chá take away', 'take', 'O item do cadastro que a loja lança quando vende um chá para levar. O preço dele aparece ao lado do nome de cada chá servido aqui.')) : null;
 
-    const aviso = !e.cadastro ? h('div', { class: 'notice warn', 'data-aviso': 'eg-cadastro' }, 'O cadastro de produtos do AppNext ainda não chegou ao painel: sem ele não há itens nem preços do Espaço Gourmet. Ele vem com a próxima atualização dos dados.') : null;
+    // a aba só aparece na página com algo para mostrar (CAT-18): um chá marcado (com foto, ou com "Produtos sem foto") ou um item disponível
+    const chasVisiveis = e.chas.filter((c) => c.foto || d.cfg.semFoto).length, itensDisp = e.itens.filter((i) => i.disp).length;
+    const aviso = !e.cadastro ? h('div', { class: 'notice warn', 'data-aviso': 'eg-cadastro' }, 'O cadastro de produtos do AppNext ainda não chegou ao painel: sem ele não há itens nem preços do Espaço Gourmet. Ele vem com a próxima atualização dos dados.')
+      : !e.opcoes.length ? h('div', { class: 'notice warn', 'data-aviso': 'eg-sem-itens' }, 'Nenhum item do Espaço Gourmet no cadastro do AppNext: o painel procura os grupos com "ESPAÇO GOURMET" ou "TEA ROOM" no nome. Se os itens da loja estão em outro grupo, avise o desenvolvedor.')
+      : !chasVisiveis && !itensDisp ? h('div', { class: 'notice warn', 'data-aviso': 'eg-vazio' }, 'A aba ☕ Espaço Gourmet ainda não aparece no catálogo: ela só aparece quando há algo marcado. Adicione os chás servidos aqui (ou toque em "☕ EG" nos chás da aba 🍃 Loja) e marque "Disponível" nas comidas e bebidas que estão à venda.',
+        e.chas.length ? ' Os chás marcados estão sem foto no site: ligue "Produtos sem foto" para mostrá-los.' : '')
+      : null;
 
     const nItens = e.itens.filter((i) => i.disp).length;
     const abas = TS.seg([[`Chás servidos aqui (${e.chas.length})`, 'chas', 'Os chás que a loja serve na xícara ou para levar. Não dependem do estoque.'],
@@ -265,7 +281,7 @@
       corpoAba = h('div', null, add, TS.table({ cols, rows: e.chas, estado: vis.egEstC, sortKey: 'nome', sortDir: 'asc', search: e.chas.length > 8 ? 'Buscar chá…' : null, searchKeys: ['nome', 'tipo'], cls: 'cat-eg-t',
         linhaMob: (c) => h('div', { class: 'lmob-it' }, h('div', { class: 'lmob-l1' }, h('b', null, c.nome)), h('div', { class: 'lmob-l2' }, c.tipo, c.estoque ? ' · em estoque' : ' · sem estoque'),
           h('div', { class: 'lmob-acoes' }, h('button', { type: 'button', class: 'link-btn', 'data-eg-tirar': c.cod, onclick: alt({ cha: { cod: c.cod, on: false } }) }, 'Tirar do Espaço Gourmet'))),
-        empty: 'Nenhum chá marcado. Adicione acima ou toque em "☕ EG" na tabela dos chás.' }));
+        empty: 'Nenhum chá marcado. Adicione acima ou toque em "☕ EG" nos chás da aba 🍃 Loja.' }));
     } else {
       const secaoSel = (i) => h('select', { class: 'f-input cat-eg-sec', 'data-eg-sec': i.cod, 'aria-label': `Onde ${i.nome} aparece`, onchange: (ev) => alt({ secao: { cod: i.cod, v: ev.target.value === i.secaoAuto ? null : ev.target.value } })(ev) },
         [['beb', 'Bebidas'], ['com', 'Para comer']].map(([v, n]) => h('option', { value: v, selected: i.secao === v }, n)));
@@ -284,10 +300,7 @@
         empty: e.cadastro ? 'Nenhum item do Espaço Gourmet no cadastro além dos chás.' : 'O cadastro ainda não chegou.' });
     }
 
-    return h('div', { class: 'card mt cat-card-eg', 'data-card': 'eg' },
-      h('div', { class: 'card-head' }, h('div', null, h('div', { class: 'card-title' }, '☕ Espaço Gourmet'),
-        h('div', { class: 'card-sub' }, 'A aba do catálogo com o que a loja serve aqui, com o preço do caixa. Os chás não dependem do estoque.'))),
-      aviso, precos, abas, corpoAba);
+    return h('div', { class: 'card mt cat-card-eg', 'data-card': 'eg' }, cab, liga, aviso, precos, abas, corpoAba);
   }
 
   /** criar e renomear as funcionalidades da loja */

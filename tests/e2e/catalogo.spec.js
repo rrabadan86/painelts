@@ -115,12 +115,20 @@ test('CAT-18: Espaço Gourmet na tela — marcar chá "☕ EG", tirar, item disp
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
   await page.evaluate(() => { location.hash = '#catalogo'; });
   const card = page.locator('[data-card=eg]');
+  // duas partes na tela: 🍃 Loja (abre nela) e ☕ Espaço Gourmet
+  const abaLoja = page.locator('.cat-secoes button', { hasText: 'Loja' }), abaEg = page.locator('.cat-secoes button', { hasText: 'Espaço Gourmet' });
+  await expect(page.locator('[data-acao=editar-lista]')).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await abaEg.click();
   await expect(card).toBeVisible();
+  await expect(page.locator('[data-acao=editar-lista]')).toHaveCount(0);
   await expect(card.locator('[data-eg-preco=xicara]')).toContainText('R$');
   const contar = async () => Number(/\((\d+)\)/.exec(await card.locator('.seg button').first().innerText())[1]);
   const antes = await contar();
-  // o chip ☕ EG na tabela dos chás marca o chá como servido no EG
+  // o chip ☕ EG na tabela dos chás (aba Loja) marca o chá como servido no EG
+  await abaLoja.click();
   await page.locator('.cat-f-eg:not(.on)').first().click();
+  await abaEg.click();
   await expect.poll(contar).toBe(antes + 1);
   // tirar pela lista do quadro
   await card.locator('[data-eg-tirar]').first().click();
@@ -135,9 +143,17 @@ test('CAT-18: Espaço Gourmet na tela — marcar chá "☕ EG", tirar, item disp
   const cs = await sel.getAttribute('data-eg-sec'), v = await sel.inputValue();
   await sel.selectOption(v === 'beb' ? 'com' : 'beb');
   await expect(card.locator(`select[data-eg-sec="${cs}"]`)).toHaveValue(v === 'beb' ? 'com' : 'beb');
-  // desligar a aba some com o quadro e com o chip
-  await page.locator('input[data-op=eg]').uncheck();
-  await expect(card).toHaveCount(0);
+  // CAT-18: sem nada marcado a aba não aparece na página — o quadro avisa
+  await expect(card.locator('[data-aviso=eg-vazio]')).toHaveCount(0);
+  while (await card.locator('input[data-eg-disp]:checked').count()) await card.locator('input[data-eg-disp]:checked').first().click();
+  await card.locator('.seg button').first().click();
+  while (await card.locator('[data-eg-tirar]').count()) await card.locator('[data-eg-tirar]').first().click();
+  await expect(card.locator('[data-aviso=eg-vazio]')).toContainText('só aparece quando há algo marcado');
+  // desligar a aba deixa só a caixa no quadro e tira o chip
+  await card.locator('input[data-op=eg]').click();
+  await expect(card.locator('input[data-op=eg]')).not.toBeChecked();
+  await expect(card.locator('[data-eg-preco]')).toHaveCount(0);
+  await abaLoja.click();
   await expect(page.locator('.cat-f-eg')).toHaveCount(0);
 });
 

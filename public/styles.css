@@ -5054,6 +5054,9 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .cat-eg-precos { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 12px 0 14px; }
 .cat-eg-preco { display: flex; flex-direction: column; gap: 6px; flex: 1 1 240px; max-width: 360px; min-width: 0; }
 .cat-eg-add { margin: 12px 0; }
+.cat-eg-liga { margin: 0 0 6px; }
+.cat-secoes { margin: 0 0 14px; }
+.cat-secoes .seg { font-size: 15px; }
 .cat-eg-sec { min-width: 0; max-width: 160px; padding-top: 4px; padding-bottom: 4px; }
 .cat-eg-mob { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 @media (max-width: 860px) {
