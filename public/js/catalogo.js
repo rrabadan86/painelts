@@ -236,7 +236,13 @@
       precoCampo('Chá na xícara', 'xicara', 'O item do cadastro que a loja lança quando vende um chá na xícara. O preço dele aparece ao lado do nome de cada chá servido aqui.'),
       precoCampo('Chá take away', 'take', 'O item do cadastro que a loja lança quando vende um chá para levar. O preço dele aparece ao lado do nome de cada chá servido aqui.')) : null;
 
-    const aviso = !e.cadastro ? h('div', { class: 'notice warn', 'data-aviso': 'eg-cadastro' }, 'O cadastro de produtos do AppNext ainda não chegou ao painel: sem ele não há itens nem preços do Espaço Gourmet. Ele vem com a próxima atualização dos dados.') : null;
+    // a aba só aparece na página com algo para mostrar (CAT-18): um chá marcado (com foto, ou com "Produtos sem foto") ou um item disponível
+    const chasVisiveis = e.chas.filter((c) => c.foto || d.cfg.semFoto).length, itensDisp = e.itens.filter((i) => i.disp).length;
+    const aviso = !e.cadastro ? h('div', { class: 'notice warn', 'data-aviso': 'eg-cadastro' }, 'O cadastro de produtos do AppNext ainda não chegou ao painel: sem ele não há itens nem preços do Espaço Gourmet. Ele vem com a próxima atualização dos dados.')
+      : !e.opcoes.length ? h('div', { class: 'notice warn', 'data-aviso': 'eg-sem-itens' }, 'Nenhum item do Espaço Gourmet no cadastro do AppNext: o painel procura os grupos com "ESPAÇO GOURMET" ou "TEA ROOM" no nome. Se os itens da loja estão em outro grupo, avise o desenvolvedor.')
+      : !chasVisiveis && !itensDisp ? h('div', { class: 'notice warn', 'data-aviso': 'eg-vazio' }, 'A aba ☕ Espaço Gourmet ainda não aparece no catálogo: ela só aparece quando há algo marcado. Adicione os chás servidos aqui (ou toque em "☕ EG" na tabela dos chás) e marque "Disponível" nas comidas e bebidas que estão à venda.',
+        e.chas.length ? ' Os chás marcados estão sem foto no site: ligue "Produtos sem foto" para mostrá-los.' : '')
+      : null;
 
     const nItens = e.itens.filter((i) => i.disp).length;
     const abas = TS.seg([[`Chás servidos aqui (${e.chas.length})`, 'chas', 'Os chás que a loja serve na xícara ou para levar. Não dependem do estoque.'],

@@ -135,6 +135,12 @@ test('CAT-18: Espaço Gourmet na tela — marcar chá "☕ EG", tirar, item disp
   const cs = await sel.getAttribute('data-eg-sec'), v = await sel.inputValue();
   await sel.selectOption(v === 'beb' ? 'com' : 'beb');
   await expect(card.locator(`select[data-eg-sec="${cs}"]`)).toHaveValue(v === 'beb' ? 'com' : 'beb');
+  // CAT-18: sem nada marcado a aba não aparece na página — o quadro avisa
+  await expect(card.locator('[data-aviso=eg-vazio]')).toHaveCount(0);
+  while (await card.locator('input[data-eg-disp]:checked').count()) await card.locator('input[data-eg-disp]:checked').first().click();
+  await card.locator('.seg button').first().click();
+  while (await card.locator('[data-eg-tirar]').count()) await card.locator('[data-eg-tirar]').first().click();
+  await expect(card.locator('[data-aviso=eg-vazio]')).toContainText('só aparece quando há algo marcado');
   // desligar a aba some com o quadro e com o chip
   await page.locator('input[data-op=eg]').uncheck();
   await expect(card).toHaveCount(0);
