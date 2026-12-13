@@ -28,7 +28,8 @@ function cartao(c, ctx) {
   const ficha = c.ficha ? Object.keys(ROT).filter((k) => c.ficha[k]).map((k) => `<h4>${ROT[k]}</h4><p>${esc(c.ficha[k])}</p>`).join('') : '';
   const quero = whats ? `<a class="bt bt-cha" href="${esc(wa(whats, `Olá! Vi no catálogo da ${loja} e quero o chá ${c.nome}${c.eg ? ' no Espaço Gourmet' : ''}.`))}" rel="noopener" target="_blank">${BALAO}Quero este: falar no WhatsApp</a>` : '';
   const id = ctx.ids && ctx.ids.get(chave);
-  const pr = c.eg && ctx.eg && precoEg(ctx.eg) ? `<span class="pr-eg">${precoEg(ctx.eg)}</span>` : '';
+  const pr = (c.eg && ctx.eg && precoEg(ctx.eg) ? `<span class="pr-eg">${precoEg(ctx.eg)}</span>` : '')
+    + (c.eg && ctx.eg && ctx.eg.comps && ctx.eg.comps.length ? `<span class="pr-comp">${ctx.eg.comps.map((i) => `+ ${esc(i.nome)} ${brl(i.preco)}`).join(' · ')}</span>` : '');
   // "＋ Quero" é um rótulo da caixinha única do chá, que fica no começo do formulário (assim o chá que aparece nas
   // duas vistas e em várias funcionalidades é uma escolha só, e continua escolhido durante a busca)
   const sel = id ? `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>` : '';
@@ -115,6 +116,7 @@ h1{margin:4px 0 2px;font-size:20px;line-height:1.2;font-weight:650}
 .item-eg{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:10px 0 10px 14px}
 .item-eg .pr{font-size:13px;color:var(--apoio)}
 .pr-eg{font-size:12.5px;font-weight:600;color:var(--cab)}
+.pr-comp{font-size:12.5px;color:var(--apoio)}
 #v-func:checked~.org .at-func{display:block}
 #v-func:checked~main .vista-func{display:flex}
 #v-func:checked~.org .at-tipo,#v-func:checked~main .vista-tipo{display:none}

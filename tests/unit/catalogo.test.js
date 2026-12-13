@@ -348,26 +348,27 @@ const TAB_EG = { itens: [
   { cod: '9005', desc: 'TAXA DE SERVICO', grupo: 'ESPAÇO GOURMET', preco: 3 },
   { cod: '9006', desc: 'BULE PARA 2 PESSOAS', grupo: 'TEA ROOM (BULE PARA 2 PESSOAS)', preco: 32 },
   { cod: '9007', desc: 'BOLO DE CHÁ VERDE', grupo: 'TEA ROOM', preco: 11 },
+  { cod: '9008', desc: 'ADICIONAL DE LEITE', grupo: 'TEA ROOM', preco: 3.9 },
   { cod: '11124', desc: 'CHÁ FICTÍCIO DA MANHÃ', grupo: 'CHÁ VERDE AROMATIZADO', preco: 40 },
 ] };
 
 test('CAT-18: itens do EG pelo grupo do cadastro (ESPAÇO GOURMET / TEA ROOM), sem taxa; xícara e take away sugeridos pelo nome', () => {
   const it = EG.itensEg(TAB_EG);
-  assert.deepStrictEqual(it.map((i) => i.cod).sort(), ['9001', '9002', '9003', '9004', '9006', '9007']);
+  assert.deepStrictEqual(it.map((i) => i.cod).sort(), ['9001', '9002', '9003', '9004', '9006', '9007', '9008']);
   const r = EG.resolver(EG.ler('l1'), it);
   assert.strictEqual(r.xicara, '9001'); assert.strictEqual(r.take, '9002');
   assert.strictEqual(r.precoXicara, 14); assert.strictEqual(r.precoTake, 12);
   assert.ok(!r.itens.some((i) => i.cod === '9001' || i.cod === '9002'), 'xícara e take away não viram item');
   assert.ok(r.itens.every((i) => i.disp === false), 'item novo começa fora (decisão do dono)');
   const sec = Object.fromEntries(r.itens.map((i) => [i.cod, i.secao]));
-  assert.deepStrictEqual(sec, { 9003: 'com', 9004: 'beb', 9006: 'beb', 9007: 'com' }, '"Aparece em" adivinhado pelo nome (bolo de chá é de comer)');
+  assert.deepStrictEqual(sec, { 9003: 'com', 9004: 'beb', 9006: 'beb', 9007: 'com', 9008: 'comp' }, '"Aparece em" adivinhado pelo nome (bolo de chá é de comer)');
 });
 
 test('CAT-18: alterar — uma mudança por vez, só itens do cadastro e chás da loja', () => {
   const it = EG.itensEg(TAB_EG), chas = new Set(['11124', '11125']);
   assert.throws(() => EG.alterar('l1', { disp: { cod: '9999', on: true } }, it, chas), /não encontrado/);
   assert.throws(() => EG.alterar('l1', { disp: { cod: '9005', on: true } }, it, chas), /não encontrado/, 'taxa não é item');
-  assert.throws(() => EG.alterar('l1', { secao: { cod: '9003', v: 'xx' } }, it, chas), /Bebidas ou Para comer/);
+  assert.throws(() => EG.alterar('l1', { secao: { cod: '9003', v: 'xx' } }, it, chas), /Bebidas, Para comer ou Complemento/);
   assert.throws(() => EG.alterar('l1', { cha: { cod: '99999', on: true } }, it, chas), /não encontrado/);
   assert.throws(() => EG.alterar('l1', {}, it, chas), /Nada para mudar/);
   EG.alterar('l1', { disp: { cod: '9003', on: true } }, it, chas);
@@ -393,7 +394,8 @@ test('CAT-18: a aba mostra preço só no EG (preço de venda), chás marcados se
   const chasEg = CAT.todosChas({ ...base, so: r.chas });
   assert.deepStrictEqual(chasEg.map((c) => c.cod), ['11126'], 'chá zerado no estoque entra no EG');
   const pub = EG.paraPublico(r, chasEg, CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
-  assert.deepStrictEqual(Object.keys(pub).sort(), ['chas', 'secoes', 'take', 'xicara']);
+  assert.deepStrictEqual(Object.keys(pub).sort(), ['chas', 'comps', 'secoes', 'take', 'xicara']);
+  assert.deepStrictEqual(pub.comps, [], 'complemento fora (não disponível) não aparece');
   assert.strictEqual(pub.xicara, 14);
   for (const c of pub.chas) assert.deepStrictEqual(Object.keys(c).sort(), ['eg', 'ficha', 'foto', 'funcs', 'nome', 'tipo', 'ultimas']);
   assert.deepStrictEqual(pub.secoes, [{ nome: 'Bebidas', itens: [{ nome: 'Bule para 2 Pessoas', preco: 32 }] }, { nome: 'Para comer', itens: [{ nome: 'Pão de Queijo', preco: 9 }] }]);
@@ -430,4 +432,29 @@ test('CAT-18: mudar o Espaço Gourmet exige X-Painel e a tela; item fora do cada
   assert.ok(demo.eg.itens.every((i) => !('custo' in i)) && demo.eg.chas.length > 0);
   const pag = await (await fetch(BASE + '/catalogo/demo?loja=demo-centro&v=eg')).text();
   assert.match(pag, /Chás servidos aqui/);
+});
+
+test('CAT-18: complemento (Adicional de Leite) sai da lista e aparece dentro de cada chá servido, com o preço', () => {
+  const it = EG.itensEg(TAB_EG), chas = new Set(['11124', '11125', '11126']);
+  assert.strictEqual(EG.secaoSugerida({ nome: 'Adicional de Leite' }), 'comp');
+  assert.strictEqual(EG.secaoSugerida({ nome: 'Leite Vaporizado' }), 'beb', 'só o nome que começa com Adicional/Extra/Acréscimo');
+  EG.alterar('l9', { secao: { cod: '9006', v: 'comp' } }, it, chas);
+  assert.strictEqual(EG.resolver(EG.ler('l9'), it).itens.find((i) => i.cod === '9006').secao, 'comp', 'a equipe marca Complemento');
+  assert.throws(() => EG.alterar('l9', { secao: { cod: '9006', v: 'toString' } }, it, chas), /Complemento/);
+  const r = EG.resolver({ xicara: null, take: null, escolheu: false, disp: { 9003: true, 9008: true }, secao: {}, chas: ['11126'] }, it);
+  assert.strictEqual(r.itens.find((i) => i.cod === '9008').secao, 'comp');
+  const base = { estoque: { itens: ITENS }, grupoDe: (c) => GRUPOS[c] || '', idx: CAT.indiceSite(SITE), fichas: FICHAS, funcs: CAT.lerFuncs('l2') };
+  const chasEg = CAT.todosChas({ ...base, so: r.chas });
+  const pub = EG.paraPublico(r, chasEg, CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  assert.deepStrictEqual(pub.comps, [{ nome: 'Adicional de Leite', preco: 3.9 }]);
+  assert.ok(!pub.secoes.some((s) => s.itens.some((i) => i.nome === 'Adicional de Leite')), 'não fica solto em Bebidas');
+  assert.ok(!EG.nomesPedido(pub).includes('Adicional de Leite'), 'não é escolha da lista da cliente');
+  const pubCat = CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  const html = PAG.pagina({ loja: 'L', pub: pubCat, todos: pubCat, grupos: CAT.agrupar(pubCat), ordem: 'eg', whats: '', eg: pub, egNomes: EG.nomesPedido(pub) });
+  assert.match(html, /class="pr-comp">\+ Adicional de Leite R\$\s?3,90</);
+  const fora = html.replace(/<div class="vista vista-eg"[\s\S]*$/, '');
+  assert.ok(!/pr-comp">/.test(fora), 'complemento só na aba do Espaço Gourmet');
+  // só complemento disponível, sem chá: a aba não aparece
+  const soComp = EG.paraPublico(EG.resolver({ xicara: null, take: null, escolheu: false, disp: { 9008: true }, secao: {}, chas: [] }, it), [], CAT.cfgDe({}), CAT.FUNCS_PADRAO);
+  assert.ok(EG.vazio(soComp));
 });

@@ -138,13 +138,14 @@ function chasDemo(lojaId) {
   const todos = CAT.todosChas(base);
   const semEst = todos.find((c) => !chas.some((x) => x.cod === c.cod));
   const marcados = [...chas.filter((c) => !c.acess && c.foto).filter((c, i) => i % 9 === 0).slice(0, 5).map((c) => c.cod), ...(semEst ? [semEst.cod] : [])];
-  const cfgEg = { escolheu: false, xicara: null, take: null, disp: Object.fromEntries(itensEg.filter((x, i) => i % 5 !== 3).map((x) => [x.cod, true])), secao: {}, chas: marcados };
+  const cfgEg = { escolheu: false, xicara: null, take: null, disp: Object.fromEntries(itensEg.filter((x, i) => i % 5 !== 3 || /^ADICIONAL/.test(x.nome)).map((x) => [x.cod, true])), secao: {}, chas: marcados };
   const eg = EG.resolver(cfgEg, itensEg);
   return { em: d.estoque.em, chas, funcs, eg, itensEg, todosChas: () => todos, chasEg: () => CAT.todosChas({ ...base, so: eg.chas }) };
 }
 const EG_DEMO = [['CHÁ NA XÍCARA', 14, 'ESPAÇO GOURMET (Xícara EG)'], ['CHÁ TAKE AWAY 400ML', 12, 'ESPAÇO GOURMET (Take Aways)'], ['CHAI LATTE', 18, 'ESPAÇO GOURMET (Take Aways)'],
   ['MATCHA LATTE', 19, 'ESPAÇO GOURMET (Take Aways)'], ['CHÁ GELADO DA CASA', 15, 'ESPAÇO GOURMET (Take Aways)'], ['ÁGUA COM GÁS', 6, 'ESPAÇO GOURMET'], ['BULE PARA 2 PESSOAS', 32, 'TEA ROOM (BULE PARA 2 PESSOAS)'],
-  ['PÃO DE QUEIJO (PORÇÃO)', 9, 'ESPAÇO GOURMET'], ['BOLO DE LARANJA (FATIA)', 12, 'ESPAÇO GOURMET'], ['SCONE COM GELEIA', 13, 'TEA ROOM'], ['CROISSANT', 11, 'ESPAÇO GOURMET'], ['TAXA DE SERVIÇO', 5, 'ESPAÇO GOURMET']];
+  ['PÃO DE QUEIJO (PORÇÃO)', 9, 'ESPAÇO GOURMET'], ['BOLO DE LARANJA (FATIA)', 12, 'ESPAÇO GOURMET'], ['SCONE COM GELEIA', 13, 'TEA ROOM'], ['CROISSANT', 11, 'ESPAÇO GOURMET'], ['TAXA DE SERVIÇO', 5, 'ESPAÇO GOURMET'],
+  ['ADICIONAL DE LEITE', 3.9, 'TEA ROOM'], ['ADICIONAL DE MEL', 2, 'ESPAÇO GOURMET']];
 
 /** o que a tela recebe (sem quantidade: só o selo) */
 function paraTela(l, dados, extra) {

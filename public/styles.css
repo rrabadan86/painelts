@@ -5058,6 +5058,7 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .cat-secoes { margin: 0 0 14px; }
 .cat-secoes .seg { font-size: 15px; }
 .cat-eg-sec { min-width: 0; max-width: 160px; padding-top: 4px; padding-bottom: 4px; }
+.cat-eg-comp { display: block; margin-top: 4px; color: var(--dark); font-weight: 600; overflow-wrap: anywhere; }
 .cat-eg-mob { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 @media (max-width: 860px) {
   .cat-eg-preco { max-width: none; }

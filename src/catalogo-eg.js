@@ -6,8 +6,10 @@
  *    cada um com o preço da xícara e do take away, que são dois itens genéricos do AppNext escolhidos na tela;
  *  - os outros itens do EG (grupos ESPAÇO GOURMET / TEA ROOM do cadastro de produtos do AppNext, src/tabela.js), só os
  *    marcados "Disponível" (item novo começa desligado: decisão do dono), separados em Bebidas e Para comer pela coluna
- *    "Aparece em" (o painel sugere pelo nome e a equipe corrige).
- * Guardado por loja em dados/<loja>/catalogo-eg.json: { xicara, take, disp: { cod: true }, secao: { cod: 'beb'|'com' }, chas: [cod] }.
+ *    "Aparece em" (o painel sugere pelo nome e a equipe corrige);
+ *  - os complementos ("Aparece em" = Complemento, mockup aprovado pelo dono em 13/12/2026: Adicional de Leite, mel…):
+ *    não ficam soltos na lista, aparecem dentro de cada chá servido ("+ Adicional de Leite R$ 3,90").
+ * Guardado por loja em dados/<loja>/catalogo-eg.json: { xicara, take, disp: { cod: true }, secao: { cod: 'beb'|'com'|'comp' }, chas: [cod] }.
  */
 const fs = require('fs');
 const path = require('path');
@@ -20,6 +22,9 @@ const FIM = '(?![A-Za-zÀ-ÿ])';
 const BEBIDA = new RegExp('LATTE|\\bCH[AÁ]' + FIM + '|SUCO|[AÁ]GUA|CAF[EÉ]|BULE|REFRI|SODA|CAPPU|CAPUC|CHOCOLATE QUENTE|\\bICE\\b|GELAD|LIMONADA|KOMBUCHA|LEITE|BEBIDA|ESPRESSO|EXPRESSO|MOCHA|FRAPP|SHAKE|SMOOTH|T[OÔ]NICA|DRINK|XAROPE|INFUS', 'i');
 const XICARA = /X[IÍ]CARA/i, TAKE = /TAKE/i;
 const SECOES = { beb: 'Bebidas', com: 'Para comer' };
+/** "Aparece em" da tela: as seções da lista e o complemento (que vai dentro de cada chá) */
+const APARECE = { ...SECOES, comp: 'Complemento' };
+const COMPLEMENTO = /^(ADICIONAL|EXTRA|ACR[EÉ]SCIMO)(?![A-Za-zÀ-ÿ])/i;
 const MAX_CHAS = 200;
 
 const nomeItem = (desc) => require('./catalogo').nomeBonito(desc);
@@ -38,7 +43,7 @@ function sugerir(itens, re) {
 }
 // comida primeiro ("Bolo de chá verde" é de comer)
 const COMIDA = /BOLO|P[AÃ]O|TORTA|COOKIE|BISCOIT|SCONE|CROISSANT|SALGAD|SANDU|QUICHE|BRIGADEIRO|MUFFIN|TORRADA|TOAST|WAFFLE|PANQUECA|MACARON|BROWNIE|CUPCAKE|FATIA|POR[CÇ][AÃ]O/i;
-const secaoSugerida = (i) => (!COMIDA.test(i.nome) && BEBIDA.test(i.nome) ? 'beb' : 'com');
+const secaoSugerida = (i) => (COMPLEMENTO.test(i.nome) ? 'comp' : !COMIDA.test(i.nome) && BEBIDA.test(i.nome) ? 'beb' : 'com');
 
 const arq = (id) => path.join(C.pastaLoja(id), 'catalogo-eg.json');
 function ler(id) {
@@ -60,7 +65,7 @@ function resolver(cfg, itens) {
   const take = cfg.escolheu ? (tem.has(cfg.take) ? cfg.take : null) : sugerir(itens, TAKE);
   const preco = (cod) => (itens.find((i) => i.cod === cod) || {}).preco || null;
   const lista = itens.filter((i) => i.cod !== xicara && i.cod !== take).map((i) => ({
-    ...i, secao: cfg.secao[i.cod] === 'beb' || cfg.secao[i.cod] === 'com' ? cfg.secao[i.cod] : secaoSugerida(i), secaoAuto: !cfg.secao[i.cod], disp: cfg.disp[i.cod] === true,
+    ...i, secao: Object.hasOwn(APARECE, String(cfg.secao[i.cod])) ? cfg.secao[i.cod] : secaoSugerida(i), secaoAuto: !cfg.secao[i.cod], disp: cfg.disp[i.cod] === true,
   }));
   return { xicara, take, precoXicara: preco(xicara), precoTake: preco(take), itens: lista, chas: new Set(cfg.chas) };
 }
@@ -76,7 +81,7 @@ function paraPublico(r, chasEg, cfgCat, lista) {
     ficha: c.ficha ? Object.fromEntries(['descricao', 'beneficios', 'ingredientes', 'preparo'].filter((k) => c.ficha[k]).map((k) => [k, String(c.ficha[k])])) : null,
   }));
   const it = (s) => r.itens.filter((i) => i.disp && i.secao === s).map((i) => ({ nome: i.nome, preco: i.preco }));
-  return { chas, xicara: r.precoXicara, take: r.precoTake, secoes: Object.entries(SECOES).map(([k, nome]) => ({ nome, itens: it(k) })).filter((s) => s.itens.length) };
+  return { chas, xicara: r.precoXicara, take: r.precoTake, comps: it('comp'), secoes: Object.entries(SECOES).map(([k, nome]) => ({ nome, itens: it(k) })).filter((s) => s.itens.length) };
 }
 const vazio = (eg) => !eg || (!eg.chas.length && !eg.secoes.length);
 /** busca na aba: os chás pela busca do catálogo, os itens pelo nome */
@@ -90,7 +95,7 @@ const nomePedidoCha = (nome) => `${nome} (Espaço Gourmet)`;
 const nomesPedido = (eg) => (vazio(eg) ? [] : [...eg.chas.map((c) => nomePedidoCha(c.nome)), ...eg.secoes.flatMap((s) => s.itens.map((i) => i.nome))]);
 
 /**
- * mudança vinda da tela (uma de cada vez): { xicara | take: cod|'' } · { disp: { cod, on } } · { secao: { cod, v: 'beb'|'com'|null } } · { cha: { cod, on } }
+ * mudança vinda da tela (uma de cada vez): { xicara | take: cod|'' } · { disp: { cod, on } } · { secao: { cod, v: 'beb'|'com'|'comp'|null } } · { cha: { cod, on } }
  * itens: itensEg(...); chasLoja: códigos dos chás da loja (com ou sem estoque)
  */
 function alterar(id, b, itens, chasLoja) {
@@ -114,8 +119,8 @@ function alterar(id, b, itens, chasLoja) {
   } else if (b.secao) {
     if (!codOk(b.secao.cod) || !tem.has(b.secao.cod)) throw new Error('Item do Espaço Gourmet não encontrado no cadastro.');
     if (b.secao.v == null) delete d.secao[b.secao.cod];
-    else if (SECOES[b.secao.v]) d.secao[b.secao.cod] = b.secao.v;
-    else throw new Error('Escolha Bebidas ou Para comer.');
+    else if (typeof b.secao.v === 'string' && Object.hasOwn(APARECE, b.secao.v)) d.secao[b.secao.cod] = b.secao.v;
+    else throw new Error('Escolha Bebidas, Para comer ou Complemento.');
     o = { cod: b.secao.cod, secao: b.secao.v || null };
   } else if (b.cha) {
     if (!codOk(b.cha.cod)) throw new Error('Chá inválido.');
@@ -131,4 +136,4 @@ function alterar(id, b, itens, chasLoja) {
   return o;
 }
 
-module.exports = { GRUPO_EG, SECOES, itensEg, sugerir, secaoSugerida, ler, resolver, paraPublico, vazio, buscarEg, nomePedidoCha, nomesPedido, alterar, XICARA, TAKE };
+module.exports = { GRUPO_EG, SECOES, APARECE, itensEg, sugerir, secaoSugerida, ler, resolver, paraPublico, vazio, buscarEg, nomePedidoCha, nomesPedido, alterar, XICARA, TAKE };
