@@ -254,6 +254,13 @@ test('Início: a meta de hoje (saiu de Clientes → Hoje) é dividida pelas hora
   await ir(page, 'inicio');
   const c = page.locator('.md-card');
   await expect(c).toContainText('Meta de hoje');
+  // META-FECHADA-01: no dia em que a loja não abre não há divisão — o cartão diz e mostra a meta do próximo dia aberto
+  if (await c.getAttribute('data-fechada')) {
+    await expect(c.locator('.md-num')).toContainText('Loja fechada hoje');
+    await expect(c.locator('.md-num small')).toContainText(/próximo dia aberto \(\d\d\/\d\d\): R\$/);
+    await expect(c.locator('.md-v')).toHaveCount(0);
+    return;
+  }
   const r = await page.evaluate(() => {
     const hoje = TS.dayToIso(TS.todayDay()), e = TS.escalaTurnos(hoje, hoje);
     const card = document.querySelector('.md-card');
@@ -292,9 +299,12 @@ test('META-DIA-01: no Início, "Para bater a meta" por dia = o número do cartã
   // a conta: (meta − vendas da meta até ontem) ÷ dias com hoje
   expect(Math.abs(dh.porDia - (dh.meta - (dh.mes - dh.hoje)) / dh.restam)).toBeLessThan(0.01);
   const col = her.locator('.heroi-col', { hasText: /Para bater a meta/i });
-  const md = page.locator('.md-card .md-num b').first();
-  await expect(md).toBeVisible();
-  expect(num(await col.locator('.heroi-num').first().innerText())).toBe(num(await md.innerText()));
+  await expect(page.locator('.md-card').first()).toBeVisible();
+  // META-FECHADA-01: com a loja fechada hoje, o cartão mostra a meta do próximo dia aberto e o herói não fala em "hoje"
+  const fechada = await page.locator('.md-card').first().getAttribute('data-fechada');
+  const md = page.locator(fechada ? '.md-card .md-num small' : '.md-card .md-num b').first();
+  expect(num(await col.locator('.heroi-num').first().innerText())).toBe(num((await md.innerText()).replace(/^[^R]*\(\d\d\/\d\d\)/, '')));
+  if (fechada) { await expect(col).toContainText('hoje a loja não abre'); await expect(col).not.toContainText('hoje:'); return; }
   await expect(col).toContainText('com hoje');
   if (dh.hoje > 0) await expect(col).toContainText('hoje:');
 });

@@ -25,7 +25,7 @@
     const entra = (c) => (c.foto || d.cfg.semFoto) && (!c.acess || d.cfg.acessorios);
     const entram = d.chas.filter(entra);
     d.total = entram.length;
-    const p = new URLSearchParams({ loja: DEMO.loja, ordem: d.cfg.ordem, selo: d.cfg.selo ? '1' : '0', semFoto: d.cfg.semFoto ? '1' : '0', acessorios: d.cfg.acessorios ? '1' : '0' });
+    const p = new URLSearchParams({ loja: DEMO.loja, ordem: d.cfg.ordem, selo: d.cfg.selo ? '1' : '0', semFoto: d.cfg.semFoto ? '1' : '0', acessorios: d.cfg.acessorios ? '1' : '0', eg: d.cfg.eg ? '1' : '0' });
     d.link = '/catalogo/demo?' + p.toString();
     return d;
   }
@@ -68,6 +68,29 @@
     if (n.length < 2 || n.length > 30) throw new Error('O nome precisa ter de 2 a 30 letras.');
     DEMO.d.funcs = DEMO.d.funcs.map((f) => (f.id === fid ? { ...f, nome: n } : f));
     return recontar(DEMO.d);
+  }
+
+  // Espaço Gourmet (CAT-18): uma mudança por vez; na apresentação, só na memória da página
+  async function egAlterar(loja, corpo) {
+    if (!TS.demo) return enviar('PUT', `/api/catalogo/eg?${q(loja)}`, corpo);
+    const d = DEMO.d, e = d.eg;
+    if (!e._base) e._base = [...e.itens, ...[e.xicara, e.take].filter(Boolean).map((cod) => { const o = e.opcoes.find((x) => x.cod === cod); return { cod, nome: o.nome, grupo: '', preco: o.preco, secao: 'beb', secaoAuto: 'beb', disp: false }; })];
+    if (corpo.xicara !== undefined || corpo.take !== undefined) {
+      Object.assign(e, corpo);
+      const pr = (cod) => (e.opcoes.find((x) => x.cod === cod) || {}).preco || null;
+      e.precoXicara = pr(e.xicara); e.precoTake = pr(e.take);
+      e.itens = e._base.filter((i) => i.cod !== e.xicara && i.cod !== e.take);
+    } else if (corpo.disp) { const i = e._base.find((x) => x.cod === corpo.disp.cod); if (i) i.disp = corpo.disp.on; }
+    else if (corpo.secao) { const i = e._base.find((x) => x.cod === corpo.secao.cod); if (i) i.secao = corpo.secao.v || i.secaoAuto; }
+    else if (corpo.cha) {
+      const { cod, on } = corpo.cha;
+      if (on && !e.chas.some((c) => c.cod === cod)) {
+        const t = e.todos.find((c) => c.cod === cod), em = d.chas.find((c) => c.cod === cod);
+        if (t) e.chas = [...e.chas, { cod, nome: t.nome, tipo: t.tipo, foto: em ? !!em.foto : true, estoque: !!em }];
+      } else if (!on) e.chas = e.chas.filter((c) => c.cod !== cod);
+      const c = d.chas.find((x) => x.cod === cod); if (c) c.eg = on;
+    }
+    return recontar(d);
   }
 
   TS.pages.catalogo = function (root) {
@@ -160,21 +183,25 @@
           TS.seg([['Tipo', 'tipo', 'Chá verde, chá preto, infusões… (o grupo do AppNext, sem puro/aromatizado)'], ['Funcionalidade', 'func', 'Relaxar, sono, digestão… (a cliente pode trocar na página)']], d.cfg.ordem, (v) => acao(() => salvarCfg(loja, { ordem: v }))())),
         caixa('Selo "Últimas unidades"', 'selo', 'Na foto do chá a granel com menos de 700 g e do envasado com 2 unidades ou menos. Nunca mostra a quantidade.'),
         caixa('Produtos sem foto', 'semFoto', 'Mostra também os chás que não têm foto no site, com um desenho no lugar. Desligado, eles ficam fora do catálogo.'),
-        caixa('Acessórios', 'acessorios', 'Mostra também os acessórios em estoque (bules, mugs, infusores…: o grupo ACESSÓRIOS do AppNext), num grupo próprio no fim. O selo "Últimas unidades" vale com 2 unidades ou menos.')));
+        caixa('Acessórios', 'acessorios', 'Mostra também os acessórios em estoque (bules, mugs, infusores…: o grupo ACESSÓRIOS do AppNext), num grupo próprio no fim. O selo "Últimas unidades" vale com 2 unidades ou menos.'),
+        caixa('Aba Espaço Gourmet', 'eg', 'Mostra a aba ☕ Espaço Gourmet: os chás servidos aqui (com o preço da xícara e do take away) e as comidas e bebidas marcadas como disponíveis, com o preço da loja. Configure no quadro "☕ Espaço Gourmet" abaixo.')));
 
     // ---------- chás e funcionalidades ----------
-    const chipsDe = (c) => h('div', { class: 'cat-funcs' }, d.funcs.map((f) => {
+    const chipEg = (c) => (c.acess || !d.cfg.eg ? null : h('button', { type: 'button', class: 'chip cat-f cat-f-eg' + (c.eg ? ' on' : ''), 'aria-pressed': c.eg ? 'true' : 'false', 'data-eg': c.cod,
+      title: c.eg ? 'Servido no Espaço Gourmet: aparece na aba ☕ Espaço Gourmet do catálogo, com o preço da xícara e do take away. Toque para tirar.' : 'Toque para marcar como servido no Espaço Gourmet (aparece na aba ☕ Espaço Gourmet do catálogo, com o preço da xícara e do take away, mesmo sem estoque).',
+      onclick: acao(() => egAlterar(loja, { cha: { cod: c.cod, on: !c.eg } })) }, '☕ EG'));
+    const chipsDe = (c) => h('div', { class: 'cat-funcs' }, [...d.funcs.map((f) => {
       const on = c.funcs.includes(f.id);
       return h('button', { type: 'button', class: 'chip cat-f' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', title: on ? `Tirar "${f.nome}" deste chá` : `Marcar "${f.nome}" neste chá`,
         onclick: acao(() => marcar(loja, c.cod, on ? c.funcs.filter((x) => x !== f.id) : [...c.funcs, f.id])) }, f.nome);
-    }));
+    }), chipEg(c)].filter(Boolean));
     const cols = [
       { key: 'nome', label: 'Chá', align: 'l', sticky: true, wrap: true, title: 'Nome como aparece no catálogo (o do site, quando o chá está lá). Embaixo, o tipo em que ele entra.',
         render: (c) => h('div', { class: 'cat-cha' }, h('b', null, c.nome), ' ', c.ultimas ? h('span', { class: 'badge warn' }, 'Últimas unidades') : null,
           !c.foto ? h('span', { class: 'badge cinza', title: d.cfg.semFoto ? 'Aparece com um desenho no lugar da foto.' : 'Fica fora do catálogo enquanto "Produtos sem foto" estiver desligado.' }, d.cfg.semFoto ? 'sem foto' : 'sem foto · fora') : null,
           !c.ficha ? h('span', { class: 'badge cinza', title: 'O painel ainda não achou a página deste chá no site: fica sem a descrição.' }, 'sem ficha') : null,
           h('small', { class: 'muted cat-tipo' }, c.tipo)) },
-      { key: 'funcs', label: 'Funcionalidades', align: 'l', wrap: true, title: 'Toque para marcar ou tirar. As do site saem sozinhas dos benefícios da página do chá; depois que a equipe mexe, vale a marcação da equipe.',
+      { key: 'funcs', label: 'Funcionalidades', align: 'l', wrap: true, title: 'Toque para marcar ou tirar. As do site saem sozinhas dos benefícios da página do chá; depois que a equipe mexe, vale a marcação da equipe. "☕ EG" (no fim) marca o chá como servido no Espaço Gourmet.',
         render: chipsDe, sortVal: (c) => c.funcs.length },
       { key: 'origem', label: 'De onde vem', align: 'l', title: '"Do site": marcadas sozinhas pelos benefícios da página do chá. "Da equipe": alguém da loja ajustou ("voltar ao site" desfaz).',
         render: (c) => (c.auto ? h('span', { class: 'muted' }, 'do site') : h('span', null, 'da equipe ', h('button', { type: 'button', class: 'link-btn', onclick: acao(() => marcar(loja, c.cod, null)) }, 'voltar ao site'))),
@@ -192,7 +219,75 @@
         h('button', { type: 'button', class: 'btn', 'data-acao': 'editar-lista', onclick: () => { vis.editar = !vis.editar; repintar(); } }, vis.editar ? 'Fechar a lista' : 'Editar a lista')),
       lista, tabela);
 
-    corpo.replaceChildren(...[...avisos, heroi, linhaFichas, cartaoLink, cartaoOpcoes, cartaoChas].filter(Boolean));
+    const cartaoEg = d.cfg.eg && d.eg ? cartaoEspacoGourmet(loja, d, vis, acao) : null;
+    corpo.replaceChildren(...[...avisos, heroi, linhaFichas, cartaoLink, cartaoOpcoes, cartaoChas, cartaoEg].filter(Boolean));
+  }
+
+  /** ☕ Espaço Gourmet (CAT-18): preço da xícara e do take away, chás servidos aqui e o que está disponível para vender */
+  function cartaoEspacoGourmet(loja, d, vis, acao) {
+    const e = d.eg, brl = TS.fmt.brl;
+    const alt = (corpo) => acao(() => egAlterar(loja, corpo));
+    if (!vis.egAba) vis.egAba = 'chas';
+    vis.egEst = vis.egEst || {}; vis.egEstC = vis.egEstC || {};
+    const opcoes = (sel) => [h('option', { value: '' }, '— nenhum —'), ...e.opcoes.map((o) => h('option', { value: o.cod, selected: o.cod === sel }, `${o.nome} · ${brl(o.preco)}`))];
+    const precoCampo = (rot, k, dica) => h('label', { class: 'cat-eg-preco' }, h('span', { class: 'f-label' }, rot, ' ', TS.dica(dica)),
+      h('select', { class: 'f-input', 'data-eg-preco': k, onchange: (ev) => alt({ [k]: ev.target.value || null })(ev) }, opcoes(e[k])));
+    const precos = e.cadastro ? h('div', { class: 'cat-eg-precos' },
+      precoCampo('Chá na xícara', 'xicara', 'O item do cadastro que a loja lança quando vende um chá na xícara. O preço dele aparece ao lado do nome de cada chá servido aqui.'),
+      precoCampo('Chá take away', 'take', 'O item do cadastro que a loja lança quando vende um chá para levar. O preço dele aparece ao lado do nome de cada chá servido aqui.')) : null;
+
+    const aviso = !e.cadastro ? h('div', { class: 'notice warn', 'data-aviso': 'eg-cadastro' }, 'O cadastro de produtos do AppNext ainda não chegou ao painel: sem ele não há itens nem preços do Espaço Gourmet. Ele vem com a próxima atualização dos dados.') : null;
+
+    const nItens = e.itens.filter((i) => i.disp).length;
+    const abas = TS.seg([[`Chás servidos aqui (${e.chas.length})`, 'chas', 'Os chás que a loja serve na xícara ou para levar. Não dependem do estoque.'],
+      [`Comidas e bebidas (${nItens} de ${e.itens.length})`, 'itens', 'Os itens do Espaço Gourmet no cadastro do AppNext. Só os marcados como disponíveis aparecem no catálogo.']], vis.egAba, (v) => { vis.egAba = v; acao(async () => d)(); });
+
+    let corpoAba;
+    if (vis.egAba === 'chas') {
+      const ja = new Set(e.chas.map((c) => c.cod));
+      const livres = e.todos.filter((c) => !ja.has(c.cod));
+      const lista = h('datalist', { id: 'cat-eg-dl' }, livres.map((c) => h('option', { value: c.nome })));
+      const campo = h('input', { class: 'f-input', list: 'cat-eg-dl', placeholder: 'Nome do chá', 'aria-label': 'Chá para adicionar ao Espaço Gourmet' });
+      const add = h('div', { class: 'cat-nova cat-eg-add' }, campo, lista,
+        h('button', { type: 'button', class: 'btn primary', 'data-acao': 'eg-add', onclick: (ev) => {
+          const v = campo.value.trim().toLowerCase();
+          const c = livres.find((x) => x.nome.toLowerCase() === v) || (v.length >= 3 ? livres.filter((x) => x.nome.toLowerCase().includes(v)) : []).find((_, i, a) => a.length === 1);
+          if (!c) { TS.naoSalvo(new Error(v ? 'Não achei esse chá na lista da loja. Escolha um nome da lista que aparece ao digitar.' : 'Escreva o nome do chá.')); return; }
+          alt({ cha: { cod: c.cod, on: true } })(ev);
+        } }, '+ Adicionar chá'));
+      const cols = [
+        { key: 'nome', label: 'Chá', align: 'l', sticky: true, wrap: true, title: 'Como aparece na aba Espaço Gourmet, com o preço da xícara e do take away ao lado. Embaixo, o tipo.',
+          render: (c) => h('div', null, h('b', null, c.nome), !c.foto && !d.cfg.semFoto ? h('span', { class: 'badge cinza', title: 'Sem foto no site: fica fora do catálogo enquanto "Produtos sem foto" estiver desligado.' }, 'sem foto · fora') : null, h('small', { class: 'muted cat-tipo' }, c.tipo)) },
+        { key: 'estoque', label: 'Na loja', align: 'l', title: 'Se o chá também está à venda a granel ou envasado agora. No Espaço Gourmet ele aparece de qualquer jeito.',
+          render: (c) => (c.estoque ? h('span', null, 'em estoque') : h('span', { class: 'muted' }, 'sem estoque')), sortVal: (c) => (c.estoque ? 1 : 0) },
+        { key: 'acao', label: '', align: 'r', render: (c) => h('button', { type: 'button', class: 'btn ghost-danger', 'data-eg-tirar': c.cod, onclick: alt({ cha: { cod: c.cod, on: false } }) }, 'Tirar') },
+      ];
+      corpoAba = h('div', null, add, TS.table({ cols, rows: e.chas, estado: vis.egEstC, sortKey: 'nome', sortDir: 'asc', search: e.chas.length > 8 ? 'Buscar chá…' : null, searchKeys: ['nome', 'tipo'], cls: 'cat-eg-t',
+        linhaMob: (c) => h('div', { class: 'lmob-it' }, h('div', { class: 'lmob-l1' }, h('b', null, c.nome)), h('div', { class: 'lmob-l2' }, c.tipo, c.estoque ? ' · em estoque' : ' · sem estoque'),
+          h('div', { class: 'lmob-acoes' }, h('button', { type: 'button', class: 'link-btn', 'data-eg-tirar': c.cod, onclick: alt({ cha: { cod: c.cod, on: false } }) }, 'Tirar do Espaço Gourmet'))),
+        empty: 'Nenhum chá marcado. Adicione acima ou toque em "☕ EG" na tabela dos chás.' }));
+    } else {
+      const secaoSel = (i) => h('select', { class: 'f-input cat-eg-sec', 'data-eg-sec': i.cod, 'aria-label': `Onde ${i.nome} aparece`, onchange: (ev) => alt({ secao: { cod: i.cod, v: ev.target.value === i.secaoAuto ? null : ev.target.value } })(ev) },
+        [['beb', 'Bebidas'], ['com', 'Para comer']].map(([v, n]) => h('option', { value: v, selected: i.secao === v }, n)));
+      const dispCx = (i) => h('label', { class: 'cat-op cat-eg-disp' }, h('input', { type: 'checkbox', checked: !!i.disp, 'data-eg-disp': i.cod, onchange: alt({ disp: { cod: i.cod, on: !i.disp } }) }), h('span', null, i.disp ? 'Disponível' : 'Fora'));
+      const cols = [
+        { key: 'nome', label: 'Item', align: 'l', sticky: true, wrap: true, title: 'O nome do cadastro do AppNext. Embaixo, o grupo em que ele está.',
+          render: (i) => h('div', null, h('b', null, i.nome), h('small', { class: 'muted cat-tipo' }, i.grupo)) },
+        { key: 'secao', label: 'Aparece em', align: 'l', title: 'Em que parte da aba ele aparece. O painel adivinha pelo nome (latte, suco, água… vão para Bebidas); se errar, troque aqui.',
+          render: secaoSel, sortVal: (i) => i.secao },
+        { key: 'preco', label: 'Preço', align: 'r', fmt: brl, title: 'O preço de venda do cadastro do AppNext, o mesmo do caixa. A cliente vê este valor.' },
+        { key: 'disp', label: 'Disponível', align: 'l', title: 'Marcado: aparece no catálogo. Item novo do cadastro começa fora; marque o que a loja está vendendo.', render: dispCx, sortVal: (i) => (i.disp ? 1 : 0) },
+      ];
+      corpoAba = TS.table({ cols, rows: e.itens, estado: vis.egEst, sortKey: 'nome', sortDir: 'asc', search: 'Buscar item…', searchKeys: ['nome', 'grupo'], cls: 'cat-eg-t',
+        linhaMob: (i) => h('div', { class: 'lmob-it' }, h('div', { class: 'lmob-l1' }, h('b', null, i.nome), h('span', null, brl(i.preco))), h('div', { class: 'lmob-l2' }, i.grupo),
+          h('div', { class: 'cat-eg-mob' }, secaoSel(i), dispCx(i))),
+        empty: e.cadastro ? 'Nenhum item do Espaço Gourmet no cadastro além dos chás.' : 'O cadastro ainda não chegou.' });
+    }
+
+    return h('div', { class: 'card mt cat-card-eg', 'data-card': 'eg' },
+      h('div', { class: 'card-head' }, h('div', null, h('div', { class: 'card-title' }, '☕ Espaço Gourmet'),
+        h('div', { class: 'card-sub' }, 'A aba do catálogo com o que a loja serve aqui, com o preço do caixa. Os chás não dependem do estoque.'))),
+      aviso, precos, abas, corpoAba);
   }
 
   /** criar e renomear as funcionalidades da loja */

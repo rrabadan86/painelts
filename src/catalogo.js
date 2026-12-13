@@ -168,28 +168,48 @@ function montar({ estoque, grupoDe = () => '', livreDe = (i) => Number(i.qtd) ||
     if (it.tipoProd === 'granel' && !(livre > MIN_GRANEL_KG + 1e-9)) continue;
     if (acess && livre < MIN_ACESS_UN - 1e-9) continue;
     if (it.tipoProd === 'envasado' && livre < MIN_ENVASADO_UN - 1e-9) continue;
-    const cod = String(it.cod), granel = it.tipoProd === 'granel', grupo = grupoDe(cod, granel) || '';
+    const cod = String(it.cod), granel = it.tipoProd === 'granel';
     if (acess) {
       const s = doSite(idx, cod, false), manual = Array.isArray(marc[cod]) ? marc[cod] : null;
       out.push({ cod, nome: nomeBonito(it.desc, s && s.nome), tipo: ACESS_TIPO, granel: false, acess: true,
         funcs: (manual || []).filter((f) => ids.has(f)), auto: !manual, foto: (s && s.imgs[0]) || null, ficha: (s && fichas[s.handle]) || null, ultimas: livre <= POUCO_ENVASADO_UN });
       continue;
     }
-    if (NAO_CHA.test(grupo) || NAO_CHA.test(String(it.desc || ''))) continue;
-    const s = doSite(idx, cod, granel);
-    const ficha = (s && fichas[s.handle]) || null;
-    const nome = nomeBonito(it.desc, s && s.nome);
-    let tipo = tipoNome(grupo);
-    if (tipo === OUTROS_TIPO) tipo = tipoPeloNome(nome) || OUTROS_TIPO;
-    const manual = Array.isArray(marc[cod]) ? marc[cod] : null;
-    out.push({
-      cod, nome, tipo, granel,
-      funcs: (manual || autoFuncs(ficha, grupo)).filter((f) => ids.has(f)), auto: !manual,
-      foto: (s && s.imgs[0]) || null, ficha,
-      ultimas: granel ? livre < POUCO_GRANEL_KG : livre <= POUCO_ENVASADO_UN,
-    });
+    const c = chaDe(it, { grupoDe, idx, fichas, marc, ids });
+    if (!c) continue;
+    out.push({ ...c, ultimas: granel ? livre < POUCO_GRANEL_KG : livre <= POUCO_ENVASADO_UN });
   }
   return out.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+/** um chá (granel ou envasado) como o catálogo mostra, sem olhar o estoque; null se não é chá (saco, embalagem…) */
+function chaDe(it, { grupoDe, idx, fichas, marc, ids }) {
+  if (it.tipoProd !== 'granel' && it.tipoProd !== 'envasado') return null;
+  const cod = String(it.cod), granel = it.tipoProd === 'granel', grupo = grupoDe(cod, granel) || '';
+  if (NAO_CHA.test(grupo) || NAO_CHA.test(String(it.desc || ''))) return null;
+  const s = doSite(idx, cod, granel);
+  const ficha = (s && fichas[s.handle]) || null;
+  const nome = nomeBonito(it.desc, s && s.nome);
+  let tipo = tipoNome(grupo);
+  if (tipo === OUTROS_TIPO) tipo = tipoPeloNome(nome) || OUTROS_TIPO;
+  const manual = Array.isArray(marc[cod]) ? marc[cod] : null;
+  return { cod, nome, tipo, granel, funcs: (manual || autoFuncs(ficha, grupo)).filter((f) => ids.has(f)), auto: !manual, foto: (s && s.imgs[0]) || null, ficha, ultimas: false };
+}
+/**
+ * todos os chás da loja (com ou sem estoque), para o Espaço Gourmet (CAT-18): o chá servido no EG não depende do estoque.
+ * Um por nome (o granel antes do envasado). → [{ cod, nome, tipo, granel, funcs, auto, foto, ficha, ultimas: false }]
+ */
+function todosChas({ estoque, grupoDe = () => '', idx = null, fichas = {}, funcs = null, so = null } = {}) {
+  const lista = (funcs && funcs.lista) || FUNCS_PADRAO, marc = (funcs && funcs.marc) || {};
+  const ids = new Set(lista.map((f) => f.id));
+  const porNome = new Map();
+  for (const it of (estoque && estoque.itens) || []) {
+    if (so && !so.has(String(it.cod))) continue;
+    const c = chaDe(it, { grupoDe, idx, fichas, marc, ids });
+    if (!c) continue;
+    const a = porNome.get(c.nome);
+    if (!a || (!a.granel && c.granel)) porNome.set(c.nome, c);
+  }
+  return [...porNome.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
 /** entra no catálogo da cliente? (foto ou "Produtos sem foto"; acessório só com "Acessórios" ligado) */
@@ -222,16 +242,16 @@ function lerPedido(query) {
   return {
     q: qy.limpar ? '' : um(qy.q).replace(/\s+/g, ' ').trim().slice(0, MAX_BUSCA),
     sel: [...new Set(lista)].slice(0, MAX_ESCOLHIDOS),
-    v: um(qy.v) === 'func' ? 'func' : um(qy.v) === 'tipo' ? 'tipo' : null,
+    v: ['func', 'tipo', 'eg'].includes(um(qy.v)) ? um(qy.v) : null,
     enviar: um(qy.acao) === 'enviar',
   };
 }
 /** mensagem do WhatsApp com os chás escolhidos — só nomes que estão no catálogo agora */
-function mensagemPedido(loja, sel, pub) {
-  const ok = new Set(pub.map((c) => c.nome));
+function mensagemPedido(loja, sel, pub, doEg = []) {
+  const ok = new Set([...pub.map((c) => c.nome), ...doEg]);
   const nomes = sel.filter((n) => ok.has(n));
   if (!nomes.length) return null;
-  const soCha = nomes.every((n) => !pub.find((c) => c.nome === n).acess);
+  const soCha = nomes.every((n) => { const c = pub.find((x) => x.nome === n); return c ? !c.acess : false; });
   const o = nomes.length === 1 ? (soCha ? 'este chá' : 'este produto') : soCha ? 'estes chás' : 'estes produtos';
   return `Olá! Vi o catálogo da ${loja} e quero ${o}:\n${nomes.map((n) => '• ' + n).join('\n')}`;
 }
@@ -248,13 +268,14 @@ function agrupar(pub, lista) {
 }
 
 // ---------- configuração da loja (cfg.lojas[].catalogo) ----------
-const cfgDe = (l) => { const c = (l && l.catalogo) || {}; return { ordem: c.ordem === 'func' ? 'func' : 'tipo', selo: c.selo !== false, semFoto: c.semFoto === true, acessorios: c.acessorios !== false, versao: Number.isInteger(c.versao) && c.versao >= 0 ? c.versao : 0 }; };
+const cfgDe = (l) => { const c = (l && l.catalogo) || {}; return { ordem: c.ordem === 'func' ? 'func' : 'tipo', selo: c.selo !== false, semFoto: c.semFoto === true, acessorios: c.acessorios !== false, eg: c.eg !== false, versao: Number.isInteger(c.versao) && c.versao >= 0 ? c.versao : 0 }; };
 function validarCfg(b, antes) {
   const o = { ...antes };
   if (b.ordem !== undefined) { if (!['tipo', 'func'].includes(b.ordem)) return { erro: 'Escolha tipo ou funcionalidade.' }; o.ordem = b.ordem; }
   if (b.selo !== undefined) o.selo = b.selo === true;
   if (b.semFoto !== undefined) o.semFoto = b.semFoto === true;
   if (b.acessorios !== undefined) o.acessorios = b.acessorios === true;
+  if (b.eg !== undefined) o.eg = b.eg === true;
   return { ok: o };
 }
 /** WhatsApp da loja para o botão "Quero um destes" (Configurações → Dados da loja): só dígitos, com o 55 do Brasil */
@@ -345,6 +366,6 @@ function marcar(id, cod, fids) {
 }
 
 module.exports = { NAO_CHA,
-  montar, entra, paraPublico, agrupar, ACESS_TIPO, buscar, lerPedido, mensagemPedido, MAX_ESCOLHIDOS, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, grupoDoMapa, tipoPeloNome, cfgDe, validarCfg, validarWhats,
+  montar, todosChas, entra, paraPublico, agrupar, ACESS_TIPO, buscar, lerPedido, mensagemPedido, MAX_ESCOLHIDOS, autoFuncs, tipoNome, nomeBonito, indiceSite, doSite, grupoDoMapa, tipoPeloNome, cfgDe, validarCfg, validarWhats,
   codigoDe, lojaDoCodigo, lerFuncs, criarFunc, renomearFunc, marcar, FUNCS_PADRAO, POUCO_GRANEL_KG, POUCO_ENVASADO_UN, MIN_GRANEL_KG, MIN_ACESS_UN, MIN_ENVASADO_UN, OUTROS_FUNC, OUTROS_TIPO,
 };

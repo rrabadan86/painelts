@@ -5048,7 +5048,16 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .cat-lista li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); min-height: 40px; }
 .cat-nova { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .cat-nova .f-input { flex: 1 1 180px; min-width: 0; max-width: 320px; }
+/* Espaço Gourmet (CAT-18) */
+.cat-funcs .chip.cat-f-eg { border-style: dashed; }
+.cat-funcs .chip.cat-f-eg.on { border-style: solid; }
+.cat-eg-precos { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 12px 0 14px; }
+.cat-eg-preco { display: flex; flex-direction: column; gap: 6px; flex: 1 1 240px; max-width: 360px; min-width: 0; }
+.cat-eg-add { margin: 12px 0; }
+.cat-eg-sec { min-width: 0; max-width: 160px; padding-top: 4px; padding-bottom: 4px; }
+.cat-eg-mob { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
 @media (max-width: 860px) {
+  .cat-eg-preco { max-width: none; }
   .cat-acoes .btn { flex: 1 1 100%; justify-content: center; }
   .cat-acoes .cat-novo { margin-left: 0; }
   .cat-funcs { margin-top: 6px; }

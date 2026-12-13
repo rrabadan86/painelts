@@ -81,7 +81,8 @@ test('CAT-01/02/17: página pública da apresentação sem preço, sem quantidad
   expect(r.headers()['x-robots-tag']).toContain('noindex');
   expect(r.headers()['content-security-policy']).toContain("default-src 'none'");
   await expect(page.locator('h1')).toHaveText('Nossos chás e acessórios de hoje'); // CAT-14: com acessórios (opção ligada por padrão)
-  await expect(page.locator('body')).not.toContainText(/R\$|\bkg\b|\bunidades em estoque\b/);
+  for (const v of ['.vista-tipo', '.vista-func', 'header', 'footer']) await expect(page.locator(v).first()).not.toContainText(/R\$|\bkg\b|\bunidades em estoque\b/); // preço só na aba do Espaço Gourmet (CAT-18)
+  await expect(page.locator('.vista-eg')).not.toContainText(/\bkg\b|\bunidades em estoque\b/);
   const larg = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   expect(larg).toBeLessThanOrEqual(0);
   // trocar para "por funcionalidade" (sem JavaScript: rádio + CSS)
@@ -108,4 +109,48 @@ test('CAT-01/02/17: página pública da apresentação sem preço, sem quantidad
   const r2 = await page.goto('/catalogo/AAAAAAAAAAAAAAAAAAAAAAAA');
   expect(r2.status()).toBe(404);
   await expect(page.locator('body')).toContainText('Peça o link novo à loja');
+});
+
+test('CAT-18: Espaço Gourmet na tela — marcar chá "☕ EG", tirar, item disponível e "Aparece em"', async ({ page }) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  await page.evaluate(() => { location.hash = '#catalogo'; });
+  const card = page.locator('[data-card=eg]');
+  await expect(card).toBeVisible();
+  await expect(card.locator('[data-eg-preco=xicara]')).toContainText('R$');
+  const contar = async () => Number(/\((\d+)\)/.exec(await card.locator('.seg button').first().innerText())[1]);
+  const antes = await contar();
+  // o chip ☕ EG na tabela dos chás marca o chá como servido no EG
+  await page.locator('.cat-f-eg:not(.on)').first().click();
+  await expect.poll(contar).toBe(antes + 1);
+  // tirar pela lista do quadro
+  await card.locator('[data-eg-tirar]').first().click();
+  await expect.poll(contar).toBe(antes);
+  // comidas e bebidas: marcar disponível e trocar onde aparece
+  await card.locator('.seg button').nth(1).click();
+  const fora = card.locator('input[data-eg-disp]:not(:checked)').first();
+  const cod = await fora.getAttribute('data-eg-disp');
+  await fora.click(); // o quadro se redesenha
+  await expect(card.locator(`input[data-eg-disp="${cod}"]`)).toBeChecked();
+  const sel = card.locator('select[data-eg-sec]').first();
+  const cs = await sel.getAttribute('data-eg-sec'), v = await sel.inputValue();
+  await sel.selectOption(v === 'beb' ? 'com' : 'beb');
+  await expect(card.locator(`select[data-eg-sec="${cs}"]`)).toHaveValue(v === 'beb' ? 'com' : 'beb');
+  // desligar a aba some com o quadro e com o chip
+  await page.locator('input[data-op=eg]').uncheck();
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('.cat-f-eg')).toHaveCount(0);
+});
+
+test('CAT-18: a aba ☕ Espaço Gourmet da página mostra os chás com o preço da xícara e do take away e entra na lista', async ({ page }) => {
+  await page.goto('/catalogo/demo?loja=demo-centro');
+  await expect(page.locator('.vista-eg')).toBeHidden();
+  await page.locator('label[for=v-eg]').click();
+  const eg = page.locator('.vista-eg');
+  await expect(eg).toBeVisible();
+  await expect(page.locator('.vista-tipo')).toBeHidden();
+  await expect(eg.locator('.pr-eg').first()).toContainText(/Xícara R\$\s?\d+,\d\d · Take away R\$/);
+  await expect(eg).toContainText('Para comer');
+  await eg.locator('label.sel').first().click();
+  await page.locator('button.env').click();
+  await expect(page.locator('pre')).toContainText('(Espaço Gourmet)');
 });
