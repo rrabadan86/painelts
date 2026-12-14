@@ -199,18 +199,17 @@
       const r = filtrar(admin ? itens : itens.filter((x) => x.ativo !== false), f);
       const cols = [
         { key: 'nomeCurto', label: 'Prêmio', align: 'l', sticky: true, wrap: true, title: 'O produto que o cliente leva. Embaixo, o grupo do produto e, no chá a granel, o tamanho do pacote do prêmio.', sortVal: (x) => x.nomeCurto,
-          render: (x) => h('div', { class: 'pr-nome' + (x.ativo === false ? ' muted' : '') }, h('b', null, x.nomeCurto), h('small', { class: 'muted' }, [x.grupo, x.pacote ? `pacote de ${x.pacote} g` : '', x.ativo === false ? 'fora da lista (desligado)' : ''].filter(Boolean).join(' · ') || `código ${x.cod}`)) },
+          render: (x) => h('div', { class: 'pr-nome' + (x.ativo === false ? ' muted' : '') }, h('b', null, x.nomeCurto), h('small', { class: 'muted' }, [grupoDe(x), x.pacote ? `pacote de ${x.pacote} g` : '', x.ativo === false ? 'desligado' : ''].filter(Boolean).join(' · ') || `código ${x.cod}`)) },
         { key: 'pontos', label: 'Pontos', title: 'Quantos pontos da fidelidade o cliente gasta para levar este prêmio.',
           render: (x) => (admin ? campoPontos(x, loja, d, repintar) : h('b', null, fmt.int(x.pontos))) },
         { key: 'situacao', label: 'Na loja', align: 'l', title: 'Se a loja tem o prêmio para entregar agora: tem, pouco ou acabou (saldo livre do AppNext, menos o reservado). No chá a granel, tem quando dá pelo menos um pacote do prêmio.', sortVal: (x) => ({ tem: 0, pouco: 1, acabou: 2 })[x.situacao] + (x.semEstoque ? 1 : 0), render: badgeSit },
-        { key: 'funcs', label: 'Funcionalidades e ingredientes', align: 'l', wrap: true, title: 'Do catálogo da Tea Shop (funcionalidades) e da ficha do site (ingredientes). Só os chás têm.', sortVal: (x) => (x.funcs || []).join(' '),
+        { key: 'funcs', label: 'Funcionalidades e ingredientes', labelMob: '', align: 'l', wrap: true, title: 'Do catálogo da Tea Shop (funcionalidades) e da ficha do site (ingredientes). Só os chás têm.', sortVal: (x) => (x.funcs || []).join(' '),
           render: (x) => h('div', { class: 'pr-func' }, (x.funcs || []).length ? h('span', null, x.funcs.join(' · ')) : null, x.ing ? h('small', { class: 'muted' }, x.ing) : null) },
-        admin ? { key: 'ativo', label: 'Ações', title: 'Ligar/desligar: desligado, o prêmio some para a equipe sem sair da lista. ✕ tira da lista.', sortVal: (x) => (x.ativo === false ? 1 : 0), render: (x) => acoesLinha(x, d, repintar) } : null,
+        admin ? { key: 'ativo', label: 'Ações', labelMob: '', cls: () => 'pr-acoes-c', title: 'Ligar/desligar: desligado, o prêmio some para a equipe sem sair da lista. ✕ tira da lista.', sortVal: (x) => (x.ativo === false ? 1 : 0), render: (x) => acoesLinha(x, d, repintar) } : null,
       ].filter(Boolean);
-      quadro.replaceChildren(h('div', { class: 'card' },
-        h('div', { class: 'card-h' }, h('h3', null, Number(f.pontos) > 0 ? `Com ${pts(Number(f.pontos))}: ${fmt.int(r.length)} ${r.length === 1 ? 'prêmio' : 'prêmios'}` : `${fmt.int(r.length)} ${r.length === 1 ? 'prêmio' : 'prêmios'}`)),
-        TS.table({ cols, rows: r, sortKey: 'pontos', sortDir: 'asc', search: 'Procurar prêmio…', searchKeys: ['nomeCurto', 'grupo', 'cod'], pageSize: 50, empty: 'Nenhum prêmio com estes filtros.',
-          linhaMob: { nome: 'nomeCurto', val: 'pontos', valRot: '', l2: ['situacao', 'funcs'], l3: admin ? ['ativo'] : [] } })));
+      quadro.replaceChildren(TS.card(Number(f.pontos) > 0 ? `Com ${pts(Number(f.pontos))}: ${fmt.int(r.length)} ${r.length === 1 ? 'prêmio' : 'prêmios'}` : `${fmt.int(r.length)} ${r.length === 1 ? 'prêmio' : 'prêmios'}`, null,
+        TS.table({ cols, rows: r, sortKey: 'pontos', sortDir: 'asc', maxHeight: 'free', cls: 'pr-t', search: 'Procurar prêmio…', searchKeys: ['nomeCurto', 'grupo', 'cod'], pageSize: 50, empty: 'Nenhum prêmio com estes filtros.',
+          linhaMob: { nome: 'nomeCurto', val: 'pontos', valRot: 'pontos', l2: ['situacao', 'funcs'], l3: admin ? ['ativo'] : [] } })));
     };
     inPts.addEventListener('input', TS.debounce(() => { f.pontos = inPts.value; desenhar(); }, 250));
     if (selFunc) selFunc.addEventListener('change', () => { f.func = selFunc.value; desenhar(); });
@@ -248,7 +247,7 @@
     } catch (e) { TS.avisar(e.message, { erro: true, titulo: 'Não salvou' }); return false; }
   }
   function campoPontos(x, loja, d, repintar) {
-    const inp = h('input', { class: 'f-input pr-pts-ed', type: 'number', min: 1, max: 999, value: x.pontos, 'aria-label': `Pontos de ${x.nomeCurto}`, title: 'Mude e saia do campo para salvar' });
+    const inp = h('input', { 'data-mob-mostra': '1', class: 'f-input pr-pts-ed', type: 'number', min: 1, max: 999, value: x.pontos, 'aria-label': `Pontos de ${x.nomeCurto}`, title: 'Mude e saia do campo para salvar' });
     TS.aoConfirmar(inp, () => {
       const v = Number(inp.value);
       if (!Number.isInteger(v) || v < 1 || v > 999) { TS.avisar('Os pontos têm de ser um número inteiro de 1 a 999.'); inp.value = x.pontos; return; }
@@ -257,11 +256,16 @@
     });
     return inp;
   }
+  /** grupo do produto como sai nas vendas (definição única, TS.grupoProd); no chá a granel, o do chá */
+  function grupoDe(x) {
+    const cod = x.pacote ? x.codEst || x.cod : x.cod;
+    try { return (TS.grupoProd && TS.grupoProd.texto(cod, x.descEst || x.nomeCurto, !!x.pacote, x.grupo)) || x.grupo || ''; } catch { return x.grupo || ''; }
+  }
   function acoesLinha(x, d, repintar) {
     const lig = x.ativo !== false;
     return h('div', { class: 'pr-lin-acoes' },
       h('button', { type: 'button', class: 'btn sm', title: lig ? 'Some para a equipe (fica guardado na lista)' : 'Volta a aparecer para a equipe', onclick: () => salvar(listaBase(d).map((p) => (p.cod === x.cod ? { ...p, ativo: !lig } : p)), d, repintar) }, lig ? 'Desligar' : 'Ligar'),
-      h('button', { type: 'button', class: 'btn sm', 'aria-label': `Tirar ${x.nomeCurto} da lista`, title: 'Tira da lista', onclick: async () => {
+      h('button', { type: 'button', class: 'btn sm ghost-danger', 'aria-label': `Tirar ${x.nomeCurto} da lista`, title: 'Tira da lista', onclick: async () => {
         if (!(await TS.janelaConfirmar('Tirar da lista?', h('p', null, `${x.nomeCurto} (${pts(x.pontos)}) sai da lista de prêmios de todas as lojas.`), 'Tirar'))) return;
         salvar(listaBase(d).filter((p) => p.cod !== x.cod), d, repintar);
       } }, '✕'));
