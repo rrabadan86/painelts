@@ -276,7 +276,8 @@ test('ZAP-MEM-02: a conferência periódica alivia a memória só de quem respon
 test('ZAP-MEM-01: Chromium econômico por padrão; ZAP_ECONOMIA=0 volta ao antigo; ZAP_CHROMIUM_ARGS acrescenta', () => {
   const { argsChromium } = require('../sessoes');
   const padrao = argsChromium({});
-  assert.ok(padrao.includes('--no-sandbox') && padrao.includes('--blink-settings=imagesEnabled=false'));
+  assert.ok(padrao.includes('--no-sandbox') && padrao.includes('--mute-audio'));
+  assert.ok(!padrao.some((a) => /imagesEnabled=false/.test(a)), 'PREMIO-07: imagens ligadas, senão a foto não sai');
   assert.ok(padrao.some((a) => a.startsWith('--disable-features=')));
   const antigo = argsChromium({ ZAP_ECONOMIA: '0' });
   assert.deepStrictEqual(antigo, ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu']);

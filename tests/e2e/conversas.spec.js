@@ -311,6 +311,34 @@ test('CONV-RESP-05: responder pela conversa — escreve, envia e a resposta apar
   expect(erros).toEqual([]);
 });
 
+test('CONV-DIV-01: resposta maior que 2.000 caracteres sai em várias mensagens, cortadas entre os itens', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  const pedidos = [];
+  await page.route('**/api/demo/conversas/responder', async (route) => { pedidos.push(route.request().postDataJSON().texto); await route.continue(); });
+  const lista = await abrirTela(page);
+  const nome = await page.evaluate(() => TS.cli.lista.filter((c) => TS.foneConversa(c).length >= 12)[0].nome);
+  await lista.locator('.cv-item', { hasText: nome }).first().click();
+  const conv = page.locator('.cv-conversa');
+  const itens = Array.from({ length: 9 }, (_, i) => `• *Chá ${i + 1}* — 100 g R$ 50,00\n   *Ingredientes:* ${'canela, cravo, gengibre e laranja. '.repeat(6).trim()}`);
+  const texto = ['Temos sim! Com canela:', ...itens, 'Qual prefere? Posso separar 😊'].join('\n');
+  expect(texto.length).toBeGreaterThan(2000);
+  const caixa = conv.locator('.cv-resp textarea');
+  await caixa.fill(texto);
+  const n = await page.evaluate((t) => TS.dividirResposta(t).length, texto);
+  expect(n).toBeGreaterThan(1);
+  await expect(conv.locator('.cv-resp-partes')).toContainText(`Vai em ${n} mensagens`);
+  await conv.locator('.cv-resp').getByRole('button', { name: `Enviar (${n})` }).click();
+  await expect.poll(() => pedidos.length).toBe(n);
+  for (const p of pedidos) {
+    expect(p.length).toBeLessThanOrEqual(2000);
+    expect(p.split('\n')[0].startsWith('   ')).toBe(false); // nenhum item partido: a parte não começa no meio dele
+  }
+  expect(pedidos.join('\n')).toBe(texto); // nada some nem se repete
+  await expect(conv.locator('.cv-resp textarea')).toHaveValue('');
+  expect(erros).toEqual([]);
+});
+
 test('ZAP-TRAVA-01: WhatsApp que parou de receber — aviso com o buraco e o botão "Religar o WhatsApp" (na apresentação só avisa)', async ({ page }) => {
   await page.route(/\/api\/demo\/conversas\?/, async (route) => {
     const r = await route.fetch(); const j = await r.json();
@@ -346,7 +374,7 @@ test('EST-CONV-01: produto citado na conversa (com erro de digitação) mostra o
   await expect(est).not.toContainText(/custo/i);
   await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
   await est.getByRole('button', { name: 'Responder "temos"' }).click();
-  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! Rooibos Paradise.*Quer que eu separe\?/s);
+  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! \*Rooibos Paradise\*.*Quer que eu separe\?/s);
   // consultar outro produto: o que acabou leva à Lista de espera com o cliente e o produto
   const acabou = await page.evaluate(async () => { const r = await (await fetch('/api/demo/conversas/estoque?loja=' + encodeURIComponent(TS.state.loja))).json(); const it = r.itens.find((i) => i.situacao === 'acabou'); return it && it.desc; });
   test.skip(!acabou, 'a loja fictícia não tem produto zerado');
@@ -527,7 +555,7 @@ test('EST-CONV-06: com preço, a pessoa escolhe os tamanhos (50 g … 1 kg) que 
   await tams.locator('.cv-est-tam', { hasText: /^50 g/ }).click();
   await tams.locator('.cv-est-tam', { hasText: /^1 kg/ }).click();
   await est.getByRole('button', { name: 'Responder "temos"' }).click();
-  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! Rooibos Paradise: 50 g R\$\s[\d.,]+ · 100 g R\$\s[\d.,]+ · 1 kg R\$\s[\d.,]+\.\s.*Quer que eu separe\?/s);
+  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! \*Rooibos Paradise\*: 50 g R\$\s[\d.,]+ · 100 g R\$\s[\d.,]+ · 1 kg R\$\s[\d.,]+\.\s.*Quer que eu separe\?/s);
   // a escolha fica para a próxima: na lista do assunto, os mesmos tamanhos vêm marcados
   await est.getByRole('button', { name: '🔎 outro' }).click();
   await est.locator('.cv-est-busca').fill('dormir');
@@ -552,7 +580,7 @@ test('EST-CONV-07: o vendedor escolhe as partes da ficha do site (ingredientes, 
   await est.locator('.cv-est-preco', { hasText: 'com preço' }).locator('input').uncheck();
   await est.getByRole('button', { name: 'Responder "temos"' }).click();
   const v = await page.locator('.cv-resp-txt').inputValue();
-  expect(v).toMatch(/^Temos sim! Rooibos Paradise\.\nIngredientes: .+\nBenefícios: .+\nQuer que eu separe\? 😊$/);
+  expect(v).toMatch(/^Temos sim! \*Rooibos Paradise\*\.\n\*Ingredientes:\* .+\n\*Benefícios:\* .+\nQuer que eu separe\? 😊$/);
   expect(v).not.toMatch(/R\$/);
 });
 
@@ -582,7 +610,7 @@ test('EST-CONV-08: "🔎 outro" com o nome do chá abre o chá (não o ingredien
   await ass.locator('.cv-est-preco', { hasText: 'com preço' }).locator('input').uncheck();
   await ass.getByRole('button', { name: 'Responder com os escolhidos' }).click();
   const v = await page.locator('.cv-resp-txt').inputValue();
-  expect(v).toMatch(/^Temos sim! Para .+:\n• .+\n   Ingredientes: .+/);
+  expect(v).toMatch(/^Temos sim! Para .+:\n• \*[^*\n]+\*.*\n   \*Ingredientes:\* .+/);
   expect(v).toMatch(/Qual prefere\? Posso separar 😊$/);
   expect(erros).toEqual([]);
 });

@@ -75,7 +75,7 @@ const fim4 = (n) => { const d = soDigitos(n); return d ? '***' + d.slice(-4) : '
  */
 const ARGS_BASE = ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'];
 const ARGS_ECONOMIA = [
-  '--blink-settings=imagesEnabled=false',          // não carrega imagens (avatar, figurinha, miniatura)
+  // sem '--blink-settings=imagesEnabled=false': com imagens desligadas o WhatsApp Web não prepara a foto (PREMIO-07)
   '--mute-audio',
   '--no-first-run', '--no-default-browser-check',
   '--disable-extensions', '--disable-default-apps', '--disable-sync', '--disable-translate',

@@ -129,7 +129,7 @@
     ]],
     ['conversas', 'Clientes', 'Conversas', 'As conversas do WhatsApp da loja, ligadas aos clientes.', 'Admin e franqueado; gerente e vendedora quando o administrador libera (Configurações → Usuários → WhatsApp)', [
       ['N sem resposta', 'Mensagens do cliente depois da última resposta da loja. Agradecimento, "ok", emoji, figurinha e pedido para parar não contam.'],
-      ['Responder', 'Só texto, pelo número da loja.'],
+      ['Responder', 'Só texto, pelo número da loja. Resposta com mais de 2.000 caracteres (o limite do WhatsApp) sai em várias mensagens seguidas, cortadas entre os chás; o botão mostra quantas ("Enviar (3)").'],
       ['Ficha do cliente', 'Nome, chá favorito, última compra, quem atende e pontos de quem está na conversa. Gerente e vendedora liberados veem a ficha, mas não abrem o cadastro nem ligam o número a outro cliente.'],
       ['Fotos e áudios', 'Buscados no WhatsApp só ao tocar; não ficam guardados no painel.'],
       ['Este número é de…', 'Liga o número a um cliente que trocou de celular: passa a valer em todo o painel.'],
@@ -141,6 +141,7 @@
       ['Depois que respondi, o quadro do estoque fica pequeno. Como abro de novo?', 'Quando a loja já respondeu a pergunta, o "📦 No estoque" vira uma linha ("… · respondido"). Toque em "abrir" para ver tudo de novo. No "🔎 outro" dá para procurar também por ingrediente ("hibisco") ou efeito ("dormir").'],
       ['Como mando o preço de outros pacotes (50 g, 250 g, 1 kg)?', 'Com "com preço" marcado, toque nos tamanhos que quer mandar: cada um entra com o valor da tabela de preços da loja (não é o preço do site). Só aparecem os pacotes que a loja tem cadastrados. A escolha fica guardada neste aparelho.'],
       ['O cliente perguntou o que vai no chá. Como mando a descrição?', 'Procure o chá (pelo nome na mensagem ou no "🔎 outro") e marque em "na resposta:" o que quer mandar: sobre, ingredientes, benefícios ou modo de preparo, tirados da ficha do site da Tea Shop. Toque em "Responder \"temos\"": vai tudo para a caixa, para você conferir.'],
+      ['Por que aparecem asteriscos na resposta?', 'É o negrito do WhatsApp: *Rooibos Paradise* chega ao cliente em negrito, sem os asteriscos. O painel põe assim o nome do chá e os títulos da descrição (Ingredientes, Benefícios, Modo de preparo).'],
       ['Dá para responder sem o preço?', 'Sim: desmarque "com preço" ao lado do botão de responder. A escolha fica guardada neste aparelho até você marcar de novo.'],
       ['Demora para a mensagem do cliente aparecer?', 'A tela se atualiza sozinha a cada 4 segundos (dá para mudar de 3 a 60 na configuração do robô: Clientes → Campanhas → "Conectar e configurar" → "Atualizar as Conversas a cada"). Se você estiver escrevendo uma resposta, só as mensagens mudam: o texto, o cursor e o teclado ficam onde estão.'],
       ['O cliente perguntou "tem chá com camomila?". Como respondo?', 'Abra a conversa e toque em "🌿 com camomila": aparecem os chás com camomila e quanto tem de cada (os dois primeiros com estoque já vêm marcados). Marque os que quer oferecer e toque em "Responder com os escolhidos": a mensagem com nome e preço fica na caixa para você conferir e enviar.'],

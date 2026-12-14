@@ -84,7 +84,7 @@ test('PREMIO-04: na conversa, "🎁 O que dá para resgatar" escreve os prêmios
   await expect(jan).toHaveCount(0);
   const v = await page.locator('.cv-resp-txt').inputValue();
   expect(v).toMatch(/^Com os seus 99 pontos você pode resgatar:\n• /);
-  expect(v).toContain(`• ${nome} — `);
+  expect(v).toContain(`• *${nome}* — `); // nome em negrito no WhatsApp (EST-CONV-10)
   expect(erros).toEqual([]);
 });
 
@@ -92,7 +92,7 @@ test('PREMIO-05: "📷 Enviar com foto" manda uma foto por acessório com só no
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
   const pedidos = [];
-  await page.route('**/api/demo/conversas/responder-foto', async (route) => { pedidos.push(route.request().postDataJSON()); await route.continue(); });
+  await page.route('**/api/demo/conversas/responder-foto', async (route) => { await new Promise((ok) => setTimeout(ok, 800)); pedidos.push(route.request().postDataJSON()); await route.continue(); });
   await page.goto('/apresentacao');
   await page.waitForFunction(() => window.TS && TS.cli && TS.cli.lista);
   await page.evaluate(() => { location.hash = '#conversas'; });
@@ -118,7 +118,9 @@ test('PREMIO-05: "📷 Enviar com foto" manda uma foto por acessório com só no
   await expect(conf).toContainText(alvo.legenda);
   expect(pedidos).toHaveLength(0); // nada sai antes de confirmar
   await conf.getByRole('button', { name: 'Mandar as fotos' }).click();
+  await expect(page.locator('.cv-envio')).toContainText('Enviando a foto…'); // PREMIO-06: aviso enquanto sai
   await expect.poll(() => pedidos.length).toBe(1);
+  await expect(page.locator('.cv-envio')).toHaveCount(0);
   expect(pedidos[0].legenda).toBe(alvo.legenda);
   expect(pedidos[0].legenda).toMatch(/ — [\d.]+ pontos?$/);
   await expect(page.locator('.cv-msgs')).toContainText('📷 ' + alvo.legenda);

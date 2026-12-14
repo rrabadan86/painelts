@@ -38,7 +38,7 @@ const status = (id) => chamar(`/status/${loja(id)}`);
 const conectar = (id, numero) => chamar(`/conectar/${loja(id)}`, { method: 'POST', body: numero ? { numero } : {}, espera: 20000 });
 const desconectar = (id) => chamar(`/desconectar/${loja(id)}`, { method: 'POST', body: {}, espera: 20000 });
 /** uma mensagem; o mesmo id repetido em 24 h devolve o resultado anterior sem reenviar */
-const enviar = (id, msg) => chamar(`/enviar/${loja(id)}`, { method: 'POST', body: { id: msg.id, para: msg.para, texto: msg.texto, ...(msg.imagem ? { imagem: msg.imagem } : {}) }, espera: 90000 }); // imagem: { mimetype, base64 } (PREMIO-05)
+const enviar = (id, msg) => chamar(`/enviar/${loja(id)}`, { method: 'POST', body: { id: msg.id, para: msg.para, texto: msg.texto, ...(msg.imagem ? { imagem: msg.imagem } : {}) }, espera: 130000 }); // imagem: { mimetype, base64 } (PREMIO-05); espera > o limite do zap (120 s), senão a foto sai e o painel diz que não (PREMIO-07)
 /** quem respondeu "parar", "sair"… desde a data (só o número e a hora; o texto não vem) */
 const optouts = (id, desde) => chamar(`/optouts/${loja(id)}?desde=${encodeURIComponent(desde)}`);
 
