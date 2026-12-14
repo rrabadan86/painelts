@@ -48,5 +48,10 @@ test('Usuários: telas agrupadas como no menu, regras fixas travadas e padrão d
   await expect(robo).toBeVisible(); await expect(conv).toBeVisible();
   await expect(conv).not.toBeChecked(); await expect(conv).toBeEnabled();
   await conv.check(); await expect(conv).toBeChecked();
+  // a linha "Conversas do WhatsApp" da lista de telas é a mesma marca (o dono procurou ali primeiro)
+  const convTela = form.locator('input[data-tela-conv]');
+  await expect(convTela).toBeChecked(); await expect(convTela).toBeEnabled();
+  await convTela.uncheck(); await expect(conv).not.toBeChecked();
+  await convTela.check(); await expect(conv).toBeChecked();
   expect(erros).toEqual([]);
 });
