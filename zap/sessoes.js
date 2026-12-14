@@ -38,6 +38,7 @@ const TRAVA_FOLGA_MS = 3 * 60 * 1000, TRAVA_GUARDA_MS = 7 * DIA_MS, TRAVA_MAX_DI
 // o WhatsApp Web também pode congelar inteiro (nem a lista de conversas anda): sem nenhuma mensagem, nem enviada nem
 // recebida, há este tempo, religa para ele sincronizar de novo — no máximo uma vez a cada RELIGA_SILENCIO_MS
 const RECUPERAR_ESPERA_MS = 60000;
+const RE_LIGACAO_CAIU = /before startComms|sendIq called before/i;
 const SILENCIO_MS = (parseFloat(process.env.ZAP_SILENCIO_H || '') || 2) * 3600e3, RELIGA_SILENCIO_MS = 6 * 3600e3;
 
 // Palavras de saída (decisão do dono), já sem acento e em minúsculas.
@@ -340,6 +341,7 @@ function criarSessoes(opcoes = {}) {
     try { destino = await comLimite(cli.temWhatsapp(para), limiteEnvioMs); }
     catch (e) {                                   // nada saiu: não guarda, o painel pode tentar de novo
       log(`loja=${s.loja} envio ${fim4(para)}: falha ao conferir o número: ${erroCurto(e)}`);
+      ligacaoCaiu(s, cli, e);
       return { ok: false, motivo: 'falha', erro: erroCurto(e) };
     }
     if (!destino) {
@@ -357,6 +359,7 @@ function criarSessoes(opcoes = {}) {
     } catch (e) {
       // Daqui em diante a mensagem PODE ter saído: guarda a falha para o mesmo id nunca reenviar.
       log(`loja=${s.loja} envio ${fim4(para)}: falha: ${erroCurto(e)}`);
+      ligacaoCaiu(s, cli, e);
       return guardar(s, id, { ok: false, motivo: 'falha', erro: erroCurto(e) });
     }
   }
@@ -553,6 +556,15 @@ function criarSessoes(opcoes = {}) {
       return true;
     }
     return false;
+  }
+  /**
+   * ZAP-TRAVA-01: "sendIq called before startComms" (visto na VPS em 14/12/2026, de 9h até religar) = o WhatsApp Web
+   * perdeu a ligação com o servidor do WhatsApp mas continua dizendo "conectado": não manda nem recebe nada. Religa na hora.
+   */
+  function ligacaoCaiu(s, cli, e) {
+    if (!RE_LIGACAO_CAIU.test(String((e && e.message) || e || '')) || s.cli !== cli || s.estado !== 'conectado') return false;
+    religarParaRecuperar(s, 'aviso', 'O WhatsApp perdeu a ligação com o servidor.', Math.max(s.ultAviso || 0, Date.parse(s.desde) || 0) || agora() - DIA_MS);
+    return true;
   }
   function religarParaRecuperar(s, motivo, texto, desdeMs) {
     s.recuperar = { desdeMs, motivo, em: new Date(agora()).toISOString() };

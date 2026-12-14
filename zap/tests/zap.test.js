@@ -753,3 +753,24 @@ test('ZAP-TRAVA-01: sem ultimasConversas (cliente antigo) e falha ao perguntar n
   assert.strictEqual(m.sessoes.status('loja1').estado, 'conectado');
   assert.strictEqual(c.aliviou, 1);
 });
+
+test('ZAP-TRAVA-01: "sendIq called before startComms" ao enviar (ligação do WhatsApp Web caída) → religa na hora e traz o buraco', async () => {
+  const { m } = montarRelogio();
+  const c = await conectado(m);
+  c.erroConferir = new Error('[comms] sendIq called before startComms s (https://static.whatsapp.net/rsrc.php/x.js:85:180)');
+  const r = await m.sessoes.enviar('loja1', { id: 'e1', para: NUM, texto: 'oi' });
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'iniciando');
+  assert.strictEqual(c.saiu, 0, 'sem sair do WhatsApp');
+  await rodar(m.agendados);
+  const c2 = m.clientes.loja1;
+  assert.notStrictEqual(c2, c);
+  c2.historico = async () => [{ id: 'q1', chat: '5562999990001', deMim: false, em: new Date(Date.parse('2026-12-14T12:00:00Z') + 1000).toISOString(), tipo: 'texto', texto: 'oi' }];
+  c2.emit('pronto', { numero: '5562911112222' });
+  await rodar(m.agendados);
+  assert.strictEqual(m.sessoes.status('loja1').travou.mensagens, 1);
+  // outro erro qualquer não religa
+  c2.erroConferir = new Error('Evaluation failed');
+  await m.sessoes.enviar('loja1', { id: 'e2', para: NUM, texto: 'oi' });
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'conectado');
+});
