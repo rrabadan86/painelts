@@ -5084,6 +5084,9 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 /* Conversas: estoque dos produtos citados (EST-CONV-01) — uma linha compacta acima da resposta */
 .cv-est { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; padding: 8px 10px; margin-top: 10px; display: grid; gap: 6px; }
 .cv-est-l { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.cv-est-preco { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.cv-est-fechar { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; line-height: 1; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+.cv-est-fechar:hover { background: var(--cream); color: var(--ink); }
 .cv-est-chip { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: var(--cream); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; max-width: 100%; }
 .cv-est-chip span { font-weight: 700; margin-left: 6px; }
 .cv-est-chip.ok span { color: var(--good-t); }
@@ -5093,17 +5096,17 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .cv-est-chip.mais { color: var(--muted); }
 .cv-est-busca { font-size: 13px; }
 .cv-est-det { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; border-top: 1px dashed var(--line); padding-top: 6px; }
-.cv-est-acoes { margin-left: auto; display: flex; gap: 6px; }
+.cv-est-acoes { margin-left: auto; display: flex; gap: 10px; align-items: center; }
 mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; padding: 0 2px; }
 @media (max-width: 760px) { .cv-est-acoes { margin-left: 0; width: 100%; } }
 /* EST-CONV-02: chás de um ingrediente ou funcionalidade, para marcar quais oferecer */
 .cv-est-chip.assunto { background: var(--sage-l); }
 .cv-est-chip.assunto span { color: var(--green); }
 .cv-est-ass { display: grid; gap: 4px; width: 100%; }
-.cv-est-its { display: grid; max-height: 260px; overflow-y: auto; }
-.cv-est-it { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 5px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.cv-est-its { display: grid; max-height: 156px; overflow-y: auto; } /* ~4 chás: a conversa continua à vista (pedido do dono) */
+.cv-est-it { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 3px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .cv-est-it:last-child { border-bottom: 0; }
 .cv-est-it-n { display: grid; min-width: 0; }
 .cv-est-it-p { white-space: nowrap; }
-.cv-est-pe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.cv-est-pe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; } .cv-est-pe > small { flex: 1; }
 @media (max-width: 760px) { .cv-est-it { grid-template-columns: 22px minmax(0, 1fr) auto; } .cv-est-it-p { grid-column: 2 / -1; } }

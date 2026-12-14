@@ -412,3 +412,63 @@ test('CONV-RAPIDO-01: chega mensagem nova enquanto a pessoa escreve — a caixa 
   expect(await ta.evaluate((el) => [el.dataset.marca, document.activeElement === el, el.selectionStart])).toEqual(['mesma', true, 3]);
   expect(erros).toEqual([]);
 });
+
+test('EST-CONV-03: o ✕ fecha a consulta do estoque até o cliente escrever de novo (e não volta ao reabrir a conversa)', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  let outra = false;
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'fx1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Tem rooibos paradise?' });
+    if (outra) j.mensagens.push({ id: 'fx2', deMim: false, em: new Date(Date.parse(u.em) + 120e3).toISOString(), tipo: 'texto', texto: 'E camomila?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  await expect(est.locator('.cv-est-chip', { hasText: 'Rooibos Paradise' }).first()).toBeVisible();
+  await est.getByRole('button', { name: 'Fechar esta consulta' }).click();
+  await expect(est.locator('.cv-est-chip', { hasText: 'Rooibos Paradise' })).toHaveCount(0);
+  await expect(est.getByRole('button', { name: '📦 Consultar o estoque' })).toBeVisible();
+  await expect(page.locator('mark.cv-est-m')).toHaveCount(0);
+  // reabre a conversa: continua fechada
+  await page.reload();
+  const lista2 = await abrirTela(page);
+  await lista2.locator('.cv-item').nth(1).click();
+  await expect(page.locator('[data-cv-est]').getByRole('button', { name: '📦 Consultar o estoque' })).toBeVisible();
+  await expect(page.locator('[data-cv-est] .cv-est-chip', { hasText: 'Rooibos Paradise' })).toHaveCount(0);
+  // o cliente escreveu de novo: a consulta volta
+  outra = true;
+  await page.reload();
+  const lista3 = await abrirTela(page);
+  await lista3.locator('.cv-item').nth(1).click();
+  await expect(page.locator('[data-cv-est] .cv-est-chip', { hasText: /camomila/i }).first()).toBeVisible();
+  expect(erros).toEqual([]);
+});
+
+test('EST-CONV-04: "com preço" desmarcado tira o preço da resposta pronta (fica guardado); responder fecha a lista e devolve o espaço da conversa', async ({ page }) => {
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'pr1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Vocês têm chás com camomila?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  const chip = est.locator('.cv-est-chip.assunto', { hasText: 'com camomila' });
+  if (!(await chip.evaluate((el) => el.classList.contains('on')))) await chip.click();
+  const ass = est.locator('.cv-est-ass');
+  const alt = await ass.locator('.cv-est-its').evaluate((el) => el.getBoundingClientRect().height);
+  expect(alt).toBeLessThanOrEqual(160);
+  await ass.getByText('com preço').click();
+  await ass.getByRole('button', { name: 'Responder com os escolhidos' }).click();
+  const v = await page.locator('.cv-resp-txt').inputValue();
+  expect(v).toMatch(/^Temos sim! Com camomila:\n• /);
+  expect(v).not.toMatch(/R\$/);
+  await expect(est.locator('.cv-est-ass')).toHaveCount(0);
+  // a escolha fica: de novo, já vem desmarcado
+  await chip.click();
+  await expect(est.locator('.cv-est-ass .cv-est-preco-cb')).not.toBeChecked();
+});
