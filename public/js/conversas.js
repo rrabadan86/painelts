@@ -826,7 +826,8 @@
             curtoEst(it.desc), h('span', null, sitEst(it)))),
           ...(nomeInteiro ? chipsAss() : []),
           h('button', { type: 'button', class: 'cv-est-chip mais', 'aria-expanded': buscando ? 'true' : 'false', onclick: () => { buscando = !buscando; inBusca.hidden = !buscando; pintar(); if (buscando) inBusca.focus(); } }, lista.length ? '🔎 outro' : '📦 Consultar o estoque'),
-          temSug() ? h('button', { type: 'button', class: 'cv-est-chip mais cv-est-minimizar', 'aria-expanded': 'true', title: 'Recolhe numa linha só; "Abrir" mostra de novo', onclick: minimizar }, '▴ Minimizar') : null,
+          // EST-CONV-11 (pedido do dono): minimizar como no Windows, "—" ao lado do ✕
+          temSug() ? h('button', { type: 'button', class: 'cv-est-fechar cv-est-minimizar', 'aria-label': 'Minimizar', 'aria-expanded': 'true', title: 'Minimizar: recolhe numa linha só; "Abrir" mostra de novo', onclick: minimizar }, '—') : null,
           fechar && (lista.length || assuntos.length) ? h('button', { type: 'button', class: 'cv-est-fechar', 'aria-label': 'Fechar esta consulta', title: 'A consulta já passou: fecha até o cliente escrever de novo (some sozinha 2 dias depois da última mensagem dele)', onclick: fechar }, '✕') : null,
           TS.dica('O painel procura nas últimas mensagens do cliente o nome dos produtos da loja (aceita só uma parte do nome e erro de digitação: "paradize" acha o Rooibos Paradise) e mostra o que dá para vender: o saldo do AppNext menos o reservado para encomendas, com o chá a granel em kg e o envasado em unidade. Também acha pelo ingrediente ("chás com camomila", pela ficha do site) e pela funcionalidade ("para dormir" → Sono, como no catálogo): abre a lista dos chás para você marcar quais oferecer. O texto da conversa não sai da tela. Já passou? O ✕ fecha até o cliente escrever de novo; sozinha, some 2 dias depois da última mensagem dele.'),
         ].filter(Boolean));

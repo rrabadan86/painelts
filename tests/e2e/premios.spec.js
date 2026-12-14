@@ -147,3 +147,25 @@ test('PREMIO-08: o pacote do chá vai com a foto do chá a granel de onde sai', 
   expect(r.pedidos.slice(0, 2)).toEqual(['29101', '2910']); // primeiro o pacote, depois o chá a granel
   expect(r.sem).toBeNull();
 });
+
+test('PREMIO-09: com os ingredientes, a lista e a legenda da foto levam os ingredientes do chá', async ({ page }) => {
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.premios);
+  const r = await page.evaluate(() => {
+    const cha = { nomeCurto: 'Caprice 50G', pontos: 8, ing: 'Chá preto, *pétalas* de rosa' };
+    const ace = { nomeCurto: 'Medida Bambu', pontos: 6 };
+    return {
+      com: TS.premios.textoResposta([cha, ace], 9, true),
+      sem: TS.premios.textoResposta([cha], 9, false),
+      leg: TS.premios.legendaDe(cha, true),
+      legSem: TS.premios.legendaDe(cha, false),
+      legAce: TS.premios.legendaDe(ace, true),
+    };
+  });
+  expect(r.com).toContain('• *Caprice 50G* — 8 pontos\n   _Ingredientes:_ Chá preto, pétalas de rosa');
+  expect(r.com).toContain('• *Medida Bambu* — 6 pontos\n'); // acessório não tem ingrediente
+  expect(r.sem).not.toContain('Ingredientes');
+  expect(r.leg).toBe('Caprice 50G — 8 pontos\n*Ingredientes:* Chá preto, pétalas de rosa');
+  expect(r.legSem).toBe('Caprice 50G — 8 pontos');
+  expect(r.legAce).toBe('Medida Bambu — 6 pontos');
+});

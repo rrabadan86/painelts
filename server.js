@@ -1158,7 +1158,7 @@ app.post('/api/demo/conversas/responder', express.json({ limit: '8kb' }), (req, 
 });
 app.post('/api/demo/conversas/responder-foto', express.json({ limit: '4kb' }), (req, res) => { // PREMIO-05: na apresentação nada sai
   const legenda = String((req.body && req.body.legenda) || '').trim();
-  if (!legenda || legenda.length > 300) return res.status(400).json({ erro: 'Legenda inválida (até 300 caracteres).' });
+  if (!legenda || legenda.length > 1000) return res.status(400).json({ erro: 'Legenda inválida (até 1.000 caracteres).' }); // PREMIO-09: com os ingredientes
   res.json({ ok: true, em: new Date().toISOString(), simulado: true });
 });
 // mídia da conversa na apresentação: uma imagem desenhada aqui (sem foto real) e meio segundo de silêncio
@@ -1512,7 +1512,7 @@ app.post('/api/conversas/responder-foto', express.json({ limit: '4kb' }), async 
   const id = lojaConv(req, res); if (!id) return;
   const b = req.body || {};
   const legenda = String(b.legenda || '').replace(/\r\n/g, '\n').trim();
-  if (!legenda || legenda.length > 300) return res.status(400).json({ erro: 'Legenda inválida (até 300 caracteres).' });
+  if (!legenda || legenda.length > 1000) return res.status(400).json({ erro: 'Legenda inválida (até 1.000 caracteres).' }); // PREMIO-09: com os ingredientes
   const SITE = require('./src/site');
   if (!SITE.fotoOk(String(b.url || ''))) return res.status(400).json({ erro: 'Só dá para mandar foto do site da Tea Shop.' });
   const para = CONV.numeroDaConversa(id, String(b.chave || ''));
