@@ -91,3 +91,10 @@ test('EST-CONV-02: o estoque da conversa leva os ingredientes e as funcionalidad
   assert.deepStrictEqual(r.itens[0].funcs, ['Sem cafeína']);
   assert.ok(!('custo' in r.itens[0]));
 });
+
+test('EST-CONV-06: os tamanhos do chá a granel na tabela de preços (50 g … 1 kg), um por tamanho; envasado não tem', () => {
+  const tab = [{ cod: '270101', desc: 'ROOIBOS PARADISE 50G', preco: 70.9 }, { cod: '270102', desc: 'ROOIBOS PARADISE 100G', preco: 133.7 }, { cod: '270103', desc: 'ROOIBOS PARADISE 250G', preco: 0 },
+    { cod: '270105', desc: 'ROOIBOS PARADISE 1KG', preco: 1150 }, { cod: '270104', desc: 'ROOIBOS PARADISE 500 G', preco: 610 }, { cod: '2701099', desc: 'OUTRO 50G', preco: 1 }];
+  assert.deepStrictEqual(EC.tamanhosDe({ cod: '27010', un: 'Kg' }, tab), [{ g: 50, valor: 70.9 }, { g: 100, valor: 133.7 }, { g: 500, valor: 610 }, { g: 1000, valor: 1150 }]);
+  assert.deepStrictEqual(EC.tamanhosDe({ cod: '27011', un: 'Un' }, tab), []);
+});
