@@ -5158,3 +5158,6 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 /* CONV-DIV-01: aviso "vai em N mensagens" embaixo da caixa */
 .cv-resp-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .cv-resp-col .cv-resp-txt { width: 100%; }
+/* PREMIO-06: aviso enquanto as fotos do prêmio saem */
+.cv-envio { margin: 10px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.cv-envio .cv-envio-sp { width: 16px; height: 16px; border-width: 2px; margin: 0; flex: none; }

@@ -493,12 +493,14 @@
         let saiu = 0;
         try {
           for (const texto of partes) {
+            if (partes.length > 1) bt.textContent = `Enviando ${saiu + 1} de ${partes.length}…`;
             await api('POST', 'conversas/responder', { loja, chave, texto, cpf: cliente ? cliente.cpf : undefined, confirmado: confirmado === true || undefined });
             saiu++;
             (st.enviadas[chave] = st.enviadas[chave] || []).push({ deMim: true, pendente: true, tipo: 'texto', texto, em: new Date().toISOString(), por: TS.eu && TS.eu.nome });
           }
         } catch (e) {
           bt.disabled = false;
+          mostrarPartes();
           // o que já saiu sai da caixa; fica só o resto, para não mandar de novo
           if (saiu) { txt.value = partes.slice(saiu).join('\n'); st.rascunho[chave] = txt.value; mostrarPartes(); }
           if (/não receber mensagens/.test(e.message) && confirmado !== true) {
@@ -675,7 +677,17 @@
         TS.demo ? h('p', { class: 'muted' }, 'Apresentação: nada é enviado.') : null].filter(Boolean), 'Mandar as fotos', 'Cancelar');
       if (!ok || st.aberta !== chave) return false;
       let confirmado, saiu = 0;
-      for (const f of r.fotos) {
+      // aviso enquanto as fotos saem (pedido do dono, 14/12/2026: "como faço para ver se tá processando?"; PREMIO-06)
+      const caixa = colConv.querySelector('.cv-resp');
+      const aviso = h('div', { class: 'notice cv-envio', role: 'status', 'aria-live': 'polite' });
+      if (caixa) caixa.before(aviso);
+      const btPremios = colConv.querySelector('.cv-premios');
+      if (btPremios) btPremios.disabled = true;
+      const fim = () => { aviso.remove(); if (btPremios) btPremios.disabled = false; };
+      for (const [i, f] of r.fotos.entries()) {
+        aviso.replaceChildren(h('span', { class: 'spinner cv-envio-sp', 'aria-hidden': 'true' }), ' ',
+          h('b', null, r.fotos.length > 1 ? `Enviando foto ${i + 1} de ${r.fotos.length}…` : 'Enviando a foto…'), ' ', f.legenda,
+          h('small', { class: 'muted' }, ' · o painel pega a foto no site da Tea Shop e manda pelo WhatsApp da loja; leva alguns segundos'));
         const corpoFoto = { loja, chave, cpf: cpf || undefined, url: f.url, legenda: f.legenda, confirmado };
         try {
           await api('POST', 'conversas/responder-foto', corpoFoto);
@@ -683,12 +695,13 @@
           if (/não receber mensagens/.test(e.message) && confirmado !== true) {
             if (!(await TS.janelaConfirmar('🚫 Este cliente pediu para não receber mensagens', [h('p', null, 'Mandar as fotos mesmo assim? Use só se ele mesmo escreveu pedindo algo.')], 'Mandar mesmo assim', 'Não enviar'))) break;
             confirmado = true;
-            try { await api('POST', 'conversas/responder-foto', { ...corpoFoto, confirmado }); } catch (e2) { TS.avisarErro(e2); break; }
-          } else { TS.avisarErro(e); break; }
+            try { await api('POST', 'conversas/responder-foto', { ...corpoFoto, confirmado }); } catch (e2) { fim(); TS.avisarErro(e2); break; }
+          } else { fim(); TS.avisarErro(e); break; }
         }
         saiu++;
         (st.enviadas[chave] = st.enviadas[chave] || []).push({ deMim: true, pendente: true, tipo: 'texto', texto: '📷 ' + f.legenda, legenda: f.legenda, em: new Date().toISOString(), por: TS.eu && TS.eu.nome });
       }
+      fim();
       if (!saiu) return false;
       if (st.aberta === chave) {
         abrir(chave, true);
