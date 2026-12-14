@@ -684,6 +684,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | EST-CONV-08 | "🔎 outro" com duas palavras ou mais que acham um chá ("bancha super") abre o chá, e o ingrediente que é parte do nome dele não vira chip; a lista de chás (ingrediente/efeito) também tem "na resposta:" com as partes da ficha do site, uma linha embaixo de cada chá marcado (pedido do dono, 14/12/2026) | `public/js/conversas.js` (`blocoFicha` com lista, busca do `inBusca`, `responderVarios`) | `tests/e2e/conversas.spec.js` EST-CONV-08 | ✅ |
 | EST-CONV-09 | Pacote do chá a granel maior que o livre da loja fica apagado ("sem estoque", riscado, sem clique) nos botões de tamanho da conversa e não entra na resposta; se nenhum escolhido tem estoque, vai o maior que tem (decisão do dono, 14/12/2026: "se não tem em estoque, deixa apagado, sem possibilidade de envio") | `public/js/conversas.js` (`gLivre`, `tamOk`, `blocoPreco` com `maxG`, `precoResp`) | `tests/e2e/conversas.spec.js` EST-CONV-09 | ✅ |
 | EST-CONV-10 | Nas respostas montadas pelo painel (estoque, chás por ingrediente/efeito e prêmios), o nome do chá/prêmio e os títulos da ficha (Sobre, Ingredientes, Benefícios, Modo de preparo) vão com o negrito do WhatsApp (`*texto*`); a bolha da conversa mostra o trecho em negrito (pedido do dono, 14/12/2026) | `public/js/conversas.js` (`negrito`, `comNegrito`, `blocoFicha`), `public/js/premios.js` (`textoResposta`) | `tests/e2e/conversas.spec.js` EST-CONV-06/07/08, `tests/e2e/premios.spec.js` PREMIO-04 | ✅ |
+| EST-CONV-11 | A sugestão do estoque na conversa chega fechada numa linha (resumo + "▾ Abrir"), em dourado com o selo NOVO enquanto não foi aberta; aberta perde o dourado e ganha "▴ Minimizar"; minimizada ou já vista continua fechada sem dourado ao voltar para a conversa; outra pergunta do cliente volta o dourado; já respondida chega fechada sem dourado | `public/js/conversas.js` (`faixaEstoque`, `EST_VISTO`), `public/styles.css` (`.cv-est-novo`, `.cv-est-min`) | `tests/e2e/conversas.spec.js` EST-CONV-11, EST-CONV-03, EST-CONV-05 | ✅ |
 | CONV-DIV-01 | Resposta maior que 2.000 caracteres (limite por mensagem) sai em várias mensagens seguidas (caixa até 8.000), cortadas entre linhas e de preferência antes de um "• " (nunca no meio do item nem da palavra); "Vai em N mensagens" embaixo da caixa e "Enviar (N)"; falhou no meio: o que já saiu sai da caixa e o resto fica (pedido do dono, 14/12/2026) | `public/js/conversas.js` (`dividirResposta`, `caixaResposta`) | `tests/e2e/conversas.spec.js` CONV-DIV-01 | ✅ |
 | PREMIO-01 | Prêmios da fidelidade: uma lista da rede (`dados/premios.json`) que só o admin grava (PUT com `X-Painel`, auditado só com contagens), importa da planilha do sistema (POST, só lê) e lista os produtos; todos os perfis consultam a própria loja, sem custo nem preço, e a vendedora sem a quantidade (decisão do dono, 14/12/2026) | `src/premios.js` (`validar`, `gravar`), `server.js` (`/api/premios*`, `lojaPremio`) | `tests/unit/premios.test.js` PREMIO-01, `tests/unit/franqueado-loja.test.js` PREMIO-01 | ✅ |
 | PREMIO-02 | Na loja, cada prêmio ganha a situação do estoque livre (o prêmio do chá é o pacote de 50 g: código do chá + 1, "tem" só com pelo menos um pacote), o grupo e o que o catálogo sabe (funcionalidades, ingredientes); a tela filtra pelos pontos do cliente (custo ≤ pontos), tipo, funcionalidade e ingrediente | `src/premios.js` (`naLoja`), `public/js/premios.js` (`filtrar`, `TS.pages.premios`) | `tests/unit/premios.test.js` PREMIO-02, `tests/e2e/premios.spec.js` PREMIO-02 | ✅ |
@@ -1055,11 +1056,11 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 68 | 68 | 0 | 0 |
 | Vendas e métricas (VEN) | 36 | 36 | 0 | 0 |
-| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 125 | 118 | 7 | 0 |
+| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 126 | 119 | 7 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 80 | 79 | 1 | 0 |
-| **Total** | **723** | **703 (97%)** | **20 (3%)** | **0 (0%)** |
+| **Total** | **724** | **704 (97%)** | **20 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
