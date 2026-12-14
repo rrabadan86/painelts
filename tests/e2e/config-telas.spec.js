@@ -24,8 +24,12 @@ test('Usuários: telas agrupadas como no menu, regras fixas travadas e padrão d
   await expect(cb('espera')).toBeChecked();
   // vendedora: tudo travado; fixas marcadas; custo e Clientes desmarcados com o motivo
   await form.locator('select').first().selectOption('vendedor');
-  await expect(form.locator('.cfg-tela input:not([disabled])')).toHaveCount(0);
-  await expect(form.locator('input[data-perm]')).toHaveCount(0); // a vendedora não tem robô nem Conversas
+  await expect(form.locator('.cfg-tela input[data-tela]:not([disabled])')).toHaveCount(0);
+  await expect(form.locator('input[data-perm="robo"]')).toHaveCount(0); // a vendedora não tem robô
+  // CONV-PERF-01: a vendedora pode ter as Conversas, desligadas até o admin liberar
+  await expect(form.locator('input[data-perm="conversas"]')).not.toBeChecked();
+  await expect(form.locator('input[data-perm="conversas"]')).toBeEnabled();
+  await expect(form.locator('.cfg-campo-wpp')).toContainText('Vem desligado; só o administrador libera');
   for (const id of ['sugestoes', 'espera', 'inventario', 'validade', 'minha', 'checklist']) await expect(cb(id)).toBeChecked();
   for (const id of ['estoque', 'pedido', 'clientes', 'dre']) await expect(cb(id)).not.toBeChecked();
   await expect(form.locator('.cfg-tela:has(input[data-tela="pedido"])')).toContainText('Custo e margem nunca aparecem para a vendedora');
@@ -39,8 +43,10 @@ test('Usuários: telas agrupadas como no menu, regras fixas travadas e padrão d
   await expect(conv).toBeChecked(); await expect(conv).toBeEnabled();
   await robo.check(); await conv.uncheck();
   await expect(robo).toBeChecked(); await expect(conv).not.toBeChecked();
-  // gerente: só o robô (as Conversas nunca são da gerente)
+  // gerente: robô e Conversas, as duas desligadas até o admin liberar (CONV-PERF-01); trocar o perfil volta ao padrão dele
   await form.locator('select').first().selectOption('gerente');
-  await expect(robo).toBeVisible(); await expect(conv).toHaveCount(0);
+  await expect(robo).toBeVisible(); await expect(conv).toBeVisible();
+  await expect(conv).not.toBeChecked(); await expect(conv).toBeEnabled();
+  await conv.check(); await expect(conv).toBeChecked();
   expect(erros).toEqual([]);
 });

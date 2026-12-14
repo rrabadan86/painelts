@@ -1112,6 +1112,7 @@ app.get('/api/demo/conversas/mensagens', (req, res) => {
 });
 app.post('/api/demo/conversas/lida', (req, res) => res.json({ ok: true }));
 // EST-CONV-01 na apresentação: o estoque fictício da loja, com a mesma conta
+app.get('/api/demo/conversas/fichas', (req, res) => res.json({ fichas: {} })); // CONV-PERF-02: na apresentação a tela já tem os clientes fictícios
 app.get('/api/demo/conversas/estoque', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
   const e = DEMO.estoqueDemo(req.query.loja);
@@ -1358,13 +1359,24 @@ app.post('/api/contatos', express.json({ limit: '4kb' }), (req, res) => {
   res.json({ ok: true, contato: todos[cpf] ? sai : null, desfazerAte: _d ? new Date(Date.now() + DESFAZER_MS).toISOString() : null, ...(campanhas ? { campanhas } : {}) });
 });
 
-// ---------- Clientes → Conversas (decisão do dono): conversas do WhatsApp da loja; só admin e franqueado da loja ----------
+// ---------- Clientes → Conversas (decisão do dono): conversas do WhatsApp da loja; admin, franqueado e quem o admin liberou (CONV-PERF-01) ----------
 const CONV = require('./src/conversas');
 const lojaConv = (req, res) => {
-  if (!C.podeConversas(req)) { res.status(403).json({ erro: 'Sem permissão.' }); return null; } // admin, e franqueado até o admin tirar (ZAP-PERM-02)
+  if (!C.podeConversas(req)) { res.status(403).json({ erro: 'Sem permissão.' }); return null; } // admin; franqueado até o admin tirar; gerente e vendedora liberados pelo admin (ZAP-PERM-02, CONV-PERF-01)
   const id = String((req.body && req.body.loja) || req.query.loja || '');
   if (!req.lojas.some((l) => l.id === id)) { res.status(400).json({ erro: 'Escolha uma loja.' }); return null; }
   return id;
+};
+// CONV-PERF-01: gerente e vendedora com as Conversas leem e respondem; importar o histórico e religar o WhatsApp ficam
+// com quem cuida do robô (admin, franqueado, ou quem tem "Robô do WhatsApp"); vincular/nomear o número mexe no cadastro
+// do cliente: só quem vê Clientes
+const lojaConvGestor = (req, res) => {
+  if (!['admin', 'franqueado'].includes(req.perfil) && !C.podeRobo(req)) { res.status(403).json({ erro: 'Só quem cuida do robô do WhatsApp faz isso.' }); return null; }
+  return lojaConv(req, res);
+};
+const lojaConvCli = (req, res) => {
+  if (!podeClientes(req)) { res.status(403).json({ erro: 'Só quem vê a tela Clientes liga o número a um cliente.' }); return null; }
+  return lojaConv(req, res);
 };
 // Qualidade do cadastro (QUAL-CAD-04): os CPFs que o robô conferiu "sem WhatsApp" — só admin e franqueado da loja (decisão do dono)
 app.get('/api/clientes/semwpp', (req, res) => {
@@ -1395,6 +1407,36 @@ app.get('/api/conversas/mensagens', (req, res) => {
   let adiada = null;
   try { adiada = require('./src/zapfila').adiadaDaConversa(id, chave); } catch { /* só o aviso na conversa */ }
   res.json({ mensagens: m, adiada });
+});
+// CONV-PERF-02 (decisão do dono, 14/12/2026): gerente sem Clientes e vendedora com as Conversas liberadas veem a ficha
+// do cliente da conversa (como o franqueado), mas não recebem a lista de clientes: o servidor faz a conta da tela
+// (src/zapauto.js, os mesmos arquivos de public/js) e devolve só a ficha de quem está nas conversas da loja.
+const fichasConv = new Map(); // loja → { chave (pacote + contatos), t (a tela no servidor), usado } ou { chave, montando }
+async function telaFichas(id) {
+  const loja = C.get().lojas.find((l) => l.id === id);
+  const d = await pacote([loja], false, 'completo');
+  let mt = 0; try { mt = fs.statSync(path.join(C.pastaLoja(id), 'contatos.json')).mtimeMs; } catch { /* sem contatos */ }
+  const chave = `${d.etag}|${mt}`;
+  const c = fichasConv.get(id);
+  if (c && c.chave === chave) { c.usado = Date.now(); return c.montando || c.t; }
+  // quem pede enquanto monta espera a mesma montagem (CARGA-01)
+  const montando = Promise.resolve().then(() => require('./src/zapauto').tela({ loja, corpo: (d.buf || zlib.gunzipSync(d.gz)).toString('utf8'), contatos: require('./src/zapfila').lerContatos(id), disponivel: async () => [] }));
+  const e = { chave, montando, usado: Date.now() };
+  fichasConv.set(id, e);
+  try { e.t = await montando; } catch (err) { fichasConv.delete(id); throw err; } finally { delete e.montando; }
+  return e.t;
+}
+setInterval(() => { for (const [id, e] of fichasConv) if (!e.montando && Date.now() - e.usado > 10 * 60e3) fichasConv.delete(id); }, 60e3).unref(); // 10 min sem uso: solta a memória
+app.get('/api/conversas/fichas', async (req, res) => {
+  const id = lojaConv(req, res); if (!id) return;
+  res.set('Cache-Control', 'no-store');
+  try {
+    const chaves = CONV.lista(id).map((c) => c.chave).filter((k) => /^\d{10,13}$/.test(k));
+    if (!chaves.length) return res.json({ fichas: {} });
+    const t = await telaFichas(id);
+    const fichas = t.fichas(chaves); // o número da conversa contra o celular do cadastro com e sem o 9º dígito
+    res.json({ fichas });
+  } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 // mídia da conversa (foto, áudio, vídeo, documento), decisão do dono: baixada do WhatsApp na hora e repassada ao navegador,
 // sem gravar nada na VPS (nem em dados/, nem cache); nada em log nem auditoria (nem o nome do arquivo)
@@ -1437,7 +1479,7 @@ app.post('/api/conversas/lida', express.json({ limit: '2kb' }), (req, res) => {
   res.json({ ok: CONV.marcarLida(id, String((req.body || {}).chave || '')) });
 });
 app.post('/api/conversas/historico', express.json({ limit: '2kb' }), async (req, res) => {
-  const id = lojaConv(req, res); if (!id) return;
+  const id = lojaConvGestor(req, res); if (!id) return;
   const ZAPc = require('./src/zap');
   if (!ZAPc.ativo()) return res.status(400).json({ erro: 'O robô do WhatsApp não está instalado neste servidor.' });
   const dias = Math.round(Number((req.body || {}).dias) || 30);
@@ -1464,7 +1506,7 @@ app.get('/api/conversas/estoque', (req, res) => {
 });
 // ZAP-TRAVA-01: "Religar o WhatsApp" — religa com a sessão salva (sem QR) e traz as mensagens que faltaram
 app.post('/api/conversas/religar', express.json({ limit: '2kb' }), async (req, res) => {
-  const id = lojaConv(req, res); if (!id) return;
+  const id = lojaConvGestor(req, res); if (!id) return;
   const ZAPc = require('./src/zap');
   if (!ZAPc.ativo()) return res.status(400).json({ erro: 'O robô do WhatsApp não está instalado neste servidor.' });
   try {
@@ -1480,7 +1522,7 @@ app.post('/api/conversas/religar', express.json({ limit: '2kb' }), async (req, r
 const celAudit = (cpf) => String(cpf).slice(0, 3) + '…' + String(cpf).slice(-2);
 app.post('/api/clientes/celular', express.json({ limit: '2kb' }), async (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
-  const id = lojaConv(req, res); if (!id) return;
+  const id = lojaConvCli(req, res); if (!id) return;
   const CEL = require('./src/celulares');
   const b = req.body || {};
   const cpf = String(b.cpf || '').replace(/\D/g, '');
@@ -1497,7 +1539,7 @@ app.post('/api/clientes/celular', express.json({ limit: '2kb' }), async (req, re
 // nome de quem usa o número (o cadastro é da esposa, o WhatsApp é do marido): {nome} das mensagens e sem aniversário
 app.post('/api/clientes/celular/nome', express.json({ limit: '2kb' }), (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
-  const id = lojaConv(req, res); if (!id) return;
+  const id = lojaConvCli(req, res); if (!id) return;
   const b = req.body || {};
   const cpf = String(b.cpf || '').replace(/\D/g, '');
   const r = require('./src/celulares').nomear(id, cpf, b.nome);
@@ -1507,7 +1549,7 @@ app.post('/api/clientes/celular/nome', express.json({ limit: '2kb' }), (req, res
 });
 app.post('/api/clientes/celular/desfazer', express.json({ limit: '2kb' }), (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
-  const id = lojaConv(req, res); if (!id) return;
+  const id = lojaConvCli(req, res); if (!id) return;
   const cpf = String((req.body || {}).cpf || '').replace(/\D/g, '');
   if (!require('./src/celulares').desfazer(id, cpf)) return res.status(400).json({ erro: 'Este cliente não tem número trocado pelo painel.' });
   C.auditar(req.user, 'desfez a troca de celular do cliente (volta o do FIXE)', id, { loja: id, cpf: celAudit(cpf) });

@@ -2197,6 +2197,27 @@
     hojeItens: (val, disp) => hojeItens(val, disp), MOTIVOS_HOJE,
     /** o filtro de período das telas de clientes (dia → está no período?) ou null sem período */
     noPeriodo: () => noPeriodoCli(),
+    /** CONV-PERF-02: número da conversa (55 + DDD + número) → ficha curta do cliente, para quem tem as Conversas e não
+     *  recebe a lista de clientes (o servidor roda esta conta: src/zapauto.js → GET /api/conversas/fichas). O mesmo
+     *  casamento de conversas.js: o celular do cadastro como no link do WhatsApp, com e sem o 9º dígito. Nada de custo. */
+    fichasPorFone(chaves) {
+      const quer = new Set(chaves || []), out = {};
+      const variantes = (n) => { const o = [n], m = /^55(\d{2})(\d+)$/.exec(n);
+        if (m) { if (m[2].length === 9 && m[2][0] === '9') o.push(`55${m[1]}${m[2].slice(1)}`); else if (m[2].length === 8) o.push(`55${m[1]}9${m[2]}`); }
+        return o; };
+      for (const c of TS.cliApi.universo()) {
+        const d = digits(TS.msgWpp.linkDoCelular(c && c.celular));
+        if (d.length < 12) continue;
+        for (const v of variantes(d)) {
+          if (!quer.has(v) || out[v]) continue;
+          const ct = contatoDe(c);
+          out[v] = { cpf: c.cpf, nome: c.nome || '', celular: c.celular || '', chaFavorito: c.chaFavorito || null, ultima: c.ultima == null ? null : c.ultima,
+            vendedoraPref: c.vendedoraPref || null, fx: c.fx && c.fx.saldo != null ? { saldo: c.fx.saldo } : null,
+            celVinc: c.celVinc ? { nome: c.celVinc.nome || '', em: c.celVinc.em || null } : null, naoQuer: !!(ct && ct.optout) };
+        }
+      }
+      return out;
+    },
     /** todos os clientes que podem entrar numa campanha: os da lista + quem só aparece no FIXE (com cadastro) */
     universo() {
       const out = [...TS.cli.lista];

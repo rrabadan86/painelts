@@ -32,7 +32,7 @@ test('ZAP-TRAVA-01: "Religar o WhatsApp" é só de quem vê as Conversas, grava 
   const i = s.indexOf("app.post('/api/conversas/religar'");
   assert.ok(i > 0);
   const rota = s.slice(i, s.indexOf('\n});', i));
-  assert.match(rota, /lojaConv\(req, res\)/);
+  assert.match(rota, /lojaConv(Gestor)?\(req, res\)/);
   assert.match(rota, /C\.auditar\(/);
   assert.ok(s.indexOf("app.use('/api/conversas', (req, res, next) => (req.method === 'GET' || req.get('X-Painel') === '1'") < i, 'o X-Painel do grupo vem antes');
   // o aviso do Início só leva o travou para quem vê as Conversas

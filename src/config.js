@@ -116,8 +116,8 @@ function normalizar(cfg) {
       robo: typeof v.robo === 'boolean' ? v.robo : undefined,
       // "O que mudou no painel": id da última novidade que a pessoa já viu (src/novidades.js, NOV-02)
       novidadesVisto: typeof v.novidadesVisto === 'string' ? v.novidadesVisto.slice(0, 80) : undefined,
-      // Conversas do WhatsApp: vem liberada para o franqueado; só o admin tira (false)
-      conversas: v.conversas === false ? false : undefined,
+      // Conversas do WhatsApp: vem liberada para o franqueado (só o admin tira: false); gerente e vendedora só com true (CONV-PERF-01)
+      conversas: typeof v.conversas === 'boolean' ? v.conversas : undefined,
       guiaVisto: Array.isArray(v.guiaVisto) && v.guiaVisto.length ? v.guiaVisto.filter((x) => typeof x === 'string').slice(-200) : undefined,
     };
   }
@@ -369,11 +369,13 @@ function podeRoboU(u, cfg = get()) {
   if (!['franqueado', 'gerente'].includes(u.perfil)) return false;
   return typeof u.robo === 'boolean' ? u.robo : roboLegado(u, cfg);
 }
-/** ZAP-PERM-02: pode ver e responder as Conversas do WhatsApp? admin sempre; franqueado até o admin tirar; os outros nunca */
+/** ZAP-PERM-02: pode ver e responder as Conversas do WhatsApp? admin sempre; franqueado até o admin tirar;
+ *  gerente e vendedora só com a liberação do admin (CONV-PERF-01, decisão do dono 14/12/2026) */
 function podeConversasU(u) {
   if (!u) return false;
   if (u.perfil === 'admin') return true;
-  return u.perfil === 'franqueado' && u.conversas !== false;
+  if (u.perfil === 'franqueado') return u.conversas !== false;
+  return ['gerente', 'vendedor'].includes(u.perfil) && u.conversas === true;
 }
 /** a pessoa do pedido (sem usuário cadastrado, o painel roda como admin) */
 const doPedido = (req) => { const u = get().usuarios[req.user]; return u || (req.perfil === 'admin' ? { perfil: 'admin' } : null); };

@@ -127,9 +127,10 @@
       ['Mandei à mão e o número não tinha WhatsApp. Conta no retorno?', 'Não, se você avisar: logo depois de enviar aparece "O número não tem WhatsApp" (e na lista da campanha, em cada enviada à mão, "não tem WhatsApp"). A mensagem passa para Não enviadas · Sem WhatsApp, sai de "Quem voltou" e a marca de contatado é desfeita. Sem o aviso, o painel não tem como saber.'],
       ['Compra no mesmo dia do envio conta?', 'Sim, se foi depois da hora em que a mensagem saiu (pela hora da venda no AppNext). Antes da mensagem, ou venda sem hora, não conta.'],
     ]],
-    ['conversas', 'Clientes', 'Conversas', 'As conversas do WhatsApp da loja, ligadas aos clientes.', 'Só admin e franqueado', [
+    ['conversas', 'Clientes', 'Conversas', 'As conversas do WhatsApp da loja, ligadas aos clientes.', 'Admin e franqueado; gerente e vendedora quando o administrador libera (Configurações → Usuários → WhatsApp)', [
       ['N sem resposta', 'Mensagens do cliente depois da última resposta da loja. Agradecimento, "ok", emoji, figurinha e pedido para parar não contam.'],
       ['Responder', 'Só texto, pelo número da loja.'],
+      ['Ficha do cliente', 'Nome, chá favorito, última compra, quem atende e pontos de quem está na conversa. Gerente e vendedora liberados veem a ficha, mas não abrem o cadastro nem ligam o número a outro cliente.'],
       ['Fotos e áudios', 'Buscados no WhatsApp só ao tocar; não ficam guardados no painel.'],
       ['Este número é de…', 'Liga o número a um cliente que trocou de celular: passa a valer em todo o painel.'],
       ['📦 No estoque', 'Os produtos da loja citados nas últimas mensagens do cliente (aceita parte do nome e erro de digitação) com o que dá para vender: saldo do AppNext menos o reservado para encomendas, granel em kg e envasado em unidade. Pouco = chá a granel abaixo de 700 g.'],
