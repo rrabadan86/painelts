@@ -305,7 +305,7 @@ const pub = path.join(__dirname, 'public');
 // ---------- pacote único de JS/CSS da tela (pré-comprimido em Brotli + Gzip, cache imutável por hash) ----------
 const APP_SCRIPTS = [
   'core.js', 'vigencia.js', 'errostela.js', 'contas.js', 'metadia.js', 'components.js', 'dicas.js', 'rules.js', 'pages.js', 'fidelidade.js',
-  'msgwpp.js', 'recompra.js', 'clientes.js', 'qualidadecad.js', 'campretorno.js', 'campanhas.js', 'conversas.js', 'zap.js', 'espera.js', 'extras.js', 'contabilidade.js',
+  'msgwpp.js', 'recompra.js', 'clientes.js', 'qualidadecad.js', 'campretorno.js', 'campanhas.js', 'conversas.js', 'zap.js', 'espera.js', 'premios.js', 'extras.js', 'contabilidade.js',
   'ruptura.js', 'visaodono.js', 'classeprod.js', 'grupoprod.js', 'achaprod.js', 'fotoprod.js', 'custodata.js', 'custovendas.js', 'notasdepois.js', 'estoque.js', 'devolucao.js', 'precos.js', 'inventario.js', 'sugestoes.js', 'catalogo.js', 'validade.js', 'nfsaida.js', 'creditos.js', 'orcamento.js', 'checklist.js',
   'sitedia.js', 'site.js', 'conferencia.js', 'conferencia-tela.js', 'inicio.js', 'pedido.js', 'ia.js', 'dre.js', 'apagar.js', 'comprasvendas.js', 'efeitopreco.js', 'equipe.js', 'mapa.js', 'bancohoras.js', 'feriados.js', 'fidretorno.js',
   'guia.js', 'notificacoes.js', 'novidades.js', 'ajuda.js', 'config.js', 'script.js', 'fechamento.js', 'sistema.js', 'main.js',
@@ -1123,6 +1123,32 @@ app.get('/api/demo/conversas/estoque', (req, res) => {
   res.json(require('./src/estconversa').montar({ estoque: e.estoque, tabela, reservas: null, grupos: new Map(Object.entries(e.grupos || {})), compras: e.compras,
     chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [] }));
 });
+// PREMIO-01: na apresentação, uma lista fictícia (chás e acessórios da loja de mentira); gravar só simula
+function demoEstConsulta(loja) {
+  const e = DEMO.estoqueDemo(loja);
+  const cat = require('./src/catalogo-api').chasDemo(loja);
+  return { e, est: require('./src/estconversa').montar({ estoque: e.estoque, tabela: null, reservas: null, grupos: new Map(Object.entries(e.grupos || {})), compras: e.compras,
+    chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [] }) };
+}
+app.get('/api/demo/premios', (req, res) => {
+  if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  const { est } = demoEstConsulta(req.query.loja);
+  // como na planilha da franquia: o prêmio do chá é o pacote de 50 g (código do chá + 1), o acessório é o próprio código
+  const chas = est.itens.filter((x) => x.un === 'kg').slice(0, 10), outros = est.itens.filter((x) => x.un !== 'kg' && !/TEA ROOM|GOURMET|ALIMENT/i.test(x.grupo || '')).slice(0, 6);
+  const lista = [...chas.map((x, i) => ({ cod: x.cod + '1', desc: `${x.desc} 50G - Fidelidade`, pontos: [8, 8, 10, 10, 10, 12, 12, 12, 16, 40][i] })), ...outros.map((x, i) => ({ cod: x.cod, desc: `${x.desc} - Fidelidade`, pontos: [6, 10, 12, 18, 44, 68][i] }))];
+  res.json({ itens: PREM.naLoja(lista, est.itens, { todos: true }), em: DEMO.agora().toISOString(), pode: { editar: true } });
+});
+app.get('/api/demo/premios/produtos', (req, res) => {
+  if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  const { e } = demoEstConsulta(req.query.loja);
+  res.json({ produtos: PREM.produtos(e.estoque, new Map(Object.entries(e.grupos || {}))) });
+});
+app.post('/api/demo/premios/planilha', express.raw({ type: () => true, limit: '3mb' }), async (req, res) => {
+  try { res.json(await PREM.lerPlanilha(req.body)); } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); } // só lê (nada grava)
+});
+app.put('/api/demo/premios', express.json({ limit: '64kb' }), (req, res) => {
+  try { const itens = PREM.validar((req.body || {}).itens); res.json({ ok: true, total: itens.length, demo: true }); } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+});
 app.post('/api/demo/conversas/religar', (req, res) => res.json({ ok: true, demo: true })); // ZAP-TRAVA-01: só simula
 app.post('/api/demo/conversas/responder', express.json({ limit: '8kb' }), (req, res) => {
   const texto = String((req.body && req.body.texto) || '').trim();
@@ -1494,16 +1520,58 @@ app.post('/api/conversas/historico', express.json({ limit: '2kb' }), async (req,
 app.get('/api/conversas/estoque', (req, res) => {
   const id = lojaConv(req, res); if (!id) return;
   try {
-    const est = ES.atual(id);
-    let tabela = null;
-    try { tabela = TAB.resumo(id); } catch { tabela = null; }
-    // EST-CONV-02: ingredientes e funcionalidades dos chás (a ficha do site e as marcações do catálogo)
-    let cat = null;
-    try { cat = require('./src/catalogo-api').chasDaLoja(id); } catch (e) { console.error('[conversas estoque] catálogo:', C.msgErro(e)); }
-    res.json(require('./src/estconversa').montar({ estoque: est, tabela, reservas: RSV.reservasDaLoja(id, est), grupos: ES.grupos(id), compras: ES.compras(id),
-      chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [] }));
+    res.json(estoqueConsulta(id)); // EST-CONV-02: com ingredientes e funcionalidades dos chás (ficha do site e catálogo)
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
+// ---------- Prêmios do programa de Fidelidade (PREMIO-01…, decisão do dono, 14/12/2026) ----------
+// uma lista da rede (dados/premios.json): só o admin cadastra; todos os perfis consultam, na loja deles, com o estoque
+// livre e o que o catálogo sabe do chá (a mesma conta da consulta do estoque das Conversas). Sem custo nem preço.
+const PREM = require('./src/premios');
+function estoqueConsulta(id) {
+  const est = ES.atual(id);
+  let tabela = null;
+  try { tabela = TAB.resumo(id); } catch { tabela = null; }
+  let cat = null;
+  try { cat = require('./src/catalogo-api').chasDaLoja(id); } catch (e) { console.error('[estoque da consulta] catálogo:', C.msgErro(e)); }
+  return require('./src/estconversa').montar({ estoque: est, tabela, reservas: RSV.reservasDaLoja(id, est), grupos: ES.grupos(id), compras: ES.compras(id),
+    chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [] });
+}
+const lojaPremio = (req, res) => {
+  const id = String(req.query.loja || '');
+  if (!req.lojas.some((l) => l.id === id)) { res.status(400).json({ erro: 'Escolha uma loja.' }); return null; }
+  return id;
+};
+app.get('/api/premios', (req, res) => {
+  const id = lojaPremio(req, res); if (!id) return;
+  try {
+    const p = PREM.ler(), admin = req.perfil === 'admin';
+    let itens = PREM.naLoja(p.itens, estoqueConsulta(id).itens, { todos: admin });
+    // a vendedora vê só a situação (tem / pouco / acabou), nunca a quantidade — como nas ⭐ Sugestões
+    if (req.perfil === 'vendedor') itens = itens.map(({ qtd: _q, ...x }) => x);
+    res.json({ itens, em: p.em, pode: { editar: admin } });
+  } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+});
+app.get('/api/premios/produtos', (req, res) => {
+  if (req.perfil !== 'admin') return res.status(403).json({ erro: 'Só o administrador cadastra os prêmios.' });
+  const id = lojaPremio(req, res); if (!id) return;
+  try { res.json({ produtos: PREM.produtos(ES.atual(id), ES.grupos(id)) }); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+});
+app.put('/api/premios', express.json({ limit: '64kb' }), (req, res) => {
+  if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
+  if (req.perfil !== 'admin') return res.status(403).json({ erro: 'Só o administrador cadastra os prêmios.' });
+  let r;
+  try { r = PREM.gravar((req.body || {}).itens, req.user); } catch (e) { return res.status(400).json({ erro: C.msgErro(e) }); }
+  C.auditar(req.user, 'alterou os prêmios da fidelidade', 'rede', r.resumo);
+  res.json({ ok: true, total: r.itens.length });
+});
+
+// importar a planilha de prêmios do sistema da franquia (xlsx): só lê e devolve a lista; a tela mostra o que muda e grava pelo PUT
+app.post('/api/premios/planilha', express.raw({ type: () => true, limit: '3mb' }), async (req, res) => {
+  if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
+  if (req.perfil !== 'admin') return res.status(403).json({ erro: 'Só o administrador cadastra os prêmios.' });
+  try { res.json(await PREM.lerPlanilha(req.body)); } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
+});
+
 // ZAP-TRAVA-01: "Religar o WhatsApp" — religa com a sessão salva (sem QR) e traz as mensagens que faltaram
 app.post('/api/conversas/religar', express.json({ limit: '2kb' }), async (req, res) => {
   const id = lojaConvGestor(req, res); if (!id) return;

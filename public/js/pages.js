@@ -165,6 +165,7 @@
       dre: [[], 'O Resultado mostra mês a mês e não usa estes filtros.'],
       inicio: [[], 'O Início mostra o que pede atenção hoje e não usa estes filtros.'],
       espera: [[], 'A lista de espera não usa estes filtros.'],
+      premios: [[], 'Os prêmios da fidelidade não usam estes filtros.'],
       inventario: [[], 'O inventário não usa estes filtros.'],
       sugestoes: [[], 'As sugestões não usam estes filtros.'],
       catalogo: [[], 'O catálogo mostra o estoque de agora: não usa estes filtros.'],

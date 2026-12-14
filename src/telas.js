@@ -30,6 +30,7 @@ const GRUPOS = [
       dica: 'Mostra CPF, telefone e histórico de compras. A vendedora nunca recebe dados de clientes.' },
     { id: 'conversas', nome: 'Conversas do WhatsApp', ...ADM, gerente: N, vendedor: N, fixa: 'As conversas do WhatsApp da loja: o franqueado vem com elas; gerente e vendedora só quando o administrador libera, pessoa por pessoa, em "WhatsApp", mais abaixo (o admin também pode tirar de um franqueado).' },
     { id: 'espera', nome: 'Lista de espera', ...ADM, gerente: E, padrao: true, vendedor: S, fixa: 'A vendedora sempre usa a Lista de espera (vê nome, CPF e celular do cliente para anotar e avisar — decisão do dono).' },
+    { id: 'premios', nome: 'Prêmios da fidelidade', ...ADM, gerente: S, vendedor: S, fixa: 'Toda a equipe consulta o que dá para resgatar com os pontos (sem custo); só o administrador muda a lista.' },
   ]],
   ['Equipe', [
     { id: 'comissionamento', nome: 'Comissionamento', ...ADM, gerente: E, padrao: true, vendedor: N },

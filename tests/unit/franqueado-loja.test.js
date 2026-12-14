@@ -399,3 +399,33 @@ test('ACESSO-ADMIN-01: só o admin define o prazo de acesso (dias); franqueado r
   assert.ok(r.ok, 'franqueado edita o resto sem mexer no prazo');
   await pedir('chefe', '/api/admin/usuarios/teste_prazo', { method: 'DELETE' });
 });
+
+// ---------- Prêmios da fidelidade (PREMIO-01): lista da rede; só o admin muda, todos consultam a loja deles ----------
+test('PREMIO-01: prêmios — só o admin grava/importa/lista produtos; todos os perfis consultam a própria loja; X-Painel obrigatório', async () => {
+  const lista = { itens: [{ cod: '200011', desc: 'African Sunset 50G - Fidelidade', pontos: 8 }, { cod: '86002', desc: 'Medida Bambu - Fidelidade', pontos: 6, ativo: false }] };
+  for (const nome of ['dono1', 'ger1', 'vend1']) {
+    assert.strictEqual(await status(nome, '/api/premios', { method: 'PUT', body: JSON.stringify(lista) }), 403, `${nome} não grava`);
+    assert.strictEqual(await status(nome, '/api/premios/planilha', { method: 'POST', body: 'x', headers: { 'Content-Type': 'application/octet-stream' } }), 403, `${nome} não importa`);
+    assert.strictEqual(await status(nome, '/api/premios/produtos?loja=l1'), 403, `${nome} não lista produtos`);
+  }
+  // sem o X-Painel, nem o admin grava
+  const semX = await fetch(BASE + '/api/premios', { method: 'PUT', headers: { Cookie: cookies.chefe, 'Content-Type': 'application/json' }, body: JSON.stringify(lista) });
+  assert.strictEqual(semX.status, 403);
+  assert.strictEqual((await pedir('chefe', '/api/premios', { method: 'PUT', body: JSON.stringify(lista) })).status, 200);
+  // pontos inválidos: recusa
+  assert.strictEqual(await status('chefe', '/api/premios', { method: 'PUT', body: JSON.stringify({ itens: [{ cod: '1', desc: 'X', pontos: 0 }] }) }), 400);
+  // todos consultam a própria loja; o desligado só o admin vê; ninguém consulta loja de fora
+  for (const nome of ['dono1', 'ger1', 'vend1']) {
+    const r = await pedir(nome, '/api/premios?loja=l1');
+    assert.strictEqual(r.status, 200, nome);
+    const j = await r.json();
+    assert.deepStrictEqual(j.itens.map((x) => x.cod), ['200011'], `${nome}: só os ligados`);
+    assert.strictEqual(j.pode.editar, false);
+    assert.ok(!JSON.stringify(j).match(/"(custo|preco|margem)"/), 'sem custo nem preço');
+    if (nome === 'vend1') assert.ok(!('qtd' in j.itens[0]), 'a vendedora não recebe a quantidade');
+    assert.strictEqual(await status(nome, '/api/premios?loja=l2'), 400, `${nome} não consulta a outra loja`);
+  }
+  const adm = await (await pedir('chefe', '/api/premios?loja=l2')).json();
+  assert.strictEqual(adm.itens.length, 2);
+  assert.strictEqual(adm.pode.editar, true);
+});
