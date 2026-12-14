@@ -22,6 +22,24 @@ function precoDe(it, porCod, tabItens) {
 }
 
 /**
+ * EST-CONV-06 (pedido do dono, 14/12/2026): os pacotes do chá a granel na tabela de preços (o código do chá + 1 ou 2 dígitos,
+ * "… 50G", "… 1KG") → [{ g, valor }] em ordem de tamanho, um por tamanho; envasado → []
+ */
+function tamanhosDe(it, tabItens) {
+  if (!TP.ehKg(it.un)) return [];
+  const cod = String(it.cod), por = new Map();
+  for (const x of tabItens) {
+    const c = String(x.cod);
+    if (!c.startsWith(cod) || c.length > cod.length + 2 || !(x.preco > 0)) continue;
+    const m = String(x.desc || '').match(/\b(\d{2,4})\s*G\b|\b(1)\s*KG\b/i);
+    if (!m) continue;
+    const g = m[2] ? 1000 : Number(m[1]);
+    if (g >= 20 && g <= 1000 && !por.has(g)) por.set(g, x.preco);
+  }
+  return [...por].sort((a, b) => a[0] - b[0]).map(([g, valor]) => ({ g, valor }));
+}
+
+/**
  * → { em, itens: [{ cod, desc, grupo, tipo, un: 'kg'|'un', qtd, situacao, reservado, preco: { valor, por } | null,
  *     nome?, ing?, funcs? }] } — nome, ingredientes e funcionalidades (nomes) dos chás vêm da ficha do site e das marcações do
  * catálogo (`chas` = todosChas do catálogo, `funcs` = a lista da loja), para achar "chás com camomila" e "para dormir"
@@ -44,17 +62,21 @@ function montar({ estoque, tabela, reservas, grupos, compras, chas = [], funcs =
     const r = reservas && reservas.porCod && reservas.porCod[cod];
     itens.push({ cod, desc: String(it.desc).trim(), grupo: (grupos && grupos.get(cod)) || '', tipo: TP.de(it), un: kg ? 'kg' : 'un',
       qtd: kg ? Math.round(livre * 1000) / 1000 : Math.round(livre), situacao: SUG.situacao({ qtd: livre, un: it.un }),
-      reservado: r ? Number(r.qtd) || 0 : 0, preco: precoDe(it, porCod, tabItens), ...doCatalogo(chaDe.get(cod), nomeFunc) });
+      reservado: r ? Number(r.qtd) || 0 : 0, preco: precoDe(it, porCod, tabItens), tamanhos: tamanhosDe(it, tabItens), ...doCatalogo(chaDe.get(cod), nomeFunc) });
   }
   return { em: (estoque && estoque.em) || null, itens };
 }
 
-/** o que o catálogo sabe do chá: o nome bonito, os ingredientes do site (curtos) e as funcionalidades (nomes) */
+/** o que o catálogo sabe do chá: o nome bonito, a ficha do site (sobre, ingredientes, benefícios, preparo; curtos) e as funcionalidades (nomes) */
 function doCatalogo(c, nomeFunc) {
   if (!c) return {};
-  const ing = c.ficha && c.ficha.ingredientes ? String(c.ficha.ingredientes).replace(/\s+/g, ' ').trim().slice(0, 400) : '';
-  const fs = (c.funcs || []).map((f) => nomeFunc.get(f)).filter(Boolean);
-  return { ...(c.nome ? { nome: String(c.nome) } : {}), ...(ing ? { ing } : {}), ...(fs.length ? { funcs: fs } : {}) };
+  const f = c.ficha || {};
+  const curto = (v) => (v ? String(v).replace(/\s+/g, ' ').trim().slice(0, 400) : '');
+  const ing = curto(f.ingredientes);
+  const fs = (c.funcs || []).map((x) => nomeFunc.get(x)).filter(Boolean);
+  // EST-CONV-07: o resto da ficha do site, para o vendedor mandar a descrição na resposta
+  const sobre = curto(f.descricao), ben = curto(f.beneficios), prep = curto(f.preparo);
+  return { ...(c.nome ? { nome: String(c.nome) } : {}), ...(ing ? { ing } : {}), ...(fs.length ? { funcs: fs } : {}), ...(sobre ? { sobre } : {}), ...(ben ? { ben } : {}), ...(prep ? { prep } : {}) };
 }
 
-module.exports = { montar, precoDe };
+module.exports = { montar, precoDe, tamanhosDe };

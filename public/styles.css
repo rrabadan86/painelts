@@ -5084,6 +5084,12 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 /* Conversas: estoque dos produtos citados (EST-CONV-01) — uma linha compacta acima da resposta */
 .cv-est { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; padding: 8px 10px; margin-top: 10px; display: grid; gap: 6px; }
 .cv-est-l { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.cv-est-precos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex-basis: 100%; }
+.cv-est-tams { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cv-est-tams[hidden] { display: none; }
+.cv-est-tam { border: 1px solid var(--line); border-radius: 8px; padding: 3px 9px; background: var(--cream-2); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; line-height: 1.25; }
+.cv-est-tam small { display: block; font-size: 11px; opacity: .85; }
+.cv-est-tam.on { background: var(--green); border-color: var(--green); color: var(--cream); }
 .cv-est-preco { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .cv-est-resp { font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv-est-fechar { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; line-height: 1; padding: 4px 6px; border-radius: 6px; cursor: pointer; }

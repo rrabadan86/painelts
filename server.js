@@ -1117,7 +1117,7 @@ app.get('/api/demo/conversas/estoque', (req, res) => {
   const e = DEMO.estoqueDemo(req.query.loja);
   const its = (e.estoque.itens || []).filter((i) => i.custo > 0);
   const tabela = { itens: [...its.filter((i) => i.un !== 'Kg').map((i) => ({ cod: String(i.cod), desc: i.desc, preco: Math.round(i.custo * 2.2 * 10) / 10 })),
-    ...its.filter((i) => i.un === 'Kg').map((i) => ({ cod: String(i.cod) + '2', desc: `${i.desc} 100G`, preco: Math.round(i.custo * 0.1 * 2.6 * 10) / 10 }))] };
+    ...its.filter((i) => i.un === 'Kg').flatMap((i) => [[1, 50, 0.55], [2, 100, 1], [3, 250, 2.35], [4, 500, 4.5], [5, 1000, 8.6]].map(([d, g, f]) => ({ cod: String(i.cod) + d, desc: `${i.desc} ${g === 1000 ? '1KG' : g + 'G'}`, preco: Math.round(i.custo * 0.1 * 2.6 * f * 10) / 10 })))] };
   const cat = require('./src/catalogo-api').chasDemo(req.query.loja);
   res.json(require('./src/estconversa').montar({ estoque: e.estoque, tabela, reservas: null, grupos: new Map(Object.entries(e.grupos || {})), compras: e.compras,
     chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [] }));

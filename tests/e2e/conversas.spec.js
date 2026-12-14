@@ -346,7 +346,7 @@ test('EST-CONV-01: produto citado na conversa (com erro de digitação) mostra o
   await expect(est).not.toContainText(/custo/i);
   await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
   await est.getByRole('button', { name: 'Responder "temos"' }).click();
-  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! Rooibos Paradise.*Quer que eu separe\?/);
+  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! Rooibos Paradise.*Quer que eu separe\?/s);
   // consultar outro produto: o que acabou leva à Lista de espera com o cliente e o produto
   const acabou = await page.evaluate(async () => { const r = await (await fetch('/api/demo/conversas/estoque?loja=' + encodeURIComponent(TS.state.loja))).json(); const it = r.itens.find((i) => i.situacao === 'acabou'); return it && it.desc; });
   test.skip(!acabou, 'a loja fictícia não tem produto zerado');
@@ -496,4 +496,52 @@ test('EST-CONV-05: já respondida, a consulta vem recolhida numa linha; nome int
   await expect(est.locator('.cv-est-chip.assunto', { hasText: 'Sono' })).toBeVisible();
   await expect(est.locator('.cv-est-ass')).toContainText('Chás para "Sono"');
   expect(erros).toEqual([]);
+});
+
+test('EST-CONV-06: com preço, a pessoa escolhe os tamanhos (50 g … 1 kg) que vão na resposta; a escolha fica guardada', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'tm1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Tem rooibos paradise?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
+  const tams = est.locator('.cv-est-det .cv-est-tams');
+  await expect(tams).toBeVisible();
+  await expect(tams.locator('.cv-est-tam.on')).toHaveText([/100 g/]);
+  await tams.locator('.cv-est-tam', { hasText: /^50 g/ }).click();
+  await tams.locator('.cv-est-tam', { hasText: /^1 kg/ }).click();
+  await est.getByRole('button', { name: 'Responder "temos"' }).click();
+  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! Rooibos Paradise: 50 g R\$\s[\d.,]+ · 100 g R\$\s[\d.,]+ · 1 kg R\$\s[\d.,]+\.\s.*Quer que eu separe\?/s);
+  // a escolha fica para a próxima: na lista do assunto, os mesmos tamanhos vêm marcados
+  await est.getByRole('button', { name: '🔎 outro' }).click();
+  await est.locator('.cv-est-busca').fill('dormir');
+  await expect(est.locator('.cv-est-ass .cv-est-tam.on')).toHaveText([/50 g/, /100 g/, /1 kg/]);
+  expect(erros).toEqual([]);
+});
+
+test('EST-CONV-07: o vendedor escolhe as partes da ficha do site (ingredientes, benefícios…) que vão na resposta do chá', async ({ page }) => {
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'fi1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'O que vai no rooibos paradise?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
+  const fic = est.locator('.cv-est-ficha');
+  await expect(fic.getByRole('checkbox', { name: 'ingredientes' })).toBeChecked();
+  await fic.getByRole('checkbox', { name: 'benefícios' }).check();
+  await est.locator('.cv-est-preco', { hasText: 'com preço' }).locator('input').uncheck();
+  await est.getByRole('button', { name: 'Responder "temos"' }).click();
+  const v = await page.locator('.cv-resp-txt').inputValue();
+  expect(v).toMatch(/^Temos sim! Rooibos Paradise\.\nIngredientes: .+\nBenefícios: .+\nQuer que eu separe\? 😊$/);
+  expect(v).not.toMatch(/R\$/);
 });

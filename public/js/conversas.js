@@ -19,10 +19,56 @@
   // rolagem/rolagemLista/ultima: onde a lista estava ao abrir uma conversa (celular); busca e aba ficam entre as visitas
   // EST-CONV-04 (pedido do dono, 14/12/2026): a resposta pronta leva o preço ou não — a escolha fica guardada neste navegador
   const comPreco = () => { try { return localStorage.getItem('ts-cv-est-preco') !== '0'; } catch { return true; } };
-  const caixaPreco = () => {
+  // EST-CONV-06 (pedido do dono, 14/12/2026): com preço, escolher os tamanhos do chá a granel (50 g … 1 kg) que vão na resposta;
+  // a escolha também fica no navegador (padrão: 100 g)
+  const tamTxt = (g) => (g === 1000 ? '1 kg' : `${g} g`);
+  const tamsGuardados = () => { try { const a = JSON.parse(localStorage.getItem('ts-cv-est-tam') || 'null'); if (Array.isArray(a) && a.length) return new Set(a.map(Number)); } catch { /* padrão */ } return new Set([100]); };
+  /** o preço que vai na resposta: granel → os tamanhos escolhidos que a tabela tem (nenhum: o de 100 g); envasado → a unidade */
+  const precoResp = (x, tams) => {
+    const t = (x.tamanhos || []).filter((p) => tams.has(p.g));
+    if (t.length) return t.map((p) => `${tamTxt(p.g)} ${fmt.brl(p.valor)}`).join(' · ');
+    return !x.preco ? '' : x.preco.por === '100g' ? `${fmt.brl(x.preco.valor)} os 100 g` : fmt.brl(x.preco.valor);
+  };
+  // EST-CONV-07 (pedido do dono, 14/12/2026): partes da ficha do site que vão na resposta de um chá (padrão: ingredientes)
+  const FICHA = [['sobre', 'Sobre'], ['ing', 'Ingredientes'], ['ben', 'Benefícios'], ['prep', 'Modo de preparo']];
+  const fichaGuardada = () => { try { const a = JSON.parse(localStorage.getItem('ts-cv-est-ficha') || 'null'); if (Array.isArray(a)) return new Set(a); } catch { /* padrão */ } return new Set(['ing']); };
+  /** as caixinhas da ficha do chá → { el, partes() } (null quando o site não tem ficha do chá) */
+  const blocoFicha = (it) => {
+    const tem = FICHA.filter(([k]) => it[k]);
+    if (!tem.length) return null;
+    const esc = fichaGuardada();
+    return {
+      el: h('div', { class: 'cv-est-precos cv-est-ficha' }, h('small', { class: 'muted' }, 'na resposta:'),
+        ...tem.map(([k, rot]) => {
+          const cb = h('input', { type: 'checkbox', checked: esc.has(k) || null });
+          cb.addEventListener('change', () => { if (cb.checked) esc.add(k); else esc.delete(k); try { localStorage.setItem('ts-cv-est-ficha', JSON.stringify([...esc])); } catch { /* vale só agora */ } });
+          return h('label', { class: 'cv-est-preco', title: it[k] }, cb, h('span', null, rot.toLowerCase()));
+        }),
+        TS.dica('Partes da ficha do chá no site da Tea Shop que vão junto na resposta (marque as que o cliente pediu). A escolha fica guardada neste navegador.')),
+      partes: () => tem.filter(([k]) => esc.has(k)).map(([k, rot]) => `${rot}: ${it[k]}`),
+    };
+  };
+  /** "com preço" + os tamanhos (com o valor de cada um quando é um chá só) → { el, comPreco(), tams() } */
+  const blocoPreco = (tamanhos, comValor) => {
     const cb = h('input', { type: 'checkbox', checked: comPreco() || null, class: 'cv-est-preco-cb' });
-    cb.addEventListener('change', () => { try { localStorage.setItem('ts-cv-est-preco', cb.checked ? '1' : '0'); } catch { /* vale só agora */ } });
-    return [h('label', { class: 'cv-est-preco', title: 'Desmarcado, a resposta sai sem o preço (a escolha fica guardada neste navegador)' }, cb, h('span', null, 'com preço')), cb];
+    const tams = tamsGuardados();
+    const linhaTam = tamanhos.length ? h('span', { class: 'cv-est-tams', hidden: !cb.checked || null }, h('small', { class: 'muted' }, 'tamanhos:'),
+      ...tamanhos.map((p) => {
+        const b = h('button', { type: 'button', class: 'cv-est-tam' + (tams.has(p.g) ? ' on' : ''), 'aria-pressed': tams.has(p.g) ? 'true' : 'false', title: 'Toque para pôr ou tirar este tamanho da resposta' },
+          tamTxt(p.g), comValor && p.valor ? h('small', null, fmt.brl(p.valor)) : null);
+        b.addEventListener('click', () => {
+          if (tams.has(p.g)) tams.delete(p.g); else tams.add(p.g);
+          b.classList.toggle('on', tams.has(p.g)); b.setAttribute('aria-pressed', tams.has(p.g) ? 'true' : 'false');
+          try { localStorage.setItem('ts-cv-est-tam', JSON.stringify([...tams])); } catch { /* vale só agora */ }
+        });
+        return b;
+      })) : null;
+    cb.addEventListener('change', () => {
+      try { localStorage.setItem('ts-cv-est-preco', cb.checked ? '1' : '0'); } catch { /* vale só agora */ }
+      if (linhaTam) linhaTam.hidden = !cb.checked;
+    });
+    const el = h('div', { class: 'cv-est-precos' }, h('label', { class: 'cv-est-preco', title: 'Desmarcado, a resposta sai sem o preço (a escolha fica guardada neste navegador)' }, cb, h('span', null, 'com preço')), linhaTam);
+    return { el, comPreco: () => cb.checked, tams: () => tams };
   };
   const st = { aba: 'todas', aberta: null, busca: '', mostrar: 100, rolagem: null, rolagemLista: 0, ultima: null, enviadas: {}, rascunho: {} };
 
@@ -582,12 +628,14 @@
           pintar(!r.length && !ass.length ? `Nenhum produto, ingrediente ou efeito da loja com "${q}".` : '');
         }, 250);
       });
-      const responder = (it) => {
+      const responder = (it, bp, bf) => {
         const ta = colConv.querySelector('.cv-resp-txt');
         if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }
-        const p = comPreco() ? precoEst(it.preco) : '';
-        const txt = `Temos sim! ${nomeBonito(it.desc)}${p ? `, ${p}` : ''}. Quer que eu separe? 😊`;
+        const p = (bp ? bp.comPreco() : comPreco()) ? precoResp(it, bp ? bp.tams() : tamsGuardados()) : '';
+        const fic = bf ? bf.partes() : [];
+        const txt = [`Temos sim! ${nomeBonito(it.desc)}${p ? `: ${p}` : ''}.`, ...fic, 'Quer que eu separe? 😊'].join(fic.length ? '\n' : ' ');
         ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
+        if (fic.length) ta.rows = Math.min(8, fic.length + 3);
         st.rascunho[chave] = ta.value;
         sel = null; pintar(); // pronto: o quadro fecha e a conversa volta a ter espaço
         ta.focus();
@@ -628,15 +676,19 @@
         det.hidden = false;
         if (sel.itens) { pintarAssunto(sel); return; }
         const it = sel;
+        const bp = it.situacao !== 'acabou' && it.preco ? blocoPreco(it.tamanhos || [], true) : null;
+        const bf = it.situacao !== 'acabou' ? blocoFicha(it) : null;
         det.replaceChildren(...[
           h('b', null, it.desc),
           h('small', { class: 'muted' }, [TS.grupoProd ? TS.grupoProd.texto(it.cod, it.desc, it.un === 'kg', it.grupo) : it.grupo, EST_TIPO[it.tipo]].filter(Boolean).join(' · ')),
           h('span', { class: 'badge ' + EST_COR[it.situacao] }, it.situacao === 'acabou' ? 'acabou' : `${it.situacao === 'pouco' ? 'pouco: ' : 'tem '}${qtdEst(it)}`),
           it.reservado > 0 ? h('small', { class: 'muted', title: 'Reservado para encomenda (orçamento aprovado): já descontado do que aparece.' }, `+ ${qtdEst(it, it.reservado)} reservado`) : null,
           it.preco ? h('span', null, precoEst(it.preco)) : null,
-          h('span', { class: 'cv-est-acoes' }, it.situacao !== 'acabou' && it.preco ? caixaPreco()[0] : null, it.situacao === 'acabou'
+          bf ? bf.el : null,
+          bp ? bp.el : null,
+          h('span', { class: 'cv-est-acoes' }, it.situacao === 'acabou'
             ? h('button', { type: 'button', class: 'btn sm', title: 'Abre a Lista de espera com este cliente e este produto já escolhidos.', onclick: () => anotar(it) }, 'Anotar na lista de espera')
-            : h('button', { type: 'button', class: 'btn sm', title: 'Escreve a resposta na caixa abaixo (com o preço se "com preço" estiver marcado e o painel souber). Confira e toque em Enviar: nada sai sozinho.', onclick: () => responder(it) }, 'Responder "temos"')),
+            : h('button', { type: 'button', class: 'btn sm', title: 'Escreve a resposta na caixa abaixo (com o preço se "com preço" estiver marcado e o painel souber). Confira e toque em Enviar: nada sai sozinho.', onclick: () => responder(it, bp, bf) }, 'Responder "temos"')),
         ].filter(Boolean));
       }
       /** EST-CONV-02: os chás do ingrediente ou da funcionalidade, com o estoque; a pessoa marca quais oferecer */
@@ -667,8 +719,8 @@
           if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }
           const fala = (p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para ${PARA[p.palavra] || p.rot.toLowerCase()}`);
           const cab = `Temos sim! ${(a.partes || [a]).map(fala).join(', ').replace(/^./, (c) => c.toUpperCase())}:`;
-          const preco = cbPreco.checked;
-          const txt = [cab, ...esc.map((x) => `• ${nomeIt(x)}${preco && x.preco ? ` — ${precoEst(x.preco)}` : ''}`), 'Qual prefere? Posso separar 😊'].join('\n');
+          const preco = bp.comPreco(), tams = bp.tams();
+          const txt = [cab, ...esc.map((x) => { const p = preco ? precoResp(x, tams) : ''; return `• ${nomeIt(x)}${p ? ` — ${p}` : ''}`; }), 'Qual prefere? Posso separar 😊'].join('\n');
           ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
           st.rascunho[chave] = ta.value;
           ta.rows = Math.min(8, esc.length + 3);
@@ -676,12 +728,14 @@
           ta.focus();
         };
         conta();
-        const [lbPreco, cbPreco] = caixaPreco();
+        // os tamanhos que algum chá da lista tem na tabela de preços
+        const gs = [...new Set(itens.flatMap((x) => (x.tamanhos || []).map((p) => p.g)))].sort((x, y) => x - y);
+        const bp = blocoPreco(gs.map((g) => ({ g })), false);
         det.replaceChildren(h('div', { class: 'cv-est-ass' },
           h('div', null, h('b', null, a.tipo === 'mix' ? `Chás ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para "${p.rot}"`)).join(' e ')}` : a.tipo === 'ing' ? `Chás com ${a.rot}` : `Chás para "${a.rot}"`), ' ',
             h('small', { class: 'muted' }, `${a.tipo === 'mix' ? 'atendem as duas coisas' : a.tipo === 'ing' ? 'pelos ingredientes do site' : 'pelas funcionalidades do catálogo'} · marque os que quer oferecer`)),
-          caixa, mais,
-          h('div', { class: 'cv-est-pe' }, total, lbPreco, h('button', { type: 'button', class: 'btn sm', title: 'Escreve a lista dos marcados na caixa abaixo (com o preço se "com preço" estiver marcado). Confira e toque em Enviar: nada sai sozinho.', onclick: responderVarios }, 'Responder com os escolhidos'))));
+          caixa, mais, bp.el,
+          h('div', { class: 'cv-est-pe' }, total, h('button', { type: 'button', class: 'btn sm', title: 'Escreve a lista dos marcados na caixa abaixo (com o preço se "com preço" estiver marcado). Confira e toque em Enviar: nada sai sozinho.', onclick: responderVarios }, 'Responder com os escolhidos'))));
       }
       pintar();
       return h('div', { class: 'cv-est', 'data-cv-est': '' }, linha, inBusca, det);
