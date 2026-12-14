@@ -164,7 +164,7 @@
     ], [
       ['Quem muda a lista?', 'Só o administrador, quando o sistema da franquia muda: "Importar planilha do sistema" (o relatório de prêmios em .xlsx) mostra o que entra, sai e muda antes de salvar; também dá para mudar os pontos na linha, ligar/desligar ou tirar um prêmio. A lista é a mesma para todas as lojas.'],
       ['Como ofereço os prêmios na conversa do WhatsApp?', 'Na conversa, toque em "🎁 O que dá para resgatar": vem com os pontos do cliente, dá para filtrar por chá, funcionalidade ou ingrediente; marque os prêmios e "Escrever na resposta" põe a lista na caixa. Confira e envie: nada sai sozinho.'],
-      ['Dá para mandar a foto do prêmio?', 'Sim: na mesma janela, "📷 Enviar com foto" manda uma foto de cada acessório marcado (a foto do site da Tea Shop) com o nome e os pontos na legenda. Antes de sair, o painel mostra a lista e pede confirmação. Chá a granel não tem foto: vai na caixa de resposta.'],
+      ['Dá para mandar a foto do prêmio?', 'Sim: na mesma janela, "📷 Enviar com foto" manda uma foto de cada prêmio marcado (a foto do site da Tea Shop; o pacote do chá usa a foto do chá) com o nome e os pontos na legenda. Antes de sair, o painel mostra a lista e pede confirmação. O que não tem foto no site vai na caixa de resposta. Cada foto leva alguns segundos.'],
       ['Por que o prêmio do chá aparece como 50G?', 'No sistema da franquia o prêmio do chá é o pacote de 50 g (o código do chá mais 1). O painel olha o estoque do chá a granel e confere se dá um pacote.'],
     ]],
     ['comissionamento', 'Equipe', 'Comissionamento', 'Metas, comissões, premiações e royalties do mês.', 'Admin, franqueado e gerente com a tela', [

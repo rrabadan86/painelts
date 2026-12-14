@@ -127,3 +127,23 @@ test('PREMIO-05: "📷 Enviar com foto" manda uma foto por acessório com só no
   await expect(page.locator('.cv-resp-txt')).toHaveValue('Quer que eu separe algum? 😊');
   expect(erros).toEqual([]);
 });
+
+test('PREMIO-08: o pacote do chá vai com a foto do chá a granel de onde sai', async ({ page }) => {
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.premios && TS.foto);
+  const r = await page.evaluate(() => {
+    const antes = TS.foto.de;
+    const pedidos = [];
+    TS.foto.de = (c, n) => { pedidos.push(String(c)); return String(c) === '2910' ? { imgs: ['https://x/caprice.jpg'] } : null; };
+    try {
+      return {
+        url: TS.premios.fotoDe({ cod: '29101', codEst: '2910', descEst: 'CAPRICE', nomeCurto: 'Caprice 50G', desc: 'CAPRICE 50G - FIDELIDADE', pacote: 50 }),
+        pedidos,
+        sem: TS.premios.fotoDe({ cod: '1', codEst: '9', nomeCurto: 'X 50G', pacote: 50 }),
+      };
+    } finally { TS.foto.de = antes; }
+  });
+  expect(r.url).toBe('https://x/caprice.jpg');
+  expect(r.pedidos.slice(0, 2)).toEqual(['29101', '2910']); // primeiro o pacote, depois o chá a granel
+  expect(r.sem).toBeNull();
+});

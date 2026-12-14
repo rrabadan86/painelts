@@ -99,10 +99,14 @@
   }
 
   /** janela da conversa: escolhe os prêmios e devolve o texto (ou null se cancelou). Nada é enviado. */
-  /** PREMIO-05: a foto do prêmio no site da Tea Shop (acessórios; o chá a granel não tem) → endereço ou null */
+  /** PREMIO-05/08: a foto do prêmio no site da Tea Shop (acessório e pacote do chá) → endereço ou null */
   function fotoDe(x) {
-    if (!TS.foto || x.pacote) return null;
-    const f = TS.foto.de(x.codEst || x.cod, x.descEst || x.nomeCurto);
+    if (!TS.foto) return null;
+    // PREMIO-08: o pacote do chá procura a foto pelo código do pacote (o SKU do site), depois pelo chá a granel de onde
+    // sai (codEst, a mesma do Pedido) e pelos nomes; o acessório, pelo código do estoque
+    const tent = x.pacote ? [[x.cod, x.nomeCurto], [x.codEst, x.descEst], [null, x.desc]] : [[x.codEst || x.cod, x.descEst || x.nomeCurto]];
+    let f = null;
+    for (const [c, n] of tent) { f = TS.foto.de(c, n); if (f && f.imgs && f.imgs[0]) break; }
     return f && f.imgs && f.imgs[0] ? f.imgs[0] : null;
   }
   /** legenda de cada foto (decisão do dono, 14/12/2026: "só nome e pontos") */
@@ -142,11 +146,11 @@
       fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') sair(null); });
       fundo.append(h('div', { class: 'card cp-copiar ts-perg pr-janela', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'O que dá para resgatar' },
         h('h3', null, '🎁 O que dá para resgatar'),
-        h('div', { class: 'muted' }, comFoto ? 'Marque os prêmios que quer oferecer. "Escrever na resposta" põe a lista na caixa; "📷 Enviar com foto" manda uma foto de cada acessório com o nome e os pontos (pede confirmação antes).' : 'Marque os prêmios que quer oferecer: a lista vai para a caixa de resposta com o nome e os pontos. Confira e toque em Enviar (nada sai sozinho).'),
+        h('div', { class: 'muted' }, comFoto ? 'Marque os prêmios que quer oferecer. "Escrever na resposta" põe a lista na caixa; "📷 Enviar com foto" manda uma foto de cada prêmio com o nome e os pontos (pede confirmação antes).' : 'Marque os prêmios que quer oferecer: a lista vai para a caixa de resposta com o nome e os pontos. Confira e toque em Enviar (nada sai sozinho).'),
         s.el, erro,
         h('div', { class: 'ts-perg-acoes' },
           h('button', { type: 'button', class: 'btn', onclick: () => sair(null) }, 'Cancelar'),
-          comFoto ? h('button', { type: 'button', class: 'btn pr-com-foto', title: 'Uma foto de cada prêmio marcado, com o nome e os pontos na legenda. Chá a granel não tem foto: vai na caixa de resposta.', onclick: comFotos }, '📷 Enviar com foto') : null,
+          comFoto ? h('button', { type: 'button', class: 'btn pr-com-foto', title: 'Uma foto de cada prêmio marcado, com o nome e os pontos na legenda. O chá usa a foto do chá a granel; o que não tem foto no site vai na caixa de resposta.', onclick: comFotos }, '📷 Enviar com foto') : null,
           h('button', { type: 'button', class: 'btn primary', onclick: ok }, 'Escrever na resposta'))));
       new MutationObserver((_, ob) => { if (!fundo.isConnected) { ob.disconnect(); if (!feito) { feito = true; resolver(null); } } }).observe(document.body, { childList: true });
       document.body.append(fundo);
