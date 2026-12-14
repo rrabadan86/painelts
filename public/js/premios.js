@@ -247,7 +247,7 @@
     } catch (e) { TS.avisar(e.message, { erro: true, titulo: 'Não salvou' }); return false; }
   }
   function campoPontos(x, loja, d, repintar) {
-    const inp = h('input', { class: 'f-input pr-pts-ed', type: 'number', min: 1, max: 999, value: x.pontos, 'aria-label': `Pontos de ${x.nomeCurto}`, title: 'Mude e saia do campo para salvar' });
+    const inp = h('input', { 'data-mob-mostra': '1', class: 'f-input pr-pts-ed', type: 'number', min: 1, max: 999, value: x.pontos, 'aria-label': `Pontos de ${x.nomeCurto}`, title: 'Mude e saia do campo para salvar' });
     TS.aoConfirmar(inp, () => {
       const v = Number(inp.value);
       if (!Number.isInteger(v) || v < 1 || v > 999) { TS.avisar('Os pontos têm de ser um número inteiro de 1 a 999.'); inp.value = x.pontos; return; }

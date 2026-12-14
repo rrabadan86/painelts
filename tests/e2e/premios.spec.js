@@ -19,19 +19,19 @@ test('PREMIO-02: lista com pontos e estoque; "Pontos do cliente" mostra só o qu
   await expect(page.locator('.submenu a.on')).toHaveText('Prêmios');
   const total = await page.evaluate(async () => (await TS.premios.carregar(TS.state.loja)).itens.length);
   expect(total).toBeGreaterThan(10);
-  await expect(page.locator('.card-h h3, .card h3').filter({ hasText: /prêmios$/ }).first()).toHaveText(`${total} prêmios`);
+  await expect(page.locator('.card .card-title').filter({ hasText: /prêmios$/ }).first()).toHaveText(`${total} prêmios`);
   // com 10 pontos, só os que custam até 10
   await page.locator('.pr-filtros .pr-pts').fill('10');
-  await expect(page.locator('.card h3').filter({ hasText: /^Com 10 pontos/ })).toBeVisible();
+  await expect(page.locator('.card .card-title').filter({ hasText: /^Com 10 pontos/ })).toBeVisible();
   const ate10 = await page.evaluate(async () => (await TS.premios.carregar(TS.state.loja)).itens.filter((x) => x.pontos <= 10).length);
-  await expect(page.locator('.card h3').filter({ hasText: /^Com 10 pontos/ })).toContainText(`${ate10} prêmios`);
+  await expect(page.locator('.card .card-title').filter({ hasText: /^Com 10 pontos/ })).toContainText(`${ate10} prêmios`);
   // tipo e funcionalidade
   await page.locator('.pr-filtros .seg').getByText('Chás', { exact: true }).click();
   const sel = page.locator('.pr-filtros select');
   const opc = await sel.locator('option').nth(1).textContent();
   await sel.selectOption(opc);
   const esperado = await page.evaluate(async (f) => TS.premios.filtrar((await TS.premios.carregar(TS.state.loja)).itens, { pontos: 10, tipo: 'cha', func: f }).length, opc);
-  await expect(page.locator('.card h3').filter({ hasText: /^Com 10 pontos/ })).toContainText(`${esperado} prêm`);
+  await expect(page.locator('.card .card-title').filter({ hasText: /^Com 10 pontos/ })).toContainText(`${esperado} prêm`);
   expect(erros).toEqual([]);
 });
 

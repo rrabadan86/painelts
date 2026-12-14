@@ -617,7 +617,7 @@
   TS.linhaCols = function (cols, { nome, val, valRot, l2 = [], l3 = [] }) {
     const col = (k) => cols.find((c) => c.key === k);
     const rot = (c) => (c.labelMob != null ? c.labelMob : typeof c.label === 'string' ? c.label : '');
-    const vazio = (x) => x == null || x === '' || x === '—' || (x instanceof Node && !x.textContent.trim() && !/^(INPUT|SELECT|BUTTON)$/.test(x.nodeName) && !(x.querySelector && x.querySelector('input,select,button')));
+    const vazio = (x) => x == null || x === '' || x === '—' || (x instanceof Node && !x.textContent.trim() && !(x.dataset && x.dataset.mobMostra));
     const cel = (c, row) => (c.render ? c.render(row) : c.fmt ? c.fmt(row[c.key], row) : (row[c.key] ?? ''));
     // ⓘ (explicação da coluna) só na primeira linha da página: cada informação continua explicada sem repetir o ⓘ em todas as linhas
     const dicaDe = (c, k) => (k === 0 && c.title ? TS.dica(c.title) : null);
