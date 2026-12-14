@@ -358,3 +358,29 @@ test('EST-CONV-01: produto citado na conversa (com erro de digitação) mostra o
   await expect(page.locator('.esp-form .cp-prod-chips')).toContainText(acabou);
   expect(erros).toEqual([]);
 });
+
+test('EST-CONV-02: perguntou pelo ingrediente → lista dos chás com estoque; a pessoa marca e "Responder com os escolhidos" escreve na caixa', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'ing1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Boa tarde! Vocês têm chás com camumila?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  const chip = est.locator('.cv-est-chip.assunto', { hasText: 'com camomila' });
+  await expect(chip).toBeVisible();
+  await expect(page.locator('mark.cv-est-m', { hasText: 'camumila' })).toBeVisible();
+  if (!(await chip.evaluate((el) => el.classList.contains('on')))) await chip.click();
+  const ass = est.locator('.cv-est-ass');
+  await expect(ass).toContainText('Chás com camomila');
+  await expect(est).not.toContainText(/custo/i);
+  const marcados = ass.locator('input[type=checkbox]:checked');
+  expect(await marcados.count()).toBeGreaterThan(0);
+  await ass.getByRole('button', { name: 'Responder com os escolhidos' }).click();
+  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! Com camomila:\n• .+\nQual prefere\? Posso separar/s);
+  expect(erros).toEqual([]);
+});

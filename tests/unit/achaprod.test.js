@@ -55,3 +55,39 @@ test('EST-CONV-01: o estoque da conversa — livre (− reservado), situação, 
   assert.strictEqual(hib.situacao, 'acabou');
   assert.ok(r.itens.every((i) => !('custo' in i)), 'nunca custo');
 });
+
+// EST-CONV-02: perguntou pelo ingrediente ou pelo efeito ("com camomila", "pra dormir")
+const CHAS = [
+  { cod: '2001', desc: 'CAMOMILA MEL', ing: 'Camomila, mel e baunilha.', funcs: ['Relaxante', 'Sono'] },
+  { cod: '2002', desc: 'NOITE TRANQUILA', ing: 'Camomila, erva-cidreira e lavanda.', funcs: ['Sono'] },
+  { cod: '2003', desc: 'FRUTAS DO BOSQUE', ing: 'Hibisco, maçã, morango e camomila.', funcs: ['Antioxidante'] },
+  { cod: '2004', desc: 'CHÁ VERDE GENGIBRE', ing: 'Chá verde, gengibre e canela.', funcs: ['Termogênico', 'Energia'] },
+  { cod: '2005', desc: 'ROOIBOS NATURAL', ing: 'Rooibos.', funcs: ['Sem cafeína'] },
+];
+const ix2 = A.indice(CHAS);
+const ass = (t) => A.assuntos(t, ix2).map((a) => `${a.tipo}:${a.rot}:${a.itens.map((i) => i.cod).sort().join(',')}`);
+
+test('EST-CONV-02: ingrediente da ficha (com erro de digitação) e funcionalidade pelo jeito que o cliente fala', () => {
+  assert.deepStrictEqual(ass('vocês têm chás com camomila?'), ['ing:camomila:2001,2002,2003']);
+  assert.deepStrictEqual(ass('algum com camumila'), ['ing:camomila:2001,2002,2003']);
+  assert.deepStrictEqual(ass('tem algo pra dormir?'), ['func:Sono:2001,2002']);
+  assert.deepStrictEqual(ass('quero emagrecer'), ['func:Termogênico:2004']);
+  assert.deepStrictEqual(ass('tem chá sem cafeína?'), ['func:Sem cafeína:2005']);
+  assert.deepStrictEqual(ass('oi bom dia, tudo bem?'), []);
+});
+
+test('EST-CONV-02: pediu as duas coisas → primeiro os chás que atendem as duas', () => {
+  const r = A.assuntos('chás com camomila pra dormir', ix2);
+  assert.strictEqual(r[0].tipo, 'mix');
+  assert.deepStrictEqual(r[0].itens.map((i) => i.cod).sort(), ['2001', '2002'], 'camomila (3) ∩ sono (2)');
+  assert.deepStrictEqual(r.slice(1).map((a) => a.tipo).sort(), ['func', 'ing']);
+});
+
+test('EST-CONV-02: o estoque da conversa leva os ingredientes e as funcionalidades do catálogo (nunca custo)', () => {
+  const estoque = { em: '2026-12-14T09:00:00Z', itens: [{ cod: '27010', desc: 'ROOIBOS PARADISE', un: 'Kg', qtd: 1.2, custo: 120, tipoProd: 'granel' }] };
+  const r = EC.montar({ estoque, tabela: { itens: [] }, reservas: { porCod: {} }, grupos: new Map(), compras: { itens: {} },
+    chas: [{ cod: '27010', ficha: { ingredientes: '  Rooibos,\n  coco   e baunilha.' }, funcs: ['f1'] }], funcs: [{ id: 'f1', nome: 'Sem cafeína' }], agora: Date.parse('2026-12-14T12:00:00Z') });
+  assert.strictEqual(r.itens[0].ing, 'Rooibos, coco e baunilha.');
+  assert.deepStrictEqual(r.itens[0].funcs, ['Sem cafeína']);
+  assert.ok(!('custo' in r.itens[0]));
+});

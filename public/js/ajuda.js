@@ -133,8 +133,10 @@
       ['Fotos e áudios', 'Buscados no WhatsApp só ao tocar; não ficam guardados no painel.'],
       ['Este número é de…', 'Liga o número a um cliente que trocou de celular: passa a valer em todo o painel.'],
       ['📦 No estoque', 'Os produtos da loja citados nas últimas mensagens do cliente (aceita parte do nome e erro de digitação) com o que dá para vender: saldo do AppNext menos o reservado para encomendas, granel em kg e envasado em unidade. Pouco = chá a granel abaixo de 700 g.'],
+      ['🌿 com … / ✨ …', 'Quando o cliente pergunta por um ingrediente ("com camomila") ou por um efeito ("pra dormir", "sem cafeína"), a lista dos chás que têm esse ingrediente na ficha do site da Tea Shop ou essa funcionalidade no catálogo, com o estoque de cada um. 🎯 junta as duas coisas quando o cliente pediu as duas.'],
     ], [
       ['O cliente perguntou se tem um chá. Como vejo o estoque?', 'Abra a conversa: o painel marca o nome do produto na mensagem e mostra embaixo, em "📦 No estoque", quanto tem e o preço. "Responder temos" escreve a resposta na caixa para você conferir e enviar. Se acabou, "Anotar na lista de espera" abre a Lista de espera com o cliente e o produto. Não achou? Use "🔎 outro".'],
+      ['O cliente perguntou "tem chá com camomila?". Como respondo?', 'Abra a conversa e toque em "🌿 com camomila": aparecem os chás com camomila e quanto tem de cada (os dois primeiros com estoque já vêm marcados). Marque os que quer oferecer e toque em "Responder com os escolhidos": a mensagem com nome e preço fica na caixa para você conferir e enviar.'],
       ['As mensagens de hoje não aparecem, mas o WhatsApp está conectado. O que faço?', 'Toque em "⟳ Religar o WhatsApp", no fim da lista: o robô fecha e abre de novo o WhatsApp da loja com a sessão salva (sem QR, sem apagar nada) e traz as mensagens que faltaram em uns 2 minutos. O robô também confere sozinho de 15 em 15 minutos e religa quando percebe. Nunca use "Desconectar" para isso: ele apaga a sessão e as conversas.'],
     ]],
     ['espera', 'Clientes', 'Lista de espera', 'Cliente pediu um produto que acabou? Anote aqui e avise quando chegar.', 'Toda a equipe (gerente com a tela)', [
