@@ -545,3 +545,34 @@ test('EST-CONV-07: o vendedor escolhe as partes da ficha do site (ingredientes, 
   expect(v).toMatch(/^Temos sim! Rooibos Paradise\.\nIngredientes: .+\nBenefícios: .+\nQuer que eu separe\? 😊$/);
   expect(v).not.toMatch(/R\$/);
 });
+
+test('EST-CONV-08: "🔎 outro" com o nome do chá abre o chá (não o ingrediente do nome); a lista de chás também tem a ficha na resposta', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'bs1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Tem rooibos paradise?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  await est.getByRole('button', { name: '🔎 outro' }).click();
+  await est.locator('.cv-est-busca').fill('rooibos paradi');
+  await expect(est.locator('.cv-est-det')).toContainText('Rooibos Paradise');
+  await expect(est.locator('.cv-est-chip.assunto', { hasText: 'com rooibos' })).toHaveCount(0);
+  await expect(est.locator('.cv-est-det .cv-est-ficha')).toBeVisible();
+  // a lista de um assunto: as mesmas caixinhas da ficha, uma linha por chá marcado
+  await est.locator('.cv-est-busca').fill('dormir');
+  const ass = est.locator('.cv-est-ass');
+  await expect(ass).toBeVisible();
+  const fic = ass.locator('.cv-est-ficha');
+  await expect(fic.getByRole('checkbox', { name: 'ingredientes' })).toBeChecked();
+  await ass.locator('.cv-est-preco', { hasText: 'com preço' }).locator('input').uncheck();
+  await ass.getByRole('button', { name: 'Responder com os escolhidos' }).click();
+  const v = await page.locator('.cv-resp-txt').inputValue();
+  expect(v).toMatch(/^Temos sim! Para .+:\n• .+\n   Ingredientes: .+/);
+  expect(v).toMatch(/Qual prefere\? Posso separar 😊$/);
+  expect(erros).toEqual([]);
+});
