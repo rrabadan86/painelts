@@ -5081,3 +5081,18 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
   .cat-acoes .cat-novo { margin-left: 0; }
   .cat-funcs { margin-top: 6px; }
 }
+/* Conversas: estoque dos produtos citados (EST-CONV-01) — uma linha compacta acima da resposta */
+.cv-est { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; padding: 8px 10px; margin-top: 10px; display: grid; gap: 6px; }
+.cv-est-l { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.cv-est-chip { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: var(--cream); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; max-width: 100%; }
+.cv-est-chip span { font-weight: 700; margin-left: 6px; }
+.cv-est-chip.ok span { color: var(--good-t); }
+.cv-est-chip.warn span { color: var(--gold-t); }
+.cv-est-chip.erro span { color: var(--bad-t); }
+.cv-est-chip.on { border-color: var(--green); box-shadow: 0 0 0 1px var(--green) inset; background: #fff; }
+.cv-est-chip.mais { color: var(--muted); }
+.cv-est-busca { font-size: 13px; }
+.cv-est-det { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; border-top: 1px dashed var(--line); padding-top: 6px; }
+.cv-est-acoes { margin-left: auto; display: flex; gap: 6px; }
+mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; padding: 0 2px; }
+@media (max-width: 760px) { .cv-est-acoes { margin-left: 0; width: 100%; } }
