@@ -384,3 +384,31 @@ test('EST-CONV-02: perguntou pelo ingrediente → lista dos chás com estoque; a
   await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! Com camomila:\n• .+\nQual prefere\? Posso separar/s);
   expect(erros).toEqual([]);
 });
+
+test('CONV-RAPIDO-01: chega mensagem nova enquanto a pessoa escreve — a caixa de resposta não é refeita (texto, cursor e foco ficam)', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  let nova = false;
+  await page.route(/\/api\/demo\/conversas\?/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    if (nova && j.conversas[1]) { j.conversas[1].n += 1; j.conversas[1].ult = { ...j.conversas[1].ult, em: new Date().toISOString(), texto: 'Mais uma coisa', deMim: false }; }
+    expect(j.atualizaSeg).toBe(4);
+    await route.fulfill({ response: r, json: j });
+  });
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    if (nova) { const u = j.mensagens[j.mensagens.length - 1]; j.mensagens.push({ id: 'nova1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Mais uma coisa: vocês abrem domingo?' }); }
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const ta = page.locator('.cv-resp-txt');
+  await ta.click();
+  await ta.pressSequentially('Oi! Temos sim');
+  await ta.evaluate((el) => { el.dataset.marca = 'mesma'; el.setSelectionRange(3, 3); });
+  nova = true;
+  await expect(page.locator('.cv-msg', { hasText: 'vocês abrem domingo?' })).toBeVisible({ timeout: 15000 });
+  await expect(ta).toHaveValue('Oi! Temos sim');
+  expect(await ta.evaluate((el) => [el.dataset.marca, document.activeElement === el, el.selectionStart])).toEqual(['mesma', true, 3]);
+  expect(erros).toEqual([]);
+});

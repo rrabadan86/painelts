@@ -136,7 +136,7 @@
     let dados = null, timer = null, linhas = [];
     st.mostrar = POR_VEZ;
 
-    // ---------- peças que ficam vivas enquanto a tela está aberta (a atualização de 30 s não refaz a tela do zero) ----------
+    // ---------- peças que ficam vivas enquanto a tela está aberta (a atualização de poucos em poucos segundos não refaz a tela do zero) ----------
     const elAvisos = h('div', { class: 'cv-avisos' });
     const busca = h('input', { type: 'search', class: 'f-input cv-busca', placeholder: 'Buscar nome, telefone ou mensagem', 'aria-label': 'Buscar conversa', value: st.busca });
     let tBusca = null;
@@ -209,13 +209,19 @@
           const quer = variantes(TS.abrirConversa); TS.abrirConversa = null;
           const achou = dados.conversas.find((c) => quer.includes(c.chave));
           if (achou) abrirPeloToque(achou.chave); else TS.avisar('Ainda não há conversa guardada com este cliente.');
-        } else if (st.aberta) await abrir(st.aberta);
+        } else if (st.aberta) {
+          // a conversa aberta só é buscada de novo quando a lista diz que ela mudou (ou a cada 30 s, pela marca do robô adiado)
+          const c = dados.conversas.find((x) => x.chave === st.aberta);
+          const marca = c && c.ult ? `${c.n}|${c.ult.em}` : '';
+          if (marca !== st.marcaAberta || Date.now() - (st.abertaEm || 0) > 30e3) { st.marcaAberta = marca; st.abertaEm = Date.now(); await abrir(st.aberta); }
+        }
         else if (largo()) vazio();
       } catch (e) {
         // sem internet por um momento: com a lista já na tela, mantém e tenta de novo na próxima volta; sem nada, explica
         if (corpo.isConnected && !(e.rede && dados)) corpo.replaceChildren(h('div', { class: e.rede ? 'notice warn' : 'notice err' }, e.message));
       }
-      if (corpo.isConnected) timer = setTimeout(carregar, 30000); // o servidor busca no WhatsApp a cada 30 s
+      // CONV-RAPIDO-01: no tempo escolhido na configuração do robô (padrão 4 s; o servidor busca no WhatsApp no mesmo ritmo)
+      if (corpo.isConnected) timer = setTimeout(carregar, Math.max(3, Number(dados && dados.atualizaSeg) || 4) * 1000);
     };
 
     /** monta a tela: no computador, lista e conversa lado a lado; no celular, só a lista (a conversa entra no lugar dela) */
@@ -259,7 +265,7 @@
         dados.servico && !dados.conectado ? h('div', { class: 'notice warn' }, 'O WhatsApp da loja não está conectado: as conversas novas não chegam. Conecte em Clientes → Campanhas → "Conectar e configurar".') : null,
         dados.travou && TS.zapTravouTxt ? (() => { const t = TS.zapTravouTxt(dados.travou); return h('div', { class: 'notice ' + (dados.travou.estado === 'erro' ? 'erro' : 'warn'), 'data-cv-travou': '' }, h('b', null, t.titulo), ' — ', t.texto); })() : null,
         h('div', { class: 'cv-sit' }, h('small', { class: 'muted' }, dados.buscadoEm ? `Atualizado às ${quando(dados.buscadoEm)}` : 'Ainda não buscou nenhuma conversa',
-          TS.dica('O painel busca as mensagens novas no WhatsApp da loja a cada 30 segundos (enviadas e recebidas, pelo celular, pelo WhatsApp Web ou pelo robô). Fotos e áudios aparecem só como marca.')),
+          TS.dica(`O painel busca as mensagens novas no WhatsApp da loja a cada ${dados.atualizaSeg || 4} segundos (muda na configuração do robô, "Atualizar as Conversas a cada"; enviadas e recebidas, pelo celular, pelo WhatsApp Web ou pelo robô). Fotos e áudios aparecem só como marca.`)),
           h('small', { class: 'muted cv-priv' }, `🔒 Só o franqueado e o admin veem · guardado ${dados.meses} meses · some se o WhatsApp for desconectado`)),
       ].filter(Boolean));
     }
@@ -387,7 +393,7 @@
       const pEst = carregarEstoque(); // EST-CONV-01: junto com as mensagens (fica guardado 2 min)
       try { const r = await api('GET', `conversas/mensagens?loja=${encodeURIComponent(loja)}&chave=${encodeURIComponent(chave)}`); msgs = r.mensagens; adiada = r.adiada || null; } catch (e) { TS.avisarErro(e); if (st.aberta === chave) st.aberta = null; return; }
       if (!corpo.isConnected || st.aberta !== chave) return;
-      // atualização de 30 em 30 s com a conversa aberta: sem mensagem nova, não mexe em nada (a leitura continua onde estava);
+      // atualização automática com a conversa aberta: sem mensagem nova, não mexe em nada (a leitura continua onde estava);
       // com mensagem nova e a pessoa lendo mais acima, mantém a posição e mostra "↓ N novas"
       const velha = !topo && colConv.isConnected && colConv.querySelector('.cv-msgs');
       const antes = velha && velha.dataset.chave === chave ? { n: Number(velha.dataset.n) || 0, top: velha.scrollTop, noFim: velha.scrollHeight - velha.scrollTop - velha.clientHeight < 40, y: window.scrollY } : null;
@@ -444,6 +450,27 @@
       const btNovas = novas > 0 ? h('button', { type: 'button', class: 'btn cv-novas', onclick: () => { lista.scrollTo({ top: lista.scrollHeight, behavior: 'smooth' }); btNovas.remove(); } }, `↓ ${fmt.int(novas)} ${novas === 1 ? 'nova' : 'novas'}`) : null;
       if (btNovas) lista.addEventListener('scroll', () => { if (lista.scrollHeight - lista.scrollTop - lista.clientHeight < 40) btNovas.remove(); }, { passive: true });
       colConv.classList.remove('cv-conv-vazia');
+      // CONV-RAPIDO-01 (pedido do dono, 14/12/2026: "não pode ficar dando refresh enquanto escrevo"): chegou mensagem com a
+      // conversa já aberta → troca só as mensagens; a caixa de resposta (texto, cursor, teclado do celular) nunca é refeita e o
+      // "📦 No estoque" só muda quando ninguém está escrevendo nem mexendo nele
+      const quem = `${cliente ? cliente.cpf : ''}|${nome}|${cadDe}`;
+      const velhaW = antes && colConv.dataset.quem === quem && colConv.querySelector('.cv-msgs-w');
+      colConv.dataset.quem = quem; // outro cliente (vínculo, nome): refaz tudo; o texto em andamento volta do rascunho
+      if (velhaW) {
+        velhaW.replaceWith(h('div', { class: 'cv-msgs-w' }, lista, btNovas));
+        const vf = colConv.querySelector('.cv-ficha');
+        if (vf && vf.textContent !== ficha.textContent) vf.replaceWith(ficha);
+        const vEst = colConv.querySelector('[data-cv-est]'), ta = colConv.querySelector('.cv-resp-txt');
+        const ativo = document.activeElement;
+        const mexendo = (vEst && vEst.contains(ativo)) || (ta && (ta === ativo || ta.value.trim()));
+        if (!mexendo) {
+          const nova = faixaEstoque(chave, cliente, c, achados, est, assuntos);
+          if (vEst) vEst.replaceWith(nova || ''); else if (nova) { const cx = colConv.querySelector('.cv-resp, .cv-resp-nao'); if (cx) cx.before(nova); }
+        }
+        if (!largo()) window.scrollTo(0, antes.y);
+        lista.scrollTop = antes.noFim ? lista.scrollHeight : antes.top;
+        return;
+      }
       colConv.replaceChildren(
         h('div', { class: 'cv-topo' },
           h('span', { class: 'cv-av ' + corAv(chave), 'aria-hidden': 'true' }, cliente || c.nome ? iniciais(nome) : '#'),

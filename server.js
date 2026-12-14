@@ -1099,7 +1099,7 @@ app.get('/api/demo/conversas', (req, res) => {
     return { chave, nome: chave === DEMO_SEMCAD ? 'Contato sem cadastro' : '', n: msgs.length, ult: { em: u.em, texto: u.texto, deMim: u.deMim, tipo: u.tipo, robo: u.robo || null },
       semResposta: CONV.semRespostaDe(msgs) };
   });
-  res.json({ conversas, buscadoEm: new Date(ag - 60e3).toISOString(), servico: true, conectado: true, conexao: 'conectado', historico: null, travou: null, meses: 12, demo: true });
+  res.json({ conversas, buscadoEm: new Date(ag - 60e3).toISOString(), servico: true, conectado: true, conexao: 'conectado', historico: null, travou: null, meses: 12, atualizaSeg: 4, demo: true });
 });
 app.get('/api/demo/conversas/mensagens', (req, res) => {
   const chave = String(req.query.chave || '');
@@ -1383,7 +1383,8 @@ app.get('/api/conversas', async (req, res) => {
   if (ZAPc.ativo() && ZFc.temEstado(id) && ZFc.lerEstado(id).sessao) {
     try { const st = await ZAPc.status(id); conexao = st.estado; historico = st.historico || null; travou = CONV.travouDe(st.travou); } catch { conexao = 'sem_resposta'; }
   }
-  res.json({ conversas: CONV.lista(id), buscadoEm: CONV.lerEstado(id).em || null, servico: ZAPc.ativo(), conectado: conexao === 'conectado', conexao, historico, travou, meses: CONV.MESES });
+  const atualizaSeg = require('./src/zapfila').cfgDe(C.get().lojas.find((l) => l.id === id)).atualizaSeg;
+  res.json({ conversas: CONV.lista(id), buscadoEm: CONV.buscadoEm(id), atualizaSeg, servico: ZAPc.ativo(), conectado: conexao === 'conectado', conexao, historico, travou, meses: CONV.MESES });
 });
 app.get('/api/conversas/mensagens', (req, res) => {
   const id = lojaConv(req, res); if (!id) return;
@@ -1652,7 +1653,7 @@ require('./src/autoconferencia').registrar(app, AUTOCONF_DEPS);
 require('./src/errosservidor').registrar(app); // erros do servidor (ERRSRV-01…05): só o admin vê
 const PUSH = require('./src/push');
 require('./src/zaplaco').iniciar();
-require('./src/conversas').iniciar(); // Clientes → Conversas: busca no serviço a cada 30 s (só loja com o WhatsApp conectado)
+require('./src/conversas').iniciar(); // Clientes → Conversas: busca no serviço no tempo de cada loja, padrão 4 s (só loja com o WhatsApp conectado)
 // o robô não depende de alguém abrir a tela Campanhas: o servidor refaz a lista conferida e cria a lista nova das
 // recorrentes (src/zapauto.js roda a conta da própria tela com o mesmo pacote de dados de /api/dados de quem vê tudo)
 require('./src/zapauto').iniciar({

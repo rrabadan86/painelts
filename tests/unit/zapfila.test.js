@@ -324,7 +324,7 @@ test('ZAP-RODIZIO-04: bloco 1 alterna mensagem a mensagem; configuração antiga
 test('configuração: valida ritmo, horário, dias, teto e falhas', () => {
   const ok = (o) => ZF.validarCfg({ ...ZF.PADRAO, ...o });
   assert.deepStrictEqual(ok({}).ok, ZF.PADRAO);
-  assert.deepStrictEqual(ZF.PADRAO, { horario: 'loja', min: 900, max: 1200, das: '09:00', as: '18:30', dias: [1, 2, 3, 4, 5, 6], teto: 30, falhas: 3, esperaConversa: 3, bloco: 5 });
+  assert.deepStrictEqual(ZF.PADRAO, { horario: 'loja', min: 900, max: 1200, das: '09:00', as: '18:30', dias: [1, 2, 3, 4, 5, 6], teto: 30, falhas: 3, esperaConversa: 3, bloco: 5, atualizaSeg: 4 });
   for (const ruim of [{ min: 59 }, { max: 7201 }, { min: 1300, max: 1200 }, { min: 'abc' }, { min: 90.5 }, { das: '9:00' }, { as: '24:00' }, { das: '18:30', as: '09:00' }, { das: '10:00', as: '10:00' },
     { dias: [] }, { dias: [7] }, { dias: 'seg' }, { horario: 'sempre' }, { teto: 0 }, { teto: 201 }, { falhas: 0 }, { falhas: 11 }, { bloco: 0 }, { bloco: 51 }, { bloco: 'x' }]) assert.ok(ok(ruim).erro, JSON.stringify(ruim));
   assert.deepStrictEqual(ok({ min: 60, max: 7200, dias: [6, 0, 0], teto: 200, falhas: 10 }).ok, { ...ZF.PADRAO, min: 60, max: 7200, dias: [0, 6], teto: 200, falhas: 10 });
@@ -907,4 +907,15 @@ test('ZAP-SEMWPP-MEM-01: número já conferido sem WhatsApp sai das outras campa
   // "Voltar para a fila" esquece a marca daquele cliente
   assert.strictEqual(ZF.esquecerSemWpp('l1', CPF[0]), 1);
   assert.deepStrictEqual(ZF.porChave(ZF.lerJson('l1', 'semwpp')), {});
+});
+
+test('CONV-RAPIDO-01: "Atualizar as Conversas a cada" — padrão 4 s, de 3 a 60', () => {
+  const ZFr = require('../../src/zapfila');
+  const base = { ...ZFr.PADRAO };
+  delete base.atualizaSeg;
+  assert.strictEqual(ZFr.validarCfg(base).ok.atualizaSeg, 4, 'configuração antiga sem o campo: 4 s');
+  assert.strictEqual(ZFr.validarCfg({ ...base, atualizaSeg: '10' }).ok.atualizaSeg, 10);
+  assert.ok(ZFr.validarCfg({ ...base, atualizaSeg: 2 }).erro);
+  assert.ok(ZFr.validarCfg({ ...base, atualizaSeg: 61 }).erro);
+  assert.strictEqual(ZFr.cfgDe({ zap: {} }).atualizaSeg, 4);
 });
