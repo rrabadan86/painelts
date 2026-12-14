@@ -84,7 +84,7 @@ test('PREMIO-04: na conversa, "🎁 O que dá para resgatar" escreve os prêmios
   await expect(jan).toHaveCount(0);
   const v = await page.locator('.cv-resp-txt').inputValue();
   expect(v).toMatch(/^Com os seus 99 pontos você pode resgatar:\n• /);
-  expect(v).toContain(`• ${nome} — `);
+  expect(v).toContain(`• *${nome}* — `); // nome em negrito no WhatsApp (EST-CONV-10)
   expect(erros).toEqual([]);
 });
 

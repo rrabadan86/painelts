@@ -5155,3 +5155,6 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 /* PREMIO-05: lista das fotos na confirmação */
 .pr-fotos-conf { margin: 6px 0 10px; padding-left: 18px; }
 .pr-fotos-conf li { margin: 2px 0; overflow-wrap: anywhere; }
+/* CONV-DIV-01: aviso "vai em N mensagens" embaixo da caixa */
+.cv-resp-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cv-resp-col .cv-resp-txt { width: 100%; }

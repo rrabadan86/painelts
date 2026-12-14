@@ -59,7 +59,7 @@
   /** a resposta da conversa: "Com os seus N pontos você pode resgatar: • Nome — X pontos" */
   function textoResposta(escolhidos, saldo) {
     const cab = saldo > 0 ? `Com os seus ${pts(saldo)} você pode resgatar:` : 'Estes são alguns prêmios do nosso programa de fidelidade:';
-    return [cab, ...escolhidos.map((x) => `• ${x.nomeCurto} — ${pts(x.pontos)}`), 'Quer que eu separe algum? 😊'].join('\n');
+    return [cab, ...escolhidos.map((x) => `• *${String(x.nomeCurto).replace(/\*/g, '')}* — ${pts(x.pontos)}`), 'Quer que eu separe algum? 😊'].join('\n');
   }
 
   /** filtros + lista para marcar (a conversa usa); devolve { el, escolhidos(), saldo() } */

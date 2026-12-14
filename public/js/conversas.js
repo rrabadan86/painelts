@@ -35,6 +35,33 @@
     return !x.preco ? '' : x.preco.por === '100g' ? `${fmt.brl(x.preco.valor)} os 100 g` : fmt.brl(x.preco.valor);
   };
   // EST-CONV-07 (pedido do dono, 14/12/2026): partes da ficha do site que vão na resposta de um chá (padrão: ingredientes)
+  /** negrito do WhatsApp: *texto* (EST-CONV-10; sem espaço colado no asterisco, senão o WhatsApp não reconhece) */
+  const negrito = (t) => { const x = String(t || '').trim().replace(/\*/g, ''); return x ? `*${x}*` : ''; };
+  /** CONV-DIV-01: resposta maior que o limite de uma mensagem do WhatsApp sai em várias, cortadas entre linhas (de preferência
+   *  antes de um "• "), nunca no meio da palavra; cada parte até `max` caracteres */
+  function dividirResposta(texto, max = 2000) {
+    const t = String(texto || '').trim();
+    if (t.length <= max) return t ? [t] : [];
+    const blocos = [];
+    for (const lin of t.split('\n')) {
+      if (lin.length <= max) { blocos.push(lin); continue; }
+      let resto = lin; // linha sozinha maior que o limite: corta no último espaço
+      while (resto.length > max) { let i = resto.lastIndexOf(' ', max); if (i < max / 2) i = max; blocos.push(resto.slice(0, i).trimEnd()); resto = resto.slice(i).trimStart(); }
+      if (resto) blocos.push(resto);
+    }
+    const partes = []; let atual = '';
+    blocos.forEach((b, i) => {
+      const junto = atual ? `${atual}\n${b}` : b;
+      // começo de item ("• ") perto do limite: fecha a parte antes, para o item não ficar partido entre duas mensagens
+      const tamItem = b.startsWith('• ') ? blocos.slice(i).findIndex((x, j) => j > 0 && x.startsWith('• ')) : -1;
+      const item = b.startsWith('• ') ? (tamItem > 0 ? blocos.slice(i, i + tamItem) : blocos.slice(i)).join('\n') : b;
+      if (atual && (junto.length > max || (b.startsWith('• ') && item.length <= max && atual.length + 1 + item.length > max))) { partes.push(atual); atual = b; } else atual = junto;
+    });
+    if (atual) partes.push(atual);
+    return partes;
+  }
+  TS.dividirResposta = dividirResposta;
+  const MAX_RESPOSTA = 8000; // até 4 mensagens de 2.000
   const FICHA = [['sobre', 'Sobre'], ['ing', 'Ingredientes'], ['ben', 'Benefícios'], ['prep', 'Modo de preparo']];
   const fichaGuardada = () => { try { const a = JSON.parse(localStorage.getItem('ts-cv-est-ficha') || 'null'); if (Array.isArray(a)) return new Set(a); } catch { /* padrão */ } return new Set(['ing']); };
   /** as caixinhas da ficha do chá → { el, partes() } (null quando o site não tem ficha do chá) */
@@ -52,7 +79,7 @@
           return h('label', { class: 'cv-est-preco', title: lista.length === 1 ? lista[0][k] : null }, cb, h('span', null, rot.toLowerCase()));
         }),
         TS.dica('Partes da ficha do chá no site da Tea Shop que vão junto na resposta (marque as que o cliente pediu). A escolha fica guardada neste navegador.')),
-      partes: (x = lista[0]) => tem.filter(([k]) => esc.has(k) && x[k]).map(([k, rot]) => `${rot}: ${x[k]}`),
+      partes: (x = lista[0]) => tem.filter(([k]) => esc.has(k) && x[k]).map(([k, rot]) => `${negrito(rot + ':')} ${x[k]}`),
     };
   };
   /** "com preço" + os tamanhos (com o valor de cada um quando é um chá só) → { el, comPreco(), tams() } */
@@ -447,33 +474,50 @@
     function caixaResposta(chave, cliente) {
       if (!/^\d{10,15}$/.test(chave)) return h('p', { class: 'muted cv-resp-nao' }, 'O WhatsApp não informou o número desta conversa: responda pelo WhatsApp da loja.');
       if (!TS.demo && !dados.conectado) return h('p', { class: 'muted cv-resp-nao' }, cuidaRobo() ? 'O WhatsApp da loja não está conectado: para responder, conecte em Clientes → Campanhas → "Conectar e configurar" ou use o WhatsApp da loja.' : 'O WhatsApp da loja não está conectado: para responder, peça ao franqueado para conectar ou use o WhatsApp da loja.');
-      const txt = h('textarea', { class: 'f-input cv-resp-txt', rows: 2, maxlength: 2000, placeholder: 'Escreva a resposta…', 'aria-label': 'Resposta para o cliente' });
+      const txt = h('textarea', { class: 'f-input cv-resp-txt', rows: 2, maxlength: MAX_RESPOSTA, placeholder: 'Escreva a resposta…', 'aria-label': 'Resposta para o cliente' });
       txt.value = st.rascunho[chave] || '';
       const bt = h('button', { type: 'button', class: 'btn primary cv-resp-bt' }, 'Enviar');
+      // CONV-DIV-01 (pedido do dono, 14/12/2026): mais de 2.000 caracteres sai em várias mensagens, uma depois da outra
+      const aviso = h('small', { class: 'muted cv-resp-partes', hidden: true });
+      const mostrarPartes = () => {
+        const n = dividirResposta(txt.value).length;
+        aviso.hidden = n < 2;
+        aviso.textContent = n < 2 ? '' : `Vai em ${n} mensagens (o WhatsApp aceita até 2.000 caracteres em cada uma).`;
+        bt.textContent = n < 2 ? 'Enviar' : `Enviar (${n})`;
+      };
+      mostrarPartes();
       const enviar = async (confirmado) => {
-        const texto = txt.value.trim();
-        if (!texto) { txt.focus(); return; }
+        const partes = dividirResposta(txt.value);
+        if (!partes.length) { txt.focus(); return; }
         bt.disabled = true;
+        let saiu = 0;
         try {
-          await api('POST', 'conversas/responder', { loja, chave, texto, cpf: cliente ? cliente.cpf : undefined, confirmado: confirmado === true || undefined });
+          for (const texto of partes) {
+            await api('POST', 'conversas/responder', { loja, chave, texto, cpf: cliente ? cliente.cpf : undefined, confirmado: confirmado === true || undefined });
+            saiu++;
+            (st.enviadas[chave] = st.enviadas[chave] || []).push({ deMim: true, pendente: true, tipo: 'texto', texto, em: new Date().toISOString(), por: TS.eu && TS.eu.nome });
+          }
         } catch (e) {
           bt.disabled = false;
+          // o que já saiu sai da caixa; fica só o resto, para não mandar de novo
+          if (saiu) { txt.value = partes.slice(saiu).join('\n'); st.rascunho[chave] = txt.value; mostrarPartes(); }
           if (/não receber mensagens/.test(e.message) && confirmado !== true) {
             if (await TS.janelaConfirmar('🚫 Este cliente pediu para não receber mensagens', [h('p', null, 'Responder mesmo assim? Use só se ele mesmo escreveu pedindo algo.')], 'Responder mesmo assim', 'Não enviar')) enviar(true);
             return;
           }
+          if (saiu) { TS.avisar(`${saiu} de ${partes.length} mensagens saíram; o resto ficou na caixa. ${e.message}`, { erro: true, titulo: 'Não saiu tudo' }); if (st.aberta === chave) abrir(chave); return; }
           TS.naoSalvo ? TS.naoSalvo(e, txt) : TS.avisarErro(e); return;
         }
         st.rascunho[chave] = '';
-        (st.enviadas[chave] = st.enviadas[chave] || []).push({ deMim: true, pendente: true, tipo: 'texto', texto, em: new Date().toISOString(), por: TS.eu && TS.eu.nome });
         abrir(chave, true);
         // o WhatsApp devolve a mensagem em alguns segundos: busca de novo para trocar "enviando…" pela de verdade
         if (!TS.demo) { setTimeout(() => { if (st.aberta === chave) abrir(chave); }, 4000); setTimeout(() => { if (st.aberta === chave) abrir(chave); }, 15000); }
       };
       bt.addEventListener('click', () => enviar());
-      txt.addEventListener('input', () => { st.rascunho[chave] = txt.value; });
+      txt.addEventListener('input', () => { st.rascunho[chave] = txt.value; mostrarPartes(); });
+      txt.addEventListener('focus', mostrarPartes); // texto escrito pelos botões (estoque, prêmios) chega com o foco
       txt.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviar(); } });
-      return h('div', { class: 'cv-resp' }, txt, bt);
+      return h('div', { class: 'cv-resp' }, h('div', { class: 'cv-resp-col' }, txt, aviso), bt);
     }
 
     async function abrir(chave, topo) {
@@ -548,7 +592,7 @@
           h('small', { class: 'cv-meta' }, m.deMim ? (m.robo ? `🤖 robô · ${m.robo}` : m.pendente ? `Loja · ${m.por || 'você'} · ${TS.demo ? 'apresentação, nada foi enviado' : 'enviando…'}` : m.por ? `Loja · ${m.por}` : 'Loja') : (cliente ? nomeConv(cliente).split(' ')[0] : m.nome || 'Cliente'), ' · ', new Date(m.em).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })),
           m.tipo !== 'texto' ? h('div', { class: 'cv-tipo' }, TIPO[m.tipo] || m.tipo) : null,
           MIDIA[m.tipo] ? caixaMidia(loja, chave, m) : null,
-          m.texto ? h('div', { class: 'cv-txt' }, ...(marcas.size && recentes.has(m) ? marcarProdutos(m.texto, marcas) : [m.texto])) : null));
+          m.texto ? h('div', { class: 'cv-txt' }, ...comNegrito(m.texto, (t) => (marcas.size && recentes.has(m) ? marcarProdutos(t, marcas) : [t]))) : null));
       }
       const lista = h('div', { class: 'cv-msgs', 'data-chave': chave, 'data-n': String(msgs.length) }, ...(bolhas.length ? bolhas : [TS.empty('Sem mensagens guardadas nesta conversa.')]));
       const novas = antes && !antes.noFim ? msgs.length - antes.n : 0;
@@ -664,6 +708,10 @@
       return estoque && estoque.loja === loja ? estoque : null;
     }
     /** o texto da mensagem com as palavras que acharam produto marcadas */
+    /** o *negrito* do WhatsApp na bolha (EST-CONV-10): o trecho entre asteriscos vira <b>; `dentro` trata cada pedaço */
+    function comNegrito(texto, dentro) {
+      return String(texto).split(/\*([^*\n]+)\*/).flatMap((p, i) => (!p ? [] : i % 2 ? [h('b', null, ...dentro(p))] : dentro(p)));
+    }
     function marcarProdutos(texto, marcas) {
       return String(texto).split(/([A-Za-zÀ-ÿ0-9]+)/).map((p) => (p && marcas.has(TS.achaProd.norm(p)) ? h('mark', { class: 'cv-est-m', title: 'Produto da loja: veja o estoque logo abaixo' }, p) : p));
     }
@@ -711,7 +759,7 @@
         if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }
         const p = (bp ? bp.comPreco() : comPreco()) ? precoResp(it, bp ? bp.tams() : tamsGuardados()) : '';
         const fic = bf ? bf.partes() : [];
-        const txt = [`Temos sim! ${nomeBonito(it.desc)}${p ? `: ${p}` : ''}.`, ...fic, 'Quer que eu separe? 😊'].join(fic.length ? '\n' : ' ');
+        const txt = [`Temos sim! ${negrito(nomeBonito(it.desc))}${p ? `: ${p}` : ''}.`, ...fic, 'Quer que eu separe? 😊'].join(fic.length ? '\n' : ' ');
         ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
         if (fic.length) ta.rows = Math.min(8, fic.length + 3);
         st.rascunho[chave] = ta.value;
@@ -798,7 +846,7 @@
           const fala = (p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para ${PARA[p.palavra] || p.rot.toLowerCase()}`);
           const cab = `Temos sim! ${(a.partes || [a]).map(fala).join(', ').replace(/^./, (c) => c.toUpperCase())}:`;
           const preco = bp.comPreco(), tams = bp.tams();
-          const txt = [cab, ...esc.flatMap((x) => { const p = preco ? precoResp(x, tams) : ''; return [`• ${nomeIt(x)}${p ? ` — ${p}` : ''}`, ...(bf ? bf.partes(x).map((l) => `   ${l}`) : [])]; }), 'Qual prefere? Posso separar 😊'].join('\n');
+          const txt = [cab, ...esc.flatMap((x) => { const p = preco ? precoResp(x, tams) : ''; return [`• ${negrito(nomeIt(x))}${p ? ` — ${p}` : ''}`, ...(bf ? bf.partes(x).map((l) => `   ${l}`) : [])]; }), 'Qual prefere? Posso separar 😊'].join('\n');
           ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
           st.rascunho[chave] = ta.value;
           ta.rows = Math.min(10, ta.value.split('\n').length + 1);
