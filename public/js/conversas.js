@@ -495,6 +495,7 @@
         cliente.chaFavorito ? h('span', { class: 'chip' }, '🍵 ', cliente.chaFavorito) : null,
         cliente.ultima != null ? h('span', { class: 'chip' }, 'última compra ', fmt.date(TS.dayToIso(cliente.ultima))) : null,
         fx ? h('span', { class: 'chip' }, `★ ${fmt.int(fx.saldo || 0)} pts`) : null,
+        TS.premios ? h('button', { type: 'button', class: 'chip cv-premios', title: 'Prêmios da fidelidade: escolha o que oferecer com os pontos do cliente e a lista vai para a caixa de resposta (nada sai sozinho).', onclick: () => resgatar(chave, fx ? fx.saldo || 0 : 0) }, '🎁 O que dá para resgatar') : null,
         cliente.vendedoraPref ? h('span', { class: 'chip' }, 'atende: ', cliente.vendedoraPref) : null,
         chipAdiada,
         naoQuerDe(cliente) ? h('span', { class: 'badge erro cv-naoquer', title: 'Pediu para não receber mensagens: o painel e o robô não enviam para este cliente e ele saiu das listas de campanha. Para desfazer: "Ver cliente" → "Voltou a aceitar".' }, '🚫 não quer mensagens') : null,
@@ -599,6 +600,18 @@
         return;
       }
       lista.scrollTop = lista.scrollHeight; // abre na mensagem mais nova
+    }
+
+    // ---------- prêmios da fidelidade (PREMIO-04): escolhe na janela e escreve na caixa de resposta; nada sai sozinho ----------
+    async function resgatar(chave, saldo) {
+      const txt = await TS.premios.escolherParaResposta(loja, saldo);
+      if (!txt || st.aberta !== chave) return;
+      const ta = colConv.querySelector('.cv-resp-txt');
+      if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }
+      ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
+      st.rascunho[chave] = ta.value;
+      ta.rows = Math.min(10, ta.value.split('\n').length + 1);
+      ta.focus();
     }
 
     // ---------- estoque dos produtos citados na conversa (EST-CONV-01, pedido do dono, 14/12/2026) ----------

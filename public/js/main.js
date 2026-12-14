@@ -566,7 +566,7 @@
    * Menu por assunto: Vendas · Clientes · Equipe · Estoque e Margem · ⚙. Cada grupo mostra só as telas que a pessoa pode ver;
    * grupo com uma tela só vira uma aba com o nome da tela; com mais de uma, a tela tem um submenu no topo.
    */
-  const ROTULO = { inicio: 'Início', resumo: 'Resumo', comparativos: 'Comparativos', promocao: 'Promoção', cupons: 'Cupons', conferencia: 'Conferência', nfsaida: 'Notas fiscais', creditos: 'Notas fiscais', orcamento: 'Orçamento', checklist: 'Checklist', hoje: 'Hoje', clilista: 'Lista de clientes', clientes: 'Indicadores', campanhas: 'Campanhas', conversas: 'Conversas', espera: 'Lista de espera',
+  const ROTULO = { inicio: 'Início', resumo: 'Resumo', comparativos: 'Comparativos', promocao: 'Promoção', cupons: 'Cupons', conferencia: 'Conferência', nfsaida: 'Notas fiscais', creditos: 'Notas fiscais', orcamento: 'Orçamento', checklist: 'Checklist', hoje: 'Hoje', clilista: 'Lista de clientes', clientes: 'Indicadores', campanhas: 'Campanhas', conversas: 'Conversas', espera: 'Lista de espera', premios: 'Prêmios',
     comissionamento: 'Comissionamento', minha: 'Minha comissão', mapa: 'Movimento e escala', rentab: 'Rentabilidade', precos: 'Preços', site: 'Site', estoque: 'Estoque', pedido: 'Pedido', notas: 'Notas fiscais', inventario: 'Inventário', sugestoes: '⭐ Sugestões', catalogo: 'Compartilhar catálogo', validade: 'Validade', dre: 'Resultado' };
   TS.GRUPOS = [];
   function montarMenu(grupoEst, temConfig) {
@@ -574,7 +574,7 @@
     const G = [
       ['Início', ['inicio']],
       ['Vendas', ['resumo', 'comparativos', 'promocao', 'cupons', 'conferencia', 'orcamento']],
-      ['Clientes', ['hoje', 'clilista', 'clientes', 'campanhas', 'conversas', 'espera']],
+      ['Clientes', ['hoje', 'clilista', 'clientes', 'campanhas', 'conversas', 'espera', 'premios']],
       ['Equipe', ['comissionamento', 'minha', 'mapa', 'checklist']],
       ['Produtos', grupoEst.filter((p) => ['rentab', 'precos', 'site'].includes(p))],
       ['Estoque', grupoEst.filter((p) => ['estoque', 'validade', 'pedido', 'notas', 'inventario', 'sugestoes', 'catalogo'].includes(p))],
@@ -742,7 +742,7 @@
   /** abas conforme o perfil */
   function configurarAbas(eu) {
     if (!eu.perfil) {
-      if (!PAGES.includes('campanhas')) PAGES.splice(PAGES.indexOf('clientes'), 1, 'hoje', 'clilista', 'clientes', 'campanhas', 'conversas', 'espera');
+      if (!PAGES.includes('campanhas')) PAGES.splice(PAGES.indexOf('clientes'), 1, 'hoje', 'clilista', 'clientes', 'campanhas', 'conversas', 'espera', 'premios');
       PAGES = PAGES.filter((p) => p !== 'minha');
       if (!PAGES.includes('checklist')) PAGES.push('checklist');
       montarMenu([], false);
@@ -771,6 +771,10 @@
       else if (PAGES.includes('espera')) PAGES.splice(PAGES.indexOf('espera'), 0, 'conversas');
       else PAGES.push('conversas');
     }
+    // Prêmios da fidelidade (PREMIO-01): todos os perfis, no fim do grupo Clientes (só o admin muda a lista)
+    PAGES = PAGES.filter((p) => p !== 'premios');
+    const iPr = Math.max(PAGES.indexOf('espera'), PAGES.indexOf('conversas'), PAGES.indexOf('campanhas'));
+    if (iPr >= 0) PAGES.splice(iPr + 1, 0, 'premios'); else PAGES.push('premios');
     // Estoque e Margem: admin e franqueado veem tudo; gerente só as telas liberadas em Configurações → Usuários
     // Produtos (Rentabilidade, Preços, Site), Estoque (Estoque, Pedido, Notas fiscais) e Resultado
     const EST = ['rentab', 'precos', 'site', 'estoque', 'validade', 'pedido', 'notas', 'inventario', 'catalogo', 'dre'];

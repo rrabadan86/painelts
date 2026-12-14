@@ -1,0 +1,89 @@
+// Clientes → Prêmios da fidelidade na apresentação (PREMIO-01…04): a lista da rede com o estoque da loja, filtros pelos
+// pontos do cliente, tipo, funcionalidade e ingrediente; o admin importa a planilha do sistema e muda pontos (na
+// apresentação nada é gravado); na conversa, "🎁 O que dá para resgatar" escreve a lista na caixa de resposta.
+const { test, expect } = require('./_base');
+const ExcelJS = require('exceljs');
+
+async function abrir(page) {
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.cli && TS.cli.lista);
+  await page.evaluate(() => { location.hash = '#premios'; });
+  await expect(page.locator('.page-title')).toHaveText(/Prêmios da fidelidade/);
+  await expect(page.locator('.pr-filtros')).toBeVisible();
+}
+
+test('PREMIO-02: lista com pontos e estoque; "Pontos do cliente" mostra só o que dá para resgatar', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await abrir(page);
+  await expect(page.locator('.submenu a.on')).toHaveText('Prêmios');
+  const total = await page.evaluate(async () => (await TS.premios.carregar(TS.state.loja)).itens.length);
+  expect(total).toBeGreaterThan(10);
+  await expect(page.locator('.card-h h3, .card h3').filter({ hasText: /prêmios$/ }).first()).toHaveText(`${total} prêmios`);
+  // com 10 pontos, só os que custam até 10
+  await page.locator('.pr-filtros .pr-pts').fill('10');
+  await expect(page.locator('.card h3').filter({ hasText: /^Com 10 pontos/ })).toBeVisible();
+  const ate10 = await page.evaluate(async () => (await TS.premios.carregar(TS.state.loja)).itens.filter((x) => x.pontos <= 10).length);
+  await expect(page.locator('.card h3').filter({ hasText: /^Com 10 pontos/ })).toContainText(`${ate10} prêmios`);
+  // tipo e funcionalidade
+  await page.locator('.pr-filtros .seg').getByText('Chás', { exact: true }).click();
+  const sel = page.locator('.pr-filtros select');
+  const opc = await sel.locator('option').nth(1).textContent();
+  await sel.selectOption(opc);
+  const esperado = await page.evaluate(async (f) => TS.premios.filtrar((await TS.premios.carregar(TS.state.loja)).itens, { pontos: 10, tipo: 'cha', func: f }).length, opc);
+  await expect(page.locator('.card h3').filter({ hasText: /^Com 10 pontos/ })).toContainText(`${esperado} prêm`);
+  expect(erros).toEqual([]);
+});
+
+test('PREMIO-03: admin importa a planilha do sistema (mostra o que entra, muda e sai) e muda os pontos na linha', async ({ page }, info) => {
+  test.skip(info.project.name.endsWith('celular'), 'o mesmo fluxo; basta no computador');
+  await abrir(page);
+  const itens = await page.evaluate(async () => (await TS.premios.carregar(TS.state.loja)).itens);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Prêmios');
+  ws.addRow(['Relação de prêmios']);
+  ws.addRow(['Nome', 'SKU', 'Pontos', 'Resgate?']);
+  // o primeiro com outros pontos, o segundo fora da planilha (sai), um novo
+  ws.addRow([itens[0].desc, itens[0].cod, itens[0].pontos + 5, 'Sim']);
+  for (const x of itens.slice(2)) ws.addRow([x.desc, x.cod, x.pontos, 'Sim']);
+  ws.addRow(['Prêmio Novo de Teste - Fidelidade', '999991', 30, 'Sim']);
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+  await page.locator('input[type=file][aria-label="Planilha de prêmios"]').setInputFiles({ name: 'premios.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: buf });
+  const jan = page.locator('[role=dialog]', { hasText: 'Importar a planilha?' });
+  await expect(jan).toContainText('Entram (1)');
+  await expect(jan).toContainText('Mudam de pontos (1)');
+  await expect(jan).toContainText('Saem (1)');
+  await jan.getByRole('button', { name: 'Salvar a lista' }).click();
+  await expect(page.locator('.t')).toContainText('Prêmio Novo de Teste');
+  await expect(page.locator('.t')).not.toContainText(itens[1].nomeCurto);
+  // pontos na linha (aplica ao sair do campo)
+  const campo = page.getByRole('spinbutton', { name: 'Pontos de Prêmio Novo de Teste' });
+  await campo.fill('31');
+  await campo.press('Tab');
+  await expect(page.getByRole('spinbutton', { name: 'Pontos de Prêmio Novo de Teste' })).toHaveValue('31');
+});
+
+test('PREMIO-04: na conversa, "🎁 O que dá para resgatar" escreve os prêmios escolhidos na caixa (nada sai sozinho)', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.cli && TS.cli.lista);
+  await page.evaluate(() => { location.hash = '#conversas'; });
+  const lista = page.locator('.cv-col-lista');
+  await expect(lista).toContainText('Contato sem cadastro');
+  await lista.locator('.cv-item').nth(1).click();
+  const bt = page.locator('.cv-ficha').getByRole('button', { name: '🎁 O que dá para resgatar' });
+  await bt.click();
+  const jan = page.locator('.pr-janela');
+  await expect(jan).toBeVisible();
+  await jan.locator('.pr-pts').fill('99');
+  const primeiro = jan.locator('.pr-it:not(.pr-acabou)').first();
+  const nome = (await primeiro.locator('.pr-it-n b').textContent()).trim();
+  await primeiro.locator('input[type=checkbox]').check();
+  await jan.getByRole('button', { name: 'Escrever na resposta' }).click();
+  await expect(jan).toHaveCount(0);
+  const v = await page.locator('.cv-resp-txt').inputValue();
+  expect(v).toMatch(/^Com os seus 99 pontos você pode resgatar:\n• /);
+  expect(v).toContain(`• ${nome} — `);
+  expect(erros).toEqual([]);
+});

@@ -3,7 +3,7 @@
 // e (LARG-01) tabela, grade ou cartão que rola para o lado dentro da tela
 const { test, expect } = require('./_base');
 
-const TELAS = ['inicio', 'resumo', 'comparativos', 'promocao', 'cupons', 'conferencia', 'hoje', 'clilista', 'clientes', 'campanhas', 'espera', 'comissionamento', 'mapa',
+const TELAS = ['inicio', 'resumo', 'comparativos', 'promocao', 'cupons', 'conferencia', 'hoje', 'clilista', 'clientes', 'campanhas', 'espera', 'premios', 'comissionamento', 'mapa',
   'rentab', 'precos', 'site', 'estoque', 'validade', 'pedido', 'notas', 'nfsaida', 'creditos', 'orcamento', 'checklist', 'inventario', 'catalogo', 'dre', 'config'];
 
 /** carrega a apresentação uma vez por página do navegador */

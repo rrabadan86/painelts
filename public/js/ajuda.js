@@ -154,6 +154,17 @@
       ['Posso avisar quem já recebeu outra mensagem?', 'Sim: o aviso de chegada foi pedido pelo cliente. Só "não quer mensagens" trava.'],
       ['O que faz "⭐ Pedir no próximo pedido"?', 'Vem marcado: o cliente quer comprar, então o produto entra em Estoque → ⭐ Sugestões para quem faz o pedido (se já tiver estrela, o cliente se junta a ela). Desmarque quando ele só quer saber quando chega. Cancelar o pedido tira a estrela, se ninguém mais estiver esperando.'],
     ]],
+    ['premios', 'Clientes', 'Prêmios da fidelidade', 'O que o cliente pode resgatar com os pontos e quantos pontos custa cada prêmio.', 'Toda a equipe (só o administrador muda a lista)', [
+      ['Pontos', 'Quantos pontos da fidelidade o prêmio custa, como no sistema da franquia.'],
+      ['Pontos do cliente', 'Mostra só os prêmios que o cliente consegue levar: pontos do prêmio ≤ pontos digitados.'],
+      ['Na loja', 'Tem, pouco ou acabou: saldo livre do AppNext menos o reservado. No chá a granel, tem quando o saldo dá pelo menos um pacote do prêmio (50 g).'],
+      ['Com estoque nesta loja', 'Dos prêmios ligados, quantos não estão "acabou".'],
+      ['Menor resgate', 'O prêmio que custa menos pontos da lista.'],
+    ], [
+      ['Quem muda a lista?', 'Só o administrador, quando o sistema da franquia muda: "Importar planilha do sistema" (o relatório de prêmios em .xlsx) mostra o que entra, sai e muda antes de salvar; também dá para mudar os pontos na linha, ligar/desligar ou tirar um prêmio. A lista é a mesma para todas as lojas.'],
+      ['Como ofereço os prêmios na conversa do WhatsApp?', 'Na conversa, toque em "🎁 O que dá para resgatar": vem com os pontos do cliente, dá para filtrar por chá, funcionalidade ou ingrediente; marque os prêmios e "Escrever na resposta" põe a lista na caixa. Confira e envie: nada sai sozinho.'],
+      ['Por que o prêmio do chá aparece como 50G?', 'No sistema da franquia o prêmio do chá é o pacote de 50 g (o código do chá mais 1). O painel olha o estoque do chá a granel e confere se dá um pacote.'],
+    ]],
     ['comissionamento', 'Equipe', 'Comissionamento', 'Metas, comissões, premiações e royalties do mês.', 'Admin, franqueado e gerente com a tela', [
       ['Vendas da meta', 'Chás e acessórios do mês, sem o Espaço Gourmet, com a barra até a meta e a marca de onde deveria estar hoje.'],
       ['Projeção do mês', 'Onde as vendas da meta fecham no ritmo de agora.'],
