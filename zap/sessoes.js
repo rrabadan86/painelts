@@ -523,7 +523,8 @@ function criarSessoes(opcoes = {}) {
       // ZAP-TRAVA-01: responde, mas o aviso de mensagem nova parou de chegar? religa e traz o que faltou
       if (await avisoParou(s, cli)) continue;
       // ZAP-MEM-02: devolve ao sistema a memória juntada (soltar cache + coleta de lixo); falha não religa nada
-      if (ok && typeof cli.aliviar === 'function') { try { await comLimite(cli.aliviar(), 20000); } catch (_) { /* segue */ } }
+      // (a conferência é a cada 3 min; soltar a memória continua de 15 em 15)
+      if (ok && typeof cli.aliviar === 'function' && agora() - (s.aliviouEm || 0) >= 15 * 60 * 1000) { s.aliviouEm = agora(); try { await comLimite(cli.aliviar(), 20000); } catch (_) { /* segue */ } }
     }
   }
 

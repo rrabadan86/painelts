@@ -129,8 +129,11 @@ async function buscar(id, zap, agora = Date.now()) {
     if (Number(r.ultimo) < (est.desde || 0)) { est = { ...est, desde: 0 }; continue; }
     novas += aplicar(id, r.itens, agora);
     const ult = (r.itens || []).reduce((mx, x) => Math.max(mx, Number(x.seq) || 0), est.desde || 0);
-    est = { ...est, desde: r.mais ? ult : Math.max(ult, Number(r.ultimo) || 0), em: new Date(agora).toISOString() };
-    gravar(path.join(pasta(id), 'estado.json'), est);
+    const desde = r.mais ? ult : Math.max(ult, Number(r.ultimo) || 0);
+    buscouEm.set(id, new Date(agora).toISOString());
+    // CONV-RAPIDO-01: busca a cada poucos segundos; o arquivo só é gravado quando anda (ou de minuto em minuto, para o "Atualizado às")
+    const mudou = desde !== (est.desde || 0) || (r.itens || []).length;
+    if (mudou || !est.em || agora - Date.parse(est.em) >= 60e3) { est = { ...est, desde, em: new Date(agora).toISOString() }; gravar(path.join(pasta(id), 'estado.json'), est); }
     if (!r.mais) break;
   }
   limpar(id, agora);
@@ -288,14 +291,20 @@ function demoSilencio() {
 /** o WhatsApp da loja foi desconectado: as conversas guardadas saem junto (decisão do dono) */
 function apagar(id) { fs.rmSync(pasta(id), { recursive: true, force: true }); }
 
-// ---------- a tarefa: a cada 30 s, para as lojas com o WhatsApp conectado ----------
+// ---------- a tarefa: CONV-RAPIDO-01 — cada loja no tempo dela (cfg.atualizaSeg do robô, padrão 4 s), só com o WhatsApp conectado ----------
+const buscouEm = new Map(); // loja → quando buscou pela última vez (em memória: o arquivo só anda quando chega mensagem)
+/** quando a loja buscou no WhatsApp pela última vez (para o "Atualizado às") */
+function buscadoEm(id) { return buscouEm.get(id) || lerEstado(id).em || null; }
 let rodando = false;
+const tentou = new Map(); // loja → quando tentou buscar (ms)
 const avisado = new Map(); // loja → quando avisou no log (uma vez por hora: serviço antigo sem /conversas, fora do ar…)
 async function rodada(zap, lojas) {
   if (rodando) return;
   rodando = true;
   try {
-    for (const l of lojas()) {
+    for (const { id: l, seg } of lojas()) {
+      if (Date.now() - (tentou.get(l) || 0) < seg * 1000 - 500) continue;
+      tentou.set(l, Date.now()); // fora do ar também espera o tempo da loja, não tenta a cada volta
       try { await buscar(l, zap); avisado.delete(l); } catch (e) {
         if (Date.now() - (avisado.get(l) || 0) < 3600e3) continue;
         avisado.set(l, Date.now());
@@ -309,8 +318,8 @@ function iniciar() {
   const zap = require('./zap');
   if (!zap.ativo()) return null;
   const ZF = require('./zapfila');
-  const lojas = () => (C.get().lojas || []).map((l) => l.id).filter((id) => ZF.temEstado(id) && ZF.lerEstado(id).sessao);
-  const t = setInterval(() => rodada(zap, lojas), 30e3);
+  const lojas = () => (C.get().lojas || []).filter((l) => ZF.temEstado(l.id) && ZF.lerEstado(l.id).sessao).map((l) => ({ id: l.id, seg: ZF.cfgDe(l).atualizaSeg }));
+  const t = setInterval(() => rodada(zap, lojas), 2000);
   t.unref();
   return t;
 }
@@ -331,4 +340,4 @@ function travouDe(t, agora = Date.now()) {
 /** vira aviso no Início: religado sozinho (não a pedido) e trouxe mensagens que faltavam, ou não conseguiu trazer */
 const travouAvisa = (t) => !!(t && t.motivo !== 'pedido' && (t.estado === 'erro' || t.mensagens > 0));
 
-module.exports = { travouDe, travouAvisa, naoPedeResposta, ultimaConversa, marcarResposta, numeroDaConversa, TIPOS_MIDIA, midiaDe, responderMidia, nomeArquivo, demoImagem, demoSilencio, MESES, semRespostaDe, aplicar, limpar, buscar, lista, mensagens, marcarLida, marcarRobo, apagar, lerEstado, iniciar, RE_CHAVE };
+module.exports = { travouDe, travouAvisa, naoPedeResposta, ultimaConversa, marcarResposta, numeroDaConversa, TIPOS_MIDIA, midiaDe, responderMidia, nomeArquivo, demoImagem, demoSilencio, MESES, semRespostaDe, aplicar, limpar, buscar, lista, mensagens, marcarLida, marcarRobo, apagar, lerEstado, buscadoEm, iniciar, RE_CHAVE };

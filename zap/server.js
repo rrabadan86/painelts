@@ -119,8 +119,9 @@ if (require.main === module) {
     const voltaram = sessoes.retomar();           // só quem já estava conectado; ninguém novo é ligado sozinho
     if (!voltaram.length) log('nenhuma loja com sessão salva: aguardando o painel pedir para conectar');
   });
-  const vigia = setInterval(() => { sessoes.vigiar().catch(() => {}); }, 15 * 60 * 1000);
-  vigia.unref();
+  // CONV-RAPIDO-01 (pedido do dono, 14/12/2026): confere a conexão a cada 3 min (ZAP_VIGIA_MIN; 0 desliga), antes 15 min
+  const vigiaMin = process.env.ZAP_VIGIA_MIN == null || process.env.ZAP_VIGIA_MIN === '' ? 3 : Number(process.env.ZAP_VIGIA_MIN);
+  if (vigiaMin > 0) { const vigia = setInterval(() => { sessoes.vigiar().catch(() => {}); }, Math.max(1, vigiaMin) * 60 * 1000); vigia.unref(); }
 
   let saindo = false;
   const sair = async (sinal) => {

@@ -99,3 +99,19 @@ test('CONV-SEMRESP-02: agradecimento, confirmação curta, emoji, figurinha e "p
   assert.strictEqual(CONV.semRespostaDe([{ deMim: true }, c('Tem chá verde?'), c('obrigada')]), 1, 'a pergunta continua contando');
   assert.strictEqual(CONV.semRespostaDe([{ deMim: true }, c('Sair')]), 0, '"parar" já vira não quer mensagens');
 });
+
+test('CONV-RAPIDO-01: busca a cada poucos segundos sem gravar à toa — o arquivo só anda com mensagem nova (ou de minuto em minuto); o "Atualizado às" acompanha', async () => {
+  const arq = path.join(tmp, 'l2', 'conversas', 'estado.json');
+  const T = Date.parse('2026-12-14T15:00:00Z');
+  const vazio = { conversas: async () => ({ ultimo: 0, itens: [], mais: false }) };
+  await CONV.buscar('l2', vazio, T);
+  const em1 = CONV.lerEstado('l2').em;
+  await CONV.buscar('l2', vazio, T + 4000);
+  assert.strictEqual(CONV.lerEstado('l2').em, em1, 'sem novidade em 4 s: não grava');
+  assert.strictEqual(CONV.buscadoEm('l2'), new Date(T + 4000).toISOString(), 'a tela vê a hora da última busca');
+  await CONV.buscar('l2', { conversas: async () => ({ ultimo: 1, itens: [{ ...m('r1', { chat: '5562977776666' }), seq: 1 }], mais: false }) }, T + 8000);
+  assert.strictEqual(CONV.lerEstado('l2').desde, 1, 'mensagem nova: grava na hora');
+  await CONV.buscar('l2', vazio, T + 70000);
+  assert.strictEqual(CONV.lerEstado('l2').em, new Date(T + 70000).toISOString(), 'passou um minuto: grava');
+  assert.ok(fs.existsSync(arq));
+});

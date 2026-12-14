@@ -25,7 +25,7 @@ const VIG = require('../public/js/vigencia'); // regras de horário com data de 
 // horario: 'loja' (padrão, decisão do dono) = envia no horário de funcionamento da loja, dia a dia; 'proprio' = das/as/dias abaixo
 // esperaConversa (decisão do dono, 23/11/2026): dias sem mensagem do robô para quem está conversando com a loja (0 desliga)
 // bloco (decisão do dono, 24/11/2026; ZAP-RODIZIO): quantas mensagens seguidas de cada campanha antes de passar a vez à próxima
-const PADRAO = { horario: 'loja', min: 900, max: 1200, das: '09:00', as: '18:30', dias: [1, 2, 3, 4, 5, 6], teto: 30, falhas: 3, esperaConversa: 3, bloco: 5 };
+const PADRAO = { horario: 'loja', min: 900, max: 1200, das: '09:00', as: '18:30', dias: [1, 2, 3, 4, 5, 6], teto: 30, falhas: 3, esperaConversa: 3, bloco: 5, atualizaSeg: 4 };
 const ORIGEM_RESPOSTA = 'respondeu parar pelo WhatsApp'; // fica no contato e na fila: a loja vê de onde veio e pode desfazer
 const PREPARO_DIAS = 3; // os valores dos campos ({pontos}, {dias}…) envelhecem: depois disso a lista precisa ser conferida de novo
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -86,7 +86,10 @@ function validarCfg(b) {
   if (!(Number.isInteger(esperaConversa) && esperaConversa >= 0 && esperaConversa <= 30)) return { erro: 'Em conversa com a loja: de 0 a 30 dias (0 desliga).' };
   const bloco = b.bloco == null || b.bloco === '' ? PADRAO.bloco : int(b.bloco);
   if (!(Number.isInteger(bloco) && bloco >= 1 && bloco <= 50)) return { erro: 'Rodízio entre campanhas: de 1 a 50 mensagens seguidas de cada campanha.' };
-  return { ok: { horario, min, max, das, as, dias, teto, falhas, esperaConversa, bloco } };
+  // CONV-RAPIDO-01 (pedido do dono, 14/12/2026): de quantos em quantos segundos as Conversas se atualizam (busca no WhatsApp e tela)
+  const atualizaSeg = b.atualizaSeg == null || b.atualizaSeg === '' ? PADRAO.atualizaSeg : int(b.atualizaSeg);
+  if (!(Number.isInteger(atualizaSeg) && atualizaSeg >= 3 && atualizaSeg <= 60)) return { erro: 'Atualizar as Conversas: de 3 a 60 segundos.' };
+  return { ok: { horario, min, max, das, as, dias, teto, falhas, esperaConversa, bloco, atualizaSeg } };
 }
 
 // ---------- arquivos ----------
