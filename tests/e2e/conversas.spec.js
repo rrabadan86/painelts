@@ -310,3 +310,20 @@ test('CONV-RESP-05: responder pela conversa — escreve, envia e a resposta apar
   await expect(conv.locator('.cv-resp textarea')).toHaveValue('');
   expect(erros).toEqual([]);
 });
+
+test('ZAP-TRAVA-01: WhatsApp que parou de receber — aviso com o buraco e o botão "Religar o WhatsApp" (na apresentação só avisa)', async ({ page }) => {
+  await page.route(/\/api\/demo\/conversas\?/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    j.travou = { em: j.buscadoEm, desde: '2026-12-13T23:04:00.000Z', voltouEm: '2026-12-14T12:01:00.000Z', motivo: 'aviso', estado: 'ok', mensagens: 42 };
+    await route.fulfill({ response: r, json: j });
+  });
+  await abrirTela(page);
+  const aviso = page.locator('[data-cv-travou]');
+  await expect(aviso).toContainText('parou de receber mensagens e foi religado');
+  await expect(aviso).toContainText('as 42 mensagens entre 13/12 20:04 e 14/12 09:01 foram trazidas');
+  const bt = page.getByRole('button', { name: '⟳ Religar o WhatsApp' });
+  await bt.scrollIntoViewIfNeeded();
+  await expect(bt).toBeEnabled();
+  await bt.click();
+  await expect(page.locator('body')).toContainText('Na apresentação nada é salvo');
+});

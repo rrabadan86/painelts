@@ -479,5 +479,15 @@
     const ir = { link: '#campanhas', ir: 'ver o robô ›' };
     if (s.pausa && s.pausa.auto) lista.push({ nivel: 'erro', titulo: 'Robô do WhatsApp pausou sozinho', texto: `${s.pausa.motivo ? s.pausa.motivo[0].toUpperCase() + s.pausa.motivo.slice(1) : 'Falhas seguidas ao enviar'}. Nada mais é enviado até alguém conferir o WhatsApp da loja e ligar de novo.`, ...ir });
     else if (s.caiu) lista.push({ nivel: 'erro', titulo: 'Robô do WhatsApp: a conexão com o WhatsApp da loja caiu', texto: 'As campanhas do robô estão paradas. Conecte de novo em Configurações → loja → Mensagens.', ...ir });
+    // ZAP-TRAVA-01: o WhatsApp parou de receber mensagens e o robô religou sozinho
+    if (s.travou) lista.push({ nivel: s.travou.estado === 'erro' ? 'erro' : 'warn', id: 'zap-travou', ...TS.zapTravouTxt(s.travou), link: '#conversas', ir: 'ver as conversas ›' });
+  };
+  /** o texto do "parou de receber" (Início e Conversas), com o buraco em data e hora de Brasília */
+  TS.zapTravouTxt = function (t) {
+    const q = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '') : '?');
+    const buraco = t.desde ? `entre ${q(t.desde)} e ${q(t.voltouEm || t.em)}` : `até ${q(t.voltouEm || t.em)}`;
+    if (t.estado === 'erro') return { titulo: 'WhatsApp da loja: parou de receber mensagens', texto: `O robô religou o WhatsApp, mas não conseguiu trazer as mensagens de ${buraco.replace(/^entre /, '')}. Em Clientes → Conversas, use "Reimportar histórico".` };
+    const n = t.mensagens || 0;
+    return { titulo: 'WhatsApp da loja: parou de receber mensagens e foi religado', texto: `${t.motivo === 'pedido' ? 'Religado a pedido' : 'O robô religou sozinho'}: ${n ? `${n === 1 ? 'a mensagem' : `as ${n} mensagens`} ${buraco} ${n === 1 ? 'foi trazida' : 'foram trazidas'} para as Conversas` : `nenhuma mensagem faltava ${buraco}`}.` };
   };
 })();

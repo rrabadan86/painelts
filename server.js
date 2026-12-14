@@ -1099,7 +1099,7 @@ app.get('/api/demo/conversas', (req, res) => {
     return { chave, nome: chave === DEMO_SEMCAD ? 'Contato sem cadastro' : '', n: msgs.length, ult: { em: u.em, texto: u.texto, deMim: u.deMim, tipo: u.tipo, robo: u.robo || null },
       semResposta: CONV.semRespostaDe(msgs) };
   });
-  res.json({ conversas, buscadoEm: new Date(ag - 60e3).toISOString(), servico: true, conectado: true, conexao: 'conectado', historico: null, meses: 12, demo: true });
+  res.json({ conversas, buscadoEm: new Date(ag - 60e3).toISOString(), servico: true, conectado: true, conexao: 'conectado', historico: null, travou: null, meses: 12, demo: true });
 });
 app.get('/api/demo/conversas/mensagens', (req, res) => {
   const chave = String(req.query.chave || '');
@@ -1111,6 +1111,7 @@ app.get('/api/demo/conversas/mensagens', (req, res) => {
   res.json({ mensagens: msgs, adiada });
 });
 app.post('/api/demo/conversas/lida', (req, res) => res.json({ ok: true }));
+app.post('/api/demo/conversas/religar', (req, res) => res.json({ ok: true, demo: true })); // ZAP-TRAVA-01: só simula
 app.post('/api/demo/conversas/responder', express.json({ limit: '8kb' }), (req, res) => {
   const texto = String((req.body && req.body.texto) || '').trim();
   if (!texto) return res.status(400).json({ erro: 'Escreva a mensagem.' });
@@ -1367,11 +1368,11 @@ app.get('/api/clientes/semwpp', (req, res) => {
 app.get('/api/conversas', async (req, res) => {
   const id = lojaConv(req, res); if (!id) return;
   const ZAPc = require('./src/zap'), ZFc = require('./src/zapfila');
-  let historico = null, conexao = null;
+  let historico = null, conexao = null, travou = null;
   if (ZAPc.ativo() && ZFc.temEstado(id) && ZFc.lerEstado(id).sessao) {
-    try { const st = await ZAPc.status(id); conexao = st.estado; historico = st.historico || null; } catch { conexao = 'sem_resposta'; }
+    try { const st = await ZAPc.status(id); conexao = st.estado; historico = st.historico || null; travou = CONV.travouDe(st.travou); } catch { conexao = 'sem_resposta'; }
   }
-  res.json({ conversas: CONV.lista(id), buscadoEm: CONV.lerEstado(id).em || null, servico: ZAPc.ativo(), conectado: conexao === 'conectado', conexao, historico, meses: CONV.MESES });
+  res.json({ conversas: CONV.lista(id), buscadoEm: CONV.lerEstado(id).em || null, servico: ZAPc.ativo(), conectado: conexao === 'conectado', conexao, historico, travou, meses: CONV.MESES });
 });
 app.get('/api/conversas/mensagens', (req, res) => {
   const id = lojaConv(req, res); if (!id) return;
@@ -1431,6 +1432,18 @@ app.post('/api/conversas/historico', express.json({ limit: '2kb' }), async (req,
   try {
     const r = await ZAPc.historico(id, dias);
     if (!r.ok) return res.status(400).json({ erro: r.erro || 'O WhatsApp desta loja não está conectado.' });
+    res.json({ ok: true });
+  } catch (e) { res.status(502).json({ erro: 'Não consegui falar com o robô do WhatsApp: ' + C.msgErro(e) }); }
+});
+// ZAP-TRAVA-01: "Religar o WhatsApp" — religa com a sessão salva (sem QR) e traz as mensagens que faltaram
+app.post('/api/conversas/religar', express.json({ limit: '2kb' }), async (req, res) => {
+  const id = lojaConv(req, res); if (!id) return;
+  const ZAPc = require('./src/zap');
+  if (!ZAPc.ativo()) return res.status(400).json({ erro: 'O robô do WhatsApp não está instalado neste servidor.' });
+  try {
+    const r = await ZAPc.religar(id);
+    if (!r.ok) return res.status(400).json({ erro: r.erro || 'O WhatsApp desta loja não está conectado.' });
+    C.auditar(req.user, 'Conversas: religou o WhatsApp da loja', id, { loja: id });
     res.json({ ok: true });
   } catch (e) { res.status(502).json({ erro: 'Não consegui falar com o robô do WhatsApp: ' + C.msgErro(e) }); }
 });

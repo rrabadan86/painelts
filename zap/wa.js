@@ -249,6 +249,24 @@ function fabricaReal(loja, { pasta }) {
   ev.vivo = async () => (await client.getState()) === 'CONNECTED';
 
   /**
+   * ZAP-TRAVA-01: as últimas mensagens que o WhatsApp tem nas conversas individuais (a última de cada uma das conversas
+   * mais recentes), para a conferência ver se o aviso de mensagem nova parou de chegar. → [{ id, em }] (mais nova primeiro)
+   */
+  ev.ultimasConversas = async (n = 3) => {
+    const chats = await comRepeticao(() => client.getChats());
+    const out = [];
+    for (const chat of [...chats].sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))) {
+      if (out.length >= n) break;
+      const jid = chat && chat.id && chat.id._serialized;
+      if (!jid || chat.isGroup || !individual(jid)) continue;
+      const m = chat.lastMessage;
+      if (!m || !m.id || !TIPO[m.type]) continue;               // aviso de segurança, chamada, apagada…: não conta
+      out.push({ id: m.id._serialized || String(m.id.id || ''), em: new Date((Number(m.timestamp) || 0) * 1000).toISOString() });
+    }
+    return out;
+  };
+
+  /**
    * Devolve ao sistema a memória que o WhatsApp Web foi juntando (chamado pela conferência de 15 em 15 min):
    * o mesmo aviso de "pouca memória" que o Chrome recebe do sistema — ele solta cache — e uma coleta de lixo.
    * Não mexe na sessão nem nas conversas; se falhar, nada acontece.
