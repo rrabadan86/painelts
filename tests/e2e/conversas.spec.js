@@ -472,3 +472,28 @@ test('EST-CONV-04: "com preço" desmarcado tira o preço da resposta pronta (fic
   await chip.click();
   await expect(est.locator('.cv-est-ass .cv-est-preco-cb')).not.toBeChecked();
 });
+
+test('EST-CONV-05: já respondida, a consulta vem recolhida numa linha; nome inteiro não traz o chip do ingrediente; "🔎 outro" acha ingrediente e efeito', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const t = Date.parse(j.mensagens[j.mensagens.length - 1].em);
+    j.mensagens.push({ id: 'rc1', deMim: false, em: new Date(t + 60e3).toISOString(), tipo: 'texto', texto: 'Tem Rooibus paradize ?' },
+      { id: 'rc2', deMim: true, em: new Date(t + 120e3).toISOString(), tipo: 'texto', texto: 'Sim' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  await expect(est.locator('.cv-est-resp')).toHaveText(/Rooibos Paradise · respondido/);
+  await expect(est.locator('.cv-est-det')).toBeHidden();
+  await est.getByRole('button', { name: 'abrir' }).click();
+  await expect(est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first()).toBeVisible();
+  await expect(est.locator('.cv-est-chip.assunto', { hasText: 'com rooibos' })).toHaveCount(0);
+  await est.getByRole('button', { name: '🔎 outro' }).click();
+  await est.locator('.cv-est-busca').fill('dormir');
+  await expect(est.locator('.cv-est-chip.assunto', { hasText: 'Sono' })).toBeVisible();
+  await expect(est.locator('.cv-est-ass')).toContainText('Chás para "Sono"');
+  expect(erros).toEqual([]);
+});

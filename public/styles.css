@@ -5085,6 +5085,7 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .cv-est { border: 1px solid var(--line); border-radius: var(--radius); background: #fff; padding: 8px 10px; margin-top: 10px; display: grid; gap: 6px; }
 .cv-est-l { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
 .cv-est-preco { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.cv-est-resp { font-size: 12.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv-est-fechar { margin-left: auto; border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; line-height: 1; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
 .cv-est-fechar:hover { background: var(--cream); color: var(--ink); }
 .cv-est-chip { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: var(--cream); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; max-width: 100%; }
