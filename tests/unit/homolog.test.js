@@ -60,6 +60,7 @@ test('HOMOLOG-01: e-mail, Telegram, notificação no aparelho, IA, GitHub e e-ma
     await assert.rejects(IA.mensagens('l1', {}), ehHomolog, 'IA');
     await assert.rejects(require('../../src/github').disparar({ repo: 'a/b', workflow: 'run.yml', ref: 'main' }), ehHomolog, 'GitHub');
     await assert.rejects(require('../../src/fixemail').verificar('l1', {}, async () => {}), ehHomolog, 'e-mail da FIXE');
+    await assert.rejects(require('../../src/site').baixarFoto('https://cdn.shopify.com/s/files/premio.jpg'), ehHomolog, 'foto do prêmio pelo WhatsApp (PREMIO-05)');
     const r = await require('../../src/push').avisar({ tipo: 'zap', loja: 'l1', chave: 'teste-homolog', titulo: 't', texto: 't' });
     assert.strictEqual(r.homolog, true, 'aviso no aparelho: não envia nem marca a chave');
   } finally { homolog(false); }

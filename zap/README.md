@@ -44,7 +44,7 @@ A primeira construção baixa o Chromium (demora alguns minutos e ocupa perto de
 | `GET /status/<loja>` | `{ estado, qr, codigo, numeroFim, desde, erro }` — `estado`: `desligado`, `iniciando`, `qr`, `codigo`, `conectado` ou `caiu`; `qr` é imagem (dataURL); `numeroFim` são os 4 últimos dígitos |
 | `POST /conectar/<loja>` `{ numero? }` | `{ ok: true }` — com número (DDI+DDD+número) pareia por código; sem, por QR. A situação vem pelo `/status` |
 | `POST /desconectar/<loja>` | `{ ok: true }` — sai do WhatsApp e apaga a sessão |
-| `POST /enviar/<loja>` `{ id, para, texto }` | `{ ok: true, idMsg }` ou `{ ok: false, motivo: 'sem_whatsapp' \| 'desconectado' \| 'falha', erro }` |
+| `POST /enviar/<loja>` `{ id, para, texto, imagem? }` — `imagem: { mimetype: 'image/jpeg' \| 'image/png' \| 'image/webp', base64 }` (até 3,5 MB; o texto vira a legenda, até 1.024 caracteres; PREMIO-05) | `{ ok: true, idMsg }` ou `{ ok: false, motivo: 'sem_whatsapp' \| 'desconectado' \| 'falha', erro }` |
 | `GET /optouts/<loja>?desde=<ISO>` | `{ itens: [{ de, em }] }` |
 | `GET /conversas/<loja>?desde=<n>` | `{ ultimo, itens: [{ seq, id, chat, deMim, em, tipo, texto, nome? }], mais }` — mensagens das conversas individuais depois do número `desde`, de 500 em 500 (Clientes → Conversas do painel). `chat` = telefone ou `lid:<n>`; `tipo`: texto, imagem, video, audio, documento, figurinha, local, contato (mídia só a marca) |
 | `POST /historico/<loja>` `{ dias }` | `{ ok: true }` — importa as conversas dos últimos `dias` (1 a 90); a situação vem em `status().historico` |

@@ -28,13 +28,13 @@ function fabricaDeMentira() {
       async pedirCodigo() { if (c.erroCodigo) throw c.erroCodigo; return 'ABCD1234'; },
       async temWhatsapp(n) { if (c.erroConferir) throw c.erroConferir; return c.semWhatsapp.has(n) ? null : n + '@c.us'; },
       async digitando(d) { c.digitou.push(d); },
-      async enviar(d, texto) {
+      async enviar(d, texto, imagem) {
         c.emEnvio++; c.maxJuntos = Math.max(c.maxJuntos, c.emEnvio);
         try {
           if (c.segurar) await c.segurar;
           await tique();
           if (c.erroEnviar) throw c.erroEnviar;
-          c.enviadas.push({ d, texto });
+          c.enviadas.push(imagem ? { d, texto, imagem } : { d, texto });
           return 'msg' + c.enviadas.length;
         } finally { c.emEnvio--; }
       },
@@ -773,4 +773,30 @@ test('ZAP-TRAVA-01: "sendIq called before startComms" ao enviar (ligação do Wh
   c2.erroConferir = new Error('Evaluation failed');
   await m.sessoes.enviar('loja1', { id: 'e2', para: NUM, texto: 'oi' });
   assert.strictEqual(m.sessoes.status('loja1').estado, 'conectado');
+});
+
+test('PREMIO-05: enviar com foto — a imagem vai com o texto de legenda; foto inválida, legenda longa ou corpo grande são recusados', async () => {
+  await comServidor(async ({ chamar, clientes, sessoes }) => {
+    await sessoes.conectar('loja1', {});
+    const c = clientes.loja1;
+    c.emit('pronto', { numero: '5562911112222' });
+    const base64 = Buffer.from('foto de mentira').toString('base64');
+    let r = await chamar('POST', '/enviar/loja1', { id: 'f1', para: NUM, texto: 'Mug Jumbo — 44 pontos', imagem: { mimetype: 'image/jpeg', base64 } });
+    assert.deepStrictEqual([r.status, r.json.ok], [200, true]);
+    assert.deepStrictEqual(c.enviadas.at(-1), { d: NUM + '@c.us', texto: 'Mug Jumbo — 44 pontos', imagem: { mimetype: 'image/jpeg', base64 } });
+    for (const imagem of [{ mimetype: 'image/gif', base64 }, { mimetype: 'image/png', base64: 'não é base64!' }, { mimetype: 'image/png' }, 'x']) {
+      assert.strictEqual((await chamar('POST', '/enviar/loja1', { id: 'f2', para: NUM, texto: 'x', imagem })).status, 400);
+    }
+    assert.strictEqual((await chamar('POST', '/enviar/loja1', { id: 'f3', para: NUM, texto: 'x'.repeat(2000), imagem: { mimetype: 'image/png', base64 } })).status, 400, 'legenda até 1.024');
+    // corpo grande só passa no /enviar (até 4 MB); acima disso, recusa
+    const grande = 'A'.repeat(3 * 1024 * 1024);
+    r = await chamar('POST', '/enviar/loja1', { id: 'f4', para: NUM, texto: 'ok', imagem: { mimetype: 'image/png', base64: grande } });
+    assert.strictEqual(r.json.ok, true);
+    // grande demais: o serviço corta a ligação (ou responde 400) e nada sai
+    const recusa = async (url, corpo) => { try { return (await chamar('POST', url, corpo)).status; } catch { return 'cortou'; } };
+    const n = c.enviadas.length;
+    assert.ok([400, 'cortou'].includes(await recusa('/enviar/loja1', { id: 'f5', para: NUM, texto: 'ok', imagem: { mimetype: 'image/png', base64: 'A'.repeat(5 * 1024 * 1024) } })));
+    assert.ok([400, 'cortou'].includes(await recusa('/conectar/loja2', { x: 'A'.repeat(100 * 1024) })), 'as outras rotas continuam com 64 KB');
+    assert.strictEqual(c.enviadas.length, n);
+  });
 });

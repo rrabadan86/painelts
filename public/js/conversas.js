@@ -24,8 +24,13 @@
   const tamTxt = (g) => (g === 1000 ? '1 kg' : `${g} g`);
   const tamsGuardados = () => { try { const a = JSON.parse(localStorage.getItem('ts-cv-est-tam') || 'null'); if (Array.isArray(a) && a.length) return new Set(a.map(Number)); } catch { /* padrão */ } return new Set([100]); };
   /** o preço que vai na resposta: granel → os tamanhos escolhidos que a tabela tem (nenhum: o de 100 g); envasado → a unidade */
+  // EST-CONV-09 (decisão do dono, 14/12/2026): pacote maior que o livre do chá a granel fica apagado e nunca vai na resposta
+  const gLivre = (x) => (x && x.un === 'kg' && Number.isFinite(x.qtd) ? Math.round(x.qtd * 1000) : Infinity);
+  const tamOk = (x, g) => g <= gLivre(x);
   const precoResp = (x, tams) => {
-    const t = (x.tamanhos || []).filter((p) => tams.has(p.g));
+    const ok = (x.tamanhos || []).filter((p) => tamOk(x, p.g));
+    let t = ok.filter((p) => tams.has(p.g));
+    if (!t.length && ok.length && (x.tamanhos || []).some((p) => tams.has(p.g))) t = [ok[ok.length - 1]]; // os escolhidos não têm estoque: o maior que tem
     if (t.length) return t.map((p) => `${tamTxt(p.g)} ${fmt.brl(p.valor)}`).join(' · ');
     return !x.preco ? '' : x.preco.por === '100g' ? `${fmt.brl(x.preco.valor)} os 100 g` : fmt.brl(x.preco.valor);
   };
@@ -51,11 +56,12 @@
     };
   };
   /** "com preço" + os tamanhos (com o valor de cada um quando é um chá só) → { el, comPreco(), tams() } */
-  const blocoPreco = (tamanhos, comValor) => {
+  const blocoPreco = (tamanhos, comValor, maxG = Infinity) => {
     const cb = h('input', { type: 'checkbox', checked: comPreco() || null, class: 'cv-est-preco-cb' });
     const tams = tamsGuardados();
     const linhaTam = tamanhos.length ? h('span', { class: 'cv-est-tams', hidden: !cb.checked || null }, h('small', { class: 'muted' }, 'tamanhos:'),
       ...tamanhos.map((p) => {
+        if (p.g > maxG) return h('button', { type: 'button', class: 'cv-est-tam sem', disabled: true, 'aria-disabled': 'true', title: `Sem estoque para este pacote: a loja tem ${maxG} g livres deste chá` }, tamTxt(p.g), h('small', null, 'sem estoque'));
         const b = h('button', { type: 'button', class: 'cv-est-tam' + (tams.has(p.g) ? ' on' : ''), 'aria-pressed': tams.has(p.g) ? 'true' : 'false', title: 'Toque para pôr ou tirar este tamanho da resposta' },
           tamTxt(p.g), comValor && p.valor ? h('small', null, fmt.brl(p.valor)) : null);
         b.addEventListener('click', () => {
@@ -495,7 +501,7 @@
         cliente.chaFavorito ? h('span', { class: 'chip' }, '🍵 ', cliente.chaFavorito) : null,
         cliente.ultima != null ? h('span', { class: 'chip' }, 'última compra ', fmt.date(TS.dayToIso(cliente.ultima))) : null,
         fx ? h('span', { class: 'chip' }, `★ ${fmt.int(fx.saldo || 0)} pts`) : null,
-        TS.premios ? h('button', { type: 'button', class: 'chip cv-premios', title: 'Prêmios da fidelidade: escolha o que oferecer com os pontos do cliente e a lista vai para a caixa de resposta (nada sai sozinho).', onclick: () => resgatar(chave, fx ? fx.saldo || 0 : 0) }, '🎁 O que dá para resgatar') : null,
+        TS.premios ? h('button', { type: 'button', class: 'chip cv-premios', title: 'Prêmios da fidelidade: escolha o que oferecer com os pontos do cliente e a lista vai para a caixa de resposta (nada sai sozinho).', onclick: () => resgatar(chave, fx ? fx.saldo || 0 : 0, cliente.cpf) }, '🎁 O que dá para resgatar') : null,
         cliente.vendedoraPref ? h('span', { class: 'chip' }, 'atende: ', cliente.vendedoraPref) : null,
         chipAdiada,
         naoQuerDe(cliente) ? h('span', { class: 'badge erro cv-naoquer', title: 'Pediu para não receber mensagens: o painel e o robô não enviam para este cliente e ele saiu das listas de campanha. Para desfazer: "Ver cliente" → "Voltou a aceitar".' }, '🚫 não quer mensagens') : null,
@@ -533,7 +539,7 @@
       let dia = '';
       const bolhas = [];
       // respostas enviadas agora pelo painel que o WhatsApp ainda não devolveu (na apresentação, ficam só na memória)
-      const pend = (st.enviadas[chave] || []).filter((p) => !msgs.some((m) => m.deMim && m.texto === p.texto && Date.parse(m.em) >= Date.parse(p.em) - 120e3));
+      const pend = (st.enviadas[chave] || []).filter((p) => !msgs.some((m) => m.deMim && (m.texto === p.texto || (p.legenda && m.texto === p.legenda)) && Date.parse(m.em) >= Date.parse(p.em) - 120e3));
       st.enviadas[chave] = pend;
       for (const m of [...msgs, ...pend]) {
         const d = new Date(m.em).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
@@ -603,15 +609,48 @@
     }
 
     // ---------- prêmios da fidelidade (PREMIO-04): escolhe na janela e escreve na caixa de resposta; nada sai sozinho ----------
-    async function resgatar(chave, saldo) {
-      const txt = await TS.premios.escolherParaResposta(loja, saldo);
-      if (!txt || st.aberta !== chave) return;
+    async function resgatar(chave, saldo, cpf) {
+      const podeFoto = !!colConv.querySelector('.cv-resp-txt');
+      const r = await TS.premios.escolherParaResposta(loja, saldo, { comFoto: podeFoto });
+      if (!r || st.aberta !== chave) return;
       const ta = colConv.querySelector('.cv-resp-txt');
       if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }
-      ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
+      if (r.fotos && r.fotos.length && !(await enviarFotos(chave, cpf, r))) return;
+      ta.value = ta.value.trim() ? `${ta.value.trim()}\n${r.texto}` : r.texto;
       st.rascunho[chave] = ta.value;
       ta.rows = Math.min(10, ta.value.split('\n').length + 1);
       ta.focus();
+    }
+    /** PREMIO-05: uma foto por prêmio, com o nome e os pontos na legenda — só depois da confirmação; o servidor baixa a foto
+     *  do site da Tea Shop e manda pelo número da loja (na apresentação nada sai). Devolve se saiu pelo menos uma. */
+    async function enviarFotos(chave, cpf, r) {
+      const lista = h('ul', { class: 'pr-fotos-conf' }, ...r.fotos.map((f) => h('li', null, '📷 ', f.legenda)));
+      const ok = await TS.janelaConfirmar(`📷 Mandar ${r.fotos.length === 1 ? '1 foto' : r.fotos.length + ' fotos'} para o cliente?`, [
+        h('p', null, 'Sai agora pelo WhatsApp da loja, uma foto de cada prêmio com esta legenda:'), lista,
+        r.sem && r.sem.length ? h('p', { class: 'muted' }, `Sem foto no site (vão na caixa de resposta): ${r.sem.join(', ')}.`) : h('p', { class: 'muted' }, 'Depois, "Quer que eu separe algum? 😊" fica na caixa de resposta para você enviar.'),
+        TS.demo ? h('p', { class: 'muted' }, 'Apresentação: nada é enviado.') : null].filter(Boolean), 'Mandar as fotos', 'Cancelar');
+      if (!ok || st.aberta !== chave) return false;
+      let confirmado, saiu = 0;
+      for (const f of r.fotos) {
+        const corpoFoto = { loja, chave, cpf: cpf || undefined, url: f.url, legenda: f.legenda, confirmado };
+        try {
+          await api('POST', 'conversas/responder-foto', corpoFoto);
+        } catch (e) {
+          if (/não receber mensagens/.test(e.message) && confirmado !== true) {
+            if (!(await TS.janelaConfirmar('🚫 Este cliente pediu para não receber mensagens', [h('p', null, 'Mandar as fotos mesmo assim? Use só se ele mesmo escreveu pedindo algo.')], 'Mandar mesmo assim', 'Não enviar'))) break;
+            confirmado = true;
+            try { await api('POST', 'conversas/responder-foto', { ...corpoFoto, confirmado }); } catch (e2) { TS.avisarErro(e2); break; }
+          } else { TS.avisarErro(e); break; }
+        }
+        saiu++;
+        (st.enviadas[chave] = st.enviadas[chave] || []).push({ deMim: true, pendente: true, tipo: 'texto', texto: '📷 ' + f.legenda, legenda: f.legenda, em: new Date().toISOString(), por: TS.eu && TS.eu.nome });
+      }
+      if (!saiu) return false;
+      if (st.aberta === chave) {
+        abrir(chave, true);
+        if (!TS.demo) { setTimeout(() => { if (st.aberta === chave) abrir(chave); }, 4000); setTimeout(() => { if (st.aberta === chave) abrir(chave); }, 15000); }
+      }
+      return true;
     }
 
     // ---------- estoque dos produtos citados na conversa (EST-CONV-01, pedido do dono, 14/12/2026) ----------
@@ -715,7 +754,7 @@
         det.hidden = false;
         if (sel.itens) { pintarAssunto(sel); return; }
         const it = sel;
-        const bp = it.situacao !== 'acabou' && it.preco ? blocoPreco(it.tamanhos || [], true) : null;
+        const bp = it.situacao !== 'acabou' && it.preco ? blocoPreco(it.tamanhos || [], true, gLivre(it)) : null;
         const bf = it.situacao !== 'acabou' ? blocoFicha(it) : null;
         det.replaceChildren(...[
           h('b', null, it.desc),
@@ -769,7 +808,7 @@
         conta();
         // os tamanhos que algum chá da lista tem na tabela de preços
         const gs = [...new Set(itens.flatMap((x) => (x.tamanhos || []).map((p) => p.g)))].sort((x, y) => x - y);
-        const bp = blocoPreco(gs.map((g) => ({ g })), false);
+        const bp = blocoPreco(gs.map((g) => ({ g })), false, Math.max(0, ...itens.filter((x) => x.situacao !== 'acabou').map(gLivre)));
         const bf = blocoFicha(itens.filter((x) => x.situacao !== 'acabou')); // EST-CONV-08: a ficha também na lista (vale para cada marcado)
         det.replaceChildren(h('div', { class: 'cv-est-ass' },
           h('div', null, h('b', null, a.tipo === 'mix' ? `Chás ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para "${p.rot}"`)).join(' e ')}` : a.tipo === 'ing' ? `Chás com ${a.rot}` : `Chás para "${a.rot}"`), ' ',

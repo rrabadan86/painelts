@@ -87,3 +87,41 @@ test('PREMIO-04: na conversa, "🎁 O que dá para resgatar" escreve os prêmios
   expect(v).toContain(`• ${nome} — `);
   expect(erros).toEqual([]);
 });
+
+test('PREMIO-05: "📷 Enviar com foto" manda uma foto por acessório com só nome e pontos na legenda, depois de confirmar', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  const pedidos = [];
+  await page.route('**/api/demo/conversas/responder-foto', async (route) => { pedidos.push(route.request().postDataJSON()); await route.continue(); });
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.cli && TS.cli.lista);
+  await page.evaluate(() => { location.hash = '#conversas'; });
+  const lista = page.locator('.cv-col-lista');
+  await expect(lista).toContainText('Contato sem cadastro');
+  await lista.locator('.cv-item').nth(1).click();
+  await page.locator('.cv-ficha').getByRole('button', { name: '🎁 O que dá para resgatar' }).click();
+  const jan = page.locator('.pr-janela');
+  await expect(jan).toBeVisible();
+  // um acessório com foto e estoque (a apresentação desenha as fotos dos produtos que não são a granel)
+  const alvo = await page.evaluate(async () => {
+    await TS.foto.carregar();
+    const d = await TS.premios.carregar(TS.state.loja);
+    const x = d.itens.find((i) => i.ativo !== false && i.situacao !== 'acabou' && TS.premios.fotoDe(i));
+    return x && { nome: x.nomeCurto, pontos: x.pontos, legenda: TS.premios.legendaDe(x) };
+  });
+  expect(alvo, 'a apresentação precisa de um prêmio com foto').toBeTruthy();
+  await jan.locator('.pr-pts').fill(String(alvo.pontos + 1000));
+  await jan.locator('.pr-it').filter({ hasText: alvo.nome }).first().locator('input[type=checkbox]').check();
+  await jan.getByRole('button', { name: '📷 Enviar com foto' }).click();
+  await expect(jan).toHaveCount(0);
+  const conf = page.locator('.ts-aviso-bg').filter({ hasText: 'Mandar 1 foto' });
+  await expect(conf).toContainText(alvo.legenda);
+  expect(pedidos).toHaveLength(0); // nada sai antes de confirmar
+  await conf.getByRole('button', { name: 'Mandar as fotos' }).click();
+  await expect.poll(() => pedidos.length).toBe(1);
+  expect(pedidos[0].legenda).toBe(alvo.legenda);
+  expect(pedidos[0].legenda).toMatch(/ — [\d.]+ pontos?$/);
+  await expect(page.locator('.cv-msgs')).toContainText('📷 ' + alvo.legenda);
+  await expect(page.locator('.cv-resp-txt')).toHaveValue('Quer que eu separe algum? 😊');
+  expect(erros).toEqual([]);
+});

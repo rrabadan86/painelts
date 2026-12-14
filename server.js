@@ -1156,6 +1156,11 @@ app.post('/api/demo/conversas/responder', express.json({ limit: '8kb' }), (req, 
   if (texto.length > 2000) return res.status(400).json({ erro: 'Mensagem grande demais (até 2.000 caracteres).' });
   res.json({ ok: true, em: new Date().toISOString(), simulado: true }); // na apresentação nada sai: a tela mostra a mensagem só na memória
 });
+app.post('/api/demo/conversas/responder-foto', express.json({ limit: '4kb' }), (req, res) => { // PREMIO-05: na apresentação nada sai
+  const legenda = String((req.body && req.body.legenda) || '').trim();
+  if (!legenda || legenda.length > 300) return res.status(400).json({ erro: 'Legenda inválida (até 300 caracteres).' });
+  res.json({ ok: true, em: new Date().toISOString(), simulado: true });
+});
 // mídia da conversa na apresentação: uma imagem desenhada aqui (sem foto real) e meio segundo de silêncio
 app.get('/api/demo/conversas/midia', (req, res) => {
   const chave = String(req.query.chave || ''), idm = String(req.query.id || '');
@@ -1498,6 +1503,36 @@ app.post('/api/conversas/responder', express.json({ limit: '8kb' }), async (req,
   }
   CONV.marcarResposta(id, r.idMsg, req.user);
   C.auditar(req.user, 'respondeu uma conversa do WhatsApp', id, { loja: id, fim: ZF.fim4(para), naoQuer: naoQuer || undefined });
+  res.json({ ok: true, em: new Date().toISOString() });
+});
+// PREMIO-05 (pedido do dono, 14/12/2026): prêmio da fidelidade com a foto do site da Tea Shop e a legenda "nome — pontos".
+// Mesmas travas da resposta (quem vê as Conversas, número da conversa, "não quer mensagens" pede confirmação); a foto é
+// baixada só dos servidores de HOSTS_FOTO e fica só na memória. Um pedido por foto (a tela manda uma de cada vez).
+app.post('/api/conversas/responder-foto', express.json({ limit: '4kb' }), async (req, res) => {
+  const id = lojaConv(req, res); if (!id) return;
+  const b = req.body || {};
+  const legenda = String(b.legenda || '').replace(/\r\n/g, '\n').trim();
+  if (!legenda || legenda.length > 300) return res.status(400).json({ erro: 'Legenda inválida (até 300 caracteres).' });
+  const SITE = require('./src/site');
+  if (!SITE.fotoOk(String(b.url || ''))) return res.status(400).json({ erro: 'Só dá para mandar foto do site da Tea Shop.' });
+  const para = CONV.numeroDaConversa(id, String(b.chave || ''));
+  if (!para) return res.status(400).json({ erro: 'Esta conversa não tem um número de telefone para responder (o WhatsApp não informou o número).' });
+  const ZF = require('./src/zapfila'), ZAPc = require('./src/zap');
+  if (!ZAPc.ativo()) return res.status(503).json({ erro: 'O robô do WhatsApp não está instalado neste servidor: responda pelo WhatsApp da loja.' });
+  const cpf = CPF_OK.test(String(b.cpf || '')) ? String(b.cpf) : null;
+  const nq = ZF.porChave(ZF.lerJson(id, 'naoquer'));
+  const naoQuer = (cpf && (lerContatos(id)[cpf] || {}).optout) || !!nq[ZF.foneChave(para)];
+  if (naoQuer && b.confirmado !== true) return res.status(409).json({ erro: 'Este cliente pediu para não receber mensagens. Responder mesmo assim? (Por exemplo, se ele mesmo escreveu pedindo algo.)', confirmar: true });
+  let imagem;
+  try { imagem = await SITE.baixarFoto(String(b.url)); } catch (e) { return res.status(502).json({ erro: 'Não consegui pegar a foto no site da Tea Shop agora: ' + C.msgErro(e) }); }
+  let r;
+  try { r = await ZAPc.enviar(id, { id: 'foto-' + crypto.randomBytes(8).toString('hex'), para, texto: legenda, imagem }); } catch (e) { r = { ok: false, erro: C.msgErro(e) }; }
+  if (!r || !r.ok) {
+    console.error(`[conversas] ${id}: foto para ···${ZF.fim4(para)} não saiu: ${(r && (r.motivo || r.erro)) || 'falha'}`);
+    return res.status(502).json({ erro: r && r.motivo === 'desconectado' ? 'O WhatsApp da loja não está conectado agora: a foto não saiu.' : r && r.motivo === 'sem_whatsapp' ? 'Este número não tem WhatsApp.' : 'A foto não saiu. Tente de novo em instantes.' });
+  }
+  CONV.marcarResposta(id, r.idMsg, req.user);
+  C.auditar(req.user, 'mandou foto de prêmio numa conversa do WhatsApp', id, { loja: id, fim: ZF.fim4(para), naoQuer: naoQuer || undefined });
   res.json({ ok: true, em: new Date().toISOString() });
 });
 app.post('/api/conversas/lida', express.json({ limit: '2kb' }), (req, res) => {

@@ -12,6 +12,7 @@ const crypto = require('crypto');
 const { criarSessoes, erroCurto } = require('./sessoes');
 
 const MAX_CORPO = 64 * 1024;
+const MAX_CORPO_FOTO = 4 * 1024 * 1024; // PREMIO-05: /enviar pode levar uma foto (base64, até ~2,5 MB de imagem)
 
 function tokenConfere(recebido, esperado) {
   if (!esperado || typeof recebido !== 'string' || !recebido) return false;   // sem ZAP_TOKEN, ninguém entra
@@ -20,12 +21,12 @@ function tokenConfere(recebido, esperado) {
   return crypto.timingSafeEqual(a, b);
 }
 
-function lerCorpo(req) {
+function lerCorpo(req, max = MAX_CORPO) {
   return new Promise((resolve, reject) => {
     let tam = 0; const partes = [];
     req.on('data', (c) => {
       tam += c.length;
-      if (tam > MAX_CORPO) { reject(Object.assign(new Error('Pedido grande demais.'), { pedidoInvalido: true })); req.destroy(); return; }
+      if (tam > max) { reject(Object.assign(new Error('Pedido grande demais.'), { pedidoInvalido: true })); req.destroy(); return; }
       partes.push(c);
     });
     req.on('end', () => {
@@ -84,7 +85,7 @@ function criarServidor(opcoes = {}) {
         return res.end(r.dados);
       }
       sessoes.status(loja);                        // confere o id da loja antes de ler o corpo
-      const corpo = await lerCorpo(req);
+      const corpo = await lerCorpo(req, acao === 'enviar' ? MAX_CORPO_FOTO : MAX_CORPO);
       if (acao === 'conectar') return responder(200, await sessoes.conectar(loja, corpo));
       if (acao === 'desconectar') return responder(200, await sessoes.desconectar(loja));
       if (acao === 'historico') return responder(200, sessoes.historico(loja, corpo));
