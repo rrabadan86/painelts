@@ -126,8 +126,13 @@
     ], { extra: h('div', { class: 'esh-pe' }) });
     kpis.classList.add('esp-kpis');
     const novo = h('div');
-    const btnNovo = h('button', { type: 'button', class: 'btn primary esp-novo-btn', onclick: () => { btnNovo.hidden = true; novo.replaceChildren(formNovo(loja, d, (p) => { d.pedidos.unshift(p); state.espAba = 'esperando'; repintar(); }, () => { btnNovo.hidden = false; novo.replaceChildren(); })); novo.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } }, '+ Anotar pedido');
+    const abrirForm = (pre) => { btnNovo.hidden = true; novo.replaceChildren(formNovo(loja, d, (p) => { d.pedidos.unshift(p); state.espAba = 'esperando'; repintar(); }, () => { btnNovo.hidden = false; novo.replaceChildren(); }, pre)); novo.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+    const btnNovo = h('button', { type: 'button', class: 'btn primary esp-novo-btn', onclick: () => abrirForm() }, '+ Anotar pedido');
     kpis.querySelector('.esh-pe').append(btnNovo);
+    // EST-CONV-01: veio da conversa ("Anotar na lista de espera"): abre o formulário com o cliente e o produto
+    const pre = TS.esperaPre && TS.esperaPre.loja === loja ? TS.esperaPre : null;
+    TS.esperaPre = null;
+    if (pre) setTimeout(() => abrirForm(pre), 0);
     const abas = TS.seg(Object.entries(ABAS).map(([k, [t]]) => [`${t} (${fmt.int(conta[k])})`, k]), aba, (v) => { state.espAba = v; repintar(); });
     const segModo = TS.seg(MODOS, modo, (v) => { state.espModo = v; repintar(); });
     const baseAba = d.pedidos.filter((p) => ABAS[aba][1].includes(p.st));
@@ -374,7 +379,7 @@
   }
 
   /** formulário: cliente (da base ou novo), produtos (com o tamanho), vendedora e observação */
-  function formNovo(loja, d, aoSalvar, aoFechar) {
+  function formNovo(loja, d, aoSalvar, aoFechar, pre) {
     const f = { cliente: null, itens: [], obs: '' };
     // ---- cliente
     const buscaCli = h('input', { class: 'f-input', type: 'search', placeholder: 'Nome, CPF ou celular do cliente', autocomplete: 'off' });
@@ -467,6 +472,11 @@
         if (r.estrelas && r.estrelas.length) TS.avisar(`⭐ Marcado para o próximo pedido: ${r.estrelas.map((x) => x.desc).join(', ')}. Aparece em Estoque → ⭐ Sugestões${r.estrelas.some((x) => x.junto) ? ' (junto da estrela que já estava lá)' : ''}.`, { titulo: 'Anotado na lista de espera' });
       } catch (e) { erro.textContent = e.message; salvar.disabled = false; }
     } }, 'Salvar na lista de espera');
+    if (pre) setTimeout(() => {
+      if (pre.cliente && pre.cliente.nome) escolher(pre.cliente);
+      for (const x of pre.itens || []) if (!f.itens.some((i) => i.desc === x.desc)) f.itens.push({ desc: x.desc, cod: x.cod || null, qtd: 1, falta: true, generico: false });
+      pintarChips();
+    }, 0);
     return h('div', { class: 'card esp-form mt' },
       h('div', { class: 'card-title' }, 'Anotar pedido'),
       h('div', { class: 'esp-campo' }, h('span', { class: 'f-label' }, 'Cliente'), h('div', { class: 'cp-prod-campo' }, buscaCli, sugCli), escolhido, novoBox),

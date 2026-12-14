@@ -384,6 +384,7 @@
       st.aberta = chave;
       soltarMidias(chave); // outra conversa: as mídias da anterior saem da memória
       let msgs, adiada = null;
+      const pEst = carregarEstoque(); // EST-CONV-01: junto com as mensagens (fica guardado 2 min)
       try { const r = await api('GET', `conversas/mensagens?loja=${encodeURIComponent(loja)}&chave=${encodeURIComponent(chave)}`); msgs = r.mensagens; adiada = r.adiada || null; } catch (e) { TS.avisarErro(e); if (st.aberta === chave) st.aberta = null; return; }
       if (!corpo.isConnected || st.aberta !== chave) return;
       // atualização de 30 em 30 s com a conversa aberta: sem mensagem nova, não mexe em nada (a leitura continua onde estava);
@@ -409,6 +410,13 @@
         naoQuerDe(cliente) ? h('span', { class: 'badge erro cv-naoquer', title: 'Pediu para não receber mensagens: o painel e o robô não enviam para este cliente e ele saiu das listas de campanha. Para desfazer: "Ver cliente" → "Voltou a aceitar".' }, '🚫 não quer mensagens') : null,
         cliente.celVinc && TS.cliApi.mesmoTel(cliente.celular, chave) ? h('small', { class: 'muted cv-vinc-nota' }, `Número ligado a este cliente pelo painel${cliente.celVinc.em ? ' em ' + fmt.date(cliente.celVinc.em.slice(0, 10)) : ''}: é o que vale no Hoje, nas campanhas e no robô.`) : null,
       ].filter(Boolean)) : h('div', { class: 'cv-ficha' }, ...[h('span', { class: 'badge cinza' }, 'sem cadastro'), h('small', { class: 'muted' }, ' Este celular não bate com nenhum cliente do painel.'), chipAdiada].filter(Boolean));
+      // EST-CONV-01: os produtos citados nas últimas mensagens do cliente (até 6, dos últimos 2 dias da conversa)
+      const est = await pEst;
+      if (!corpo.isConnected || st.aberta !== chave) return;
+      const fimEm = msgs.length ? Date.parse(msgs[msgs.length - 1].em) : 0;
+      const recentes = new Set(msgs.filter((m) => !m.deMim && m.texto && Date.parse(m.em) >= fimEm - 2 * 864e5).slice(-6));
+      const achados = est && TS.achaProd ? TS.achaProd.achar([...recentes].map((m) => m.texto).join('\n'), est.ix) : [];
+      const marcas = new Set(achados.length ? TS.achaProd.marcas(achados) : []);
       // mensagens, com o dia em separador
       let dia = '';
       const bolhas = [];
@@ -422,7 +430,7 @@
           h('small', { class: 'cv-meta' }, m.deMim ? (m.robo ? `🤖 robô · ${m.robo}` : m.pendente ? `Loja · ${m.por || 'você'} · ${TS.demo ? 'apresentação, nada foi enviado' : 'enviando…'}` : m.por ? `Loja · ${m.por}` : 'Loja') : (cliente ? nomeConv(cliente).split(' ')[0] : m.nome || 'Cliente'), ' · ', new Date(m.em).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })),
           m.tipo !== 'texto' ? h('div', { class: 'cv-tipo' }, TIPO[m.tipo] || m.tipo) : null,
           MIDIA[m.tipo] ? caixaMidia(loja, chave, m) : null,
-          m.texto ? h('div', { class: 'cv-txt' }, m.texto) : null));
+          m.texto ? h('div', { class: 'cv-txt' }, ...(marcas.size && recentes.has(m) ? marcarProdutos(m.texto, marcas) : [m.texto])) : null));
       }
       const lista = h('div', { class: 'cv-msgs', 'data-chave': chave, 'data-n': String(msgs.length) }, ...(bolhas.length ? bolhas : [TS.empty('Sem mensagens guardadas nesta conversa.')]));
       const novas = antes && !antes.noFim ? msgs.length - antes.n : 0;
@@ -439,6 +447,7 @@
             botaoNome(chave, cliente),
           ].filter(Boolean))),
         ficha, h('div', { class: 'cv-msgs-w' }, lista, btNovas),
+        faixaEstoque(chave, cliente, c, achados, est),
         caixaResposta(chave, cliente),
         h('p', { class: 'muted cv-rodape' }, '🔒 Só o franqueado e o admin respondem por aqui. A mensagem sai pelo WhatsApp da loja; o texto não fica em log nem auditoria.',
           msgs.some((m) => MIDIA[m.tipo]) ? h('span', null, ' Fotos e áudios vêm do WhatsApp na hora e não ficam guardados no painel.', TS.dica('Ao tocar em "Ver foto" ou "Ouvir áudio", o painel pede ao WhatsApp da loja naquele momento e mostra só para você. Nada fica guardado no servidor (decisão do dono). Para guardar, use "Baixar": o arquivo vai para o seu computador ou celular. Foto muito antiga pode não estar mais disponível no WhatsApp.')) : null));
@@ -458,6 +467,85 @@
         return;
       }
       lista.scrollTop = lista.scrollHeight; // abre na mensagem mais nova
+    }
+
+    // ---------- estoque dos produtos citados na conversa (EST-CONV-01, pedido do dono, 14/12/2026) ----------
+    // Só o livre (saldo − reservado), a situação e o preço de venda; a procura do nome é aqui na tela (public/js/achaprod.js):
+    // o texto da conversa não vai para o servidor.
+    let estoque = null;
+    async function carregarEstoque() {
+      if (!TS.achaProd) return null;
+      if (estoque && estoque.loja === loja && Date.now() - estoque.t < 120e3) return estoque;
+      try { const r = await api('GET', `conversas/estoque?loja=${encodeURIComponent(loja)}`); estoque = { loja, t: Date.now(), ix: TS.achaProd.indice(r.itens || []) }; } catch { /* sem estoque: a conversa abre igual */ }
+      return estoque && estoque.loja === loja ? estoque : null;
+    }
+    /** o texto da mensagem com as palavras que acharam produto marcadas */
+    function marcarProdutos(texto, marcas) {
+      return String(texto).split(/([A-Za-zÀ-ÿ0-9]+)/).map((p) => (p && marcas.has(TS.achaProd.norm(p)) ? h('mark', { class: 'cv-est-m', title: 'Produto da loja: veja o estoque logo abaixo' }, p) : p));
+    }
+    const EST_TIPO = { granel: 'granel', envasado: 'envasado', alimento: 'alimentação' };
+    const EST_COR = { tem: 'ok', pouco: 'warn', acabou: 'erro' };
+    const numBR = (v, d) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d });
+    const qtdEst = (it, q = it.qtd) => (it.un === 'kg' ? (q < 1 ? `${numBR(q * 1000, 0)} g` : `${numBR(q, 2)} kg`) : `${numBR(q, 0)} un.`);
+    const sitEst = (it) => (it.situacao === 'acabou' ? 'acabou' : qtdEst(it));
+    const precoEst = (p) => (!p ? '' : p.por === '100g' ? `${fmt.brl(p.valor)} os 100 g` : fmt.brl(p.valor));
+    const MIUDAS = new Set(['de', 'da', 'do', 'das', 'dos', 'com', 'e', 'em']);
+    const nomeBonito = (s) => String(s).toLowerCase().split(/(\s+)/).map((w, i) => (i && MIUDAS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join('');
+    const curtoEst = (s) => { const n = nomeBonito(s); return n.length > 28 ? n.slice(0, 26).trim() + '…' : n; };
+    /** a linha "📦 No estoque" acima da resposta: um botão por produto citado e, tocado, o saldo, o preço e o que fazer */
+    function faixaEstoque(chave, cliente, conv, achados, est) {
+      if (!est) return null;
+      let lista = achados.map((a) => a.it), sel = lista[0] || null, buscando = false;
+      const linha = h('div', { class: 'cv-est-l' }), det = h('div', { class: 'cv-est-det' });
+      const inBusca = h('input', { class: 'f-input cv-est-busca', type: 'search', placeholder: 'Nome do produto (ex.: paradise, earl grey)…', autocomplete: 'off', 'aria-label': 'Consultar outro produto no estoque', hidden: true });
+      let tB;
+      inBusca.addEventListener('input', () => {
+        clearTimeout(tB);
+        tB = setTimeout(() => {
+          const q = inBusca.value.trim();
+          if (q.length < 3) return;
+          let r = TS.achaProd.achar(q, est.ix).map((a) => a.it);
+          if (!r.length) { const qn = TS.achaProd.norm(q); r = est.ix.lista.filter((x) => TS.achaProd.norm(x.it.desc).includes(qn)).slice(0, 6).map((x) => x.it); }
+          lista = r; sel = r[0] || null; pintar(!r.length ? `Nenhum produto da loja com "${q}".` : '');
+        }, 250);
+      });
+      const responder = (it) => {
+        const ta = colConv.querySelector('.cv-resp-txt');
+        if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }
+        const p = precoEst(it.preco);
+        const txt = `Temos sim! ${nomeBonito(it.desc)}${p ? `, ${p}` : ''}. Quer que eu separe? 😊`;
+        ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
+        st.rascunho[chave] = ta.value;
+        ta.focus();
+      };
+      const anotar = (it) => {
+        TS.esperaPre = { loja, cliente: cliente ? { cpf: cliente.cpf, nome: cliente.nome, celular: cliente.celular || chave } : { nome: conv.nome || '', celular: chave }, itens: [{ desc: it.desc, cod: it.cod }] };
+        location.hash = '#espera';
+      };
+      function pintar(vazio) {
+        linha.replaceChildren(...[
+          lista.length ? h('b', null, '📦 No estoque:') : null,
+          ...lista.map((it) => h('button', { type: 'button', class: `cv-est-chip ${EST_COR[it.situacao]}${it === sel ? ' on' : ''}`, 'aria-pressed': it === sel ? 'true' : 'false', title: it.desc, onclick: () => { sel = it; pintar(); } },
+            curtoEst(it.desc), h('span', null, sitEst(it)))),
+          h('button', { type: 'button', class: 'cv-est-chip mais', 'aria-expanded': buscando ? 'true' : 'false', onclick: () => { buscando = !buscando; inBusca.hidden = !buscando; pintar(); if (buscando) inBusca.focus(); } }, lista.length ? '🔎 outro' : '📦 Consultar o estoque'),
+          TS.dica('O painel procura nas últimas mensagens do cliente o nome dos produtos da loja (aceita só uma parte do nome e erro de digitação: "paradize" acha o Rooibos Paradise) e mostra o que dá para vender: o saldo do AppNext menos o reservado para encomendas, com o chá a granel em kg e o envasado em unidade. O texto da conversa não sai da tela.'),
+        ].filter(Boolean));
+        if (!sel) { det.hidden = !vazio; det.replaceChildren(vazio ? h('small', { class: 'muted' }, vazio) : ''); return; }
+        det.hidden = false;
+        const it = sel;
+        det.replaceChildren(...[
+          h('b', null, it.desc),
+          h('small', { class: 'muted' }, [TS.grupoProd ? TS.grupoProd.texto(it.cod, it.desc, it.un === 'kg', it.grupo) : it.grupo, EST_TIPO[it.tipo]].filter(Boolean).join(' · ')),
+          h('span', { class: 'badge ' + EST_COR[it.situacao] }, it.situacao === 'acabou' ? 'acabou' : `${it.situacao === 'pouco' ? 'pouco: ' : 'tem '}${qtdEst(it)}`),
+          it.reservado > 0 ? h('small', { class: 'muted', title: 'Reservado para encomenda (orçamento aprovado): já descontado do que aparece.' }, `+ ${qtdEst(it, it.reservado)} reservado`) : null,
+          it.preco ? h('span', null, precoEst(it.preco)) : null,
+          h('span', { class: 'cv-est-acoes' }, it.situacao === 'acabou'
+            ? h('button', { type: 'button', class: 'btn sm', title: 'Abre a Lista de espera com este cliente e este produto já escolhidos.', onclick: () => anotar(it) }, 'Anotar na lista de espera')
+            : h('button', { type: 'button', class: 'btn sm', title: 'Escreve a resposta na caixa abaixo (com o preço, quando o painel sabe). Confira e toque em Enviar: nada sai sozinho.', onclick: () => responder(it) }, 'Responder "temos"')),
+        ].filter(Boolean));
+      }
+      pintar();
+      return h('div', { class: 'cv-est', 'data-cv-est': '' }, linha, inBusca, det);
     }
 
     // ---------- vínculo da conversa com o cliente (o cliente trocou de número: decisão do dono) ----------

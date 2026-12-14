@@ -327,3 +327,34 @@ test('ZAP-TRAVA-01: WhatsApp que parou de receber — aviso com o buraco e o bot
   await bt.click();
   await expect(page.locator('body')).toContainText('Na apresentação nada é salvo');
 });
+
+test('EST-CONV-01: produto citado na conversa (com erro de digitação) mostra o estoque; "Responder temos" escreve na caixa; acabou leva à Lista de espera', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'est1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Oi! Tem rooibos paradize?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  await expect(est).toContainText('No estoque');
+  await expect(est.locator('.cv-est-chip', { hasText: 'Rooibos Paradise' }).first()).toBeVisible();
+  await expect(page.locator('mark.cv-est-m', { hasText: 'paradize' })).toBeVisible();
+  await expect(est).not.toContainText(/custo/i);
+  await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
+  await est.getByRole('button', { name: 'Responder "temos"' }).click();
+  await expect(page.locator('.cv-resp-txt')).toHaveValue(/^Temos sim! Rooibos Paradise.*Quer que eu separe\?/);
+  // consultar outro produto: o que acabou leva à Lista de espera com o cliente e o produto
+  const acabou = await page.evaluate(async () => { const r = await (await fetch('/api/demo/conversas/estoque?loja=' + encodeURIComponent(TS.state.loja))).json(); const it = r.itens.find((i) => i.situacao === 'acabou'); return it && it.desc; });
+  test.skip(!acabou, 'a loja fictícia não tem produto zerado');
+  await est.getByRole('button', { name: '🔎 outro' }).click();
+  await est.locator('.cv-est-busca').fill(acabou);
+  await expect(est.locator('.cv-est-det')).toContainText('acabou');
+  await est.getByRole('button', { name: 'Anotar na lista de espera' }).click();
+  await expect(page.locator('.esp-form')).toBeVisible();
+  await expect(page.locator('.esp-form .cp-prod-chips')).toContainText(acabou);
+  expect(erros).toEqual([]);
+});
