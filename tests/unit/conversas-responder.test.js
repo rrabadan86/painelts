@@ -114,3 +114,24 @@ test('CONV-RESP-04: apresentação responde sem enviar nada', async () => {
   assert.strictEqual(r.status, 200);
   assert.ok((await r.json()).simulado);
 });
+
+test('PREMIO-05: foto do prêmio na conversa — mesmas travas da resposta, só foto do site da Tea Shop e legenda curta; apresentação não envia', async () => {
+  const foto = (nome, corpo, xp = true) => fetch(BASE + '/api/conversas/responder-foto', { method: 'POST', headers: { Cookie: cookies[nome] || '', 'Content-Type': 'application/json', ...(xp ? { 'X-Painel': '1' } : {}) }, body: JSON.stringify(corpo) });
+  const ok = { loja: 'l1', chave: CHAVE, url: 'https://cdn.shopify.com/s/files/1/premio.jpg', legenda: 'Caneca Tea Shop — 300 pontos' };
+  const antes = enviados.length;
+  assert.strictEqual((await foto('vend1', ok)).status, 403, 'vendedora sem as Conversas liberadas');
+  assert.strictEqual((await foto('gercli', ok)).status, 403, 'gerente sem as Conversas liberadas');
+  assert.strictEqual((await foto('dono2', ok)).status, 400, 'franqueado de outra loja');
+  assert.strictEqual((await foto('dono1', ok, false)).status, 403, 'sem X-Painel');
+  assert.strictEqual((await foto('dono1', { ...ok, legenda: '  ' })).status, 400, 'sem legenda');
+  assert.strictEqual((await foto('dono1', { ...ok, legenda: 'x'.repeat(301) })).status, 400, 'legenda grande');
+  for (const url of ['https://exemplo.com/a.jpg', 'http://cdn.shopify.com/a.jpg', 'data:image/png;base64,AAAA', 'file:///etc/passwd']) {
+    assert.strictEqual((await foto('dono1', { ...ok, url })).status, 400, `foto de fora: ${url}`);
+  }
+  assert.strictEqual((await foto('dono1', { ...ok, chave: 'lid:123456' })).status, 400, 'conversa sem número');
+  assert.strictEqual(enviados.length, antes, 'nada chegou ao WhatsApp');
+  const d = await fetch(BASE + '/api/demo/conversas/responder-foto', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify(ok) });
+  assert.strictEqual(d.status, 200);
+  assert.ok((await d.json()).simulado);
+  assert.strictEqual(enviados.length, antes);
+});

@@ -7,7 +7,7 @@
  * nunca vai para serviço de fora), pareamento por código, limpeza da trava do Chromium, conferência
  * do 9º dígito e o "pronto" confirmado pelo estado real quando o evento não chega.
  *
- * Aqui é uma sessão por loja, em /work/<loja>/session. Envia só texto. Lê as conversas individuais (Clientes → Conversas
+ * Aqui é uma sessão por loja, em /work/<loja>/session. Envia texto e, nos prêmios da fidelidade, foto com legenda (PREMIO-05). Lê as conversas individuais (Clientes → Conversas
  * do painel): o texto e o tipo de cada mensagem (foto, áudio… só a marca, sem baixar a mídia); grupos, status e canais não.
  * Este arquivo só traduz a biblioteca para o formato que o sessoes.js espera; nenhuma regra mora
  * aqui. A biblioteca é carregada dentro da fábrica, para os testes não precisarem dela.
@@ -67,7 +67,7 @@ function limparTrava(pasta) {
 }
 
 function fabricaReal(loja, { pasta }) {
-  const { Client, LocalAuth } = require('whatsapp-web.js');
+  const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
   const QRCode = require('qrcode');
   const ev = new EventEmitter();
   let client = null;
@@ -240,8 +240,11 @@ function fabricaReal(loja, { pasta }) {
   };
 
   // Sem repetição de propósito: se o erro vier depois de a mensagem ter saído, repetir mandaria duas.
-  ev.enviar = async (destino, texto) => {
-    const msg = await client.sendMessage(destino, texto);
+  // PREMIO-05: com `imagem` ({ mimetype, base64 }), manda a foto com o texto de legenda (só na memória, nada vai para o disco)
+  ev.enviar = async (destino, texto, imagem) => {
+    const msg = imagem
+      ? await client.sendMessage(destino, new MessageMedia(imagem.mimetype, imagem.base64, 'foto'), { caption: texto })
+      : await client.sendMessage(destino, texto);
     try { await client.pupPage.evaluate((chatId) => window.WWebJS.sendChatstate('stop', chatId), destino); } catch (_) { /* enfeite */ }
     return msg && msg.id ? (msg.id._serialized || msg.id.id || null) : null;
   };

@@ -498,6 +498,15 @@ test('EST-CONV-05: já respondida, a consulta vem recolhida numa linha; nome int
   expect(erros).toEqual([]);
 });
 
+/** o livre do Rooibos Paradise na apresentação (kg), para o teste não depender do estoque sorteado */
+async function livreParadise(page, kg) {
+  await page.route(/\/api\/demo\/conversas\/estoque/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    for (const x of j.itens || []) if (/rooibos paradise/i.test(x.desc) && x.un === 'kg') Object.assign(x, { qtd: kg, situacao: kg > 0.7 ? 'tem' : 'pouco' });
+    await route.fulfill({ response: r, json: j });
+  });
+}
+
 test('EST-CONV-06: com preço, a pessoa escolhe os tamanhos (50 g … 1 kg) que vão na resposta; a escolha fica guardada', async ({ page }) => {
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
@@ -507,6 +516,7 @@ test('EST-CONV-06: com preço, a pessoa escolhe os tamanhos (50 g … 1 kg) que 
     j.mensagens.push({ id: 'tm1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Tem rooibos paradise?' });
     await route.fulfill({ response: r, json: j });
   });
+  await livreParadise(page, 5);
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
   const est = page.locator('[data-cv-est]');
@@ -575,4 +585,27 @@ test('EST-CONV-08: "🔎 outro" com o nome do chá abre o chá (não o ingredien
   expect(v).toMatch(/^Temos sim! Para .+:\n• .+\n   Ingredientes: .+/);
   expect(v).toMatch(/Qual prefere\? Posso separar 😊$/);
   expect(erros).toEqual([]);
+});
+
+test('EST-CONV-09: pacote maior que o estoque livre do chá fica apagado e não vai na resposta', async ({ page }) => {
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'pk1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Tem rooibos paradise?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  await livreParadise(page, 0.3);
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
+  const tams = est.locator('.cv-est-det .cv-est-tams');
+  await expect(tams).toBeVisible();
+  await expect(tams.locator('.cv-est-tam', { hasText: /^1 kg/ })).toBeDisabled();
+  await expect(tams.locator('.cv-est-tam', { hasText: /^500 g/ })).toBeDisabled();
+  await expect(tams.locator('.cv-est-tam', { hasText: /^1 kg/ })).toContainText('sem estoque');
+  await expect(tams.locator('.cv-est-tam', { hasText: /^100 g/ })).toBeEnabled();
+  await est.getByRole('button', { name: 'Responder "temos"' }).click();
+  const v = await page.locator('.cv-resp-txt').inputValue();
+  expect(v).not.toMatch(/1 kg|500 g/);
 });

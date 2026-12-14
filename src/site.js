@@ -176,4 +176,23 @@ function agendar() {
   setInterval(tick, 60e3).unref();
 }
 
-module.exports = { ler, lerHist, lerConsultas, somarConsulta, consultasTela, atualizar, agendar, rodando: () => !!rodando, semear, fotos, fotoOk, itensDe, HOSTS_FOTO };
+/**
+ * PREMIO-05: baixa uma foto do site da Tea Shop (só dos servidores de HOSTS_FOTO, no tamanho pedido) para mandar pelo
+ * WhatsApp da loja. Fica só na memória: nada é gravado. → { mimetype, base64 }
+ */
+const TIPOS_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
+async function baixarFoto(u, largura = 800, max = 2.5 * 1024 * 1024) {
+  require('./config').travaHomolog('mandar a foto pelo WhatsApp');
+  if (!fotoOk(u)) throw new Error('Foto fora do site da Tea Shop.');
+  const url = new URL(u);
+  url.searchParams.set('width', String(largura));
+  const r = await fetch(url, { redirect: 'error', headers: { 'User-Agent': 'PainelTeaShop/1.0 (foto de premio)' }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error('O site não entregou a foto.');
+  const tipo = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!TIPOS_FOTO.includes(tipo)) throw new Error('O site não entregou uma foto.');
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (!buf.length || buf.length > max) throw new Error('Foto grande demais.');
+  return { mimetype: tipo, base64: buf.toString('base64') };
+}
+
+module.exports = { baixarFoto, ler, lerHist, lerConsultas, somarConsulta, consultasTela, atualizar, agendar, rodando: () => !!rodando, semear, fotos, fotoOk, itensDe, HOSTS_FOTO };

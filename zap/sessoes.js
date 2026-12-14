@@ -27,6 +27,9 @@ const RE_LOJA = /^[a-z0-9_-]{1,40}$/;
 const DIA_MS = 24 * 60 * 60 * 1000;
 const GUARDA_OPTOUT_MS = 180 * DIA_MS;
 const MAX_TEXTO = 4096;
+const MAX_LEGENDA = 1024;                          // legenda de foto no WhatsApp
+const MAX_FOTO_B64 = 3.5 * 1024 * 1024;            // PREMIO-05: foto em base64 (~2,6 MB de imagem)
+const TIPOS_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
 // Conversas (Clientes → Conversas): o painel busca de tempos em tempos e guarda do lado dele; aqui fica só um intervalo curto
 const CONV_GUARDA_MS = 7 * DIA_MS, CONV_MAX = 20000, CONV_LOTE = 500;
 const MIDIA_MAX = 16 * 1024 * 1024;               // mídia maior que isso não passa (o painel mostra "arquivo grande demais")
@@ -333,7 +336,7 @@ function criarSessoes(opcoes = {}) {
     return Promise.race([Promise.resolve(p), limite]).finally(() => clearTimeout(t));
   }
 
-  async function executar(s, id, para, texto) {
+  async function executar(s, id, para, texto, imagem) {
     const desconectado = { ok: false, motivo: 'desconectado', erro: 'O WhatsApp desta loja não está conectado.' };
     if (s.estado !== 'conectado' || !s.cli) return desconectado;
     const cli = s.cli;
@@ -353,7 +356,7 @@ function criarSessoes(opcoes = {}) {
     await espera(Math.round(de + Math.random() * Math.max(0, ate - de)));
     if (s.cli !== cli || s.estado !== 'conectado') return desconectado;
     try {
-      const idMsg = await comLimite(cli.enviar(destino, texto), limiteEnvioMs);
+      const idMsg = await comLimite(imagem ? cli.enviar(destino, texto, imagem) : cli.enviar(destino, texto), limiteEnvioMs);
       log(`loja=${s.loja} envio ${fim4(para)}: ok`);
       return guardar(s, id, { ok: true, idMsg: idMsg == null ? null : String(idMsg) });
     } catch (e) {
@@ -373,6 +376,14 @@ function criarSessoes(opcoes = {}) {
     if (!numeroValido(para)) return Promise.reject(new ErroPedido('Número de destino inválido.'));
     if (typeof d.texto !== 'string' || !d.texto.trim()) return Promise.reject(new ErroPedido('Faltou o texto da mensagem.'));
     if (d.texto.length > MAX_TEXTO) return Promise.reject(new ErroPedido('Texto grande demais.'));
+    // PREMIO-05: uma foto com o texto de legenda (o painel baixa a foto do site da Tea Shop e manda aqui; nada é gravado)
+    let imagem = null;
+    if (d.imagem != null) {
+      const im = d.imagem;
+      if (!im || typeof im !== 'object' || !TIPOS_FOTO.includes(im.mimetype) || typeof im.base64 !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(im.base64) || im.base64.length > MAX_FOTO_B64) return Promise.reject(new ErroPedido('Foto inválida.'));
+      if (d.texto.length > MAX_LEGENDA) return Promise.reject(new ErroPedido('Legenda grande demais.'));
+      imagem = { mimetype: im.mimetype, base64: im.base64 };
+    }
     const s = obter(loja);
     limparEnviados(s);
     const antes = s.enviados.get(id);
@@ -380,7 +391,7 @@ function criarSessoes(opcoes = {}) {
     if (s.emVoo.has(id)) return s.emVoo.get(id);              // mesmo id ainda saindo: espera o mesmo resultado
     const p = s.fila.then(() => {                             // um envio por vez por loja
       const ja = s.enviados.get(id);
-      return ja ? ja.res : executar(s, id, para, d.texto);
+      return ja ? ja.res : executar(s, id, para, d.texto, imagem);
     });
     s.fila = p.catch(() => {});
     s.emVoo.set(id, p);

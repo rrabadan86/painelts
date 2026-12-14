@@ -99,8 +99,23 @@
   }
 
   /** janela da conversa: escolhe os prêmios e devolve o texto (ou null se cancelou). Nada é enviado. */
-  async function escolherParaResposta(loja, saldo) {
+  /** PREMIO-05: a foto do prêmio no site da Tea Shop (acessórios; o chá a granel não tem) → endereço ou null */
+  function fotoDe(x) {
+    if (!TS.foto || x.pacote) return null;
+    const f = TS.foto.de(x.codEst || x.cod, x.descEst || x.nomeCurto);
+    return f && f.imgs && f.imgs[0] ? f.imgs[0] : null;
+  }
+  /** legenda de cada foto (decisão do dono, 14/12/2026: "só nome e pontos") */
+  const legendaDe = (x) => `${x.nomeCurto} — ${pts(x.pontos)}`;
+
+  /**
+   * Janela da conversa: marca os prêmios e devolve { texto } (escrever na resposta) ou, com `comFoto`, também
+   * { fotos: [{ url, legenda, nome }], texto } (PREMIO-05: uma foto por prêmio com foto; os sem foto vão no texto).
+   * Nada sai daqui: quem envia é a conversa, depois da confirmação.
+   */
+  async function escolherParaResposta(loja, saldo, { comFoto = false } = {}) {
     let d;
+    if (comFoto && TS.foto) await TS.foto.carregar();
     try { d = await carregar(loja); } catch (e) { TS.avisar(e.message, { erro: true, titulo: 'Prêmios da fidelidade' }); return null; }
     const itens = d.itens.filter((x) => x.ativo !== false);
     if (!itens.length) { TS.avisar('A lista de prêmios ainda não foi cadastrada. Quem cadastra é o administrador, em Clientes → Prêmios.'); return null; }
@@ -113,16 +128,25 @@
       const ok = () => {
         const esc = s.escolhidos();
         if (!esc.length) { erro.textContent = 'Marque pelo menos um prêmio.'; erro.hidden = false; return; }
-        sair(textoResposta(esc, s.saldo()));
+        sair({ texto: textoResposta(esc, s.saldo()) });
+      };
+      const comFotos = () => {
+        const esc = s.escolhidos();
+        if (!esc.length) { erro.textContent = 'Marque pelo menos um prêmio.'; erro.hidden = false; return; }
+        const fotos = [], sem = [];
+        for (const x of esc) { const url = fotoDe(x); if (url) fotos.push({ url, legenda: legendaDe(x), nome: x.nomeCurto }); else sem.push(x); }
+        if (!fotos.length) { erro.textContent = 'Nenhum dos marcados tem foto no site da Tea Shop: use "Escrever na resposta".'; erro.hidden = false; return; }
+        sair({ fotos, texto: sem.length ? textoResposta(sem, s.saldo()) : 'Quer que eu separe algum? 😊', sem: sem.map((x) => x.nomeCurto) });
       };
       fundo.addEventListener('click', (e) => { if (e.target === fundo) sair(null); });
       fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') sair(null); });
       fundo.append(h('div', { class: 'card cp-copiar ts-perg pr-janela', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'O que dá para resgatar' },
         h('h3', null, '🎁 O que dá para resgatar'),
-        h('div', { class: 'muted' }, 'Marque os prêmios que quer oferecer: a lista vai para a caixa de resposta com o nome e os pontos. Confira e toque em Enviar (nada sai sozinho).'),
+        h('div', { class: 'muted' }, comFoto ? 'Marque os prêmios que quer oferecer. "Escrever na resposta" põe a lista na caixa; "📷 Enviar com foto" manda uma foto de cada acessório com o nome e os pontos (pede confirmação antes).' : 'Marque os prêmios que quer oferecer: a lista vai para a caixa de resposta com o nome e os pontos. Confira e toque em Enviar (nada sai sozinho).'),
         s.el, erro,
         h('div', { class: 'ts-perg-acoes' },
           h('button', { type: 'button', class: 'btn', onclick: () => sair(null) }, 'Cancelar'),
+          comFoto ? h('button', { type: 'button', class: 'btn pr-com-foto', title: 'Uma foto de cada prêmio marcado, com o nome e os pontos na legenda. Chá a granel não tem foto: vai na caixa de resposta.', onclick: comFotos }, '📷 Enviar com foto') : null,
           h('button', { type: 'button', class: 'btn primary', onclick: ok }, 'Escrever na resposta'))));
       new MutationObserver((_, ob) => { if (!fundo.isConnected) { ob.disconnect(); if (!feito) { feito = true; resolver(null); } } }).observe(document.body, { childList: true });
       document.body.append(fundo);
@@ -311,5 +335,5 @@
     return h('span', null, arq, h('button', { type: 'button', class: 'btn primary', title: 'O relatório de prêmios exportado do sistema da fidelidade (.xlsx com as colunas Nome, SKU, Pontos e Resgate?). Antes de salvar, o painel mostra o que entra, sai e muda.', onclick: () => arq.click() }, 'Importar planilha do sistema'));
   }
 
-  TS.premios = { carregar, esquecer, filtrar, tipoDe, funcsDe, textoResposta, seletor, escolherParaResposta };
+  TS.premios = { carregar, esquecer, filtrar, tipoDe, funcsDe, textoResposta, seletor, escolherParaResposta, fotoDe, legendaDe };
 })();
