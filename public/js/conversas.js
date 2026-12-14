@@ -62,6 +62,9 @@
   }
   TS.dividirResposta = dividirResposta;
   const MAX_RESPOSTA = 8000; // até 4 mensagens de 2.000
+  // EST-CONV-11 (pedido do dono, 14/12/2026): a sugestão do estoque chega fechada e em dourado ("NOVO"); aberta, perde o dourado
+  // e ganha "Minimizar". Guarda por conversa o que já foi visto e se está aberta (só nesta aba: some ao recarregar a página).
+  const EST_VISTO = new Map(); // chave da conversa → { sig, aberta }
   const FICHA = [['sobre', 'Sobre'], ['ing', 'Ingredientes'], ['ben', 'Benefícios'], ['prep', 'Modo de preparo']];
   const fichaGuardada = () => { try { const a = JSON.parse(localStorage.getItem('ts-cv-est-ficha') || 'null'); if (Array.isArray(a)) return new Set(a); } catch { /* padrão */ } return new Set(['ing']); };
   /** as caixinhas da ficha do chá → { el, partes() } (null quando o site não tem ficha do chá) */
@@ -744,7 +747,17 @@
       const nomeInteiro = achados.some((a) => a.inteiro);
       let lista = achados.map((a) => a.it).slice(0, assuntos.length ? 4 : 6), buscando = false;
       let sel = nomeInteiro ? lista[0] : assuntos[0] || lista[0] || null;
-      let recolhida = respondida && !!(lista.length || assuntos.length);
+      const temSug = () => !!(lista.length || assuntos.length);
+      // EST-CONV-11: assinatura do que o painel achou; outra pergunta do cliente = sugestão nova (volta o dourado)
+      const sig = [...assuntos.map((a) => 'a:' + a.palavra), ...lista.map((it) => 'p:' + it.cod)].join('|');
+      const visto = EST_VISTO.get(chave);
+      const nova = temSug() && (!visto || visto.sig !== sig);
+      if (nova && respondida) EST_VISTO.set(chave, { sig, aberta: false }); // já respondida: nada de novo para ver
+      let novo = nova && !respondida;
+      let recolhida = temSug() && !(visto && visto.sig === sig && visto.aberta);
+      const quadro = h('div', { class: 'cv-est', 'data-cv-est': '' });
+      const abrirSug = () => { recolhida = false; novo = false; EST_VISTO.set(chave, { sig, aberta: true }); pintar(); };
+      const minimizar = () => { recolhida = true; novo = false; EST_VISTO.set(chave, { sig, aberta: false }); pintar(); };
       const marcados = new Map(); // EST-CONV-02: assunto → Set dos chás marcados para oferecer
       const linha = h('div', { class: 'cv-est-l' }), det = h('div', { class: 'cv-est-det' });
       const inBusca = h('input', { class: 'f-input cv-est-busca', type: 'search', placeholder: 'Produto, ingrediente ou efeito (ex.: paradise, hibisco, dormir)…', autocomplete: 'off', 'aria-label': 'Consultar outro produto, ingrediente ou efeito no estoque', hidden: true });
@@ -790,12 +803,17 @@
             rotAss(a), h('span', null, `${a.itens.length} ${a.itens.length === 1 ? 'chá' : 'chás'}`))),
       ];
       function pintar(vazio) {
-        if (recolhida) {
-          // EST-CONV-05: já respondida — uma linha só, para a conversa ficar à vista; "abrir" mostra tudo de novo
-          const oQue = sel && sel.itens ? rotAss(sel) : sel ? curtoEst(sel.desc) : '';
+        quadro.classList.toggle('cv-est-novo', !!(recolhida && novo));
+        quadro.classList.toggle('cv-est-min', !!recolhida);
+        if (recolhida && temSug()) {
+          // EST-CONV-05/11: fechada — uma linha só, para a conversa ficar à vista; "Abrir" mostra tudo
+          const resumo = [...assuntos.map((a) => `${rotAss(a)} ${a.itens.length} ${a.itens.length === 1 ? 'chá' : 'chás'}`),
+            ...lista.map((it) => `${curtoEst(it.desc)}${it.situacao === 'acabou' ? ' (acabou)' : ''}`)].join(' · ');
           linha.replaceChildren(...[
-            h('b', null, '📦'), h('span', { class: 'muted cv-est-resp' }, `${oQue} · respondido`),
-            h('button', { type: 'button', class: 'cv-est-chip mais', 'aria-expanded': 'false', title: 'Mostra de novo o estoque do que o cliente perguntou', onclick: () => { recolhida = false; pintar(); } }, 'abrir'),
+            novo ? h('span', { class: 'cv-est-selo', title: 'O painel achou produtos na mensagem do cliente e você ainda não abriu' }, 'NOVO') : null,
+            h('b', null, '📦 No estoque'),
+            h('span', { class: 'cv-est-resumo', title: resumo }, resumo + (respondida && !novo ? ' · respondido' : '')),
+            h('button', { type: 'button', class: 'cv-est-chip mais cv-est-abrir', 'aria-expanded': 'false', title: 'Mostra o estoque do que o cliente perguntou', onclick: abrirSug }, '▾ Abrir'),
             fechar ? h('button', { type: 'button', class: 'cv-est-fechar', 'aria-label': 'Fechar esta consulta', title: 'Fecha até o cliente escrever de novo', onclick: fechar }, '✕') : null,
           ].filter(Boolean));
           det.hidden = true; inBusca.hidden = true;
@@ -808,6 +826,7 @@
             curtoEst(it.desc), h('span', null, sitEst(it)))),
           ...(nomeInteiro ? chipsAss() : []),
           h('button', { type: 'button', class: 'cv-est-chip mais', 'aria-expanded': buscando ? 'true' : 'false', onclick: () => { buscando = !buscando; inBusca.hidden = !buscando; pintar(); if (buscando) inBusca.focus(); } }, lista.length ? '🔎 outro' : '📦 Consultar o estoque'),
+          temSug() ? h('button', { type: 'button', class: 'cv-est-chip mais cv-est-minimizar', 'aria-expanded': 'true', title: 'Recolhe numa linha só; "Abrir" mostra de novo', onclick: minimizar }, '▴ Minimizar') : null,
           fechar && (lista.length || assuntos.length) ? h('button', { type: 'button', class: 'cv-est-fechar', 'aria-label': 'Fechar esta consulta', title: 'A consulta já passou: fecha até o cliente escrever de novo (some sozinha 2 dias depois da última mensagem dele)', onclick: fechar }, '✕') : null,
           TS.dica('O painel procura nas últimas mensagens do cliente o nome dos produtos da loja (aceita só uma parte do nome e erro de digitação: "paradize" acha o Rooibos Paradise) e mostra o que dá para vender: o saldo do AppNext menos o reservado para encomendas, com o chá a granel em kg e o envasado em unidade. Também acha pelo ingrediente ("chás com camomila", pela ficha do site) e pela funcionalidade ("para dormir" → Sono, como no catálogo): abre a lista dos chás para você marcar quais oferecer. O texto da conversa não sai da tela. Já passou? O ✕ fecha até o cliente escrever de novo; sozinha, some 2 dias depois da última mensagem dele.'),
         ].filter(Boolean));
@@ -878,7 +897,8 @@
           h('div', { class: 'cv-est-pe' }, total, h('button', { type: 'button', class: 'btn sm', title: 'Escreve a lista dos marcados na caixa abaixo (com o preço se "com preço" estiver marcado). Confira e toque em Enviar: nada sai sozinho.', onclick: responderVarios }, 'Responder com os escolhidos'))));
       }
       pintar();
-      return h('div', { class: 'cv-est', 'data-cv-est': '' }, linha, inBusca, det);
+      quadro.append(linha, inBusca, det);
+      return quadro;
     }
 
     // ---------- vínculo da conversa com o cliente (o cliente trocou de número: decisão do dono) ----------

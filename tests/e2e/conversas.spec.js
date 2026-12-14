@@ -12,6 +12,17 @@ async function abrirTela(page) {
   return lista;
 }
 
+/** EST-CONV-11: a sugestão do estoque chega fechada ("▾ Abrir"); abre para o teste mexer nela */
+async function abrirEst(page) {
+  const est = page.locator('[data-cv-est]');
+  // espera o quadro com o que o painel achou (fechado: "▾ Abrir"; aberto: "▴ Minimizar")
+  await expect(est.locator('.cv-est-abrir, .cv-est-minimizar').first()).toBeVisible();
+  const bt = est.locator('.cv-est-abrir');
+  if (await bt.count()) await bt.click();
+  await expect(est.locator('.cv-est-minimizar')).toBeVisible();
+  return est;
+}
+
 test('CONV-08: Conversas — lista ligada aos clientes, abre a conversa (🤖 do robô, ficha do cliente) e volta para o mesmo lugar', async ({ page }, info) => {
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
@@ -367,7 +378,7 @@ test('EST-CONV-01: produto citado na conversa (com erro de digitação) mostra o
   });
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
-  const est = page.locator('[data-cv-est]');
+  const est = await abrirEst(page);
   await expect(est).toContainText('No estoque');
   await expect(est.locator('.cv-est-chip', { hasText: 'Rooibos Paradise' }).first()).toBeVisible();
   await expect(page.locator('mark.cv-est-m', { hasText: 'paradize' })).toBeVisible();
@@ -398,7 +409,7 @@ test('EST-CONV-02: perguntou pelo ingrediente → lista dos chás com estoque; a
   });
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
-  const est = page.locator('[data-cv-est]');
+  const est = await abrirEst(page);
   const chip = est.locator('.cv-est-chip.assunto', { hasText: 'com camomila' });
   await expect(chip).toBeVisible();
   await expect(page.locator('mark.cv-est-m', { hasText: 'camumila' })).toBeVisible();
@@ -454,7 +465,7 @@ test('EST-CONV-03: o ✕ fecha a consulta do estoque até o cliente escrever de 
   });
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
-  const est = page.locator('[data-cv-est]');
+  const est = await abrirEst(page);
   await expect(est.locator('.cv-est-chip', { hasText: 'Rooibos Paradise' }).first()).toBeVisible();
   await est.getByRole('button', { name: 'Fechar esta consulta' }).click();
   await expect(est.locator('.cv-est-chip', { hasText: 'Rooibos Paradise' })).toHaveCount(0);
@@ -471,7 +482,7 @@ test('EST-CONV-03: o ✕ fecha a consulta do estoque até o cliente escrever de 
   await page.reload();
   const lista3 = await abrirTela(page);
   await lista3.locator('.cv-item').nth(1).click();
-  await expect(page.locator('[data-cv-est] .cv-est-chip', { hasText: /camomila/i }).first()).toBeVisible();
+  await expect(page.locator('[data-cv-est].cv-est-novo .cv-est-resumo')).toContainText(/camomila/i); // EST-CONV-11: volta fechada e em dourado
   expect(erros).toEqual([]);
 });
 
@@ -484,7 +495,7 @@ test('EST-CONV-04: "com preço" desmarcado tira o preço da resposta pronta (fic
   });
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
-  const est = page.locator('[data-cv-est]');
+  const est = await abrirEst(page);
   const chip = est.locator('.cv-est-chip.assunto', { hasText: 'com camomila' });
   if (!(await chip.evaluate((el) => el.classList.contains('on')))) await chip.click();
   const ass = est.locator('.cv-est-ass');
@@ -514,9 +525,10 @@ test('EST-CONV-05: já respondida, a consulta vem recolhida numa linha; nome int
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
   const est = page.locator('[data-cv-est]');
-  await expect(est.locator('.cv-est-resp')).toHaveText(/Rooibos Paradise · respondido/);
+  await expect(est.locator('.cv-est-resumo')).toHaveText(/^Rooibos Paradise\b.* · respondido$/);
+  await expect(est).not.toHaveClass(/cv-est-novo/); // já respondida: nada de novo
   await expect(est.locator('.cv-est-det')).toBeHidden();
-  await est.getByRole('button', { name: 'abrir' }).click();
+  await est.getByRole('button', { name: '▾ Abrir' }).click();
   await expect(est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first()).toBeVisible();
   await expect(est.locator('.cv-est-chip.assunto', { hasText: 'com rooibos' })).toHaveCount(0);
   await est.getByRole('button', { name: '🔎 outro' }).click();
@@ -547,7 +559,7 @@ test('EST-CONV-06: com preço, a pessoa escolhe os tamanhos (50 g … 1 kg) que 
   await livreParadise(page, 5);
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
-  const est = page.locator('[data-cv-est]');
+  const est = await abrirEst(page);
   await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
   const tams = est.locator('.cv-est-det .cv-est-tams');
   await expect(tams).toBeVisible();
@@ -572,7 +584,7 @@ test('EST-CONV-07: o vendedor escolhe as partes da ficha do site (ingredientes, 
   });
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
-  const est = page.locator('[data-cv-est]');
+  const est = await abrirEst(page);
   await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
   const fic = est.locator('.cv-est-ficha');
   await expect(fic.getByRole('checkbox', { name: 'ingredientes' })).toBeChecked();
@@ -595,7 +607,7 @@ test('EST-CONV-08: "🔎 outro" com o nome do chá abre o chá (não o ingredien
   });
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
-  const est = page.locator('[data-cv-est]');
+  const est = await abrirEst(page);
   await est.getByRole('button', { name: '🔎 outro' }).click();
   await est.locator('.cv-est-busca').fill('rooibos paradi');
   await expect(est.locator('.cv-est-det')).toContainText('Rooibos Paradise');
@@ -625,7 +637,7 @@ test('EST-CONV-09: pacote maior que o estoque livre do chá fica apagado e não 
   await livreParadise(page, 0.3);
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
-  const est = page.locator('[data-cv-est]');
+  const est = await abrirEst(page);
   await est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first().click();
   const tams = est.locator('.cv-est-det .cv-est-tams');
   await expect(tams).toBeVisible();
@@ -636,4 +648,37 @@ test('EST-CONV-09: pacote maior que o estoque livre do chá fica apagado e não 
   await est.getByRole('button', { name: 'Responder "temos"' }).click();
   const v = await page.locator('.cv-resp-txt').inputValue();
   expect(v).not.toMatch(/1 kg|500 g/);
+});
+
+test('EST-CONV-11: a sugestão do estoque chega fechada em dourado (NOVO); aberta perde o dourado e ganha Minimizar; fechada fica assim', async ({ page }, info) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'nv1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Oi! Tem rooibos paradize?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = page.locator('[data-cv-est]');
+  await expect(est).toHaveClass(/cv-est-novo/);
+  await expect(est.locator('.cv-est-selo')).toHaveText('NOVO');
+  await expect(est.locator('.cv-est-resumo')).toContainText('Rooibos Paradise');
+  await expect(est.locator('.cv-est-det')).toBeHidden();
+  await est.getByRole('button', { name: '▾ Abrir' }).click();
+  await expect(est).not.toHaveClass(/cv-est-novo/);
+  await expect(est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first()).toBeVisible();
+  await est.getByRole('button', { name: '▴ Minimizar' }).click();
+  await expect(est).toHaveClass(/cv-est-min/);
+  await expect(est).not.toHaveClass(/cv-est-novo/);
+  await expect(est.locator('.cv-est-selo')).toHaveCount(0);
+  // volta para a conversa: continua fechada e sem o dourado
+  if (/celular/.test(info.project.name)) await page.getByRole('button', { name: '‹ Voltar' }).click(); // a conversa fica no lugar da lista
+  else await lista.locator('.cv-item').nth(0).click();
+  await expect(lista.locator('.cv-item').nth(1)).toBeVisible();
+  await lista.locator('.cv-item').nth(1).click();
+  await expect(page.locator('[data-cv-est]')).toHaveClass(/cv-est-min/);
+  await expect(page.locator('[data-cv-est]')).not.toHaveClass(/cv-est-novo/);
+  expect(erros).toEqual([]);
 });
