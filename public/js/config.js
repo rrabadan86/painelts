@@ -1537,6 +1537,15 @@
           : p === 'vendedor' ? 'A vendedora tem telas fixas (🔒): não dá para mudar aqui.' : 'Admin e franqueado veem todas as telas das suas lojas.'),
         ...CAT.map((g) => h('fieldset', { class: 'cfg-telas-g' }, h('legend', null, g.grupo),
           ...g.telas.map((t) => {
+            // CONV-PERF-01: para gerente e vendedora, a linha das Conversas é a mesma marca do "WhatsApp" mais abaixo
+            // (o dono procurou aqui primeiro); só o admin muda
+            if (t.id === 'conversas' && (p === 'gerente' || p === 'vendedor')) {
+              const cb = h('input', { type: 'checkbox', 'data-tela-conv': '', checked: cbConv.checked || null, disabled: !souAdmin || null });
+              cb.addEventListener('change', () => { cbConv.checked = cb.checked; });
+              return h('label', { class: 'cfg-tela' + (souAdmin ? '' : ' trava') }, cb, ' ', h('span', null, t.nome),
+                souAdmin ? null : h('span', { class: 'cfg-tela-lock', 'aria-label': 'só o administrador muda' }, ' 🔒'),
+                h('small', { class: 'muted cfg-tela-pq' }, 'Ler e responder as conversas do WhatsApp da loja, com a ficha do cliente da conversa. Vem desligado; só o administrador libera.'));
+            }
             const r = t[p] || 'nunca';
             const trava = r !== 'escolha';
             const cb = h('input', { type: 'checkbox', value: t.id, 'data-tela': t.id, checked: (trava ? r === 'sempre' : telasSel.has(t.id)) || null, disabled: trava || null });
@@ -1559,11 +1568,12 @@
     const convPadrao = (p) => (u && u.perfil === p ? !!u.conversas : p === 'franqueado'); // u.conversas da lista já é o que vale (C.podeConversasU)
     const cbConv = h('input', { type: 'checkbox', 'data-perm': 'conversas', checked: convPadrao(perfil.value) || null, disabled: !souAdmin || null });
     let convDe = perfil.value;
+    cbConv.addEventListener('change', () => { const m = telasBox.querySelector('[data-tela-conv]'); if (m) m.checked = cbConv.checked; });
     const wppBox = h('div', { class: 'cfg-telas' });
     function pintarWpp() {
       const p = perfil.value;
       const temRobo = p === 'franqueado' || p === 'gerente', temConv = p !== 'admin';
-      if (convDe !== p) { cbConv.checked = convPadrao(p); convDe = p; }
+      if (convDe !== p) { cbConv.checked = convPadrao(p); convDe = p; const m = telasBox.querySelector('[data-tela-conv]'); if (m) m.checked = cbConv.checked; }
       campoWpp.hidden = !temRobo && !temConv;
       if (campoWpp.hidden) { wppBox.replaceChildren(); return; }
       const trava = souAdmin ? null : h('span', { class: 'cfg-tela-lock', 'aria-label': 'só o administrador muda' }, ' 🔒');
