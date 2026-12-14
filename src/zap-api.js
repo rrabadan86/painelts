@@ -81,9 +81,19 @@ function registrar(app, { podeClientes }) {
 
   app.get('/api/zap/situacao', comLoja, (req, res) => {
     // resumo para o aviso do Início: só o que está guardado, sem chamar o serviço
-    if (req.query.leve === '1') { const e = ZF.lerEstado(req.zapLoja); return res.json({ servico: ZAP.ativo(), ligado: !!e.ligado, pausa: e.pausa || null, caiu: !!(e.ligado && e.conexao) }); }
+    if (req.query.leve === '1') return leve(req, res);
     responder(req, res);
   });
+  async function leve(req, res) {
+    const e = ZF.lerEstado(req.zapLoja);
+    // ZAP-TRAVA-01: o WhatsApp parou de receber e foi religado sozinho — só para quem vê as Conversas
+    let travou = null;
+    if (ZAP.ativo() && e.sessao && C.podeConversas(req)) {
+      const CONV = require('./conversas');
+      try { const t = CONV.travouDe((await ZAP.status(req.zapLoja)).travou); travou = CONV.travouAvisa(t) ? t : null; } catch { travou = null; }
+    }
+    res.json({ servico: ZAP.ativo(), ligado: !!e.ligado, pausa: e.pausa || null, caiu: !!(e.ligado && e.conexao), travou });
+  }
 
   app.post('/api/zap/conectar', json, soGestor, comLoja, async (req, res) => {
     if (!ZAP.ativo()) return semServico(res);

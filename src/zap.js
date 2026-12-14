@@ -47,6 +47,9 @@ const conversas = (id, desde) => chamar(`/conversas/${loja(id)}?desde=${encodeUR
 /** importa as conversas dos últimos `dias` (roda no serviço; a situação vem em status().historico) */
 const historico = (id, dias) => chamar(`/historico/${loja(id)}`, { method: 'POST', body: { dias }, espera: 20000 });
 
+/** ZAP-TRAVA-01: religa o WhatsApp da loja com a sessão salva (sem QR) e traz as mensagens que faltaram (a situação vem em status().travou) */
+const religar = (id) => chamar(`/religar/${loja(id)}`, { method: 'POST', body: {}, espera: 20000 });
+
 /**
  * Mídia de uma mensagem (Clientes → Conversas), baixada na hora do WhatsApp (decisão do dono: nada guardado na VPS).
  * → { ok: true, dados: Buffer, mimetype, nome } · { ok: false, codigo, erro }. Nada vai para disco nem para log.
@@ -73,4 +76,4 @@ async function midia(id, idMsg) {
   } finally { clearTimeout(t); }
 }
 
-module.exports = { ativo, saude, status, conectar, desconectar, enviar, optouts, conversas, historico, midia };
+module.exports = { ativo, saude, status, conectar, desconectar, enviar, optouts, conversas, historico, religar, midia };

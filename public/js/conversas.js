@@ -257,6 +257,7 @@
       elAvisos.replaceChildren(...[
         !dados.servico ? h('div', { class: 'notice' }, 'O robô do WhatsApp não está instalado neste servidor: as conversas não são lidas.') : null,
         dados.servico && !dados.conectado ? h('div', { class: 'notice warn' }, 'O WhatsApp da loja não está conectado: as conversas novas não chegam. Conecte em Clientes → Campanhas → "Conectar e configurar".') : null,
+        dados.travou && TS.zapTravouTxt ? (() => { const t = TS.zapTravouTxt(dados.travou); return h('div', { class: 'notice ' + (dados.travou.estado === 'erro' ? 'erro' : 'warn'), 'data-cv-travou': '' }, h('b', null, t.titulo), ' — ', t.texto); })() : null,
         h('div', { class: 'cv-sit' }, h('small', { class: 'muted' }, dados.buscadoEm ? `Atualizado às ${quando(dados.buscadoEm)}` : 'Ainda não buscou nenhuma conversa',
           TS.dica('O painel busca as mensagens novas no WhatsApp da loja a cada 30 segundos (enviadas e recebidas, pelo celular, pelo WhatsApp Web ou pelo robô). Fotos e áudios aparecem só como marca.')),
           h('small', { class: 'muted cv-priv' }, `🔒 Só o franqueado e o admin veem · guardado ${dados.meses} meses · some se o WhatsApp for desconectado`)),
@@ -324,8 +325,17 @@
         bt.disabled = true;
         try { await api('POST', 'conversas/historico', { loja, dias: 30 }); TS.avisar('Importando as conversas dos últimos 30 dias. Elas aparecem aqui em alguns minutos.'); } catch (e) { TS.avisarErro(e); bt.disabled = false; }
       });
+      // ZAP-TRAVA-01: o WhatsApp parou de receber (conectado, mas nada novo chega)? religa com a sessão salva, sem QR
+      const rel = h('button', { type: 'button', class: 'btn cv-religar', title: 'Use quando as mensagens de hoje não aparecem aqui, mesmo com o WhatsApp conectado: o robô fecha e abre de novo o WhatsApp da loja com a sessão salva (sem QR e sem apagar nada) e traz as mensagens que faltaram. Leva uns 2 minutos; enquanto isso o robô não envia.' }, '⟳ Religar o WhatsApp');
+      rel.disabled = !dados.conectado || null;
+      rel.addEventListener('click', async () => {
+        if (TS.demo) { TS.avisar(TS.DEMO_AVISO); return; }
+        if (!confirm('Religar o WhatsApp da loja?\n\nO robô fecha e abre de novo o WhatsApp com a sessão salva: não pede QR e não apaga nenhuma conversa. Em uns 2 minutos as mensagens que faltaram aparecem aqui.')) return;
+        rel.disabled = true;
+        try { await api('POST', 'conversas/religar', { loja }); TS.avisar('Religando o WhatsApp da loja. As mensagens que faltaram aparecem aqui em uns 2 minutos.'); } catch (e) { TS.avisarErro(e); rel.disabled = false; }
+      });
       const histTxt = !hist ? '' : hist.estado === 'rodando' ? '⏳ importando o histórico…' : hist.estado === 'ok' ? `histórico importado (${fmt.int(hist.mensagens || 0)} mensagens novas)` : `a importação do histórico falhou: ${hist.erro || 'erro'}`;
-      elRodape.replaceChildren(bt, h('small', { class: 'muted' }, histTxt || 'Traz as conversas dos últimos 30 dias.'));
+      elRodape.replaceChildren(bt, rel, h('small', { class: 'muted' }, histTxt || 'Traz as conversas dos últimos 30 dias.'));
     }
 
     /** computador, sem conversa aberta: a coluna da direita diz o que fazer (não abre nenhuma sozinha) */

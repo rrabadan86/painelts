@@ -17,6 +17,7 @@
  *            historico(dias) → [conversa…] (as mensagens das conversas individuais dos últimos dias)
  *            midia(id, limite) → { dados: Buffer, mimetype, nome } | { grande: true } | null (baixada na hora; nada em disco)
  *            digitando(destino) · enviar(destino, texto) → idMsg · vivo() → bool
+ *            ultimasConversas(n) → [{ id, em }] (a última mensagem das conversas mais recentes; ZAP-TRAVA-01)
  *            sair() (sai do WhatsApp) · fechar() (fecha o navegador)
  */
 const fs = require('fs');
@@ -32,6 +33,12 @@ const MIDIA_MAX = 16 * 1024 * 1024;               // mídia maior que isso não 
 const RE_ID_MSG = /^[A-Za-z0-9_@.:-]{5,200}$/;
 const CONV_TIPOS = ['texto', 'imagem', 'video', 'audio', 'documento', 'figurinha', 'local', 'contato'];
 const RE_CHAT = /^(\d{10,15}|lid:\d{5,25})$/;
+// ZAP-TRAVA-01: mensagem que o WhatsApp tem há mais disto e que o aviso não trouxe = o aviso parou (o aviso chega em segundos)
+const TRAVA_FOLGA_MS = 3 * 60 * 1000, TRAVA_GUARDA_MS = 7 * DIA_MS, TRAVA_MAX_DIAS = 30;
+// o WhatsApp Web também pode congelar inteiro (nem a lista de conversas anda): sem nenhuma mensagem, nem enviada nem
+// recebida, há este tempo, religa para ele sincronizar de novo — no máximo uma vez a cada RELIGA_SILENCIO_MS
+const RECUPERAR_ESPERA_MS = 60000;
+const SILENCIO_MS = (parseFloat(process.env.ZAP_SILENCIO_H || '') || 2) * 3600e3, RELIGA_SILENCIO_MS = 6 * 3600e3;
 
 // Palavras de saída (decisão do dono), já sem acento e em minúsculas.
 const SAIDAS = ['parar', 'sair', 'nao quero', 'remover', 'descadastrar'];
@@ -151,10 +158,12 @@ function criarSessoes(opcoes = {}) {
       enviados: new Map(Object.entries(lerJson(loja, 'enviados.json', {}))),
       optouts: lerJson(loja, 'optouts.json', []),
       conv: lerJson(loja, 'conversas.json', { seq: 0, itens: [] }), convIds: null, convGravar: null, hist: null,
+      travou: lerJson(loja, 'travou.json', null), recuperar: null, ultAviso: 0,
     };
     if (!Array.isArray(s.optouts)) s.optouts = [];
     if (!s.conv || !Array.isArray(s.conv.itens) || !Number.isInteger(s.conv.seq)) s.conv = { seq: 0, itens: [] };
     s.convIds = new Set(s.conv.itens.map((x) => x.id));
+    s.ultAviso = s.conv.itens.reduce((mx, x) => Math.max(mx, Date.parse(x.em) || 0), 0);
     lojas.set(loja, s);
     return s;
   }
@@ -167,7 +176,8 @@ function criarSessoes(opcoes = {}) {
     validarLoja(loja);
     const s = lojas.get(loja);
     if (!s) return { estado: 'desligado', qr: null, codigo: null, numeroFim: null, desde: null, erro: null };
-    return { estado: s.estado, qr: s.qr, codigo: s.codigo, numeroFim: s.numeroFim, desde: s.desde, erro: s.erro, ...(s.hist ? { historico: s.hist } : {}) };
+    const travou = s.travou && agora() - Date.parse(s.travou.em) < TRAVA_GUARDA_MS ? s.travou : null;
+    return { estado: s.estado, qr: s.qr, codigo: s.codigo, numeroFim: s.numeroFim, desde: s.desde, erro: s.erro, ...(s.hist ? { historico: s.hist } : {}), ...(travou ? { travou } : {}) };
   }
 
   async function largarCliente(s, sair) {
@@ -228,6 +238,8 @@ function criarSessoes(opcoes = {}) {
       s.tentativas = 0; s.jaConectou = true; s.numero = null;
       marcar(s.loja, true);
       log(`loja=${s.loja} conectado (número ${fim4(num)})`);
+      // ZAP-TRAVA-01: religou para trazer o que faltou — espera o WhatsApp Web sincronizar antes de buscar
+      if (s.recuperar) { const r = s.recuperar, g = s.geracao; s.recuperar = null; agendar(() => { if (s.geracao === g && s.estado === 'conectado') recuperarBuraco(s, r); }, RECUPERAR_ESPERA_MS); }
     });
     cli.on('caiu', (info) => {
       if (!vale()) return;
@@ -248,7 +260,7 @@ function criarSessoes(opcoes = {}) {
       }
     });
     cli.on('mensagem', (m) => { if (vale()) recebida(s, m); });
-    cli.on('conversa', (m) => { if (vale()) guardarConversa(s, m); });
+    cli.on('conversa', (m) => { if (vale() && guardarConversa(s, m)) s.ultAviso = Math.max(s.ultAviso, Date.parse(m.em) || 0); });
     cli.on('error', (e) => log(`loja=${s.loja} erro do cliente: ${erroCurto(e)}`));
 
     Promise.resolve().then(() => cli.iniciar()).catch((e) => {
@@ -296,7 +308,8 @@ function criarSessoes(opcoes = {}) {
     marcar(loja, false); s.jaConectou = false; s.tentativas = 0;
     apagarSessao(loja);
     // as conversas guardadas aqui saem junto (o painel apaga as dele ao desconectar); o número da sequência continua
-    s.conv = { seq: s.conv.seq, itens: [] }; s.convIds = new Set(); s.hist = null;
+    s.conv = { seq: s.conv.seq, itens: [] }; s.convIds = new Set(); s.hist = null; s.travou = null; s.recuperar = null; s.ultAviso = 0;
+    gravarJson(loja, 'travou.json', null);
     gravarJson(loja, 'conversas.json', s.conv);
     parar(s, 'desligado', null);
     log(`loja=${loja} desconectado e sessão apagada`);
@@ -374,13 +387,13 @@ function criarSessoes(opcoes = {}) {
   }
 
   // ---------- respostas de "parar" ----------
-  function recebida(s, m) {
+  function recebida(s, m, em = agora()) {
     if (!m || m.minha || m.grupo) return;                     // só RECEBIDA em conversa individual
     const de = soDigitos(m.de);
     if (!numeroValido(de) || !ehSaida(m.texto)) return;       // o texto não é guardado nem vai para o log
     const corte = agora() - GUARDA_OPTOUT_MS;
     s.optouts = s.optouts.filter((o) => o && o.de !== de && Date.parse(o.em) >= corte);
-    s.optouts.push({ de, em: new Date(agora()).toISOString() });
+    s.optouts.push({ de, em: new Date(em).toISOString() });
     gravarJson(s.loja, 'optouts.json', s.optouts);
     log(`loja=${s.loja} pedido para não receber mais (${fim4(de)})`);
   }
@@ -504,16 +517,91 @@ function criarSessoes(opcoes = {}) {
         reconectar(s, 'O WhatsApp parou de responder.');
         continue;
       }
+      // ZAP-TRAVA-01: responde, mas o aviso de mensagem nova parou de chegar? religa e traz o que faltou
+      if (await avisoParou(s, cli)) continue;
       // ZAP-MEM-02: devolve ao sistema a memória juntada (soltar cache + coleta de lixo); falha não religa nada
       if (ok && typeof cli.aliviar === 'function') { try { await comLimite(cli.aliviar(), 20000); } catch (_) { /* segue */ } }
     }
+  }
+
+  /**
+   * ZAP-TRAVA-01 (pedido do dono, 14/12/2026: o robô ficou "conectado" e as conversas pararam em 13/12; nem o
+   * "Reimportar histórico" trazia as de hoje): o WhatsApp Web às vezes continua respondendo mas para de receber.
+   *  1. o WhatsApp tem uma mensagem de mais de 3 minutos (depois de conectar) que o aviso não trouxe → o aviso parou;
+   *  2. nenhuma mensagem, nem enviada nem recebida, há mais de 2 horas → pode ter congelado inteiro (no máximo uma vez a
+   *     cada 6 horas; numa loja quieta só religa e não avisa ninguém).
+   * Nos dois casos religa com a sessão salva (sem pedir QR) e, ao voltar, traz do WhatsApp as mensagens do buraco, como o
+   * "Reimportar histórico", inclusive os pedidos de "parar" desse tempo. Falha ao perguntar não religa nada.
+   */
+  async function avisoParou(s, cli) {
+    const conectouEm = Date.parse(s.desde) || 0;
+    if (typeof cli.ultimasConversas === 'function') {
+      let ult = null;
+      try { ult = await comLimite(cli.ultimasConversas(3), 60000); } catch (_) { ult = null; }
+      if (s.cli !== cli || s.estado !== 'conectado') return false;
+      const limite = agora() - TRAVA_FOLGA_MS;
+      const faltou = Array.isArray(ult) ? ult.filter((m) => m && typeof m.id === 'string' && !s.convIds.has(m.id) && Date.parse(m.em) > conectouEm && Date.parse(m.em) < limite) : [];
+      if (faltou.length) {
+        religarParaRecuperar(s, 'aviso', 'O WhatsApp parou de avisar as mensagens novas.', Math.max(s.ultAviso || 0, conectouEm) || Math.min(...faltou.map((m) => Date.parse(m.em))));
+        return true;
+      }
+    }
+    const ref = Math.max(s.ultAviso || 0, conectouEm);
+    if (ref && agora() - ref > SILENCIO_MS && agora() - (s.religouSilencio || 0) > RELIGA_SILENCIO_MS) {
+      s.religouSilencio = agora();
+      religarParaRecuperar(s, 'silencio', 'Muito tempo sem mensagens: religando para o WhatsApp sincronizar.', ref);
+      return true;
+    }
+    return false;
+  }
+  function religarParaRecuperar(s, motivo, texto, desdeMs) {
+    s.recuperar = { desdeMs, motivo, em: new Date(agora()).toISOString() };
+    log(`loja=${s.loja} ${motivo === 'aviso' ? 'o WhatsApp parou de avisar as mensagens novas' : motivo === 'pedido' ? 'religar a pedido do painel' : 'muito tempo sem mensagens'}: religando e trazendo o que faltou`);
+    reconectar(s, texto);
+  }
+  /** "Religar o WhatsApp" pedido pelo painel (Conversas): religa com a sessão salva e traz o que faltou, sem pedir QR */
+  function religar(loja) {
+    validarLoja(loja);
+    const s = obter(loja);
+    if (s.estado !== 'conectado' || !s.cli) return { ok: false, erro: 'O WhatsApp desta loja não está conectado.' };
+    s.tentativas = 0;
+    religarParaRecuperar(s, 'pedido', 'Religando a pedido do painel.', Math.max(s.ultAviso || 0, Date.parse(s.desde) || 0) || agora() - DIA_MS);
+    return { ok: true };
+  }
+  /** depois de religar: as mensagens desde o começo do buraco, sem repetir, e os "parar" desse tempo */
+  function recuperarBuraco(s, { desdeMs, motivo, em }) {
+    const cli = s.cli, g = s.geracao;
+    if (!cli || typeof cli.historico !== 'function') return;
+    const dias = Math.min(TRAVA_MAX_DIAS, Math.max(1, Math.ceil((agora() - desdeMs) / DIA_MS) + 1));
+    comLimite(cli.historico(dias), 15 * 60000).then((lista) => {
+      if (s.geracao !== g) return;
+      let n = 0;
+      for (const m of Array.isArray(lista) ? lista : []) {
+        if (!guardarConversa(s, m)) continue;
+        const t = Date.parse(m.em);
+        s.ultAviso = Math.max(s.ultAviso || 0, t || 0);
+        if (t < desdeMs) continue;
+        n++;
+        if (!m.deMim && m.tipo === 'texto' && /^\d{10,15}$/.test(m.chat)) recebida(s, { de: m.chat, texto: m.texto }, t);
+      }
+      log(`loja=${s.loja} religou: ${n} mensagens que faltavam trazidas`);
+      // loja quieta religada só por precaução, sem nada faltando: não vira aviso
+      if (motivo === 'silencio' && !n) return;
+      s.travou = { em, desde: new Date(desdeMs).toISOString(), motivo, estado: 'ok', voltouEm: new Date(agora()).toISOString(), mensagens: n };
+      gravarJson(s.loja, 'travou.json', s.travou);
+    }).catch((e) => {
+      if (s.geracao !== g) return;
+      log(`loja=${s.loja} religou, mas não trouxe as mensagens que faltavam: ${erroCurto(e)}`);
+      s.travou = { em, desde: new Date(desdeMs).toISOString(), motivo, estado: 'erro', voltouEm: new Date(agora()).toISOString(), mensagens: null };
+      gravarJson(s.loja, 'travou.json', s.travou);
+    });
   }
 
   async function fechar() {
     await Promise.all([...lojas.values()].map((s) => largarCliente(s, false)));
   }
 
-  return { status, conectar, desconectar, enviar, optouts, conversas, historico, midia, retomar, vigiar, fechar };
+  return { status, conectar, desconectar, enviar, optouts, conversas, historico, midia, retomar, vigiar, religar, fechar };
 }
 
 module.exports = { argsChromium, economiaDesligada, ARGS_ECONOMIA, criarSessoes, ehSaida, normalizar, fim4, erroCurto, soDigitos, RE_LOJA, ErroPedido, MIDIA_MAX };

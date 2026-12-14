@@ -315,4 +315,20 @@ function iniciar() {
   return t;
 }
 
-module.exports = { naoPedeResposta, ultimaConversa, marcarResposta, numeroDaConversa, TIPOS_MIDIA, midiaDe, responderMidia, nomeArquivo, demoImagem, demoSilencio, MESES, semRespostaDe, aplicar, limpar, buscar, lista, mensagens, marcarLida, marcarRobo, apagar, lerEstado, iniciar, RE_CHAVE };
+/**
+ * ZAP-TRAVA-01: o que o robô conta quando o WhatsApp parou de receber e foi religado (status().travou), saneado e só
+ * dos últimos 3 dias → { em, desde, voltouEm, motivo: 'aviso'|'silencio'|'pedido', estado: 'ok'|'erro', mensagens } | null
+ */
+function travouDe(t, agora = Date.now()) {
+  if (!t || typeof t !== 'object') return null;
+  const data = (x) => { const n = Date.parse(x); return Number.isFinite(n) ? new Date(n).toISOString() : null; };
+  const em = data(t.em);
+  if (!em || agora - Date.parse(em) > 3 * 864e5) return null;
+  const n = Number(t.mensagens);
+  return { em, desde: data(t.desde), voltouEm: data(t.voltouEm), motivo: ['aviso', 'silencio', 'pedido'].includes(t.motivo) ? t.motivo : 'aviso',
+    estado: t.estado === 'erro' ? 'erro' : 'ok', mensagens: Number.isInteger(n) && n >= 0 ? n : null };
+}
+/** vira aviso no Início: religado sozinho (não a pedido) e trouxe mensagens que faltavam, ou não conseguiu trazer */
+const travouAvisa = (t) => !!(t && t.motivo !== 'pedido' && (t.estado === 'erro' || t.mensagens > 0));
+
+module.exports = { travouDe, travouAvisa, naoPedeResposta, ultimaConversa, marcarResposta, numeroDaConversa, TIPOS_MIDIA, midiaDe, responderMidia, nomeArquivo, demoImagem, demoSilencio, MESES, semRespostaDe, aplicar, limpar, buscar, lista, mensagens, marcarLida, marcarRobo, apagar, lerEstado, iniciar, RE_CHAVE };

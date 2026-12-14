@@ -132,7 +132,9 @@
       ['Responder', 'Só texto, pelo número da loja.'],
       ['Fotos e áudios', 'Buscados no WhatsApp só ao tocar; não ficam guardados no painel.'],
       ['Este número é de…', 'Liga o número a um cliente que trocou de celular: passa a valer em todo o painel.'],
-    ], []],
+    ], [
+      ['As mensagens de hoje não aparecem, mas o WhatsApp está conectado. O que faço?', 'Toque em "⟳ Religar o WhatsApp", no fim da lista: o robô fecha e abre de novo o WhatsApp da loja com a sessão salva (sem QR, sem apagar nada) e traz as mensagens que faltaram em uns 2 minutos. O robô também confere sozinho de 15 em 15 minutos e religa quando percebe. Nunca use "Desconectar" para isso: ele apaga a sessão e as conversas.'],
+    ]],
     ['espera', 'Clientes', 'Lista de espera', 'Cliente pediu um produto que acabou? Anote aqui e avise quando chegar.', 'Toda a equipe (gerente com a tela)', [
       ['Chegaram · avisar', 'Pedidos cujo produto chegou numa nota de entrada: a mensagem já vem pronta.'],
       ['Esperando', 'Pedidos anotados que ainda não chegaram.'],

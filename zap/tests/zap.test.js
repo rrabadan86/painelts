@@ -634,3 +634,122 @@ test('CONV-14: mídia sob demanda — devolve o arquivo da memória (nada em dis
     });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---------- ZAP-TRAVA-01: o WhatsApp para de avisar / congela ----------
+const H = 3600e3;
+function montarRelogio(inicio = Date.parse('2026-12-14T12:00:00Z')) {
+  const rel = { t: inicio };
+  const m = montar({ agora: () => rel.t });
+  return { m, rel };
+}
+/** espera as promessas e roda o que foi agendado (religar, buscar o buraco) */
+async function rodar(ag) {
+  for (let i = 0; i < 6; i++) await tique();
+  ag.splice(0).forEach((a) => a.fn());
+  for (let i = 0; i < 6; i++) await tique();
+}
+
+test('ZAP-TRAVA-01: o WhatsApp tem mensagem que o aviso não trouxe → religa com a sessão salva, traz o buraco e os "parar"', async () => {
+  const { m, rel } = montarRelogio();
+  const c = await conectado(m);
+  c.emit('conversa', { id: 'a1', chat: '5562999990001', deMim: false, em: new Date(rel.t).toISOString(), tipo: 'texto', texto: 'oi' });
+  rel.t += 30 * 60e3;
+  // mensagem com menos de 3 min: ainda pode chegar pelo aviso
+  c.ultimasConversas = async () => [{ id: 'b1', em: new Date(rel.t - 60e3).toISOString() }];
+  await m.sessoes.vigiar();
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'conectado');
+  // com mais de 3 min e fora das guardadas: o aviso parou
+  c.ultimasConversas = async () => [{ id: 'b1', em: new Date(rel.t - 10 * 60e3).toISOString() }, { id: 'a1', em: new Date(rel.t - 30 * 60e3).toISOString() }];
+  await m.sessoes.vigiar();
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'iniciando');
+  assert.strictEqual(c.saiu, 0, 'religar nunca sai do WhatsApp (a sessão continua salva, sem QR)');
+  assert.match(m.logs.join('\n'), /parou de avisar/);
+  const novo = () => m.clientes.loja1;
+  const desde = new Date(rel.t - 30 * 60e3).toISOString();
+  let pediu = null;
+  await rodar(m.agendados);
+  assert.notStrictEqual(novo(), c);
+  novo().historico = async (dias) => { pediu = dias; return [
+    { id: 'a1', chat: '5562999990001', deMim: false, em: desde, tipo: 'texto', texto: 'oi' },
+    { id: 'b1', chat: '5562999990002', deMim: false, em: new Date(rel.t - 10 * 60e3).toISOString(), tipo: 'texto', texto: 'SEGREDO' },
+    { id: 'b2', chat: '5562999990003', deMim: false, em: new Date(rel.t - 5 * 60e3).toISOString(), tipo: 'texto', texto: 'Parar' },
+    { id: 'b3', chat: '5562999990002', deMim: true, em: new Date(rel.t - 4 * 60e3).toISOString(), tipo: 'texto', texto: 'resposta' },
+  ]; };
+  novo().emit('pronto', { numero: '5562911112222' });
+  assert.ok(m.agendados.some((a) => a.ms === 60000), 'espera o WhatsApp sincronizar antes de buscar');
+  await rodar(m.agendados); await tique();
+  assert.strictEqual(pediu, 2);
+  assert.deepStrictEqual(m.sessoes.conversas('loja1', 0).itens.map((x) => x.id), ['a1', 'b1', 'b2', 'b3']);
+  assert.deepStrictEqual(m.sessoes.optouts('loja1', '2026-01-01').itens.map((o) => o.de), ['5562999990003'], 'o "parar" do buraco vale');
+  const st = m.sessoes.status('loja1');
+  assert.strictEqual(st.travou.motivo, 'aviso');
+  assert.strictEqual(st.travou.estado, 'ok');
+  assert.strictEqual(st.travou.mensagens, 3);
+  assert.ok(!m.logs.join('\n').includes('SEGREDO'), 'o texto nunca vai para o log');
+});
+
+test('ZAP-TRAVA-01: 2 h sem nenhuma mensagem → religa uma vez a cada 6 h; loja quieta sem nada faltando não vira aviso', async () => {
+  const { m, rel } = montarRelogio();
+  const c = await conectado(m);
+  c.ultimasConversas = async () => [];
+  rel.t += 1.5 * H;
+  await m.sessoes.vigiar();
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'conectado');
+  rel.t += 1 * H;
+  await m.sessoes.vigiar();
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'iniciando');
+  await rodar(m.agendados);
+  const c2 = m.clientes.loja1;
+  c2.historico = async () => [];
+  c2.ultimasConversas = async () => [];
+  c2.emit('pronto', { numero: '5562911112222' });
+  await rodar(m.agendados); await tique();
+  assert.strictEqual(m.sessoes.status('loja1').travou, undefined, 'nada faltava: sem aviso');
+  rel.t += 3 * H;
+  await m.sessoes.vigiar();
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'conectado', 'no máximo uma vez a cada 6 h');
+  rel.t += 4 * H;
+  await m.sessoes.vigiar();
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'iniciando');
+  // desta vez faltavam mensagens: vira aviso
+  await rodar(m.agendados);
+  const c3 = m.clientes.loja1;
+  c3.historico = async () => [{ id: 'z1', chat: '5562999990001', deMim: false, em: new Date(rel.t - H).toISOString(), tipo: 'texto', texto: 'oi' }];
+  c3.emit('pronto', { numero: '5562911112222' });
+  await rodar(m.agendados); await tique();
+  assert.strictEqual(m.sessoes.status('loja1').travou.motivo, 'silencio');
+  assert.strictEqual(m.sessoes.status('loja1').travou.mensagens, 1);
+});
+
+test('ZAP-TRAVA-01: "Religar o WhatsApp" pelo painel — só conectado; falha ao buscar fica marcada; desconectar limpa', async () => {
+  await comServidor(async ({ chamar, sessoes, clientes, agendados }) => {
+    assert.deepStrictEqual((await chamar('POST', '/religar/loja1', {})).json, { ok: false, erro: 'O WhatsApp desta loja não está conectado.' });
+    await sessoes.conectar('loja1', {});
+    const c = clientes.loja1;
+    c.emit('pronto', { numero: '5562911112222' });
+    assert.deepStrictEqual((await chamar('POST', '/religar/loja1', {})).json, { ok: true });
+    assert.strictEqual(c.saiu, 0);
+    assert.strictEqual((await chamar('GET', '/status/loja1')).json.estado, 'iniciando');
+    await rodar(agendados);
+    const c2 = clientes.loja1;
+    c2.historico = async () => { throw new Error('Execution context was destroyed'); };
+    c2.emit('pronto', { numero: '5562911112222' });
+    await rodar(agendados); await tique();
+    const st = (await chamar('GET', '/status/loja1')).json;
+    assert.strictEqual(st.estado, 'conectado');
+    assert.strictEqual(st.travou.motivo, 'pedido');
+    assert.strictEqual(st.travou.estado, 'erro');
+    await sessoes.desconectar('loja1');
+    assert.strictEqual((await chamar('GET', '/status/loja1')).json.travou, undefined);
+  });
+});
+
+test('ZAP-TRAVA-01: sem ultimasConversas (cliente antigo) e falha ao perguntar não religam nada', async () => {
+  const { m, rel } = montarRelogio();
+  const c = await conectado(m);
+  c.ultimasConversas = async () => { throw new Error('Protocol error'); };
+  rel.t += 60e3;
+  await m.sessoes.vigiar();
+  assert.strictEqual(m.sessoes.status('loja1').estado, 'conectado');
+  assert.strictEqual(c.aliviou, 1);
+});
