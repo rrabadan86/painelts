@@ -338,7 +338,7 @@ test('CFOP das NF-e (passo 5 da configuração guiada): franqueado e admin grava
   assert.strictEqual((await ler('dono1', 'l2')).status, 404, 'franqueado não lê a loja dos outros');
 });
 
-test('CONV-07: Conversas do WhatsApp — só admin e franqueado da loja (gerente e vendedora nunca); marcar lida exige X-Painel', async () => {
+test('CONV-07: Conversas do WhatsApp — admin e franqueado da loja (gerente e vendedora só com a liberação do admin, CONV-PERF-01); marcar lida exige X-Painel', async () => {
   for (const u of ['ger1', 'vend1']) {
     assert.strictEqual((await pedir(u, '/api/conversas?loja=l1')).status, 403, u + ': lista');
     assert.strictEqual((await pedir(u, '/api/conversas/mensagens?loja=l1&chave=5562999990001')).status, 403, u + ': mensagens');
@@ -350,6 +350,38 @@ test('CONV-07: Conversas do WhatsApp — só admin e franqueado da loja (gerente
   assert.deepStrictEqual((await r.json()).conversas, []);
   assert.strictEqual((await pedir('chefe', '/api/conversas/mensagens?loja=l2&chave=..%2F..%2Fx')).status, 400, 'chave inválida');
   assert.strictEqual((await pedir('dono1', '/api/conversas/lida', { method: 'POST', headers: { 'X-Painel': '' }, body: JSON.stringify({ loja: 'l1', chave: '5562999990001' }) })).status, 403, 'sem X-Painel');
+});
+
+test('CONV-PERF-01: Conversas para gerente e vendedora — só o admin libera; leem, respondem e veem a ficha; importar, religar e vincular continuam de fora', async () => {
+  const lib = (quem, u, v) => pedir(quem, '/api/admin/usuarios/' + u, { method: 'PUT', body: JSON.stringify({ conversas: v }) });
+  // o franqueado não libera (a gerente e a vendedora são dele, mas quem decide é o admin)
+  assert.strictEqual((await lib('dono1', 'ger1', true)).status, 200);
+  assert.strictEqual((await pedir('ger1', '/api/conversas?loja=l1')).status, 403, 'franqueado não libera');
+  for (const u of ['ger1', 'vend1']) {
+    assert.strictEqual((await lib('chefe', u, true)).status, 200);
+    assert.strictEqual(JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).usuarios[u].conversas, true);
+    assert.strictEqual((await pedir(u, '/api/conversas?loja=l1')).status, 200, u + ': lista');
+    assert.strictEqual((await pedir(u, '/api/conversas?loja=l2')).status, 400, u + ': outra loja');
+    const f = await pedir(u, '/api/conversas/fichas?loja=l1');
+    assert.strictEqual(f.status, 200, u + ': fichas');
+    assert.deepStrictEqual((await f.json()).fichas, {});
+    assert.strictEqual((await pedir(u, '/api/conversas/historico', { method: 'POST', body: JSON.stringify({ loja: 'l1', dias: 30 }) })).status, 403, u + ': histórico');
+    assert.strictEqual((await pedir(u, '/api/conversas/religar', { method: 'POST', body: JSON.stringify({ loja: 'l1' }) })).status, 403, u + ': religar');
+    assert.strictEqual((await pedir(u, '/api/clientes/celular', { method: 'POST', body: JSON.stringify({ loja: 'l1', cpf: '11111111111', cel: '5562999990001' }) })).status, 403, u + ': vínculo');
+    const eu = await (await pedir(u, '/api/eu')).json();
+    assert.strictEqual(eu.pode.conversas, true);
+  }
+  // editar outra coisa não tira; o franqueado editando a gerente também não muda a marca
+  assert.strictEqual((await pedir('dono1', '/api/admin/usuarios/ger1', { method: 'PUT', body: JSON.stringify({ conversas: false }) })).status, 200);
+  assert.strictEqual((await pedir('ger1', '/api/conversas?loja=l1')).status, 200, 'franqueado não tira');
+  for (const u of ['ger1', 'vend1']) {
+    assert.strictEqual((await lib('chefe', u, false)).status, 200);
+    assert.strictEqual((await pedir(u, '/api/conversas?loja=l1')).status, 403, u + ': tirada');
+    assert.strictEqual((await pedir(u, '/api/conversas/fichas?loja=l1')).status, 403, u + ': fichas tiradas');
+  }
+  const aud = fs.readFileSync(path.join(tmp, 'auditoria.jsonl'), 'utf8');
+  assert.match(aud, /"conversas":"liberadas"/);
+  assert.match(aud, /"conversas":"tiradas"/);
 });
 
 test('ACESSO-ADMIN-01: só o admin define o prazo de acesso (dias); franqueado recebe 403 e o prazo não muda', async () => {

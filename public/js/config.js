@@ -1445,7 +1445,7 @@
     };
     const detalhe = (u) => [
       u.perfil === 'gerente' ? (u.telas ? `${u.telas.length} tela(s)${u.telas.includes('clientes') ? ' · vê clientes' : ''}` : 'telas padrão') : '',
-      u.robo ? '🤖 robô do WhatsApp' : '', u.perfil === 'franqueado' && u.conversas === false ? 'sem Conversas' : '',
+      u.robo ? '🤖 robô do WhatsApp' : '', u.perfil === 'franqueado' && u.conversas === false ? 'sem Conversas' : '', u.perfil !== 'franqueado' && u.perfil !== 'admin' && u.conversas ? '💬 Conversas' : '',
       u.email ? 'entra com o Google' : '', // GOOGLE-02 (o e-mail inteiro fica só na edição)
     ].filter(Boolean).join(' · ');
     const precisa = (u) => FILTRO_SIT.atencao.f(u);
@@ -1554,21 +1554,28 @@
     // as Conversas vêm liberadas para o franqueado e só o admin tira. O servidor confere (quem não é admin não muda).
     const souAdmin = est.perfil === 'admin';
     const cbRobo = h('input', { type: 'checkbox', 'data-perm': 'robo', checked: (u && u.robo) || null, disabled: !souAdmin || null });
-    const cbConv = h('input', { type: 'checkbox', 'data-perm': 'conversas', checked: (!u || u.conversas !== false) || null, disabled: !souAdmin || null });
+    // Conversas (CONV-PERF-01): franqueado vem liberado; gerente e vendedora vêm sem, até o admin liberar. Trocar o perfil
+    // no formulário volta ao padrão do perfil novo (o perfil de antes volta ao que estava gravado)
+    const convPadrao = (p) => (u && u.perfil === p ? !!u.conversas : p === 'franqueado'); // u.conversas da lista já é o que vale (C.podeConversasU)
+    const cbConv = h('input', { type: 'checkbox', 'data-perm': 'conversas', checked: convPadrao(perfil.value) || null, disabled: !souAdmin || null });
+    let convDe = perfil.value;
     const wppBox = h('div', { class: 'cfg-telas' });
     function pintarWpp() {
       const p = perfil.value;
-      const temRobo = p === 'franqueado' || p === 'gerente', temConv = p === 'franqueado';
-      campoWpp.hidden = !temRobo;
-      if (!temRobo) { wppBox.replaceChildren(); return; }
+      const temRobo = p === 'franqueado' || p === 'gerente', temConv = p !== 'admin';
+      if (convDe !== p) { cbConv.checked = convPadrao(p); convDe = p; }
+      campoWpp.hidden = !temRobo && !temConv;
+      if (campoWpp.hidden) { wppBox.replaceChildren(); return; }
       const trava = souAdmin ? null : h('span', { class: 'cfg-tela-lock', 'aria-label': 'só o administrador muda' }, ' 🔒');
       wppBox.replaceChildren(h('fieldset', { class: 'cfg-telas-g' }, h('legend', null, 'WhatsApp da loja'),
-        h('label', { class: 'cfg-tela' + (souAdmin ? '' : ' trava') }, cbRobo, ' ', h('span', null, 'Robô do WhatsApp'), trava,
+        temRobo ? h('label', { class: 'cfg-tela' + (souAdmin ? '' : ' trava') }, cbRobo, ' ', h('span', null, 'Robô do WhatsApp'), trava,
           h('small', { class: 'muted cfg-tela-pq' }, p === 'gerente'
             ? 'Conectar (ler o QR), ligar, configurar e marcar campanha para o robô. Vale junto com a tela Clientes. Vem desligado; só o administrador libera.'
-            : 'Conectar (ler o QR), ligar, configurar e marcar campanha para o robô. Vem desligado; só o administrador libera. Sem ele, a pessoa só vê a situação do robô e pode pausar.')),
+            : 'Conectar (ler o QR), ligar, configurar e marcar campanha para o robô. Vem desligado; só o administrador libera. Sem ele, a pessoa só vê a situação do robô e pode pausar.')) : null,
         temConv ? h('label', { class: 'cfg-tela' + (souAdmin ? '' : ' trava') }, cbConv, ' ', h('span', null, 'Conversas do WhatsApp'), trava,
-          h('small', { class: 'muted cfg-tela-pq' }, 'Ler e responder as conversas do WhatsApp da loja (Clientes → Conversas). Vem liberada; só o administrador tira.')) : null));
+          h('small', { class: 'muted cfg-tela-pq' }, p === 'franqueado'
+            ? 'Ler e responder as conversas do WhatsApp da loja (Clientes → Conversas). Vem liberada; só o administrador tira.'
+            : 'Ler e responder as conversas do WhatsApp da loja (Clientes → Conversas), com a ficha do cliente da conversa (chá favorito, última compra, pontos). Vem desligado; só o administrador libera.')) : null));
     }
     const campoWpp = h('div', { class: 'cfg-campo cfg-campo-wpp' }, h('span', null, 'WhatsApp'), wppBox,
       h('small', null, souAdmin ? 'Só o administrador muda estas opções.' : 'Só o administrador muda estas opções (🔒).'));
@@ -1614,7 +1621,7 @@
       h('div', { class: 'cfg-acoes' },
         acao(novo ? 'Criar usuário' : 'Salvar', async () => {
           const corpo = { perfil: perfil.value, lojas: [...marcadas], vendedor: vendSel.value, ativo: ativo.checked, trocarSenha: trocar.disabled ? undefined : trocar.checked, senha: senha.value || undefined, email: email.value.trim(), acessoDias: meses.value.trim() === '' || proprio || soAdminPrazo ? undefined : Math.round(+meses.value), telas: perfil.value === 'gerente' ? CAT.flatMap((g) => g.telas.filter((t) => t.gerente === 'escolha' && telasSel.has(t.id)).map((t) => t.id)) : undefined };
-          if (souAdmin) { corpo.robo = cbRobo.checked; corpo.conversas = cbConv.checked; }
+          if (souAdmin) { corpo.robo = cbRobo.checked; corpo.conversas = cbConv.checked; } // o servidor guarda só o que vale para o perfil
           if (novo) { await api('POST', '/usuarios', { nome: nome.value.trim().toLowerCase(), ...corpo }); abertos.delete('novoUser'); }
           else { await api('PUT', `/usuarios/${encodeURIComponent(u.nome)}`, corpo); state.cfgEdit = null; }
           return novo ? `Usuário criado.${corpo.senha ? ' Envie a senha para a pessoa.' : ''}` : 'Usuário atualizado.';

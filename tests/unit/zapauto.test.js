@@ -322,3 +322,32 @@ test('CAMP-FORA-01: cliente tirado à mão (filtros.fora) não entra na lista da
   assert.ok(!sem.includes(todos[0]), 'tirado à mão sai do Resumo diário');
   assert.strictEqual(sem.length, todos.length - 1);
 });
+
+// CONV-PERF-02 (decisão do dono, 14/12/2026): quem tem as Conversas e não recebe a lista de clientes (gerente sem
+// Clientes, vendedora) vê a ficha do cliente da conversa, feita no servidor pela mesma conta da tela
+test('CONV-PERF-02: ficha do cliente da conversa pelo número, com e sem o 9º dígito, sem quem não está na conversa', () => {
+  const loja = { id: 'l5', nome: 'Loja Um' };
+  const t = ZA.tela({ loja, corpo: corpoDe('l5'), contatos: CONTATOS, disponivel: () => ESTOQUE, agora: QUARTA_10H });
+  const f = t.fichas(['5562911110001', '556211110002', '5562911110004', '5562999999999']);
+  assert.deepStrictEqual(Object.keys(f).sort(), ['556211110002', '5562911110001', '5562911110004']);
+  assert.strictEqual(f['5562911110001'].nome, 'ANA SOUZA');
+  assert.strictEqual(f['5562911110001'].cpf, ANA);
+  assert.strictEqual(f['5562911110001'].chaFavorito, 'EARL GREY');
+  assert.strictEqual(f['556211110002'].nome, 'BIA LIMA'); // sem o 9 na conversa, com o 9 no cadastro
+  assert.strictEqual(f['5562911110004'].naoQuer, true);
+  assert.strictEqual(f['5562911110001'].naoQuer, false);
+  for (const x of Object.values(f)) assert.deepStrictEqual(Object.keys(x).sort(), ['celVinc', 'celular', 'chaFavorito', 'cpf', 'fx', 'naoQuer', 'nome', 'ultima', 'vendedoraPref']);
+  assert.deepStrictEqual(t.fichas([]), {});
+});
+
+test('CONV-PERF-01: Conversas — franqueado vem liberado; gerente e vendedora só com a liberação do admin', () => {
+  assert.strictEqual(C.podeConversasU({ perfil: 'admin' }), true);
+  assert.strictEqual(C.podeConversasU({ perfil: 'franqueado' }), true);
+  assert.strictEqual(C.podeConversasU({ perfil: 'franqueado', conversas: false }), false);
+  for (const perfil of ['gerente', 'vendedor']) {
+    assert.strictEqual(C.podeConversasU({ perfil }), false);
+    assert.strictEqual(C.podeConversasU({ perfil, conversas: false }), false);
+    assert.strictEqual(C.podeConversasU({ perfil, conversas: true }), true);
+  }
+  assert.strictEqual(C.podeConversasU(null), false);
+});

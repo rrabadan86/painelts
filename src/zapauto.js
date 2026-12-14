@@ -83,6 +83,8 @@ function tela({ loja, corpo, contatos, disponivel, validade, agora = Date.now() 
   const chamar = (codigo, ...args) => vm.runInContext(codigo, ctx)(...args.map((a) => JSON.stringify(a)));
   return {
     listaDe: (filtros) => JSON.parse(chamar('(f) => JSON.stringify(TS.campanhasCalc.listaDe(JSON.parse(f)))', filtros || {})),
+    /** CONV-PERF-02: telefone da conversa → ficha curta do cliente (conta da tela: TS.cliApi.fichasPorFone, clientes.js) */
+    fichas: (chaves) => JSON.parse(chamar('(ch) => JSON.stringify(TS.cliApi.fichasPorFone(JSON.parse(ch)))', [...new Set(chaves || [])])),
     /** a lista nova de uma campanha (a Campanha Resumo diário lê a validade e o estoque, como na tela) */
     async lista(filtros) {
       return JSON.parse(await chamar('async (f, l) => JSON.stringify(await TS.campanhasCalc.listaAgora(JSON.parse(f), JSON.parse(l)))', filtros || {}, loja.id));

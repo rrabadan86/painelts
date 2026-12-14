@@ -97,8 +97,21 @@
   /** o celular do cadastro no formato da conversa (55 + DDD + número), o mesmo do link do WhatsApp (msgwpp.js) */
   const foneDe = (c) => soDig(TS.msgWpp.linkDoCelular(c && c.celular));
   TS.foneConversa = foneDe;
+  // CONV-PERF-02: gerente sem Clientes e vendedora com as Conversas liberadas não recebem a lista de clientes;
+  // a ficha de quem está nas conversas vem pronta do servidor (GET conversas/fichas, a mesma conta da tela)
+  const comClientes = () => TS.demo || !TS.eu || !TS.eu.pode || TS.eu.pode.clientes !== false;
+  const cuidaRobo = () => !TS.eu || ['admin', 'franqueado'].includes(TS.eu.perfil) || !!(TS.eu.pode && TS.eu.pode.robo);
+  const fichasSrv = { loja: null, marca: '', t: 0, m: new Map() };
+  async function buscarFichas(loja, conversas) {
+    const marca = conversas.map((c) => c.chave).sort().join(',');
+    if (fichasSrv.loja === loja && fichasSrv.marca === marca && Date.now() - fichasSrv.t < 5 * 60e3) return false;
+    const r = await api('GET', `conversas/fichas?loja=${encodeURIComponent(loja)}`);
+    Object.assign(fichasSrv, { loja, marca, t: Date.now(), m: new Map(Object.entries(r.fichas || {})) });
+    return true;
+  }
   /** telefone → cliente do painel (pelo celular do cadastro) */
   function mapaClientes() {
+    if (!comClientes()) return fichasSrv.m;
     const m = new Map();
     const lista = TS.cliApi && TS.cliApi.universo ? TS.cliApi.universo() : (TS.cli && TS.cli.lista) || [];
     for (const c of lista) {
@@ -185,7 +198,7 @@
   const corAv = (chave) => 'cv-av-' + ([...String(chave)].reduce((x, c) => x + c.charCodeAt(0), 0) % 5);
 
   /** cliente pediu para não receber mensagens (ficha, fila ou "parar" ao robô) — a marca da lista de contatos da loja */
-  const naoQuerDe = (cliente) => { const ct = cliente && TS.cliApi && TS.cliApi.contatoDe(cliente); return !!(ct && ct.optout); };
+  const naoQuerDe = (cliente) => { if (cliente && typeof cliente.naoQuer === 'boolean') return cliente.naoQuer; const ct = cliente && TS.cliApi && TS.cliApi.contatoDe(cliente); return !!(ct && ct.optout); };
   TS.pages.conversas = function (root) {
     if (TS.subClientes) root.append(TS.subClientes('conversas'));
     root.append(h('div', { class: 'page-head' }, h('div', null, h('h1', { class: 'page-title' }, 'Conversas'),
@@ -266,6 +279,11 @@
         const primeira = !dados;
         dados = await api('GET', `conversas?loja=${encodeURIComponent(loja)}${extra}`);
         if (!corpo.isConnected) return;
+        // sem a lista de clientes (CONV-PERF-02): a primeira vez espera as fichas; depois atualiza quando entra conversa nova
+        if (!comClientes()) {
+          const f = buscarFichas(loja, dados.conversas).catch(() => false);
+          if (primeira) await f; else f.then((mudou) => { if (mudou && corpo.isConnected) { pintarItens(); if (st.aberta) abrir(st.aberta); } });
+        }
         if (primeira || !elLista.isConnected && !colConv.isConnected) montar(); else { pintarAvisos(); pintarItens(); pintarRodape(); }
         // vinda da ficha do cliente ("Ver conversa"): abre a conversa daquele celular (com e sem o 9º dígito)
         if (TS.abrirConversa) {
@@ -329,7 +347,7 @@
         dados.travou && TS.zapTravouTxt ? (() => { const t = TS.zapTravouTxt(dados.travou); return h('div', { class: 'notice ' + (dados.travou.estado === 'erro' ? 'erro' : 'warn'), 'data-cv-travou': '' }, h('b', null, t.titulo), ' — ', t.texto); })() : null,
         h('div', { class: 'cv-sit' }, h('small', { class: 'muted' }, dados.buscadoEm ? `Atualizado às ${quando(dados.buscadoEm)}` : 'Ainda não buscou nenhuma conversa',
           TS.dica(`O painel busca as mensagens novas no WhatsApp da loja a cada ${dados.atualizaSeg || 4} segundos (muda na configuração do robô, "Atualizar as Conversas a cada"; enviadas e recebidas, pelo celular, pelo WhatsApp Web ou pelo robô). Fotos e áudios aparecem só como marca.`)),
-          h('small', { class: 'muted cv-priv' }, `🔒 Só o franqueado e o admin veem · guardado ${dados.meses} meses · some se o WhatsApp for desconectado`)),
+          h('small', { class: 'muted cv-priv' }, `🔒 Só quem o administrador liberou vê · guardado ${dados.meses} meses · some se o WhatsApp for desconectado`)),
       ].filter(Boolean));
     }
 
@@ -404,6 +422,7 @@
         try { await api('POST', 'conversas/religar', { loja }); TS.avisar('Religando o WhatsApp da loja. As mensagens que faltaram aparecem aqui em uns 2 minutos.'); } catch (e) { TS.avisarErro(e); rel.disabled = false; }
       });
       const histTxt = !hist ? '' : hist.estado === 'rodando' ? '⏳ importando o histórico…' : hist.estado === 'ok' ? `histórico importado (${fmt.int(hist.mensagens || 0)} mensagens novas)` : `a importação do histórico falhou: ${hist.erro || 'erro'}`;
+      if (!cuidaRobo()) { elRodape.replaceChildren(); return; } // importar e religar: quem cuida do robô (CONV-PERF-01)
       elRodape.replaceChildren(bt, rel, h('small', { class: 'muted' }, histTxt || 'Traz as conversas dos últimos 30 dias.'));
     }
 
@@ -419,7 +438,7 @@
     /** responder pela conversa (fase 2, aprovada pelo dono em 23/11/2026): texto só; sai pelo número da loja */
     function caixaResposta(chave, cliente) {
       if (!/^\d{10,15}$/.test(chave)) return h('p', { class: 'muted cv-resp-nao' }, 'O WhatsApp não informou o número desta conversa: responda pelo WhatsApp da loja.');
-      if (!TS.demo && !dados.conectado) return h('p', { class: 'muted cv-resp-nao' }, 'O WhatsApp da loja não está conectado: para responder, conecte em Clientes → Campanhas → "Conectar e configurar" ou use o WhatsApp da loja.');
+      if (!TS.demo && !dados.conectado) return h('p', { class: 'muted cv-resp-nao' }, cuidaRobo() ? 'O WhatsApp da loja não está conectado: para responder, conecte em Clientes → Campanhas → "Conectar e configurar" ou use o WhatsApp da loja.' : 'O WhatsApp da loja não está conectado: para responder, peça ao franqueado para conectar ou use o WhatsApp da loja.');
       const txt = h('textarea', { class: 'f-input cv-resp-txt', rows: 2, maxlength: 2000, placeholder: 'Escreva a resposta…', 'aria-label': 'Resposta para o cliente' });
       txt.value = st.rascunho[chave] || '';
       const bt = h('button', { type: 'button', class: 'btn primary cv-resp-bt' }, 'Enviar');
@@ -553,14 +572,14 @@
           h('span', { class: 'cv-av ' + corAv(chave), 'aria-hidden': 'true' }, cliente || c.nome ? iniciais(nome) : '#'),
           h('div', { class: 'cv-topo-c' }, h('b', { class: 'cv-nome' }, nome), cadDe ? h('small', { class: 'muted cv-cad', title: 'O cadastro da fidelidade (CPF, pontos e compras) é desta pessoa; quem usa este WhatsApp é quem está no nome acima.' }, `cadastro: ${cadDe}`) : null, h('small', { class: 'muted cv-fone' }, foneTxt(chave))),
           h('div', { class: 'cv-topo-acoes' }, ...[
-            cliente ? h('button', { type: 'button', class: 'btn', onclick: () => TS.cliApi.abrirClientes([cliente.cpf]) }, 'Ver cliente') : null,
+            cliente && comClientes() ? h('button', { type: 'button', class: 'btn', onclick: () => TS.cliApi.abrirClientes([cliente.cpf]) }, 'Ver cliente') : null,
             botaoVinculo(chave, cliente),
             botaoNome(chave, cliente),
           ].filter(Boolean))),
         ficha, h('div', { class: 'cv-msgs-w' }, lista, btNovas),
         faixaEstoque(chave, cliente, c, achados, est, assuntos, fecharEst, respondida),
         caixaResposta(chave, cliente),
-        h('p', { class: 'muted cv-rodape' }, '🔒 Só o franqueado e o admin respondem por aqui. A mensagem sai pelo WhatsApp da loja; o texto não fica em log nem auditoria.',
+        h('p', { class: 'muted cv-rodape' }, '🔒 Só quem o administrador liberou responde por aqui. A mensagem sai pelo WhatsApp da loja; o texto não fica em log nem auditoria.',
           msgs.some((m) => MIDIA[m.tipo]) ? h('span', null, ' Fotos e áudios vêm do WhatsApp na hora e não ficam guardados no painel.', TS.dica('Ao tocar em "Ver foto" ou "Ouvir áudio", o painel pede ao WhatsApp da loja naquele momento e mostra só para você. Nada fica guardado no servidor (decisão do dono). Para guardar, use "Baixar": o arquivo vai para o seu computador ou celular. Foto muito antiga pode não estar mais disponível no WhatsApp.')) : null));
       if (largo()) {
         // computador: a lista continua ao lado; só marca a conversa aberta
@@ -744,7 +763,7 @@
     // ---------- vínculo da conversa com o cliente (o cliente trocou de número: decisão do dono) ----------
     /** "Vincular a um cliente" (sem cadastro), "Outro cliente?" (bate com alguém) ou "Desfazer vínculo" (trocado pelo painel) */
     function botaoVinculo(chave, cliente) {
-      if (!/^\d{12,13}$/.test(chave) || !TS.cliApi || !TS.cliApi.aplicarCelular) return null; // sem o telefone (lid): não dá para ligar
+      if (!/^\d{12,13}$/.test(chave) || !TS.cliApi || !TS.cliApi.aplicarCelular || !comClientes()) return null; // sem o telefone (lid) ou sem ver Clientes (CONV-PERF-01): não liga
       if (cliente && cliente.celVinc && TS.cliApi.mesmoTel(cliente.celular, chave)) {
         return h('button', { type: 'button', class: 'btn ghost-danger', title: 'Volta a usar o celular do FIXE para este cliente (Hoje, campanhas e robô). Esta conversa fica sem cliente.', onclick: () => desfazerVinculo(chave, cliente) }, 'Desfazer vínculo');
       }
@@ -800,7 +819,7 @@
     }
     /** nome nas mensagens (decisão do dono, 23/11/2026): o cadastro é de uma pessoa (a esposa) e o WhatsApp de outra (o marido) */
     function botaoNome(chave, cliente) {
-      if (!cliente || !cliente.celVinc || !TS.cliApi.mesmoTel(cliente.celular, chave) || !TS.cliApi.nomearCelular) return null;
+      if (!cliente || !cliente.celVinc || !comClientes() || !TS.cliApi.mesmoTel(cliente.celular, chave) || !TS.cliApi.nomearCelular) return null;
       const nm = cliente.celVinc.nome || '';
       return h('button', { type: 'button', class: 'btn cv-nome-msg', title: 'O WhatsApp é de outra pessoa (ex.: o cadastro está no nome da esposa e quem usa o número é o marido)? Escreva como chamar quem usa este número: {nome} das mensagens sai com ele, e o aniversário (que é da pessoa do cadastro) não entra no Hoje, nas campanhas nem no robô. O cadastro do FIXE não muda.',
         onclick: () => nomearVinculo(chave, cliente) }, nm ? `Mensagens para: ${nm}` : 'Nome nas mensagens');

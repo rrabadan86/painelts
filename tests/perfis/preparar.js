@@ -40,6 +40,12 @@ const SENHA = 'senha-perfis-123';
     k2: { c: '990002', d: dia, m: '65', cpf: '52998224725', n: 'JOANA PERFIS TESTE' },
   }, importacoes: [{ de: dia, ate: dia }] })));
 
+  // uma conversa do WhatsApp guardada (número fictício, sem cliente): CONV-PERF-01, vendedora com as Conversas liberadas
+  const pc = path.join(C.pastaLoja('l1'), 'conversas'), CH = '5562900000001', em = new Date(Date.now() - 3600e3).toISOString();
+  fs.mkdirSync(path.join(pc, 'c'), { recursive: true });
+  fs.writeFileSync(path.join(pc, 'c', CH + '.json'), JSON.stringify([{ id: 'p1', deMim: false, em, tipo: 'texto', texto: 'Oi, tem chá verde?' }]));
+  fs.writeFileSync(path.join(pc, 'indice.json'), JSON.stringify({ [CH]: { chave: CH, n: 1, ult: { em, texto: 'Oi, tem chá verde?', deMim: false, tipo: 'texto' } } }));
+
   const senha = await C.hashSenhaAsync(SENHA);
   const u = (perfil, extra) => ({ senha, perfil, lojas: ['l1'], ativo: true, telasV: 9, ...extra }); // telasV = versão atual da lista de telas (sem migração)
   fs.writeFileSync(CONFIG_FILE, JSON.stringify({
@@ -52,6 +58,7 @@ const SENHA = 'senha-perfis-123';
       ger_custo: u('gerente', { nome: 'Gerente Com Custo', telas: ['resumo', 'comparativos', 'estoque', 'validade', 'inventario', 'sugestoes', 'espera', 'mapa', 'checklist'] }),
       ger_sem: u('gerente', { nome: 'Gerente Sem Custo', telas: ['resumo', 'validade', 'inventario', 'sugestoes', 'espera', 'checklist'] }),
       vend: u('vendedor', { nome: 'Vendedora Teste', vendedor: vendedoras[0] }),
+      vend_conv: u('vendedor', { nome: 'Vendedora Com Conversas', vendedor: vendedoras[0], conversas: true }), // CONV-PERF-01: o admin liberou as Conversas
     },
   }, null, 1));
   // o que os testes precisam saber (sem senha guardada em lugar nenhum além do lojas.json temporário)

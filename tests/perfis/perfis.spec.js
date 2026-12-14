@@ -71,6 +71,25 @@ test('PERFIL-TELA-01: vendedora — só as telas dela, sem custo, margem nem dad
   expect(erros).toEqual([]);
 });
 
+test('CONV-PERF-01: vendedora com as Conversas liberadas — lê e responde, sem importar, religar, vincular nem custo', async ({ page }) => {
+  const erros = await entrar(page, 'vend_conv');
+  const ps = await menu(page);
+  expect(ps).toContain('conversas');
+  expect(ps.filter((p) => p !== 'conversas' && !liberadas('vendedor').has(p)), 'telas fora da regra da vendedora').toEqual([]);
+  expect(await abrirPagina(page, 'conversas')).toBe('conversas');
+  await page.locator('.cv-item').first().click();
+  await expect(page.locator('.cv-resp-nao')).toContainText('peça ao franqueado para conectar'); // sem o WhatsApp conectado aqui; o franqueado conecta
+  const t = await texto(page);
+  expect(t).toContain('tem chá verde');
+  expect(t).not.toMatch(CUSTO);
+  expect(t).not.toMatch(CPF);
+  expect(t).toContain('Só quem o administrador liberou');
+  for (const nome of ['Reimportar histórico', 'Religar o WhatsApp', 'Vincular a um cliente', 'Ver cliente']) await expect(page.getByRole('button', { name: nome })).toHaveCount(0);
+  // as outras telas de clientes continuam fechadas para ela
+  for (const p of ['hoje', 'clilista', 'clientes', 'campanhas']) expect(await abrirPagina(page, p), `#${p} abriu`).not.toBe(p);
+  expect(erros).toEqual([]);
+});
+
 test('PERFIL-TELA-02: vendedora — Minha comissão só com os números dela (nenhuma colega aparece)', async ({ page }) => {
   const { vendedora, colegas } = info();
   const erros = await entrar(page, 'vend');

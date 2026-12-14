@@ -763,8 +763,14 @@
     PAGES = PAGES.filter((p) => p !== 'espera');
     if (PAGES.includes('clientes')) PAGES.splice(PAGES.indexOf('clientes'), 1, 'hoje', 'clilista', 'clientes', 'campanhas', ...(veEspera ? ['espera'] : []));
     else if (veEspera) PAGES.push('espera');
-    // Conversas do WhatsApp: só admin e franqueado, e o admin pode tirar do franqueado (ZAP-PERM-02; o servidor também confere)
-    if (['admin', 'franqueado'].includes(eu.perfil) && eu.pode?.conversas !== false && PAGES.includes('campanhas')) PAGES.splice(PAGES.indexOf('campanhas') + 1, 0, 'conversas');
+    // Conversas do WhatsApp: admin e franqueado (o admin pode tirar); gerente e vendedora quando o admin libera
+    // (ZAP-PERM-02, CONV-PERF-01; o servidor também confere). Vem depois de Campanhas, ou antes da Lista de espera
+    const veConv = eu.pode?.conversas ?? ['admin', 'franqueado'].includes(eu.perfil); // a apresentação não manda `pode.conversas`
+    if (veConv && !PAGES.includes('conversas')) {
+      if (PAGES.includes('campanhas')) PAGES.splice(PAGES.indexOf('campanhas') + 1, 0, 'conversas');
+      else if (PAGES.includes('espera')) PAGES.splice(PAGES.indexOf('espera'), 0, 'conversas');
+      else PAGES.push('conversas');
+    }
     // Estoque e Margem: admin e franqueado veem tudo; gerente só as telas liberadas em Configurações → Usuários
     // Produtos (Rentabilidade, Preços, Site), Estoque (Estoque, Pedido, Notas fiscais) e Resultado
     const EST = ['rentab', 'precos', 'site', 'estoque', 'validade', 'pedido', 'notas', 'inventario', 'catalogo', 'dre'];

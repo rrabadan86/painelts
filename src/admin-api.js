@@ -955,7 +955,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     acessoAte: /^\d{4}-\d{2}-\d{2}$/.test(String(b.acessoAte || '')) ? String(b.acessoAte) : null,
     // robô do WhatsApp (franqueado e gerente) e Conversas (franqueado): quem decide é o admin (ZAP-PERM-01/02); ver `wppSoAdmin`
     robo: ['franqueado', 'gerente'].includes(b.perfil) ? b.robo === true : undefined,
-    conversas: b.perfil === 'franqueado' && b.conversas === false ? false : undefined,
+    conversas: b.perfil === 'franqueado' ? (b.conversas === false ? false : undefined) : ['gerente', 'vendedor'].includes(b.perfil) && b.conversas === true ? true : undefined, // CONV-PERF-01
     // GOOGLE-02: e-mail do "Entrar com o Google" ('' = sem; null = inválido, recusado em validarUsuario)
     email: GL.normalizarEmail(b.email) || (GL.normalizarEmail(b.email) === null ? null : undefined),
   });
@@ -963,7 +963,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
   function wppSoAdmin(req, d, alvo) {
     if (req.perfil === 'admin') return;
     d.robo = ['franqueado', 'gerente'].includes(d.perfil) ? (alvo && alvo.perfil === d.perfil ? C.podeRoboU(alvo) : false) : undefined;
-    d.conversas = d.perfil === 'franqueado' && alvo && alvo.conversas === false ? false : undefined;
+    d.conversas = alvo && alvo.perfil === d.perfil && typeof alvo.conversas === 'boolean' ? alvo.conversas : undefined;
   }
   /** ACESSO-DIAS-01 (decisão do dono, 25/11/2026: "trocar meses por dias", ex.: 14 dias de teste): acessoDias n ≥ 1 =
    *  acesso até hoje + n dias (último dia); 0 = sem prazo; ausente = mantém. acessoMeses continua aceito (telas antigas). */
@@ -1004,7 +1004,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
         cfg.usuarios[nome] = { senha: hash, ...d, trocarSenha: req.body.trocarSenha !== false, criadoEm: new Date().toISOString(), novidadesVisto: require('./novidades').ultimoId() || undefined }; // quem chega agora não vê as novidades antigas (NOV-02)
       });
     } catch (e) { return res.status(400).json({ erro: C.msgErro(e) }); }
-    aud(req, 'criou usuário', nome, { perfil: d.perfil, lojas: d.lojas, roboWhatsapp: d.robo ? 'liberado' : undefined, conversas: d.conversas === false ? 'tiradas' : undefined, emailGoogle: d.email ? 'definido' : undefined, acessoAte: d.acessoAte || 'sem prazo', trocarSenha: req.body.trocarSenha !== false, loja: lojaUnicaAud(d.lojas) });
+    aud(req, 'criou usuário', nome, { perfil: d.perfil, lojas: d.lojas, roboWhatsapp: d.robo ? 'liberado' : undefined, conversas: d.conversas === false ? 'tiradas' : d.conversas === true ? 'liberadas' : undefined, emailGoogle: d.email ? 'definido' : undefined, acessoAte: d.acessoAte || 'sem prazo', trocarSenha: req.body.trocarSenha !== false, loja: lojaUnicaAud(d.lojas) });
     res.json({ ok: true });
   });
 
@@ -1045,7 +1045,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     });
     aud(req, 'alterou usuário', nome, { perfil: d.perfil, lojas: d.lojas, telas: d.telas, ativo: d.ativo,
       roboWhatsapp: !!d.robo !== C.podeRoboU(alvo) ? (d.robo ? 'liberado' : 'tirado') : undefined,
-      conversas: (d.conversas !== false) !== (alvo.conversas !== false) && d.perfil === 'franqueado' ? (d.conversas === false ? 'tiradas' : 'liberadas') : undefined, acessoAte: d.acessoAte !== (alvo.acessoAte || null) ? d.acessoAte || 'sem prazo' : undefined, senha: senha ? 'redefinida' : undefined, emailGoogle: (d.email || '') !== (alvo.email || '') ? (d.email ? 'definido' : 'tirado') : undefined, trocarSenha: typeof req.body.trocarSenha === 'boolean' && req.body.trocarSenha !== !!alvo.trocarSenha ? req.body.trocarSenha : undefined, loja: lojaUnicaAud(d.lojas) });
+      conversas: C.podeConversasU(d) !== C.podeConversasU(alvo) ? (C.podeConversasU(d) ? 'liberadas' : 'tiradas') : undefined, acessoAte: d.acessoAte !== (alvo.acessoAte || null) ? d.acessoAte || 'sem prazo' : undefined, senha: senha ? 'redefinida' : undefined, emailGoogle: (d.email || '') !== (alvo.email || '') ? (d.email ? 'definido' : 'tirado') : undefined, trocarSenha: typeof req.body.trocarSenha === 'boolean' && req.body.trocarSenha !== !!alvo.trocarSenha ? req.body.trocarSenha : undefined, loja: lojaUnicaAud(d.lojas) });
     pacoteLimpar();
     res.json({ ok: true });
   });

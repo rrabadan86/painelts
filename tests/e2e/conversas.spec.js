@@ -143,7 +143,7 @@ test('CONV-11: "sem resposta" na lista, abre pelo teclado, a atualização não 
   await expect(lista).toContainText('sem resposta');
   await expect(page.locator('#content .g-kpi')).toHaveCount(0);
   await expect(page.locator('#content .prt-btn')).toHaveCount(0);
-  await expect(page.locator('.cv-priv')).toContainText('Só o franqueado e o admin veem');
+  await expect(page.locator('.cv-priv')).toContainText('Só quem o administrador liberou vê');
   await expect(lista.getByRole('button', { name: /Reimportar histórico/ })).toBeVisible();
   // o item abre pelo teclado
   await lista.locator('.cv-item', { hasText: 'Contato sem cadastro' }).focus();
