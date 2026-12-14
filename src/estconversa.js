@@ -21,8 +21,14 @@ function precoDe(it, porCod, tabItens) {
   return cem ? { valor: cem.preco, por: '100g' } : null;
 }
 
-/** → { em, itens: [{ cod, desc, grupo, tipo, un: 'kg'|'un', qtd, situacao, reservado, preco: { valor, por } | null }] } */
-function montar({ estoque, tabela, reservas, grupos, compras, agora = Date.now() }) {
+/**
+ * → { em, itens: [{ cod, desc, grupo, tipo, un: 'kg'|'un', qtd, situacao, reservado, preco: { valor, por } | null,
+ *     nome?, ing?, funcs? }] } — nome, ingredientes e funcionalidades (nomes) dos chás vêm da ficha do site e das marcações do
+ * catálogo (`chas` = todosChas do catálogo, `funcs` = a lista da loja), para achar "chás com camomila" e "para dormir"
+ */
+function montar({ estoque, tabela, reservas, grupos, compras, chas = [], funcs = [], agora = Date.now() }) {
+  const nomeFunc = new Map((funcs || []).map((f) => [f.id, f.nome]));
+  const chaDe = new Map((chas || []).map((c) => [String(c.cod), c]));
   const tabItens = (tabela && tabela.itens) || [];
   const porCod = new Map(tabItens.map((x) => [String(x.cod), x]));
   const ent = (compras && compras.itens) || {};
@@ -38,9 +44,17 @@ function montar({ estoque, tabela, reservas, grupos, compras, agora = Date.now()
     const r = reservas && reservas.porCod && reservas.porCod[cod];
     itens.push({ cod, desc: String(it.desc).trim(), grupo: (grupos && grupos.get(cod)) || '', tipo: TP.de(it), un: kg ? 'kg' : 'un',
       qtd: kg ? Math.round(livre * 1000) / 1000 : Math.round(livre), situacao: SUG.situacao({ qtd: livre, un: it.un }),
-      reservado: r ? Number(r.qtd) || 0 : 0, preco: precoDe(it, porCod, tabItens) });
+      reservado: r ? Number(r.qtd) || 0 : 0, preco: precoDe(it, porCod, tabItens), ...doCatalogo(chaDe.get(cod), nomeFunc) });
   }
   return { em: (estoque && estoque.em) || null, itens };
+}
+
+/** o que o catálogo sabe do chá: o nome bonito, os ingredientes do site (curtos) e as funcionalidades (nomes) */
+function doCatalogo(c, nomeFunc) {
+  if (!c) return {};
+  const ing = c.ficha && c.ficha.ingredientes ? String(c.ficha.ingredientes).replace(/\s+/g, ' ').trim().slice(0, 400) : '';
+  const fs = (c.funcs || []).map((f) => nomeFunc.get(f)).filter(Boolean);
+  return { ...(c.nome ? { nome: String(c.nome) } : {}), ...(ing ? { ing } : {}), ...(fs.length ? { funcs: fs } : {}) };
 }
 
 module.exports = { montar, precoDe };

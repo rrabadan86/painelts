@@ -5096,3 +5096,14 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .cv-est-acoes { margin-left: auto; display: flex; gap: 6px; }
 mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; padding: 0 2px; }
 @media (max-width: 760px) { .cv-est-acoes { margin-left: 0; width: 100%; } }
+/* EST-CONV-02: chás de um ingrediente ou funcionalidade, para marcar quais oferecer */
+.cv-est-chip.assunto { background: var(--sage-l); }
+.cv-est-chip.assunto span { color: var(--green); }
+.cv-est-ass { display: grid; gap: 4px; width: 100%; }
+.cv-est-its { display: grid; max-height: 260px; overflow-y: auto; }
+.cv-est-it { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 5px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.cv-est-it:last-child { border-bottom: 0; }
+.cv-est-it-n { display: grid; min-width: 0; }
+.cv-est-it-p { white-space: nowrap; }
+.cv-est-pe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+@media (max-width: 760px) { .cv-est-it { grid-template-columns: 22px minmax(0, 1fr) auto; } .cv-est-it-p { grid-column: 2 / -1; } }

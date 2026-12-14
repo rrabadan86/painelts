@@ -1118,7 +1118,9 @@ app.get('/api/demo/conversas/estoque', (req, res) => {
   const its = (e.estoque.itens || []).filter((i) => i.custo > 0);
   const tabela = { itens: [...its.filter((i) => i.un !== 'Kg').map((i) => ({ cod: String(i.cod), desc: i.desc, preco: Math.round(i.custo * 2.2 * 10) / 10 })),
     ...its.filter((i) => i.un === 'Kg').map((i) => ({ cod: String(i.cod) + '2', desc: `${i.desc} 100G`, preco: Math.round(i.custo * 0.1 * 2.6 * 10) / 10 }))] };
-  res.json(require('./src/estconversa').montar({ estoque: e.estoque, tabela, reservas: null, grupos: new Map(Object.entries(e.grupos || {})), compras: e.compras }));
+  const cat = require('./src/catalogo-api').chasDemo(req.query.loja);
+  res.json(require('./src/estconversa').montar({ estoque: e.estoque, tabela, reservas: null, grupos: new Map(Object.entries(e.grupos || {})), compras: e.compras,
+    chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [] }));
 });
 app.post('/api/demo/conversas/religar', (req, res) => res.json({ ok: true, demo: true })); // ZAP-TRAVA-01: só simula
 app.post('/api/demo/conversas/responder', express.json({ limit: '8kb' }), (req, res) => {
@@ -1452,7 +1454,11 @@ app.get('/api/conversas/estoque', (req, res) => {
     const est = ES.atual(id);
     let tabela = null;
     try { tabela = TAB.resumo(id); } catch { tabela = null; }
-    res.json(require('./src/estconversa').montar({ estoque: est, tabela, reservas: RSV.reservasDaLoja(id, est), grupos: ES.grupos(id), compras: ES.compras(id) }));
+    // EST-CONV-02: ingredientes e funcionalidades dos chás (a ficha do site e as marcações do catálogo)
+    let cat = null;
+    try { cat = require('./src/catalogo-api').chasDaLoja(id); } catch (e) { console.error('[conversas estoque] catálogo:', C.msgErro(e)); }
+    res.json(require('./src/estconversa').montar({ estoque: est, tabela, reservas: RSV.reservasDaLoja(id, est), grupos: ES.grupos(id), compras: ES.compras(id),
+      chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [] }));
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 // ZAP-TRAVA-01: "Religar o WhatsApp" — religa com a sessão salva (sem QR) e traz as mensagens que faltaram

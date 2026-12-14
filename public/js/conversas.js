@@ -410,13 +410,20 @@
         naoQuerDe(cliente) ? h('span', { class: 'badge erro cv-naoquer', title: 'Pediu para não receber mensagens: o painel e o robô não enviam para este cliente e ele saiu das listas de campanha. Para desfazer: "Ver cliente" → "Voltou a aceitar".' }, '🚫 não quer mensagens') : null,
         cliente.celVinc && TS.cliApi.mesmoTel(cliente.celular, chave) ? h('small', { class: 'muted cv-vinc-nota' }, `Número ligado a este cliente pelo painel${cliente.celVinc.em ? ' em ' + fmt.date(cliente.celVinc.em.slice(0, 10)) : ''}: é o que vale no Hoje, nas campanhas e no robô.`) : null,
       ].filter(Boolean)) : h('div', { class: 'cv-ficha' }, ...[h('span', { class: 'badge cinza' }, 'sem cadastro'), h('small', { class: 'muted' }, ' Este celular não bate com nenhum cliente do painel.'), chipAdiada].filter(Boolean));
-      // EST-CONV-01: os produtos citados nas últimas mensagens do cliente (até 6, dos últimos 2 dias da conversa)
+      // EST-CONV-01: os produtos citados nas últimas mensagens do cliente — as que ainda esperam resposta (ou, já respondidas, o
+      // último bloco dele), até 6 e dos últimos 2 dias da conversa
       const est = await pEst;
       if (!corpo.isConnected || st.aberta !== chave) return;
       const fimEm = msgs.length ? Date.parse(msgs[msgs.length - 1].em) : 0;
-      const recentes = new Set(msgs.filter((m) => !m.deMim && m.texto && Date.parse(m.em) >= fimEm - 2 * 864e5).slice(-6));
-      const achados = est && TS.achaProd ? TS.achaProd.achar([...recentes].map((m) => m.texto).join('\n'), est.ix) : [];
-      const marcas = new Set(achados.length ? TS.achaProd.marcas(achados) : []);
+      let iFim = msgs.length;
+      while (iFim > 0 && msgs[iFim - 1].deMim) iFim--; // pula as respostas da loja depois da última dele
+      let iIni = iFim;
+      while (iIni > 0 && !msgs[iIni - 1].deMim) iIni--;
+      const recentes = new Set(msgs.slice(iIni, iFim).filter((m) => m.texto && Date.parse(m.em) >= fimEm - 2 * 864e5).slice(-6));
+      const textoCli = [...recentes].map((m) => m.texto).join('\n');
+      const achados = est && TS.achaProd ? TS.achaProd.achar(textoCli, est.ix) : [];
+      const assuntos = est && TS.achaProd ? TS.achaProd.assuntos(textoCli, est.ix) : []; // EST-CONV-02: ingrediente e funcionalidade
+      const marcas = new Set([...(achados.length ? TS.achaProd.marcas(achados) : []), ...assuntos.flatMap((a) => a.achadas)]);
       // mensagens, com o dia em separador
       let dia = '';
       const bolhas = [];
@@ -447,7 +454,7 @@
             botaoNome(chave, cliente),
           ].filter(Boolean))),
         ficha, h('div', { class: 'cv-msgs-w' }, lista, btNovas),
-        faixaEstoque(chave, cliente, c, achados, est),
+        faixaEstoque(chave, cliente, c, achados, est, assuntos),
         caixaResposta(chave, cliente),
         h('p', { class: 'muted cv-rodape' }, '🔒 Só o franqueado e o admin respondem por aqui. A mensagem sai pelo WhatsApp da loja; o texto não fica em log nem auditoria.',
           msgs.some((m) => MIDIA[m.tipo]) ? h('span', null, ' Fotos e áudios vêm do WhatsApp na hora e não ficam guardados no painel.', TS.dica('Ao tocar em "Ver foto" ou "Ouvir áudio", o painel pede ao WhatsApp da loja naquele momento e mostra só para você. Nada fica guardado no servidor (decisão do dono). Para guardar, use "Baixar": o arquivo vai para o seu computador ou celular. Foto muito antiga pode não estar mais disponível no WhatsApp.')) : null));
@@ -493,9 +500,13 @@
     const nomeBonito = (s) => String(s).toLowerCase().split(/(\s+)/).map((w, i) => (i && MIUDAS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join('');
     const curtoEst = (s) => { const n = nomeBonito(s); return n.length > 28 ? n.slice(0, 26).trim() + '…' : n; };
     /** a linha "📦 No estoque" acima da resposta: um botão por produto citado e, tocado, o saldo, o preço e o que fazer */
-    function faixaEstoque(chave, cliente, conv, achados, est) {
+    function faixaEstoque(chave, cliente, conv, achados, est, assuntos = []) {
       if (!est) return null;
-      let lista = achados.map((a) => a.it), sel = lista[0] || null, buscando = false;
+      // o cliente citou o nome inteiro de um produto ("camomila golden"): abre o produto; senão ("chás com camomila"), o assunto
+      const nomeInteiro = achados.some((a) => a.inteiro);
+      let lista = achados.map((a) => a.it).slice(0, assuntos.length ? 4 : 6), buscando = false;
+      let sel = nomeInteiro ? lista[0] : assuntos[0] || lista[0] || null;
+      const marcados = new Map(); // EST-CONV-02: assunto → Set dos chás marcados para oferecer
       const linha = h('div', { class: 'cv-est-l' }), det = h('div', { class: 'cv-est-det' });
       const inBusca = h('input', { class: 'f-input cv-est-busca', type: 'search', placeholder: 'Nome do produto (ex.: paradise, earl grey)…', autocomplete: 'off', 'aria-label': 'Consultar outro produto no estoque', hidden: true });
       let tB;
@@ -506,7 +517,7 @@
           if (q.length < 3) return;
           let r = TS.achaProd.achar(q, est.ix).map((a) => a.it);
           if (!r.length) { const qn = TS.achaProd.norm(q); r = est.ix.lista.filter((x) => TS.achaProd.norm(x.it.desc).includes(qn)).slice(0, 6).map((x) => x.it); }
-          lista = r; sel = r[0] || null; pintar(!r.length ? `Nenhum produto da loja com "${q}".` : '');
+          lista = r; sel = r[0] || null; assuntos = []; pintar(!r.length ? `Nenhum produto da loja com "${q}".` : '');
         }, 250);
       });
       const responder = (it) => {
@@ -522,16 +533,25 @@
         TS.esperaPre = { loja, cliente: cliente ? { cpf: cliente.cpf, nome: cliente.nome, celular: cliente.celular || chave } : { nome: conv.nome || '', celular: chave }, itens: [{ desc: it.desc, cod: it.cod }] };
         location.hash = '#espera';
       };
+      const rotAss = (a) => (a.tipo === 'mix' ? `🎯 ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : p.rot)).join(' + ')}` : a.tipo === 'ing' ? `🌿 com ${a.rot}` : `✨ ${a.rot}`);
+      const chipsAss = () => [
+            ...assuntos.map((a) => h('button', { type: 'button', class: `cv-est-chip assunto${a === sel ? ' on' : ''}`, 'aria-pressed': a === sel ? 'true' : 'false', 'data-assunto': a.palavra,
+            title: a.tipo === 'mix' ? 'Chás que atendem as duas coisas que o cliente pediu' : a.tipo === 'ing' ? `Chás com ${a.rot} nos ingredientes (ficha do site da Tea Shop)` : `Chás marcados com "${a.rot}" no catálogo`, onclick: () => { sel = a; pintar(); } },
+            rotAss(a), h('span', null, `${a.itens.length} ${a.itens.length === 1 ? 'chá' : 'chás'}`))),
+      ];
       function pintar(vazio) {
         linha.replaceChildren(...[
-          lista.length ? h('b', null, '📦 No estoque:') : null,
+          lista.length || assuntos.length ? h('b', null, '📦 No estoque:') : null,
+          ...(nomeInteiro ? [] : chipsAss()),
           ...lista.map((it) => h('button', { type: 'button', class: `cv-est-chip ${EST_COR[it.situacao]}${it === sel ? ' on' : ''}`, 'aria-pressed': it === sel ? 'true' : 'false', title: it.desc, onclick: () => { sel = it; pintar(); } },
             curtoEst(it.desc), h('span', null, sitEst(it)))),
+          ...(nomeInteiro ? chipsAss() : []),
           h('button', { type: 'button', class: 'cv-est-chip mais', 'aria-expanded': buscando ? 'true' : 'false', onclick: () => { buscando = !buscando; inBusca.hidden = !buscando; pintar(); if (buscando) inBusca.focus(); } }, lista.length ? '🔎 outro' : '📦 Consultar o estoque'),
-          TS.dica('O painel procura nas últimas mensagens do cliente o nome dos produtos da loja (aceita só uma parte do nome e erro de digitação: "paradize" acha o Rooibos Paradise) e mostra o que dá para vender: o saldo do AppNext menos o reservado para encomendas, com o chá a granel em kg e o envasado em unidade. O texto da conversa não sai da tela.'),
+          TS.dica('O painel procura nas últimas mensagens do cliente o nome dos produtos da loja (aceita só uma parte do nome e erro de digitação: "paradize" acha o Rooibos Paradise) e mostra o que dá para vender: o saldo do AppNext menos o reservado para encomendas, com o chá a granel em kg e o envasado em unidade. Também acha pelo ingrediente ("chás com camomila", pela ficha do site) e pela funcionalidade ("para dormir" → Sono, como no catálogo): abre a lista dos chás para você marcar quais oferecer. O texto da conversa não sai da tela.'),
         ].filter(Boolean));
         if (!sel) { det.hidden = !vazio; det.replaceChildren(vazio ? h('small', { class: 'muted' }, vazio) : ''); return; }
         det.hidden = false;
+        if (sel.itens) { pintarAssunto(sel); return; }
         const it = sel;
         det.replaceChildren(...[
           h('b', null, it.desc),
@@ -543,6 +563,47 @@
             ? h('button', { type: 'button', class: 'btn sm', title: 'Abre a Lista de espera com este cliente e este produto já escolhidos.', onclick: () => anotar(it) }, 'Anotar na lista de espera')
             : h('button', { type: 'button', class: 'btn sm', title: 'Escreve a resposta na caixa abaixo (com o preço, quando o painel sabe). Confira e toque em Enviar: nada sai sozinho.', onclick: () => responder(it) }, 'Responder "temos"')),
         ].filter(Boolean));
+      }
+      /** EST-CONV-02: os chás do ingrediente ou da funcionalidade, com o estoque; a pessoa marca quais oferecer */
+      const ORDEM = { tem: 0, pouco: 1, acabou: 2 };
+      const PARA = { sono: 'o sono', relaxar: 'relaxar', digestao: 'a digestão', energia: 'dar energia', foco: 'o foco', imunidade: 'a imunidade', 'sem cafeina': 'quem não quer cafeína' };
+      function pintarAssunto(a) {
+        const itens = [...a.itens].sort((x, y) => ORDEM[x.situacao] - ORDEM[y.situacao] || (y.un === x.un ? y.qtd - x.qtd : 0) || x.desc.localeCompare(y.desc));
+        if (!marcados.has(a)) marcados.set(a, new Set(itens.filter((x) => x.situacao !== 'acabou').slice(0, 2)));
+        const marc = marcados.get(a);
+        const nomeIt = (x) => x.nome || nomeBonito(x.desc);
+        const total = h('small', { class: 'muted' });
+        const conta = () => { total.textContent = `${marc.size} ${marc.size === 1 ? 'escolhido' : 'escolhidos'} · o que acabou não dá para marcar`; };
+        const linhaIt = (x) => {
+          const cx = h('input', { type: 'checkbox', checked: marc.has(x) || null, disabled: x.situacao === 'acabou' || null, 'aria-label': `Oferecer ${nomeIt(x)}` });
+          cx.addEventListener('change', () => { if (cx.checked) marc.add(x); else marc.delete(x); conta(); });
+          return h('label', { class: 'cv-est-it' }, cx,
+            h('span', { class: 'cv-est-it-n' }, h('b', null, nomeIt(x)), h('small', { class: 'muted' }, [TS.grupoProd ? TS.grupoProd.texto(x.cod, x.desc, x.un === 'kg', x.grupo) : x.grupo, EST_TIPO[x.tipo]].filter(Boolean).join(' · '))),
+            h('span', { class: 'badge ' + EST_COR[x.situacao] }, x.situacao === 'acabou' ? 'acabou' : `${x.situacao === 'pouco' ? 'pouco: ' : 'tem '}${qtdEst(x)}`),
+            h('span', { class: 'cv-est-it-p' }, precoEst(x.preco)));
+        };
+        const MAX = 12;
+        const caixa = h('div', { class: 'cv-est-its' }, ...itens.slice(0, MAX).map(linhaIt));
+        const mais = itens.length > MAX ? h('button', { type: 'button', class: 'link-btn', onclick: () => { caixa.append(...itens.slice(MAX).map(linhaIt)); mais.remove(); } }, `Mostrar todos (${itens.length})`) : null;
+        const responderVarios = () => {
+          const esc = itens.filter((x) => marc.has(x));
+          if (!esc.length) { TS.avisar('Marque pelo menos um chá para oferecer.'); return; }
+          const ta = colConv.querySelector('.cv-resp-txt');
+          if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }
+          const fala = (p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para ${PARA[p.palavra] || p.rot.toLowerCase()}`);
+          const cab = `Temos sim! ${(a.partes || [a]).map(fala).join(', ').replace(/^./, (c) => c.toUpperCase())}:`;
+          const txt = [cab, ...esc.map((x) => `• ${nomeIt(x)}${x.preco ? ` — ${precoEst(x.preco)}` : ''}`), 'Qual prefere? Posso separar 😊'].join('\n');
+          ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
+          st.rascunho[chave] = ta.value;
+          ta.rows = Math.min(8, esc.length + 3);
+          ta.focus();
+        };
+        conta();
+        det.replaceChildren(h('div', { class: 'cv-est-ass' },
+          h('div', null, h('b', null, a.tipo === 'mix' ? `Chás ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para "${p.rot}"`)).join(' e ')}` : a.tipo === 'ing' ? `Chás com ${a.rot}` : `Chás para "${a.rot}"`), ' ',
+            h('small', { class: 'muted' }, `${a.tipo === 'mix' ? 'atendem as duas coisas' : a.tipo === 'ing' ? 'pelos ingredientes do site' : 'pelas funcionalidades do catálogo'} · marque os que quer oferecer`)),
+          caixa, mais,
+          h('div', { class: 'cv-est-pe' }, total, h('button', { type: 'button', class: 'btn sm', title: 'Escreve a lista dos marcados na caixa abaixo (com o preço, quando o painel sabe). Confira e toque em Enviar: nada sai sozinho.', onclick: responderVarios }, 'Responder com os escolhidos'))));
       }
       pintar();
       return h('div', { class: 'cv-est', 'data-cv-est': '' }, linha, inBusca, det);
