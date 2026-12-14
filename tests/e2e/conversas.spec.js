@@ -15,7 +15,7 @@ async function abrirTela(page) {
 /** EST-CONV-11: a sugestão do estoque chega fechada ("▾ Abrir"); abre para o teste mexer nela */
 async function abrirEst(page) {
   const est = page.locator('[data-cv-est]');
-  // espera o quadro com o que o painel achou (fechado: "▾ Abrir"; aberto: "▴ Minimizar")
+  // espera o quadro com o que o painel achou (fechado: "▾ Abrir"; aberto: "—" Minimizar)
   await expect(est.locator('.cv-est-abrir, .cv-est-minimizar').first()).toBeVisible();
   const bt = est.locator('.cv-est-abrir');
   if (await bt.count()) await bt.click();
@@ -669,7 +669,7 @@ test('EST-CONV-11: a sugestão do estoque chega fechada em dourado (NOVO); abert
   await est.getByRole('button', { name: '▾ Abrir' }).click();
   await expect(est).not.toHaveClass(/cv-est-novo/);
   await expect(est.locator('.cv-est-chip', { hasText: /^Rooibos Paradise\s*\d/ }).first()).toBeVisible();
-  await est.getByRole('button', { name: '▴ Minimizar' }).click();
+  await est.getByRole('button', { name: 'Minimizar' }).click();
   await expect(est).toHaveClass(/cv-est-min/);
   await expect(est).not.toHaveClass(/cv-est-novo/);
   await expect(est.locator('.cv-est-selo')).toHaveCount(0);

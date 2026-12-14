@@ -124,7 +124,7 @@ test('PREMIO-05: foto do prêmio na conversa — mesmas travas da resposta, só 
   assert.strictEqual((await foto('dono2', ok)).status, 400, 'franqueado de outra loja');
   assert.strictEqual((await foto('dono1', ok, false)).status, 403, 'sem X-Painel');
   assert.strictEqual((await foto('dono1', { ...ok, legenda: '  ' })).status, 400, 'sem legenda');
-  assert.strictEqual((await foto('dono1', { ...ok, legenda: 'x'.repeat(301) })).status, 400, 'legenda grande');
+  assert.strictEqual((await foto('dono1', { ...ok, legenda: 'x'.repeat(1001) })).status, 400, 'legenda grande');
   for (const url of ['https://exemplo.com/a.jpg', 'http://cdn.shopify.com/a.jpg', 'data:image/png;base64,AAAA', 'file:///etc/passwd']) {
     assert.strictEqual((await foto('dono1', { ...ok, url })).status, 400, `foto de fora: ${url}`);
   }

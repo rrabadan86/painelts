@@ -5169,5 +5169,7 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 .cv-est.cv-est-novo .cv-est-resumo { color: var(--gold-t); }
 .cv-est-selo { background: var(--gold-t); color: #fff; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 2px 8px; letter-spacing: .03em; flex-shrink: 0; }
 .cv-est-l > b { white-space: nowrap; }
-.cv-est-minimizar { margin-left: auto; }
+.cv-est-minimizar { margin-left: auto; font-weight: 700; }
+.cv-est-minimizar + .cv-est-fechar { margin-left: 0; }
 .cv-est-abrir { flex-shrink: 0; }
+.pr-com-ing { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }

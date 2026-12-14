@@ -57,10 +57,14 @@
     : h('span', { class: 'badge ' + SIT[it.situacao][1], title: it.pacote ? `Chá a granel: tem quando o saldo livre dá pelo menos um pacote de ${it.pacote} g.` : 'Saldo livre do AppNext (menos o reservado para encomendas).' }, SIT[it.situacao][0]));
   const pts = (n) => `${fmt.int(n)} ${n === 1 ? 'ponto' : 'pontos'}`;
   /** a resposta da conversa: "Com os seus N pontos você pode resgatar: • Nome — X pontos" */
-  function textoResposta(escolhidos, saldo) {
+  // PREMIO-09 (pedido do dono, 14/12/2026): os ingredientes do chá (ficha do site) podem ir junto, na lista e na legenda da foto
+  const ingDe = (x) => String(x.ing || '').replace(/\*/g, '').trim();
+  function textoResposta(escolhidos, saldo, comIng = false) {
     const cab = saldo > 0 ? `Com os seus ${pts(saldo)} você pode resgatar:` : 'Estes são alguns prêmios do nosso programa de fidelidade:';
-    return [cab, ...escolhidos.map((x) => `• *${String(x.nomeCurto).replace(/\*/g, '')}* — ${pts(x.pontos)}`), 'Quer que eu separe algum? 😊'].join('\n');
+    return [cab, ...escolhidos.map((x) => `• *${String(x.nomeCurto).replace(/\*/g, '')}* — ${pts(x.pontos)}${comIng && ingDe(x) ? `\n   _Ingredientes:_ ${ingDe(x)}` : ''}`), 'Quer que eu separe algum? 😊'].join('\n');
   }
+  const ING_KEY = 'ts-pr-ing';
+  const ingGuardado = () => { try { return localStorage.getItem(ING_KEY) !== '0'; } catch { return true; } };
 
   /** filtros + lista para marcar (a conversa usa); devolve { el, escolhidos(), saldo() } */
   function seletor(itens, { saldo = 0 } = {}) {
@@ -110,7 +114,7 @@
     return f && f.imgs && f.imgs[0] ? f.imgs[0] : null;
   }
   /** legenda de cada foto (decisão do dono, 14/12/2026: "só nome e pontos") */
-  const legendaDe = (x) => `${x.nomeCurto} — ${pts(x.pontos)}`;
+  const legendaDe = (x, comIng = false) => `${x.nomeCurto} — ${pts(x.pontos)}${comIng && ingDe(x) ? `\n*Ingredientes:* ${ingDe(x)}` : ''}`.slice(0, 1000);
 
   /**
    * Janela da conversa: marca os prêmios e devolve { texto } (escrever na resposta) ou, com `comFoto`, também
@@ -129,25 +133,29 @@
       const sair = (v) => { if (feito) return; feito = true; fundo.remove(); resolver(v); };
       const s = seletor(itens, { saldo });
       const erro = h('small', { class: 'neg', role: 'alert', hidden: true });
+      const cbIng = h('input', { type: 'checkbox', checked: ingGuardado() || null, class: 'pr-ing-cb' });
+      cbIng.addEventListener('change', () => { try { localStorage.setItem(ING_KEY, cbIng.checked ? '1' : '0'); } catch { /* vale só agora */ } });
       const ok = () => {
         const esc = s.escolhidos();
         if (!esc.length) { erro.textContent = 'Marque pelo menos um prêmio.'; erro.hidden = false; return; }
-        sair({ texto: textoResposta(esc, s.saldo()) });
+        sair({ texto: textoResposta(esc, s.saldo(), cbIng.checked) });
       };
       const comFotos = () => {
         const esc = s.escolhidos();
         if (!esc.length) { erro.textContent = 'Marque pelo menos um prêmio.'; erro.hidden = false; return; }
         const fotos = [], sem = [];
-        for (const x of esc) { const url = fotoDe(x); if (url) fotos.push({ url, legenda: legendaDe(x), nome: x.nomeCurto }); else sem.push(x); }
+        for (const x of esc) { const url = fotoDe(x); if (url) fotos.push({ url, legenda: legendaDe(x, cbIng.checked), nome: x.nomeCurto }); else sem.push(x); }
         if (!fotos.length) { erro.textContent = 'Nenhum dos marcados tem foto no site da Tea Shop: use "Escrever na resposta".'; erro.hidden = false; return; }
-        sair({ fotos, texto: sem.length ? textoResposta(sem, s.saldo()) : 'Quer que eu separe algum? 😊', sem: sem.map((x) => x.nomeCurto) });
+        sair({ fotos, texto: sem.length ? textoResposta(sem, s.saldo(), cbIng.checked) : 'Quer que eu separe algum? 😊', sem: sem.map((x) => x.nomeCurto) });
       };
       fundo.addEventListener('click', (e) => { if (e.target === fundo) sair(null); });
       fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') sair(null); });
       fundo.append(h('div', { class: 'card cp-copiar ts-perg pr-janela', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'O que dá para resgatar' },
         h('h3', null, '🎁 O que dá para resgatar'),
         h('div', { class: 'muted' }, comFoto ? 'Marque os prêmios que quer oferecer. "Escrever na resposta" põe a lista na caixa; "📷 Enviar com foto" manda uma foto de cada prêmio com o nome e os pontos (pede confirmação antes).' : 'Marque os prêmios que quer oferecer: a lista vai para a caixa de resposta com o nome e os pontos. Confira e toque em Enviar (nada sai sozinho).'),
-        s.el, erro,
+        s.el,
+        h('label', { class: 'pr-com-ing', title: 'Põe os ingredientes de cada chá (da ficha do site da Tea Shop) na lista e na legenda da foto. A escolha fica guardada neste navegador.' }, cbIng, h('span', null, 'com os ingredientes dos chás')),
+        erro,
         h('div', { class: 'ts-perg-acoes' },
           h('button', { type: 'button', class: 'btn', onclick: () => sair(null) }, 'Cancelar'),
           comFoto ? h('button', { type: 'button', class: 'btn pr-com-foto', title: 'Uma foto de cada prêmio marcado, com o nome e os pontos na legenda. O chá usa a foto do chá a granel; o que não tem foto no site vai na caixa de resposta.', onclick: comFotos }, '📷 Enviar com foto') : null,
@@ -343,5 +351,5 @@
     return h('span', null, arq, h('button', { type: 'button', class: 'btn primary', title: 'O relatório de prêmios exportado do sistema da fidelidade (.xlsx com as colunas Nome, SKU, Pontos e Resgate?). Antes de salvar, o painel mostra o que entra, sai e muda.', onclick: () => arq.click() }, 'Importar planilha do sistema'));
   }
 
-  TS.premios = { carregar, esquecer, filtrar, tipoDe, funcsDe, textoResposta, seletor, escolherParaResposta, fotoDe, legendaDe };
+  TS.premios = { ingDe, carregar, esquecer, filtrar, tipoDe, funcsDe, textoResposta, seletor, escolherParaResposta, fotoDe, legendaDe };
 })();
