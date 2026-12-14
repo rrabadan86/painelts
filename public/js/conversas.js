@@ -33,8 +33,10 @@
   const FICHA = [['sobre', 'Sobre'], ['ing', 'Ingredientes'], ['ben', 'Benefícios'], ['prep', 'Modo de preparo']];
   const fichaGuardada = () => { try { const a = JSON.parse(localStorage.getItem('ts-cv-est-ficha') || 'null'); if (Array.isArray(a)) return new Set(a); } catch { /* padrão */ } return new Set(['ing']); };
   /** as caixinhas da ficha do chá → { el, partes() } (null quando o site não tem ficha do chá) */
+  // na lista de chás (EST-CONV-08) as mesmas caixinhas valem para cada chá marcado: `it` pode ser a lista
   const blocoFicha = (it) => {
-    const tem = FICHA.filter(([k]) => it[k]);
+    const lista = Array.isArray(it) ? it : [it];
+    const tem = FICHA.filter(([k]) => lista.some((x) => x[k]));
     if (!tem.length) return null;
     const esc = fichaGuardada();
     return {
@@ -42,10 +44,10 @@
         ...tem.map(([k, rot]) => {
           const cb = h('input', { type: 'checkbox', checked: esc.has(k) || null });
           cb.addEventListener('change', () => { if (cb.checked) esc.add(k); else esc.delete(k); try { localStorage.setItem('ts-cv-est-ficha', JSON.stringify([...esc])); } catch { /* vale só agora */ } });
-          return h('label', { class: 'cv-est-preco', title: it[k] }, cb, h('span', null, rot.toLowerCase()));
+          return h('label', { class: 'cv-est-preco', title: lista.length === 1 ? lista[0][k] : null }, cb, h('span', null, rot.toLowerCase()));
         }),
         TS.dica('Partes da ficha do chá no site da Tea Shop que vão junto na resposta (marque as que o cliente pediu). A escolha fica guardada neste navegador.')),
-      partes: () => tem.filter(([k]) => esc.has(k)).map(([k, rot]) => `${rot}: ${it[k]}`),
+      partes: (x = lista[0]) => tem.filter(([k]) => esc.has(k) && x[k]).map(([k, rot]) => `${rot}: ${x[k]}`),
     };
   };
   /** "com preço" + os tamanhos (com o valor de cada um quando é um chá só) → { el, comPreco(), tams() } */
@@ -643,7 +645,12 @@
           const ass = TS.achaProd.assuntos(q, est.ix);
           let r = TS.achaProd.achar(q, est.ix).map((a) => a.it);
           if (!r.length && !ass.length) { const qn = TS.achaProd.norm(q); r = est.ix.lista.filter((x) => TS.achaProd.norm(x.it.desc).includes(qn)).slice(0, 6).map((x) => x.it); }
-          lista = ass.length ? r.slice(0, 4) : r; assuntos = ass; sel = ass[0] || r[0] || null;
+          // EST-CONV-08: duas palavras ou mais que acham um produto ("bancha super") = o produto; o ingrediente que é parte
+          // do nome dele não vira chip (como na mensagem do cliente, EST-CONV-05)
+          const porNome = r.length && q.split(/\s+/).filter((w) => w.length >= 3).length > 1;
+          const doNomeQ = porNome ? new Set(TS.achaProd.palavras(r[0].desc)) : new Set();
+          const assQ = ass.filter((a) => !(a.partes || [a]).some((p) => p.tipo === 'ing' && doNomeQ.has(p.palavra)));
+          lista = assQ.length ? r.slice(0, 4) : r; assuntos = assQ; sel = porNome ? r[0] : assQ[0] || r[0] || null;
           pintar(!r.length && !ass.length ? `Nenhum produto, ingrediente ou efeito da loja com "${q}".` : '');
         }, 250);
       });
@@ -739,10 +746,10 @@
           const fala = (p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para ${PARA[p.palavra] || p.rot.toLowerCase()}`);
           const cab = `Temos sim! ${(a.partes || [a]).map(fala).join(', ').replace(/^./, (c) => c.toUpperCase())}:`;
           const preco = bp.comPreco(), tams = bp.tams();
-          const txt = [cab, ...esc.map((x) => { const p = preco ? precoResp(x, tams) : ''; return `• ${nomeIt(x)}${p ? ` — ${p}` : ''}`; }), 'Qual prefere? Posso separar 😊'].join('\n');
+          const txt = [cab, ...esc.flatMap((x) => { const p = preco ? precoResp(x, tams) : ''; return [`• ${nomeIt(x)}${p ? ` — ${p}` : ''}`, ...(bf ? bf.partes(x).map((l) => `   ${l}`) : [])]; }), 'Qual prefere? Posso separar 😊'].join('\n');
           ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
           st.rascunho[chave] = ta.value;
-          ta.rows = Math.min(8, esc.length + 3);
+          ta.rows = Math.min(10, ta.value.split('\n').length + 1);
           sel = null; pintar(); // pronto: o quadro fecha e a conversa volta a ter espaço
           ta.focus();
         };
@@ -750,10 +757,11 @@
         // os tamanhos que algum chá da lista tem na tabela de preços
         const gs = [...new Set(itens.flatMap((x) => (x.tamanhos || []).map((p) => p.g)))].sort((x, y) => x - y);
         const bp = blocoPreco(gs.map((g) => ({ g })), false);
+        const bf = blocoFicha(itens.filter((x) => x.situacao !== 'acabou')); // EST-CONV-08: a ficha também na lista (vale para cada marcado)
         det.replaceChildren(h('div', { class: 'cv-est-ass' },
           h('div', null, h('b', null, a.tipo === 'mix' ? `Chás ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para "${p.rot}"`)).join(' e ')}` : a.tipo === 'ing' ? `Chás com ${a.rot}` : `Chás para "${a.rot}"`), ' ',
             h('small', { class: 'muted' }, `${a.tipo === 'mix' ? 'atendem as duas coisas' : a.tipo === 'ing' ? 'pelos ingredientes do site' : 'pelas funcionalidades do catálogo'} · marque os que quer oferecer`)),
-          caixa, mais, bp.el,
+          caixa, mais, bf ? bf.el : null, bp.el,
           h('div', { class: 'cv-est-pe' }, total, h('button', { type: 'button', class: 'btn sm', title: 'Escreve a lista dos marcados na caixa abaixo (com o preço se "com preço" estiver marcado). Confira e toque em Enviar: nada sai sozinho.', onclick: responderVarios }, 'Responder com os escolhidos'))));
       }
       pintar();
