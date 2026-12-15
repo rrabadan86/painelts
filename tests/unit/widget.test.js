@@ -43,6 +43,34 @@ test('WIDGET-01: Hoje, Semana e Mês pelas contas oficiais (TS.contas.resumo), c
   for (const k of ['custo', 'margem', 'cpf', 'cliente', 'vendasMeta']) assert.ok(!txt.includes(k), k);
 });
 
+test('WIDGET-07: mesmo período do ano anterior — hoje e semana 364 dias antes, mês nas mesmas datas, até o horário de dadosEm', () => {
+  const HOJE = '2026-12-16'; // quarta; 364 dias antes = quarta 17/12/2025
+  const l = (data, vt, cupom, min) => ({ ...linha(data, vt, cupom), min });
+  const v = [
+    l('2026-12-16', 300, 'h1', 600), l('2026-12-14', 200, 's1', 600), l('2026-12-02', 500, 'm1', 600),
+    // ano passado: quarta 17/12/2025 às 10:00 e às 18:00 (depois do corte de 14:00: fora), segunda 15/12, 02/12
+    l('2025-12-17', 250, 'H1', 600), l('2025-12-17', 999, 'H2', 1080), l('2025-12-15', 100, 'S1', 600),
+    l('2025-12-02', 400, 'M1', 600), l('2025-12-16', 50, 'M2', 600), // 16/12/2025 entra no mês (1 a 16), não na semana (15 a 17)
+    l('2025-12-18', 777, 'fora', 600), // depois do dia comparado: fora de tudo
+  ];
+  const r = W.numeros({ loja: { id: 'l1', nome: 'L' }, vendas: v, metaPlanilha: null, hoje: HOJE, corte: 14 * 60 });
+  assert.deepStrictEqual(r.hoje.anoAnt, { fat: 250, cupons: 1, tkm: 250, vs: { fat: 0.2, cupons: 0, tkm: 0.2 }, txt: 'vs. qua. 17/12/2025' });
+  // semana: seg 15/12 a qua 17/12/2025 (até 14:00) = 100 + 50 + 250
+  assert.deepStrictEqual(r.semana.anoAnt, { fat: 400, cupons: 3, tkm: 133.33, vs: { fat: 0.25, cupons: -0.333, tkm: 0.875 }, txt: 'vs. 15/12 a 17/12/2025' });
+  // mês: 01 a 16/12/2025 = 400 + 100 + 50 (o 17/12 não entra)
+  assert.deepStrictEqual(r.mes.anoAnt, { fat: 550, cupons: 3, tkm: 183.33, vs: { fat: 0.818, cupons: 0, tkm: 0.818 }, txt: 'vs. 01/12 a 16/12/2025' });
+  // sem venda no período do ano passado: null; os campos de antes continuam iguais
+  const s = W.numeros({ loja: { id: 'l1', nome: 'L' }, vendas: v.filter((x) => x.data >= '2026-01-01'), metaPlanilha: null, hoje: HOJE, corte: null });
+  assert.deepStrictEqual([s.hoje.anoAnt, s.semana.anoAnt, s.mes.anoAnt], [null, null, null]);
+  assert.strictEqual(s.mes.fat, 1000);
+  // horário de dadosEm em Brasília; de um dia anterior = hoje ainda sem venda
+  assert.strictEqual(W.corteDe(Date.parse('2026-12-16T17:00:00Z'), HOJE), 14 * 60);
+  assert.strictEqual(W.corteDe(Date.parse('2026-12-15T23:00:00Z'), HOJE), -1);
+  // 29/02 do ano bissexto compara com 01 a 28/02 do ano anterior
+  const b = W.numeros({ loja: { id: 'l1', nome: 'L' }, vendas: [l('2028-02-29', 10, 'a', 600), l('2027-02-28', 10, 'b', 600)], metaPlanilha: null, hoje: '2028-02-29' });
+  assert.strictEqual(b.mes.anoAnt.txt, 'vs. 01/02 a 28/02/2027');
+});
+
 test('WIDGET-02: robô do WhatsApp em uma palavra — enviando, pausado com o motivo, desconectado, fora do horário', () => {
   const s = (o) => ({ servico: true, ligado: true, pausa: null, hoje: { n: 12, teto: 30 }, proximoEm: null, motivo: null, conexao: { estado: 'conectado', qr: 'data:image/png;x' }, ...o });
   assert.strictEqual(W.resumoRobo({ servico: false }), null);

@@ -68,7 +68,25 @@ function bloco(linhas) {
  * abertos do mês. Mês (dia 1 até hoje): contra as mesmas datas do mês anterior; % da meta pelas vendas da meta, o esperado
  * (dias abertos completos ÷ dias abertos do mês) e a projeção do faturamento (IND.projecaoMes, base loja).
  */
-function numeros({ loja, vendas, metaPlanilha, hoje }) {
+/**
+ * Mesmo período do ano anterior (WIDGET-07, pedido do dono 15/12/2026): faturamento, atendimentos e TKM pela conta
+ * oficial e a variação de cada um (fração). `ate` = minuto do dia (Brasília) até onde valem as vendas do último dia
+ * (o horário de dadosEm); null = o dia inteiro. null quando a loja não vendeu nada naquele período.
+ */
+function anoAnterior(por, de, ate, corte, atual, txt) {
+  const linhas = [];
+  for (let d = diaIso(de); d <= diaIso(ate); d++) {
+    const l = por.get(isoDia(d)); if (!l) continue;
+    if (d === diaIso(ate) && corte != null) { for (const v of l) if (v.min != null && v.min <= corte) linhas.push(v); } else linhas.push(...l);
+  }
+  const r = CT.resumo(linhas);
+  if (!r.cupons && !r.fat) return null;
+  const fr = (a, b) => (a != null && b > 0 ? r3(a / b - 1) : null);
+  return { fat: r2(r.fat), cupons: r.cupons, tkm: r2(r.tkm), vs: { fat: fr(atual.fat, r.fat), cupons: fr(atual.cupons, r.cupons), tkm: fr(atual.tkm, r.tkm) }, txt };
+}
+const ddmm = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+function numeros({ loja, vendas, metaPlanilha, hoje, corte = null }) {
   const H = diaIso(hoje), ym = hoje.slice(0, 7), ini = ym + '-01';
   const fimMes = isoDia(diaIso(ini) + CT.diasNoMes(ym) - 1);
   const por = new Map();
@@ -98,12 +116,29 @@ function numeros({ loja, vendas, metaPlanilha, hoje }) {
   let proj = null;
   try { const p = ontem >= ini ? IND.projecaoMes({ loja, vendas: vendas || [], ym, ate: ontem, base: 'loja' }) : null; proj = p && p.proj != null ? r2(p.proj) : null; } catch { proj = null; }
   const tira = (b) => { const { vendasMeta, ...x } = b; return x; };
+  // ano anterior: hoje e semana 364 dias antes (mesmo dia da semana); mês nas mesmas datas do mesmo mês
+  const A = H - 364, segA = seg - 364;
+  const ymAA = `${+ym.slice(0, 4) - 1}${ym.slice(4)}`, diaA = Math.min(+hoje.slice(8, 10), CT.diasNoMes(ymAA));
+  const fimMesA = `${ymAA}-${String(diaA).padStart(2, '0')}`, anoA = isoDia(A).slice(0, 4);
+  const semDe = isoDia(segA), semAte = isoDia(A);
+  const aaHoje = anoAnterior(por, isoDia(A), isoDia(A), corte, dHoje, `vs. ${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(A * DIA).getUTCDay()]}. ${ddmm(isoDia(A))}/${anoA}`);
+  const aaSem = anoAnterior(por, semDe, semAte, corte, sem, semDe === semAte ? `vs. ${ddmm(semDe)}/${anoA}` : `vs. ${ddmm(semDe)} a ${ddmm(semAte)}/${anoA}`);
+  const aaMes = anoAnterior(por, ymAA + '-01', fimMesA, corte, mes, `vs. 01/${ymAA.slice(5)} a ${ddmm(fimMesA)}/${ymAA.slice(0, 4)}`);
   return {
     temHoje,
-    hoje: { ...tira(dHoje), vs: varPct(dHoje.fat, dAnt.fat), vsTxt: 'vs. ' + ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(H * DIA).getUTCDay()] + '. passada', meta: metaHoje, fechada: !!(mh && mh.fechadaHoje) },
-    semana: { ...tira(sem), vs: varPct(sem.fat, semAnt.fat), vsTxt: 'vs. sem. passada', meta: metaSem ? { valor: r2(metaSem), pct: r3(vendSem / metaSem), esperado: abSem ? r3(feitosSem / abSem) : null, falta: r2(Math.max(0, metaSem - vendSem)) } : null },
-    mes: { ...tira(mes), vs: varPct(mes.fat, mesAnt.fat), vsTxt: 'vs. mesmas datas do mês passado', proj, meta: meta ? { valor: r2(meta), pct: r3(mes.vendasMeta / meta), esperado: abMes ? r3(feitos / abMes) : null, falta: r2(Math.max(0, meta - mes.vendasMeta)) } : null },
+    hoje: { ...tira(dHoje), vs: varPct(dHoje.fat, dAnt.fat), vsTxt: 'vs. ' + ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(H * DIA).getUTCDay()] + '. passada', meta: metaHoje, fechada: !!(mh && mh.fechadaHoje), anoAnt: aaHoje },
+    semana: { ...tira(sem), vs: varPct(sem.fat, semAnt.fat), vsTxt: 'vs. sem. passada', meta: metaSem ? { valor: r2(metaSem), pct: r3(vendSem / metaSem), esperado: abSem ? r3(feitosSem / abSem) : null, falta: r2(Math.max(0, metaSem - vendSem)) } : null, anoAnt: aaSem },
+    mes: { ...tira(mes), vs: varPct(mes.fat, mesAnt.fat), vsTxt: 'vs. mesmas datas do mês passado', proj, meta: meta ? { valor: r2(meta), pct: r3(mes.vendasMeta / meta), esperado: abMes ? r3(feitos / abMes) : null, falta: r2(Math.max(0, meta - mes.vendasMeta)) } : null, anoAnt: aaMes },
   };
+}
+
+/** minuto do dia (Brasília) de dadosEm, se for de hoje; dados de um dia anterior = hoje ainda não tem venda (corte -1) */
+function corteDe(at, hoje) {
+  if (!at) return null;
+  const sp = new Date(+at - 3 * 3600e3); // Brasília, sem horário de verão
+  const iso = sp.toISOString().slice(0, 10);
+  if (iso > hoje) return null;
+  return iso === hoje ? sp.getUTCHours() * 60 + sp.getUTCMinutes() : -1;
 }
 
 // ---------- robô do WhatsApp (resumo da situação da faixa do robô; nunca QR, número nem cliente) ----------
@@ -167,7 +202,7 @@ function registrarPublico(app, { dadosLoja, situacaoRobo, COL }) {
         const e = await dadosLoja(loja);
         const ch = `${loja.id}|${e.sig}|${e.at}|${hoje}`;
         let n = cache.get(loja.id);
-        if (!n || n.ch !== ch) { n = { ch, v: numeros({ loja, vendas: e.raw.vendas, metaPlanilha: e.raw.metaPlanilha, hoje }) }; cache.set(loja.id, n); }
+        if (!n || n.ch !== ch) { n = { ch, v: numeros({ loja, vendas: e.raw.vendas, metaPlanilha: e.raw.metaPlanilha, hoje, corte: corteDe(e.at, hoje) }) }; cache.set(loja.id, n); }
         let robo = null;
         try { robo = resumoRobo(await situacaoRobo(loja.id)); } catch { robo = null; }
         out.push({ id: loja.id, nome: loja.nome, dadosEm: e.at ? new Date(e.at).toISOString() : null, vendas: n.v, robo });
@@ -240,4 +275,4 @@ function registrarDemo(app) {
   app.post('/api/demo/widget-aberto', express.json({ limit: '1kb' }), (req, res) => res.json({ lojas: lojasDemo().map((l) => ({ ...l, aberto: l.id === String((req.body || {}).loja) && (req.body || {}).aberto === true })) }));
 }
 
-module.exports = { registrarDemo, registrarPublico, registrarConta, numeros, resumoRobo, donoDa, novaChave, hashDe, PREFIXO };
+module.exports = { corteDe, registrarDemo, registrarPublico, registrarConta, numeros, resumoRobo, donoDa, novaChave, hashDe, PREFIXO };
