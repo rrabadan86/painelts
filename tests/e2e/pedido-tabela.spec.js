@@ -171,3 +171,25 @@ test('EST-51: o Pedido desconta a nota de entrada lançada depois da planilha e 
   expect(await tag.getAttribute('title')).toMatch(/Já chegou .* na NF 8888 de \d\d\/\d\d \(Compra\), ainda fora da planilha/);
   expect(erros).toEqual([]);
 });
+
+test('PED-EST-COL-01: Situação e Estoque em colunas separadas (a situação só com a etiqueta; o estoque com quanto dura embaixo)', async ({ page }, info) => {
+  test.skip(!info.project.name.endsWith('computador'));
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await abrir(page);
+  await aba(page, /^Site de pedidos completo \(/).click();
+  const ths = page.locator('.ped-t thead th');
+  await expect(ths.filter({ hasText: /^Situação/ })).toHaveCount(1);
+  await expect(ths.filter({ hasText: /^Estoque/ })).toHaveCount(1);
+  const l1 = page.locator('.ped-t tbody tr').first();
+  await expect(l1.locator('td.ped-sit-c .badge')).toBeVisible();
+  await expect(l1.locator('td.ped-sit-c')).not.toContainText('em estoque');
+  await expect(l1.locator('.ped-estq')).toContainText(/\d.*(kg|un)/);
+  await expect(l1.locator('.ped-estq')).toContainText('dura');
+  // continua sem rolar para o lado a 1100 px
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.waitForTimeout(400);
+  const sobra = await page.evaluate(() => { const t = document.querySelector('.ped-t'); let e = t; while (e && !['auto', 'scroll'].includes(getComputedStyle(e).overflowX)) e = e.parentElement; return e ? e.scrollWidth - e.clientWidth : 0; });
+  expect(sobra).toBeLessThanOrEqual(2);
+  expect(erros).toEqual([]);
+});

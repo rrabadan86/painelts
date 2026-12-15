@@ -388,7 +388,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | LOTE-ENV-01 | Chás envasados e alimentação têm lote e validade como o granel (validade digitada por quem dá a entrada; padrão 12 meses da chegada; PEPS), mas **só isso**: sem abertura, sem "na lata", sem histórico; em unidade. Ficam em `outros` (os `lotes` continuam só do granel: campanhas, Promoção, Pedido e inventário por lote não mudam). Tela Validade com abas Chá a granel / Envasados / Alimentação; avisos do Início, valor em risco e perdas (unidade × custo) | `lotes.js` (`calcular` → `outros`, `paraTela`, `resumo` kg/un); `perdas.js` (`unVencidos`); `validade.js` (`TIPOS`, `doTipo`); `visaodono.js` `avisosValidade` | `lotes.test` "LOTE-ENV-01"; `lotes-envasados.spec` "LOTE-ENV-01" | ✅ |
 | LOTE-ENV-02 | Validades diferentes na mesma linha da nota (só envasado e alimentação): "+ outra validade" reparte a quantidade em partes {qtd, validade}; a soma das partes a mais é menor que a quantidade da nota (o resto fica na 1ª, com a validade do lote); cada parte vira um lote e, dentro da nota, sai primeiro a validade mais curta; tirar as partes volta para uma data só | `lotes.js` (`repartir`, `expandirPartes`, `partes` em `validade/lotes.json`); `PUT /api/validade/partes` (auditado); `validade.js` `camposItem` | `lotes.test` "LOTE-ENV-02"; `lotes-envasados.spec` "LOTE-ENV-02" | ✅ (gravação real só no teste de unidade) |
 | EST-ABERTO-05 | Janela dos lotes do chá (a mesma ao clicar no nome do chá no Estoque e na Validade): em cima o chá aberto (nota, chegada, abertura, vencimento depois de aberto e quantidade, com as datas editáveis); embaixo os lotes fechados, do mais antigo para o mais novo (nota, chegada, validade do pacote, quantidade) com "Abrir lote", que marca a abertura hoje e o vencimento 6 meses depois; vale mesmo com outro pacote da mesma nota ainda na lata (dois abertos, cada um com a sua data) | `lotes.js` (`comAbertura` → `abertos`, `editarAbertura` com `abrir` e `n`); `validade.js` `janelaPacotes`; `estoque.js` (`est-nome-cha`) | `abertura.test` "abri um pacote hoje", "Abrir lote com outro pacote"; `abertura.spec` (2) | ✅ na apresentação; gravação real só no teste de unidade |
-| RD-PED-01 | Pedido → Produtos sem rolar para o lado a 1100 px (6 colunas, detalhe embaixo) | `pedido.js` colunas, CSS `.ped-t` | `tests/datas/datas.spec.js` (DATA-01 Pedido), `pedido-tabela.spec` | ✅ |
+| RD-PED-01 | Pedido → Produtos sem rolar para o lado a 1100 px (7 colunas, detalhe embaixo) | `pedido.js` colunas, CSS `.ped-t` | `tests/datas/datas.spec.js` (DATA-01 Pedido), `pedido-tabela.spec` | ✅ |
+| PED-EST-COL-01 | Pedido → Produtos: Situação e Estoque em colunas separadas (pedido do dono, 15/12/2026): Situação só com a etiqueta (quebra a linha, `.ped-sit-c`), Estoque com a quantidade (livre, com reserva) e o "dura N dias" embaixo, ordenável pela quantidade; continua sem rolar para o lado a 1100 px | `pedido.js` (colunas `sit` e `estq`), CSS `.ped-sit-c`/`.ped-estq` | `pedido-tabela.spec` "PED-EST-COL-01: …", DATA-01 | ✅ |
 | VAL-NF-01 | Na Validade, o "NF nº" do lote abre a janela da nota de entrada por cima da tela (a mesma de Notas fiscais), só para quem tem a tela Notas fiscais | `validade.js` `linkNF`, `precos.js` `TS.abrirNotaEntrada` | `validade-nf.spec` | ✅ |
 | VAL-TODOS-01 | Estoque → Validade abre com "Todos" os lotes marcado (pedido do dono, 26/11/2026; antes, "Vence em até 90 dias"); trocar de tipo também volta para "Todos"; aviso do Início continua abrindo já filtrado (`state.valFaixa`) | `validade.js` (`F.faixa`) | `validade-nf.spec` "VAL-TODOS-01" | ✅ |
 | CAT-01 | Catálogo online de chás (pedido do dono, 12/12/2026): só chá a granel e envasado com estoque livre (saldo − reservado), nunca acessório, saco ou embalagem; atualiza sozinho com a planilha de estoque | `src/catalogo.js` (`montar`, `NAO_CHA`), `src/catalogo-api.js` (`chasDaLoja`) | `catalogo.test` CAT-01 | ✅ |
@@ -1073,7 +1074,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 63 | 63 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 110 | 104 | 6 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 111 | 105 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 68 | 68 | 0 | 0 |
 | Vendas e métricas (VEN) | 36 | 36 | 0 | 0 |
@@ -1081,7 +1082,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 87 | 86 | 1 | 0 |
-| **Total** | **745** | **725 (97%)** | **20 (3%)** | **0 (0%)** |
+| **Total** | **746** | **726 (97%)** | **20 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
