@@ -1350,7 +1350,7 @@ app.post('/api/contatos/desfazer', express.json({ limit: '2kb' }), (req, res) =>
   const c = todos[cpf];
   const d = c && c.desfazer;
   if (!d || d.por !== req.user || c.por !== req.user || Date.now() - Date.parse(c.em) > DESFAZER_MS) return res.status(409).json({ erro: 'Não dá mais para desfazer: passou o tempo ou outra pessoa mexeu neste cliente.' });
-  delete c.em; delete c.por; delete c.motivo; delete c.desfazer;
+  delete c.em; delete c.por; delete c.motivo; delete c.desfazer; delete c.mot;
   if (d.antes) Object.assign(c, d.antes);
   if (Object.keys(c).length) todos[cpf] = c; else delete todos[cpf];
   C.gravarAtomico(arqContatos(loja), JSON.stringify(todos), 0o640);
@@ -1376,9 +1376,11 @@ app.post('/api/contatos', express.json({ limit: '4kb' }), (req, res) => {
   }
   if (acao === 'contatado') {
     // envio pelo painel: guarda a marca anterior para o "Desfazer" (2 minutos, só quem enviou)
-    const antes = c.em ? { em: c.em, por: c.por, motivo: c.motivo } : null;
+    const antes = c.em ? { em: c.em, por: c.por, motivo: c.motivo, ...(c.mot ? { mot: c.mot } : {}) } : null;
     delete c.desfazer;
     Object.assign(c, { em: agora, por: req.user, motivo: String(motivo || '').slice(0, 40) });
+    // RESUMO-MOTIVO-01: envio pelo Hoje guarda o motivo (o mesmo motivo só volta ao cliente depois de 120 dias)
+    if (req.body.envio === true && req.body.resumo) require('./public/js/msgwpp').anotarMotivo(c, String(req.body.resumo), agora);
     if (req.body.envio === true) c.desfazer = { por: req.user, antes };
   }
   else if (acao === 'optout') Object.assign(c, { optout: true, optoutEm: agora, optoutPor: req.user });
@@ -4384,6 +4386,10 @@ const srv = app.listen(PORT, () => {
     });
     if (lib.length) { C.auditar('sistema', 'manteve o robô do WhatsApp liberado (quem já usava)', 'usuarios', { usuarios: lib }); console.log(`[config] robô do WhatsApp: continuam liberados ${lib.join(', ')}`); }
   } catch (e) { console.error('[config] não consegui marcar o robô do WhatsApp por pessoa:', e.message); }
+  // RESUMO-MOTIVO-01: o motivo de cada envio do Resumo diário de antes da regra entra no contato do cliente (uma vez por loja)
+  for (const l of C.get().lojas || []) {
+    try { const n = require('./src/zapfila').motivosDoHistorico(l.id); if (n) console.log(`[zap] ${l.id}: ${n} envios do Resumo diário anotados por motivo (120 dias)`); } catch (e) { console.error(`[zap] ${l.id}: não anotei os motivos do Resumo diário:`, e.message); }
+  }
   // Preços e Site viraram telas próprias: o gerente que já via o Estoque e margem continua vendo as duas (uma vez)
   try {
     const mig = [];

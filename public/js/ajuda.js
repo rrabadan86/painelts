@@ -90,6 +90,7 @@
     ], [
       ['Por que não consigo mandar para um cliente?', 'Ele já recebeu dentro do intervalo da loja, pediu para não receber ou está na fila do robô. O painel explica qual.'],
       ['De onde vem essa lista?', 'É a mesma conta da Campanha Resumo diário do robô do WhatsApp.'],
+      ['Por que um cliente sumido não aparece de novo?', 'O mesmo motivo só volta ao mesmo cliente depois de 120 dias ("Não pode perder", "Em risco" e "Precisa de atenção" contam como um motivo só: o cliente sumiu). Um motivo diferente, como aniversário ou hora de repor, sai depois do intervalo da loja. Vale para a lista do Hoje e para o robô.'],
     ]],
     ['clilista', 'Clientes', 'Lista de clientes', 'Cada cliente com a ficha, os cupons e os itens; segmentos para saber quem contatar.', 'Admin, franqueado e gerente com a tela Clientes', [
       ['Quem contatar', 'Os 4 números do topo filtram a lista ao tocar (de novo, tira): Contatar hoje (aniversário na semana, sumidos, hora de repor e pontos vencendo, sem quem recebeu mensagem no intervalo da loja ou não quer), Bons sumindo (grupos Não pode perder + Em risco), Pontos vencendo (em 30 dias, com o total de pontos) e Aniversário (próximos 7 dias). Contam os clientes dos filtros, sem a busca e sem o Segmento/Grupo escolhido.'],

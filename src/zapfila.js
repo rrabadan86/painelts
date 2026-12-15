@@ -106,6 +106,30 @@ function mudarEstado(id, fn) { const e = lerEstado(id); fn(e); gravarJson(id, 'e
 
 const arqContatos = (id) => path.join(C.pastaLoja(id), 'contatos.json');
 function lerContatos(id) { try { return JSON.parse(fs.readFileSync(arqContatos(id), 'utf8')) || {}; } catch { return {}; } }
+/**
+ * RESUMO-MOTIVO-01: os envios do Resumo diário de antes da regra (quem recebeu em 23/11 e de novo em 15/12) entram no contato
+ * pelo histórico das listas (`m` de cada item enviado), uma vez por loja; quem já tem a marca mais nova fica como está.
+ */
+function motivosDoHistorico(id) {
+  const marca = path.join(C.pastaLoja(id), 'zap', 'motivos-v1.json');
+  if (fs.existsSync(marca)) return 0;
+  const todos = lerContatos(id);
+  let n = 0;
+  for (const c of CAMP.ler(id)) {
+    if (!M.ehResumo(c)) continue;
+    for (const r of c.rodadas || []) for (const it of r.lista || []) {
+      if (it.st !== 'e' || !it.m || !it.em || !it.cpf || !M.MOTIVOS_RESUMO.includes(it.m)) continue;
+      const ct = todos[it.cpf] || (todos[it.cpf] = {});
+      const f = M.familiaMotivo(it.m), ja = ct.mot && ct.mot[f];
+      if (!ja || Date.parse(ja) < Date.parse(it.em)) { M.anotarMotivo(ct, it.m, it.em); n++; }
+    }
+  }
+  if (n) C.gravarAtomico(arqContatos(id), JSON.stringify(todos), 0o640);
+  fs.mkdirSync(path.dirname(marca), { recursive: true });
+  fs.writeFileSync(marca, JSON.stringify({ em: new Date().toISOString(), n }));
+  return n;
+}
+
 function mudarContato(id, cpf, fn) {
   const todos = lerContatos(id);
   const c = todos[cpf] || {};
@@ -322,7 +346,7 @@ function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, enviados,
       const k = M.variacaoDaVez(rod.lista, textos.length);
       const texto = M.montar(textos[k], { ...p.v, saudacao: M.saudacao(r.hora) }, M.extras(c)).trim();
       if (!texto) { sai(it, 'x', 'mensagem vazia'); continue; }
-      return { marcar, msg: { id: `${c.id}-${rod.id}-${it.cpf}`, campanha: c.id, nome: c.nome, rodada: rod.id, cliente: { cpf: it.cpf, nome: it.nome || '' }, para: p.para, texto, v: textos.length > 1 ? k : null } };
+      return { marcar, msg: { id: `${c.id}-${rod.id}-${it.cpf}`, campanha: c.id, nome: c.nome, rodada: rod.id, cliente: { cpf: it.cpf, nome: it.nome || '' }, para: p.para, texto, v: textos.length > 1 ? k : null, ...(it.m ? { m: it.m } : {}) } };
     }
   }
   return fim(conferir ? 'conferir_lista' : limite ? 'limite_campanha' : estoque ? 'esperando_estoque' : emConversa ? 'em_conversa' : 'sem_pendentes');
@@ -544,7 +568,7 @@ const sortearCurto = (cfg, agora, rnd = Math.random) => agora + Math.min(cfg.min
 /** próximo horário dentro do ritmo "de X a Y segundos" (sorteio; o gerador é injetado nos testes) */
 const sortear = (cfg, agora, rnd = Math.random) => agora + (cfg.min + Math.floor(rnd() * (cfg.max - cfg.min + 1))) * 1000;
 
-module.exports = {
+module.exports = { motivosDoHistorico,
   foneChave, porChave, adiadoAte, adiadosConversa, adiadosDaLoja, adiadaDaConversa, conversasDe, janelaDoDia, agenda, temFuncionamento, MARGEM_FECHA_MIN, MARGEM_ABRE_MIN, SEM_WPP_PAUSA, SEM_WPP_DIAS, registrarSemWpp, esquecerSemWpp, desfazerEnvioNumero,
   envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ligarNumeroAoCliente, voltouAAceitar, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear, sortearCurto, anotarDia, marcoMudou, resumoDia, ontemDe, MOTIVO_CURTO,
   lerEstado, temEstado, mudarEstado, lerContatos, mudarContato, lerPreparo, gravarPreparo, limparPreparo, lerJson, gravarJson,

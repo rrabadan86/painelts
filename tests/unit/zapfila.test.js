@@ -707,6 +707,7 @@ test('RESUMO-01: Resumo diário — cada cliente recebe o texto do motivo dele, 
   const d = ZF.decidir(cena({ campanhas: [c], preparo: { r: pr } }));
   assert.strictEqual(d.msg.texto, 'Bia, Aqui é a Ana, da Loja Um: seu Earl Grey está acabando?');
   assert.strictEqual(d.msg.v, null, 'texto do motivo não tem variação');
+  assert.strictEqual(d.msg.m, 'repor', 'RESUMO-MOTIVO-01: a mensagem leva o motivo (o envio anota no contato)');
   // o mesmo item, na tela: TS.msgWpp.textosDe dá o mesmo texto
   assert.deepStrictEqual(M.textosDe(c, { m: 'vence' }), [c.porMotivo.vence]);
   assert.deepStrictEqual(M.textosDe(c, { m: 'aniv' }), ['reserva'], 'motivo sem texto: a mensagem principal');
@@ -918,4 +919,23 @@ test('CONV-RAPIDO-01: "Atualizar as Conversas a cada" — padrão 4 s, de 3 a 60
   assert.ok(ZFr.validarCfg({ ...base, atualizaSeg: 2 }).erro);
   assert.ok(ZFr.validarCfg({ ...base, atualizaSeg: 61 }).erro);
   assert.strictEqual(ZFr.cfgDe({ zap: {} }).atualizaSeg, 4);
+});
+
+test('RESUMO-MOTIVO-01: envios do Resumo diário de antes da regra entram no contato pelo histórico das listas, uma vez por loja', () => {
+  const id = 'lmot';
+  fs.mkdirSync(path.join(tmp, id), { recursive: true });
+  fs.writeFileSync(path.join(tmp, id, 'campanhas.json'), JSON.stringify([
+    { id: 'r', nome: M.NOME_RESUMO, mensagem: 'x', filtros: { resumo: ['risco'] }, recorrente: 'diaria', rodadas: [
+      { id: 'b', em: '2026-12-15T12:00:00.000Z', lista: [{ cpf: CPF[0], st: 'e', m: 'risco', em: '2026-12-15T12:45:00.000Z' }, { cpf: CPF[1], st: 'p', m: 'repor' }] },
+      { id: 'a', em: '2026-11-23T12:00:00.000Z', lista: [{ cpf: CPF[0], st: 'e', m: 'atencao', em: '2026-11-23T19:19:00.000Z' }, { cpf: CPF[2], st: 'e', m: 'repor', em: '2026-11-23T19:20:00.000Z' }] }] },
+    { id: 'n', nome: 'Comum', mensagem: 'x', filtros: {}, rodadas: [{ id: 'c', em: '2026-11-23T12:00:00.000Z', lista: [{ cpf: CPF[3], st: 'e', m: 'repor', em: '2026-11-23T19:21:00.000Z' }] }] },
+  ]));
+  fs.writeFileSync(path.join(tmp, id, 'contatos.json'), JSON.stringify({ [CPF[0]]: { em: '2026-12-15T12:45:00.000Z', motivo: 'Campanha: Campanha Resumo diário' } }));
+  assert.strictEqual(ZF.motivosDoHistorico(id), 2);
+  const ct = JSON.parse(fs.readFileSync(path.join(tmp, id, 'contatos.json'), 'utf8'));
+  assert.deepStrictEqual(ct[CPF[0]].mot, { sumiu: '2026-12-15T12:45:00.000Z' }, 'o envio mais novo do mesmo assunto');
+  assert.strictEqual(ct[CPF[0]].motivo, 'Campanha: Campanha Resumo diário', 'o resto do contato fica');
+  assert.deepStrictEqual(ct[CPF[2]], { mot: { repor: '2026-11-23T19:20:00.000Z' } });
+  assert.ok(!ct[CPF[1]] && !ct[CPF[3]], 'pendente e campanha comum não contam');
+  assert.strictEqual(ZF.motivosDoHistorico(id), 0, 'uma vez só');
 });
