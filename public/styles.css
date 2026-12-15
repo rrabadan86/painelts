@@ -5054,6 +5054,15 @@ td .meta-selo { display: flex; margin-left: auto; width: max-content; }
 .cat-eg-precos { display: flex; flex-wrap: wrap; gap: 12px 20px; margin: 12px 0 14px; }
 .cat-eg-preco { display: flex; flex-direction: column; gap: 6px; flex: 1 1 240px; max-width: 360px; min-width: 0; }
 .cat-eg-add { margin: 12px 0; }
+/* preços especiais do Espaço Gourmet (CAT-22) */
+.cat-eg-pwrap { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 14px; }
+.cat-eg-pwrap .cat-eg-precos { margin: 6px 0 0; }
+.cat-eg-pbl { min-width: 0; }
+.cat-eg-pesp { border: 1px solid var(--gold); background: var(--gold-l); border-radius: 12px; padding: 10px 12px; }
+.cat-eg-ptit { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.cat-eg-pacoes { margin-left: auto; display: flex; gap: 12px; }
+.cat-eg-pesp > small { display: block; margin-top: 6px; }
+.cat-eg-psel { min-width: 0; width: auto; max-width: 100%; padding-top: 4px; padding-bottom: 4px; }
 .cat-eg-liga { margin: 0 0 6px; }
 .cat-secoes { margin: 0 0 14px; }
 .cat-secoes .seg { font-size: 15px; }

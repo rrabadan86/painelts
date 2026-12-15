@@ -74,13 +74,34 @@
   async function egAlterar(loja, corpo) {
     if (!TS.demo) return enviar('PUT', `/api/catalogo/eg?${q(loja)}`, corpo);
     const d = DEMO.d, e = d.eg;
-    if (!e._base) e._base = [...e.itens, ...[e.xicara, e.take].filter(Boolean).map((cod) => { const o = e.opcoes.find((x) => x.cod === cod); return { cod, nome: o.nome, grupo: '', preco: o.preco, secao: 'beb', secaoAuto: 'beb', disp: false }; })];
-    if (corpo.xicara !== undefined || corpo.take !== undefined) {
-      Object.assign(e, corpo);
-      const pr = (cod) => (e.opcoes.find((x) => x.cod === cod) || {}).preco || null;
+    if (!e._base) e._base = [...e.itens, ...[e.xicara, e.take, ...(e.precos || []).flatMap((g) => [g.xicara, g.take])].filter(Boolean).map((cod) => { const o = e.opcoes.find((x) => x.cod === cod); return { cod, nome: o.nome, grupo: '', preco: o.preco, secao: 'beb', secaoAuto: 'beb', disp: false }; })];
+    const pr = (cod) => (e.opcoes.find((x) => x.cod === cod) || {}).preco || null;
+    const refazer = () => {
       e.precoXicara = pr(e.xicara); e.precoTake = pr(e.take);
-      e.itens = e._base.filter((i) => i.cod !== e.xicara && i.cod !== e.take);
-    } else if (corpo.disp) { const i = e._base.find((x) => x.cod === corpo.disp.cod); if (i) i.disp = corpo.disp.on; }
+      for (const g of e.precos) { g.precoXicara = pr(g.xicara); g.precoTake = pr(g.take); }
+      const usados = new Set([e.xicara, e.take, ...e.precos.flatMap((g) => [g.xicara, g.take])].filter(Boolean));
+      e.itens = e._base.filter((i) => !usados.has(i.cod));
+    };
+    // CAT-22: as mesmas palavras do nome do grupo (sem acento) no nome do chá ou do item
+    const pal = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean).map((w) => w.replace(/OES$/, 'AO').replace(/S$/, ''));
+    const casa = (g, n) => { const k = pal(g).filter((w) => w.length > 2), t = new Set(pal(n)); return k.length > 0 && k.every((w) => t.has(w)); };
+    if (corpo.xicara !== undefined || corpo.take !== undefined) { Object.assign(e, corpo); refazer(); }
+    else if (corpo.preco) {
+      const p = corpo.preco, nomeOk = (n) => { const t = String(n || '').replace(/\s+/g, ' ').trim(); if (t.length < 2 || t.length > 30) throw new Error('O nome do preço precisa ter de 2 a 30 letras.'); return t; };
+      if (p.novo !== undefined) {
+        const nome = nomeOk(p.novo);
+        if (e.precos.some((g) => g.nome.toLowerCase() === nome.toLowerCase())) throw new Error('Já existe um preço com esse nome.');
+        const id = 'pd' + Date.now().toString(36), doG = e._base.filter((i) => casa(nome, i.nome));
+        e.precos = [...e.precos, { id, nome, xicara: (doG.find((i) => /X[IÍ]CARA/i.test(i.nome)) || {}).cod || null, take: (doG.find((i) => /TAKE/i.test(i.nome)) || {}).cod || null }];
+        for (const c of e.chas) if (!c.preco && casa(nome, c.nome)) c.preco = id;
+      } else {
+        const g = e.precos.find((x) => x.id === p.id);
+        if (g && p.remover) { e.precos = e.precos.filter((x) => x !== g); for (const c of e.chas) if (c.preco === g.id) c.preco = null; }
+        else if (g && p.nome !== undefined) g.nome = nomeOk(p.nome);
+        else if (g) for (const k of ['xicara', 'take']) if (p[k] !== undefined) g[k] = p[k] || null;
+      }
+      refazer();
+    } else if (corpo.precoCha) { const c = e.chas.find((x) => x.cod === corpo.precoCha.cod); if (c) c.preco = corpo.precoCha.id || null; } else if (corpo.disp) { const i = e._base.find((x) => x.cod === corpo.disp.cod); if (i) i.disp = corpo.disp.on; }
     else if (corpo.secao) { const i = e._base.find((x) => x.cod === corpo.secao.cod); if (i) i.secao = corpo.secao.v || i.secaoAuto; }
     else if (corpo.tipoBule) { const i = e._base.find((x) => x.cod === corpo.tipoBule.cod); if (i) { i.tipo = corpo.tipoBule.v; i.tipoAuto = false; } }
     else if (corpo.desc) { const i = e._base.find((x) => x.cod === corpo.desc.cod); if (i) i.desc = String(corpo.desc.txt || '').replace(/\s+/g, ' ').trim().slice(0, 160); }
@@ -90,7 +111,7 @@
       if (on && !e.chas.some((c) => c.cod === cod)) {
         const t = e.todos.find((c) => c.cod === cod), em = d.chas.find((c) => c.cod === cod);
         if (t) e.chas = [...e.chas, { cod, nome: t.nome, tipo: t.tipo, foto: em ? !!em.foto : true, estoque: !!em }];
-      } else if (!on) e.chas = e.chas.filter((c) => c.cod !== cod);
+      } else if (!on) e.chas = e.chas.filter((c) => c.cod !== cod); // o preço especial sai junto
       const c = d.chas.find((x) => x.cod === cod); if (c) c.eg = on;
     }
     return recontar(d);
@@ -320,9 +341,36 @@
     const opcoes = (sel) => [h('option', { value: '' }, '— nenhum —'), ...e.opcoes.map((o) => h('option', { value: o.cod, selected: o.cod === sel }, `${o.nome} · ${brl(o.preco)}`))];
     const precoCampo = (rot, k, dica) => h('label', { class: 'cat-eg-preco' }, h('span', { class: 'f-label' }, rot, ' ', TS.dica(dica)),
       h('select', { class: 'f-input', 'data-eg-preco': k, onchange: (ev) => alt({ [k]: ev.target.value || null })(ev) }, opcoes(e[k])));
-    const precos = e.cadastro ? h('div', { class: 'cat-eg-precos' },
-      precoCampo('Chá na xícara', 'xicara', 'O item do cadastro que a loja lança quando vende um chá na xícara. O preço dele aparece ao lado do nome de cada chá servido aqui.'),
-      precoCampo('Chá take away', 'take', 'O item do cadastro que a loja lança quando vende um chá para levar. O preço dele aparece ao lado do nome de cada chá servido aqui.')) : null;
+    // CAT-22: "Todos os chás" e os preços especiais (Seleção Especial, Matcha…), cada um com a sua xícara e o seu take away
+    const grupos = e.precos || [];
+    const nDoGrupo = (id) => e.chas.filter((c) => (c.preco || null) === id).length;
+    const campoG = (g, rot, k, dica) => h('label', { class: 'cat-eg-preco' }, h('span', { class: 'f-label' }, rot, ' ', TS.dica(dica)),
+      h('select', { class: 'f-input', 'data-eg-gpreco': `${g.id}:${k}`, onchange: (ev) => alt({ preco: { id: g.id, [k]: ev.target.value || null } })(ev) },
+        [h('option', { value: '' }, '— o de Todos os chás —'), ...opcoes(g[k]).slice(1)]));
+    const blocoG = (g) => h('div', { class: 'cat-eg-pbl cat-eg-pesp', 'data-eg-grupo': g.nome },
+      h('div', { class: 'cat-eg-ptit' }, h('b', null, g.nome), h('small', { class: 'muted' }, `${nDoGrupo(g.id)} ${nDoGrupo(g.id) === 1 ? 'chá' : 'chás'}`),
+        h('span', { class: 'cat-eg-pacoes' },
+          h('button', { type: 'button', class: 'link-btn', onclick: async (ev) => {
+            const n = await TS.perguntar(`Renomear "${g.nome}"`, { valor: g.nome, rotulo: 'Nome novo', max: 30, ok: 'Salvar', obrigatorio: true, falta: 'Escreva o nome.' });
+            if (n && n !== g.nome) alt({ preco: { id: g.id, nome: n } })(ev);
+          } }, 'renomear'),
+          h('button', { type: 'button', class: 'link-btn', 'data-eg-gremover': g.nome, onclick: alt({ preco: { id: g.id, remover: true } }) }, 'remover'))),
+      h('div', { class: 'cat-eg-precos' },
+        campoG(g, 'Xícara', 'xicara', `O item do cadastro que a loja lança quando vende na xícara um chá de "${g.nome}". Sem escolha, vale o de Todos os chás.`),
+        campoG(g, 'Take away', 'take', `O item do cadastro que a loja lança quando vende para levar um chá de "${g.nome}". Sem escolha, vale o de Todos os chás.`)),
+      h('small', { class: 'muted' }, 'Escolha os chás deste preço na coluna "Preço" da lista dos chás servidos aqui, embaixo.'));
+    const novoG = h('button', { type: 'button', class: 'btn', 'data-acao': 'eg-novo-preco', title: 'Para os chás que custam diferente na xícara e no take away (ex.: Seleção Especial, Matcha). O painel já escolhe os itens e os chás que têm o nome do preço.', onclick: async (ev) => {
+      const n = await TS.perguntar('Outro preço', { rotulo: 'Nome (ex.: Seleção Especial, Matcha)', max: 30, ok: 'Criar', obrigatorio: true, falta: 'Escreva o nome.' });
+      if (n) alt({ preco: { novo: n } })(ev);
+    } }, '+ Outro preço (ex.: Seleção Especial, Matcha)');
+    const precos = e.cadastro ? h('div', { class: 'cat-eg-pwrap' },
+      h('div', { class: 'cat-eg-pbl' }, grupos.length ? h('div', { class: 'cat-eg-ptit' }, h('b', null, 'Todos os chás'), h('small', { class: 'muted' }, `${nDoGrupo(null)} ${nDoGrupo(null) === 1 ? 'chá' : 'chás'}`)) : null,
+        h('div', { class: 'cat-eg-precos' },
+          precoCampo('Chá na xícara', 'xicara', 'O item do cadastro que a loja lança quando vende um chá na xícara. O preço dele aparece ao lado do nome de cada chá servido aqui.'),
+          precoCampo('Chá take away', 'take', 'O item do cadastro que a loja lança quando vende um chá para levar. O preço dele aparece ao lado do nome de cada chá servido aqui.'))),
+      ...grupos.map(blocoG), h('div', { class: 'cat-eg-pnovo' }, novoG)) : null;
+    const precoSel = (c) => h('select', { class: 'f-input cat-eg-psel', 'data-eg-pcha': c.cod, 'aria-label': `Preço de ${c.nome}`, onchange: (ev) => alt({ precoCha: { cod: c.cod, id: ev.target.value || null } })(ev) },
+      [['', 'Todos os chás'], ...grupos.map((g) => [g.id, g.nome])].map(([v, n]) => h('option', { value: v, selected: (c.preco || '') === v }, n)));
 
     // a aba só aparece na página com algo para mostrar (CAT-18): um chá marcado (com foto, ou com "Produtos sem foto") ou um item disponível
     const chasVisiveis = e.chas.filter((c) => c.foto || d.cfg.semFoto).length, itensDisp = e.itens.filter((i) => i.disp && i.secao !== 'comp' && i.secao !== 'bule').length; // complemento e bule só aparecem dentro dos chás
@@ -354,10 +402,13 @@
           render: (c) => h('div', null, h('b', null, c.nome), !c.foto && !d.cfg.semFoto ? h('span', { class: 'badge cinza', title: 'Sem foto no site: fica fora do catálogo enquanto "Produtos sem foto" estiver desligado.' }, 'sem foto · fora') : null, h('small', { class: 'muted cat-tipo' }, c.tipo)) },
         { key: 'estoque', label: 'Na loja', align: 'l', title: 'Se o chá também está à venda a granel ou envasado agora. No Espaço Gourmet ele aparece de qualquer jeito.',
           render: (c) => (c.estoque ? h('span', null, 'em estoque') : h('span', { class: 'muted' }, 'sem estoque')), sortVal: (c) => (c.estoque ? 1 : 0) },
+        grupos.length ? { key: 'preco', label: 'Preço', align: 'l', title: 'Qual xícara e take away valem para este chá: os de Todos os chás ou os de um preço especial (Seleção Especial, Matcha…), criados acima.',
+          render: precoSel, sortVal: (c) => (grupos.find((g) => g.id === c.preco) || { nome: '' }).nome } : null,
         { key: 'acao', label: '', align: 'r', render: (c) => h('button', { type: 'button', class: 'btn ghost-danger', 'data-eg-tirar': c.cod, onclick: alt({ cha: { cod: c.cod, on: false } }) }, 'Tirar') },
-      ];
+      ].filter(Boolean);
       corpoAba = h('div', null, add, TS.table({ cols, rows: e.chas, estado: vis.egEstC, sortKey: 'nome', sortDir: 'asc', search: e.chas.length > 8 ? 'Buscar chá…' : null, searchKeys: ['nome', 'tipo'], cls: 'cat-eg-t',
         linhaMob: (c) => h('div', { class: 'lmob-it' }, h('div', { class: 'lmob-l1' }, h('b', null, c.nome)), h('div', { class: 'lmob-l2' }, c.tipo, c.estoque ? ' · em estoque' : ' · sem estoque'),
+          grupos.length ? h('label', { class: 'cat-eg-mob' }, h('span', { class: 'muted' }, 'Preço:'), precoSel(c)) : null,
           h('div', { class: 'lmob-acoes' }, h('button', { type: 'button', class: 'link-btn', 'data-eg-tirar': c.cod, onclick: alt({ cha: { cod: c.cod, on: false } }) }, 'Tirar do Espaço Gourmet'))),
         empty: 'Nenhum chá marcado. Adicione acima ou toque em "☕ EG" nos chás da aba 🍃 Loja.' }));
     } else {

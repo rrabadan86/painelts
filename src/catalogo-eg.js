@@ -14,7 +14,12 @@
  *  - foto e descrição das comidas e bebidas (CAT-20): o AppNext não tem, então a equipe põe na tela (a foto fica no painel
  *    da loja, em dados/<loja>/catalogo-eg-fotos/, e a página pública mostra pelo próprio endereço do catálogo).
  * Guardado por loja em dados/<loja>/catalogo-eg.json: { xicara, take, disp: { cod: true }, secao: { cod: 'beb'|'com'|'bule'|'comp' },
- *   tipoBule: { cod: '<tipo>'|'*' }, desc: { cod: texto }, fotos: { cod: { ext, v } }, chas: [cod] }.
+ *   tipoBule: { cod: '<tipo>'|'*' }, desc: { cod: texto }, fotos: { cod: { ext, v } }, chas: [cod],
+ *   precos: [{ id, nome, xicara, take }], precoCha: { cod: id } }.
+ *  - preços especiais (CAT-22, mockup aprovado pelo dono em 15/12/2026): a Seleção Especial e o Matcha têm xícara e take
+ *    away próprios no AppNext. "+ Outro preço" cria um grupo com nome e os dois itens (sugeridos pelo nome do grupo); cada
+ *    chá servido fica no preço de "Todos os chás" ou de um grupo (os chás com o nome do grupo entram sozinhos ao criar).
+ *    Item do grupo sem escolha usa o de "Todos os chás".
  */
 const fs = require('fs');
 const path = require('path');
@@ -31,6 +36,7 @@ const SECOES = { beb: 'Bebidas', com: 'Para comer' };
 const APARECE = { ...SECOES, bule: 'Bule', comp: 'Complemento' };
 const COMPLEMENTO = /^(ADICIONAL|EXTRA|ACR[EÉ]SCIMO)(?![A-Za-zÀ-ÿ])/i;
 const BULE = /^BULE(?![A-Za-zÀ-ÿ])/i;
+const MAX_PRECOS = 10; // grupos de preço especial (CAT-22)
 const MAX_CHAS = 200, MAX_DESC = 160, MAX_QTD = 10, FOTO_MAX = 2 * 1024 * 1024;
 const TODOS = '*'; // bule que aparece em todos os chás
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
@@ -69,7 +75,8 @@ function ler(id) {
   const o = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   return { xicara: j && typeof j.xicara === 'string' ? j.xicara : null, take: j && typeof j.take === 'string' ? j.take : null,
     escolheu: !!(j && j.escolheu), disp: o(j && j.disp), secao: o(j && j.secao),
-    tipoBule: o(j && j.tipoBule), desc: o(j && j.desc), fotos: o(j && j.fotos), chas: Array.isArray(j && j.chas) ? j.chas.filter((x) => typeof x === 'string') : [] };
+    tipoBule: o(j && j.tipoBule), desc: o(j && j.desc), fotos: o(j && j.fotos), chas: Array.isArray(j && j.chas) ? j.chas.filter((x) => typeof x === 'string') : [],
+    precos: Array.isArray(j && j.precos) ? j.precos.filter((g) => g && typeof g.id === 'string' && typeof g.nome === 'string') : [], precoCha: o(j && j.precoCha) };
 }
 function gravar(id, d) {
   fs.mkdirSync(path.dirname(arq(id)), { recursive: true });
@@ -83,12 +90,33 @@ function resolver(cfg, itens, tipos = []) {
   const take = cfg.escolheu ? (tem.has(cfg.take) ? cfg.take : null) : sugerir(itens, TAKE);
   const preco = (cod) => (itens.find((i) => i.cod === cod) || {}).preco || null;
   const tb = cfg.tipoBule || {}, ds = cfg.desc || {}, fts = cfg.fotos || {};
-  const lista = itens.filter((i) => i.cod !== xicara && i.cod !== take).map((i) => ({
+  // CAT-22: os grupos de preço especial; os itens deles (e os de "Todos os chás") não aparecem soltos na lista
+  const grupos = (cfg.precos || []).map((g) => {
+    const x = tem.has(g.xicara) ? g.xicara : null, t = tem.has(g.take) ? g.take : null;
+    return { id: g.id, nome: g.nome, xicara: x, take: t, precoXicara: preco(x), precoTake: preco(t) };
+  });
+  const usados = new Set([xicara, take, ...grupos.flatMap((g) => [g.xicara, g.take])].filter(Boolean));
+  const ids = new Set(grupos.map((g) => g.id));
+  const precoCha = Object.fromEntries(Object.entries(cfg.precoCha || {}).filter(([, id]) => ids.has(id)));
+  const lista = itens.filter((i) => !usados.has(i.cod)).map((i) => ({
     ...i, secao: Object.hasOwn(APARECE, String(cfg.secao[i.cod])) ? cfg.secao[i.cod] : secaoSugerida(i), secaoAuto: !cfg.secao[i.cod], disp: cfg.disp[i.cod] === true,
     tipo: typeof tb[i.cod] === 'string' ? tb[i.cod] : tipoSugerido(i.nome, tipos), tipoAuto: typeof tb[i.cod] !== 'string',
     desc: typeof ds[i.cod] === 'string' ? ds[i.cod] : '', foto: fotoOk(fts[i.cod]) ? fts[i.cod] : null,
   }));
-  return { xicara, take, precoXicara: preco(xicara), precoTake: preco(take), itens: lista, chas: new Set(cfg.chas) };
+  return { xicara, take, precoXicara: preco(xicara), precoTake: preco(take), itens: lista, chas: new Set(cfg.chas), grupos, precoCha };
+}
+/** CAT-22: o preço da xícara e do take away de um chá servido (o do grupo dele; item do grupo sem escolha usa o de "Todos os chás") */
+function precoDoCha(r, cod) {
+  const g = (r.grupos || []).find((x) => x.id === (r.precoCha || {})[cod]);
+  return { xicara: (g && g.precoXicara) || r.precoXicara || null, take: (g && g.precoTake) || r.precoTake || null };
+}
+/** CAT-22: o nome do chá na aba do Espaço Gourmet sem o peso do pacote ("Matcha Original - 30 gr" → "Matcha Original") */
+const semPeso = (nome) => String(nome || '').replace(/\s*[-–]?\s*\d+(?:[.,]\d+)?\s*(?:g|gr|grs|gramas|kg)\.?\s*$/i, '').trim() || String(nome || '');
+/** CAT-22: o grupo sugerido pelo nome: os chás e os itens que têm todas as palavras do nome do grupo (sem acento) */
+const casaNome = (grupo, nome) => { const k = raizes(grupo).filter((w) => w.length > 2); const n = new Set(raizes(nome)); return k.length > 0 && k.every((w) => n.has(w)); };
+function sugerirGrupo(nome, itens) {
+  const doGrupo = itens.filter((i) => casaNome(nome, i.nome));
+  return { xicara: (doGrupo.find((i) => XICARA.test(i.nome)) || {}).cod || null, take: (doGrupo.find((i) => TAKE.test(i.nome)) || {}).cod || null };
 }
 
 /**
@@ -100,7 +128,7 @@ function paraPublico(r, chasEg, cfgCat, lista, fotoDe = () => null) {
   const disp = (s) => r.itens.filter((i) => i.disp && i.secao === s);
   const bules = disp('bule');
   const chas = chasEg.filter((c) => c.foto || cfgCat.semFoto).map((c) => ({
-    nome: c.nome, tipo: c.tipo, eg: true, funcs: c.funcs.map((f) => nomes.get(f)).filter(Boolean), foto: c.foto || null, fotos: c.foto ? (c.fotos && c.fotos.length ? c.fotos : [c.foto]).slice(0, 4) : [], ultimas: false,
+    nome: semPeso(c.nome), ...precoDoCha(r, c.cod), tipo: c.tipo, eg: true, funcs: c.funcs.map((f) => nomes.get(f)).filter(Boolean), foto: c.foto || null, fotos: c.foto ? (c.fotos && c.fotos.length ? c.fotos : [c.foto]).slice(0, 4) : [], ultimas: false,
     ficha: c.ficha ? Object.fromEntries(['descricao', 'beneficios', 'ingredientes', 'preparo'].filter((k) => c.ficha[k]).map((k) => [k, String(c.ficha[k])])) : null,
     bules: bules.filter((b) => tipoCasa(b.tipo, c.tipo)).map((b) => ({ nome: b.nome, preco: b.preco })),
   }));
@@ -135,8 +163,9 @@ function detalhePedido(eg, ops) {
     const nome = o.slice(0, i), v = o.slice(i + 1, j), n = Number(o.slice(j + 1));
     if (!Number.isInteger(n) || n < 1 || n > MAX_QTD) continue;
     const c = chas.get(nome);
-    const ok = c ? (v === 'x' && eg.xicara) || (v === 't' && eg.take) || (v.startsWith('b:') && (c.bules || []).some((b) => b.nome === v.slice(2))) || (v[0] === '+' && comps.includes(v.slice(1)))
-        || (v === 'q' && !eg.xicara && !eg.take && !(c.bules || []).length)
+    const px = c && c.xicara !== undefined ? c.xicara : eg.xicara, pt = c && c.take !== undefined ? c.take : eg.take;
+    const ok = c ? (v === 'x' && px) || (v === 't' && pt) || (v.startsWith('b:') && (c.bules || []).some((b) => b.nome === v.slice(2))) || (v[0] === '+' && comps.includes(v.slice(1)))
+        || (v === 'q' && !px && !pt && !(c.bules || []).length)
       : v === 'q' && itens.has(nome);
     if (!ok) continue;
     if (!por.has(nome)) por.set(nome, new Map());
@@ -157,7 +186,7 @@ const nomesPedido = (eg) => (vazio(eg) ? [] : [...eg.chas.map((c) => nomePedidoC
  * mudança vinda da tela (uma de cada vez): { xicara | take: cod|'' } · { disp: { cod, on } } · { secao: { cod, v: 'beb'|'com'|'comp'|null } } · { cha: { cod, on } }
  * itens: itensEg(...); chasLoja: códigos dos chás da loja (com ou sem estoque)
  */
-function alterar(id, b, itens, chasLoja, tipos = new Set()) {
+function alterar(id, b, itens, chasLoja, tipos = new Set(), nomesChas = new Map()) {
   const d = ler(id);
   const tem = new Set(itens.map((i) => i.cod));
   const codOk = (c) => typeof c === 'string' && /^[\w.-]{1,30}$/.test(c);
@@ -195,6 +224,46 @@ function alterar(id, b, itens, chasLoja, tipos = new Set()) {
     if (t.length > MAX_DESC) throw new Error(`A descrição pode ter até ${MAX_DESC} letras.`);
     if (t) d.desc[b.desc.cod] = t; else delete d.desc[b.desc.cod];
     o = { cod: b.desc.cod, desc: t.length }; // na auditoria vai só o tamanho
+  } else if (b.preco) {
+    // CAT-22: grupo de preço especial — criar (com a sugestão pelo nome), renomear, escolher a xícara ou o take away, remover
+    const p = b.preco, nomeOk = (n) => { const t = String(n || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim(); if (t.length < 2 || t.length > 30) throw new Error('O nome do preço precisa ter de 2 a 30 letras.'); return t; };
+    if (p.novo !== undefined) {
+      const nome = nomeOk(p.novo);
+      if (d.precos.length >= MAX_PRECOS) throw new Error(`Dá para ter até ${MAX_PRECOS} preços especiais.`);
+      if (d.precos.some((g) => g.nome.toLowerCase() === nome.toLowerCase())) throw new Error('Já existe um preço com esse nome.');
+      if (!d.escolheu) { const r = resolver(d, itens); d.xicara = r.xicara; d.take = r.take; d.escolheu = true; } // "Todos os chás" não muda sozinho depois
+      const gid = 'p' + Date.now().toString(36);
+      d.precos.push({ id: gid, nome, ...sugerirGrupo(nome, itens) });
+      let n = 0;
+      for (const cod of d.chas) if (!d.precoCha[cod] && casaNome(nome, nomesChas.get(cod) || '')) { d.precoCha[cod] = gid; n++; }
+      o = { preco: gid, novo: true, chas: n };
+    } else {
+      const g = d.precos.find((x) => x.id === p.id);
+      if (!g) throw new Error('Preço não encontrado.');
+      if (p.remover === true) {
+        d.precos = d.precos.filter((x) => x !== g);
+        for (const [cod, gid] of Object.entries(d.precoCha)) if (gid === g.id) delete d.precoCha[cod];
+        o = { preco: g.id, removido: true };
+      } else if (p.nome !== undefined) {
+        const nome = nomeOk(p.nome);
+        if (d.precos.some((x) => x !== g && x.nome.toLowerCase() === nome.toLowerCase())) throw new Error('Já existe um preço com esse nome.');
+        g.nome = nome; o = { preco: g.id, nome: true };
+      } else {
+        for (const k of ['xicara', 'take']) {
+          if (p[k] === undefined) continue;
+          if (p[k] !== '' && p[k] !== null && !tem.has(String(p[k]))) throw new Error('Item do Espaço Gourmet não encontrado no cadastro.');
+          g[k] = p[k] ? String(p[k]) : null;
+        }
+        o = { preco: g.id, xicara: g.xicara, take: g.take };
+      }
+    }
+  } else if (b.precoCha) {
+    if (!codOk(b.precoCha.cod) || !d.chas.includes(b.precoCha.cod)) throw new Error('Chá não está no Espaço Gourmet.');
+    const gid = b.precoCha.id;
+    if (gid == null || gid === '') delete d.precoCha[b.precoCha.cod];
+    else if (d.precos.some((g) => g.id === gid)) d.precoCha[b.precoCha.cod] = gid;
+    else throw new Error('Preço não encontrado.');
+    o = { cod: b.precoCha.cod, preco: gid || null };
   } else if (b.cha) {
     if (!codOk(b.cha.cod)) throw new Error('Chá inválido.');
     const s = new Set(d.chas);
@@ -202,7 +271,7 @@ function alterar(id, b, itens, chasLoja, tipos = new Set()) {
       if (!chasLoja.has(b.cha.cod)) throw new Error('Chá não encontrado no estoque da loja.');
       if (s.size >= MAX_CHAS) throw new Error(`O Espaço Gourmet já tem ${MAX_CHAS} chás.`);
       s.add(b.cha.cod);
-    } else s.delete(b.cha.cod);
+    } else { s.delete(b.cha.cod); delete d.precoCha[b.cha.cod]; }
     d.chas = [...s]; o = { cod: b.cha.cod, eg: b.cha.on === true };
   } else throw new Error('Nada para mudar.');
   gravar(id, d);
@@ -250,4 +319,4 @@ function arquivoFoto(id, cod) {
 }
 
 module.exports = { GRUPO_EG, SECOES, APARECE, itensEg, sugerir, secaoSugerida, ler, resolver, paraPublico, vazio, buscarEg, nomePedidoCha, nomesPedido, detalhePedido, alterar, XICARA, TAKE,
-  TODOS, MAX_DESC, MAX_QTD, FOTO_MAX, tipoSugerido, tipoCasa, extDaFoto, gravarFoto, arquivoFoto };
+  TODOS, MAX_DESC, MAX_QTD, FOTO_MAX, MAX_PRECOS, precoDoCha, semPeso, sugerirGrupo, tipoSugerido, tipoCasa, extDaFoto, gravarFoto, arquivoFoto };
