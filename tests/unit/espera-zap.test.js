@@ -51,6 +51,8 @@ before(async () => {
       dono2: { senha, perfil: 'franqueado', lojas: ['l2'], ativo: true },
       gersem: { senha, perfil: 'gerente', lojas: ['l1'], ativo: true, telas: ['estoque'], telasV: 8 },
       vend1: { senha, perfil: 'vendedor', lojas: ['l1'], ativo: true, vendedor: 'ANA' },
+      vendc: { senha, perfil: 'vendedor', lojas: ['l1'], ativo: true, vendedor: 'BIA', conversas: true },
+      gerconv: { senha, perfil: 'gerente', lojas: ['l1'], ativo: true, telas: ['estoque'], telasV: 8, conversas: true },
     },
   }));
   fs.mkdirSync(path.join(tmp, 'l1'), { recursive: true });
@@ -62,7 +64,7 @@ before(async () => {
   srv = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '../..'), stdio: ['ignore', 'ignore', 'pipe'],
     env: { ...process.env, PORT: String(PORTA), DATA_DIR: tmp, CONFIG_FILE, SESSION_SECRET: 'teste-espzap', NODE_ENV: 'test', IA_FALSO: '1', ZAP_URL: `http://127.0.0.1:${zap.address().port}`, ZAP_TOKEN: TOKEN, COLETOR_URL: '', COLETOR_TOKEN: '', GITHUB_TOKEN: '' } });
   await require('./_subir')(srv, BASE);
-  for (const nome of ['dono2', 'gersem', 'vend1']) {
+  for (const nome of ['dono2', 'gersem', 'vend1', 'vendc', 'gerconv']) {
     const r = await fetch(BASE + '/login', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Forwarded-For': `203.0.113.${ipSeq++}` }, body: `usuario=${nome}&senha=${encodeURIComponent(SENHA)}` });
     cookies[nome] = (r.headers.get('set-cookie') || '').split(';')[0];
   }
@@ -107,4 +109,27 @@ test('ESP-ZAP-01: WhatsApp da loja desconectado → semRobo (a tela oferece o Wh
   assert.strictEqual(r.status, 502);
   assert.ok((await r.json()).semRobo);
   assert.strictEqual(espera().pedidos.find((p) => p.id === 'eee555').st, 'chegou');
+});
+
+// ESP-CONV-01 (pedido do dono, 15/12/2026): ao abrir a conversa, o que o cliente espera na Lista de espera (pelo celular do
+// pedido, com e sem o 9º dígito, ou pelo CPF); só quem vê as Conversas; o texto do aviso só para quem tem a Lista de espera
+test('ESP-CONV-01: a Lista de espera do cliente da conversa — só quem vê as Conversas, sem dado de outra pessoa', async () => {
+  const ler = (nome, q) => fetch(BASE + '/api/conversas/espera?' + q, { headers: { Cookie: cookies[nome] || '' } });
+  assert.strictEqual((await ler('vend1', 'loja=l1&chave=5562981112222')).status, 403, 'sem as Conversas');
+  assert.strictEqual((await ler('dono2', 'loja=l1&chave=5562981112222')).status, 400, 'loja dos outros');
+  const r = await ler('vendc', 'loja=l1&chave=556281112222'); // sem o 9º dígito: o mesmo número
+  assert.strictEqual(r.status, 200);
+  const j = await r.json();
+  assert.deepStrictEqual(j.pedidos.map((p) => [p.id, p.st]), [['bbb222', 'esperando'], ['aaa111', 'avisado']], 'esperando antes de avisado; cancelado e de outro número fora');
+  const txt = JSON.stringify(j);
+  assert.ok(!txt.includes('62981112222') && !txt.includes('gabi') && !txt.includes('Clay'), 'sem celular, quem anotou nem o nome do cliente');
+  assert.ok(j.podeAvisar, 'a vendedora tem a Lista de espera');
+  // pelo CPF do cadastro ligado à conversa (o número da conversa é outro); o aviso pronto só no que chegou
+  const porCpf = await (await ler('vendc', `loja=l1&chave=5562999990000&cpf=${CPF}`)).json();
+  assert.deepStrictEqual(porCpf.pedidos.map((p) => p.id), ['ccc333']);
+  assert.match(porCpf.pedidos[0].aviso, /Formosa 100G/);
+  // gerente com as Conversas e sem a Lista de espera: vê, mas sem o aviso pronto
+  const ger = await (await ler('gerconv', `loja=l1&chave=5562999990000&cpf=${CPF}`)).json();
+  assert.strictEqual(ger.podeAvisar, false);
+  assert.strictEqual(ger.pedidos[0].aviso, undefined);
 });

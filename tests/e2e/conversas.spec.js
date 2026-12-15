@@ -729,3 +729,88 @@ test('CONV-LAYOUT-01 / CONV-CAT-01: topo numa linha com "👤 Ficha"; "📖 Cat�
   await expect(page.locator('[data-cv-est]')).toBeVisible();
   expect(erros).toEqual([]);
 });
+
+test('ESP-CONV-01: a conversa de quem está na Lista de espera mostra "⏳ Esperando…" ao abrir; a janela lista cada produto e o aviso pede confirmação', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  const lista = await abrirTela(page);
+  const n = await lista.locator('.cv-item').count();
+  const chip = page.locator('.cv-conversa .cv-esp-chip');
+  let achou = false;
+  for (let i = 0; i < n && !achou; i++) {
+    if (await page.locator('.cp-acoes').getByRole('button', { name: '‹ Voltar' }).count()) await page.locator('.cp-acoes').getByRole('button', { name: '‹ Voltar' }).click();
+    await lista.locator('.cv-item').nth(i).click();
+    await expect(page.locator('.cv-conversa .cv-msgs')).toBeVisible();
+    await page.waitForTimeout(300);
+    achou = (await chip.count()) > 0;
+  }
+  expect(achou, 'a apresentação tem uma conversa de quem espera produto').toBe(true);
+  // sem o cliente falar do produto: a etiqueta aparece sozinha, com quantos e quantos chegaram
+  await expect(chip).toHaveText(/⏳ Esperando 3 produtos · 1 chegou/);
+  await chip.click();
+  const jan = page.locator('.cv-esp-jan');
+  await expect(jan.locator('.cv-esp-it')).toHaveCount(3);
+  await expect(jan.locator('.cv-esp-it').first()).toHaveAttribute('data-st', 'chegou'); // o que chegou primeiro
+  await expect(jan.locator('.cv-esp-it[data-st="esperando"]')).toContainText(/há \d+ dias/);
+  await expect(jan.locator('.cv-esp-it[data-st="avisado"]')).toContainText(/avisado em/);
+  await jan.getByRole('button', { name: 'Avisar que chegou' }).click();
+  const conf = page.locator('.ts-aviso-bg').filter({ hasText: 'Enviar o aviso de que chegou?' });
+  await expect(conf).toContainText('que você pediu chegou');
+  await conf.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.locator('.ts-aviso-bg')).toContainText('Na apresentação nada é enviado');
+  expect(erros).toEqual([]);
+});
+
+test('EST-CONV-13 / EST-CONV-12: "🔎 outro" com vários produtos dá para marcar mais de um (continua marcado na próxima busca); "📷 Enviar com foto" manda uma foto por chá com a descrição', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  const pedidos = [];
+  await page.route('**/api/demo/conversas/responder-foto', async (route) => { pedidos.push(route.request().postDataJSON()); await route.continue(); });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  await page.locator('.cv-acoes-resp').getByRole('button', { name: '📦 Estoque' }).click();
+  const est = page.locator('[data-cv-est]');
+  const busca = est.locator('.cv-est-busca');
+  if (!(await busca.isVisible())) await est.locator('.cv-est-chip.mais').click();
+  // dois produtos de busca diferentes, com foto (os envasados da apresentação têm foto desenhada)
+  const [a, b] = await page.evaluate(async () => {
+    await TS.foto.carregar();
+    const r = await (await fetch('/api/demo/conversas/estoque?loja=' + encodeURIComponent(TS.state.loja))).json();
+    const ok = r.itens.filter((i) => i.situacao !== 'acabou' && i.un !== 'kg' && TS.foto.de(i.cod, i.desc));
+    const palavra = (x) => x.desc.split(/\s+/).find((w) => w.length >= 5 && r.itens.filter((y) => y.desc.toLowerCase().includes(w.toLowerCase())).length > 1);
+    const x = ok.find((i) => palavra(i)), y = ok.find((i) => palavra(i) && palavra(i).toLowerCase() !== palavra(x).toLowerCase() && !i.desc.toLowerCase().includes(palavra(x).toLowerCase()));
+    return [x && { cod: x.cod, q: palavra(x) }, y && { cod: y.cod, q: palavra(y) }];
+  });
+  expect(a && b, 'a apresentação precisa de dois produtos com foto').toBeTruthy();
+  await busca.fill(a.q);
+  await expect(est.locator('.cv-est-chip.assunto[aria-pressed="true"]')).toContainText('🔎');
+  await est.locator(`.cv-est-it[data-cod="${a.cod}"] input`).check();
+  await busca.fill(b.q);
+  await expect(est.locator('.cv-est-sec').first()).toContainText('Marcados antes (1)');
+  await expect(est.locator(`.cv-est-it[data-cod="${a.cod}"] input`)).toBeChecked(); // ficou marcado
+  await est.locator(`.cv-est-it[data-cod="${b.cod}"] input`).check();
+  await expect(est.locator('.cv-est-pe small')).toContainText('2 escolhidos');
+  await est.getByRole('button', { name: '📷 Enviar com foto' }).click();
+  const conf = page.locator('.ts-aviso-bg').filter({ hasText: 'Mandar 2 fotos' });
+  await expect(conf.locator('.pr-fotos-conf li')).toHaveCount(2);
+  await expect(conf.locator('.cv-foto-mini')).toHaveCount(2);
+  expect(pedidos).toHaveLength(0); // nada sai antes de confirmar
+  await conf.getByRole('button', { name: 'Mandar as fotos' }).click();
+  await expect.poll(() => pedidos.length).toBe(2);
+  for (const p of pedidos) { expect(p.tipo).toBe('cha'); expect(p.legenda).toMatch(/^\*[^*]+\*/); } // nome em negrito na legenda
+  await expect(page.locator('.cv-resp-txt')).toHaveValue(/Qual prefere\? Posso separar 😊$/);
+  await expect(page.locator('.cv-conversa .cv-msg.eu').filter({ hasText: '📷' })).toHaveCount(2);
+  expect(erros).toEqual([]);
+});
+
+test('CONV-ALTO-01: no computador de tela baixa (1366×768), a conversa aberta ocupa a janela e as mensagens têm espaço', async ({ page }, info) => {
+  test.skip(info.project.name.includes('celular'), 'só no computador');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').first().click();
+  await expect(page.locator('.cv-conversa .cv-msgs')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.cv-msgs').getBoundingClientRect().height))).toBeGreaterThanOrEqual(220);
+  const pe = await page.evaluate(() => ({ fim: document.querySelector('.cv-split').getBoundingClientRect().bottom, alto: innerHeight, enviar: document.querySelector('.cv-resp').getBoundingClientRect().bottom }));
+  expect(pe.fim).toBeLessThanOrEqual(pe.alto); // a caixa de resposta e o Enviar à vista, sem rolar a página
+  expect(pe.enviar).toBeLessThanOrEqual(pe.alto);
+});

@@ -3677,8 +3677,11 @@ button.vl-pac-marca { background: none; text-decoration: underline; cursor: poin
   .cv-split > .card { margin: 0; height: 100%; min-height: 0; }
   .cv-col-lista .cv-lista { flex: 1; min-height: 0; overflow-y: auto; }
   .cv-col-lista .cv-rodape-lista { margin-top: 0; }
-  .cv-split .cv-conversa { display: flex; flex-direction: column; }
-  .cv-split .cv-msgs-w { flex: 1; min-height: 0; display: flex; }
+  .cv-split .cv-conversa { display: flex; flex-direction: column; gap: 8px; }
+  /* CONV-ALTO-01: as mensagens ficam com o que sobra, nunca menos de 220 px (o resto da coluna rola se precisar) */
+  .cv-split .cv-msgs-w { flex: 1 0 220px; min-height: 220px; display: flex; }
+  .cv-split .cv-conversa { overflow-y: auto; }
+  .cv-split .cv-rodape { font-size: 12px; }
   .cv-split .cv-msgs { flex: 1; max-height: none; }
 }
 .cv-ficha { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
@@ -5220,3 +5223,16 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 .wcel-ab { display: flex; align-items: center; gap: 6px; padding: 4px 0; overflow-wrap: anywhere; }
 /* ESP-ZAP-01: prévia do aviso antes de enviar */
 .esp-prev { margin: 8px 0 0; padding: 8px 12px; border-left: 3px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+/* ESP-CONV-01: Lista de espera do cliente na conversa (etiqueta na ficha e a janela) */
+.cv-esp-chip { background: var(--azul-l); color: var(--azul-t); border-color: var(--azul-t); font-weight: 700; cursor: pointer; }
+.cv-esp-chip.chegou { background: var(--good-l); color: var(--good-t); border-color: var(--good-t); }
+.cv-esp-jan { max-width: 480px; width: calc(100vw - 32px); }
+.cv-esp-lista { list-style: none; margin: 10px 0; padding: 0; }
+.cv-esp-it { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.cv-esp-it:first-child { border-top: 0; }
+.cv-esp-n { display: grid; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+/* EST-CONV-12/13: foto do chá na confirmação e as seções da lista de marcados */
+.pr-fotos-conf li { display: flex; gap: 10px; align-items: flex-start; }
+.cv-foto-mini { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: none; }
+.cv-foto-leg { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+.cv-est-sec { display: block; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 6px 0 2px; }

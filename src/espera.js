@@ -207,4 +207,20 @@ function resumoPorCod(id) {
   return out;
 }
 
-module.exports = { ler, criar, acao, salvarModelo, avaliar, resumoPorCod, codsEstoque, temNoEstoque, MODELO_PADRAO, DIAS_COMPRA, ESQ };
+/**
+ * ESP-CONV-01 (pedido do dono, 15/12/2026): os pedidos da Lista de espera do cliente da conversa — pelo CPF do cadastro ligado
+ * à conversa ou pelo celular do pedido (`chaveDe` = a forma única do número, com e sem o 9º dígito). Só o que ainda vale:
+ * esperando, chegou e avisado (cancelado e os que terminaram ficam de fora). Sai só produto, situação e datas — nunca a
+ * vendedora, quem anotou ou o celular. Ordem: chegou (dá para avisar), esperando, avisado; o mais antigo primeiro.
+ */
+const ST_CONV = { chegou: 0, esperando: 1, avisado: 2 };
+function daConversa(pedidos, { cpf, chave }, chaveDe) {
+  const k = chave ? chaveDe(chave) : '';
+  return (pedidos || []).filter((p) => p && p.st in ST_CONV && p.cliente
+    && ((cpf && p.cliente.cpf && String(p.cliente.cpf) === String(cpf)) || (k && p.cliente.celular && chaveDe(p.cliente.celular) === k)))
+    .sort((a, b) => ST_CONV[a.st] - ST_CONV[b.st] || String(a.criadoEm).localeCompare(String(b.criadoEm)))
+    .map((p) => ({ id: p.id, st: p.st, criadoEm: p.criadoEm, itens: (p.itens || []).map((i) => ({ desc: i.desc, qtd: i.qtd || 1 })),
+      chegouEm: (p.chegou && p.chegou.em) || null, avisadoEm: (p.avisado && p.avisado.em) || null }));
+}
+
+module.exports = { daConversa, ler, criar, acao, salvarModelo, avaliar, resumoPorCod, codsEstoque, temNoEstoque, MODELO_PADRAO, DIAS_COMPRA, ESQ };
