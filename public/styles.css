@@ -5173,3 +5173,8 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 .cv-est-minimizar + .cv-est-fechar { margin-left: 0; }
 .cv-est-abrir { flex-shrink: 0; }
 .pr-com-ing { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 4px; }
+/* PREMIO-10: os prêmios que o cliente mais compra, no topo da janela */
+.pr-sec { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 10px 0 2px; display: flex; align-items: center; gap: 6px; }
+.pr-sec-fav { color: var(--gold-t); }
+.pr-it.pr-fav { background: #FFFBEF; }
+.pr-fav-l { color: var(--gold-t); font-weight: 600; }

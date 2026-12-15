@@ -660,7 +660,7 @@
     // ---------- prêmios da fidelidade (PREMIO-04): escolhe na janela e escreve na caixa de resposta; nada sai sozinho ----------
     async function resgatar(chave, saldo, cpf) {
       const podeFoto = !!colConv.querySelector('.cv-resp-txt');
-      const r = await TS.premios.escolherParaResposta(loja, saldo, { comFoto: podeFoto });
+      const r = await TS.premios.escolherParaResposta(loja, saldo, { comFoto: podeFoto, cpf });
       if (!r || st.aberta !== chave) return;
       const ta = colConv.querySelector('.cv-resp-txt');
       if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }

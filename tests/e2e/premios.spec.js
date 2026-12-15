@@ -111,6 +111,8 @@ test('PREMIO-05: "📷 Enviar com foto" manda uma foto por acessório com só no
   });
   expect(alvo, 'a apresentação precisa de um prêmio com foto').toBeTruthy();
   await jan.locator('.pr-pts').fill(String(alvo.pontos + 1000));
+  const marcados = jan.locator('.pr-it input[type=checkbox]:checked'); // PREMIO-10: o mais comprado vem marcado
+  while (await marcados.count()) await marcados.first().click(); // a lista é redesenhada a cada clique
   await jan.locator('.pr-it').filter({ hasText: alvo.nome }).first().locator('input[type=checkbox]').check();
   await jan.getByRole('button', { name: '📷 Enviar com foto' }).click();
   await expect(jan).toHaveCount(0);
@@ -168,4 +170,49 @@ test('PREMIO-09: com os ingredientes, a lista e a legenda da foto levam os ingre
   expect(r.leg).toBe('Caprice 50G — 8 pontos\n*Ingredientes:* Chá preto, pétalas de rosa');
   expect(r.legSem).toBe('Caprice 50G — 8 pontos');
   expect(r.legAce).toBe('Medida Bambu — 6 pontos');
+});
+
+test('PREMIO-10: na janela dos prêmios, os que o cliente mais compra vêm no topo (o 1º marcado); sem compra, como antes', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.cli && TS.cli.lista && TS.premios);
+  const alvo = await page.evaluate(async () => {
+    const d = await TS.premios.carregar(TS.state.loja);
+    const itens = d.itens.filter((x) => x.ativo !== false);
+    let com = null, sem = null;
+    for (const c of TS.cli.porCPF.values()) {
+      const m = TS.premios.comprasPorPremio(itens, c.cupons);
+      const vivos = [...m.keys()].filter((x) => x.situacao !== 'acabou');
+      if (!com && m.size >= 2 && vivos.length) {
+        const cmp = (a, b) => b[1].q - a[1].q || b[1].ultima - a[1].ultima || String(a[0].nomeCurto).localeCompare(String(b[0].nomeCurto), 'pt-BR');
+        const ord = [...m].sort(cmp).map(([x]) => x.nomeCurto);
+        com = { cpf: c.cpf, ord, prim: [...m].filter(([x]) => x.situacao !== 'acabou').sort(cmp)[0][0].nomeCurto };
+      }
+      if (!sem && c.cupons.length && !m.size) sem = c.cpf;
+      if (com && sem) break;
+    }
+    return { com, sem };
+  });
+  expect(alvo.com, 'a apresentação precisa de um cliente que comprou chá dos prêmios').toBeTruthy();
+  // com compras: a parte ⭐ no topo, na ordem do mais comprado, e o 1º (que tem na loja) já marcado
+  page.evaluate((cpf) => { window.__r = TS.premios.escolherParaResposta(TS.state.loja, 99999, { cpf }); }, alvo.com.cpf);
+  const jan = page.locator('.pr-janela');
+  await expect(jan.locator('.pr-sec-fav')).toContainText('Os que o cliente mais compra');
+  const favs = jan.locator('.pr-it.pr-fav');
+  await expect(favs.first()).toContainText(/comprou [\d.,]+ (g|kg|un\.)/);
+  const nomes = await favs.locator('b').allTextContents();
+  expect(nomes).toEqual(alvo.com.ord.filter((n) => nomes.includes(n)));
+  await expect(jan.locator('.pr-it', { hasText: alvo.com.prim }).first().locator('input[type=checkbox]')).toBeChecked();
+  await expect(jan).not.toContainText('R$');
+  await jan.getByRole('button', { name: 'Cancelar' }).click();
+  // sem compra de prêmio: sem a parte ⭐
+  if (alvo.sem) {
+    page.evaluate((cpf) => { window.__r = TS.premios.escolherParaResposta(TS.state.loja, 99999, { cpf }); }, alvo.sem);
+    await expect(jan).toBeVisible();
+    await expect(jan.locator('.pr-sec-fav')).toHaveCount(0);
+    await expect(jan.locator('.pr-it.pr-fav')).toHaveCount(0);
+    await jan.getByRole('button', { name: 'Cancelar' }).click();
+  }
+  expect(erros).toEqual([]);
 });
