@@ -600,14 +600,17 @@
     const ateNotas = f.ate != null && TS.db && f.ate >= TS.db.maxDay ? Math.max(f.ate, TS.todayDay()) : f.ate;
     const noPer = (n) => (f.de == null || n.dia >= f.de) && (ateNotas == null || n.dia <= ateNotas);
     const temAlgumaDev = todas.some((n) => !!devAtivaDeNota(j, n));
-    const temPend = Object.keys(j.lotesPend || {}).length > 0;
+    // LOTE-FEITO-01 (pedido do dono, 15/12/2026): a nota que ficou completa nesta visita continua em "Lote pendente", marcada
+    // "lotes preenchidos ✓", até a pessoa sair da tela (antes ela sumia da lista e parecia que o lote tinha sumido)
+    const feitos = j.lotesFeitos || new Set();
+    const temPend = Object.keys(j.lotesPend || {}).length > 0 || feitos.size > 0;
     const temDescLido = todas.some((n) => n.desconto != null);
     const subiuCusto = (n) => n.itens.some((i) => { const a = custoAntes(D, i.cod, n.dia, n.nf); return a && a.v > 0 && i.custo > a.v * 1.005; });
     const FIL = { per: ['No período', noPer, 'Notas com entrada dentro do período escolhido nos filtros (quando o período termina no último dia com venda, entram também as notas que chegaram depois, até hoje)'], todas: ['Todas', () => true, 'Todas as notas de entrada lidas do AppNext'],
       ...(todas.some((n) => n.desconto > 0.005) ? { desc: ['Com desconto', (n) => n.desconto > 0.005, 'Notas com desconto (a franquia desconta as devoluções diluindo nos produtos)'] } : {}),
       subiu: ['Custo subiu', subiuCusto, 'Notas com pelo menos um produto mais caro que na compra anterior'],
       ...(temAlgumaDev ? { dev: ['Com devolução', (n) => !!devAtivaDeNota(j, n), 'Notas com devolução à franquia (itens quebrados, faltando ou com validade curta)'] } : {}),
-      ...(temPend ? { lote: ['Lote pendente', (n) => !!j.lotesPend[n.id], 'Notas com chá a granel, envasado ou alimentação sem o nº do lote: abra a nota e preencha'] } : {}) };
+      ...(temPend ? { lote: ['Lote pendente', (n) => !!j.lotesPend[n.id] || feitos.has(String(n.id)), 'Notas com chá a granel, envasado ou alimentação sem o nº do lote: abra a nota e preencha'] } : {}) };
     const fil = FIL[state.prcNotasFil] ? state.prcNotasFil : 'todas'; // abre em "Todas" (pedido do dono, 26/11/2026; NF-PER-01)
     const rows = todas.filter(FIL[fil][1]);
     const tab = TS.table({ linhaMob: { nome: 'nfTxt', val: 'total', l2: ['dia', 'fornecedor', 'nItens', 'desconto'] }, // celular em linhas (LMOB-04)
@@ -618,7 +621,7 @@
         { key: 'nfTxt', label: 'NF / série', title: 'Número e série da nota fiscal de entrada. Clique para abrir os itens, custos e a devolução da nota.', align: 'l', render: (r) => h('a', { href: '#', class: 'prc-nome', onclick: (e) => { e.preventDefault(); e.stopPropagation(); abrirNota(D, r, j, aoMudar); } }, r.nfTxt), sortVal: (r) => +r.nf || 0 },
         { key: 'fornecedor', label: 'Fornecedor', title: 'Quem emitiu a nota e, embaixo, o que pede atenção nela (custo que mudou, devolução, lote de chá pendente).', align: 'l', wrap: true, render: (r) => { const dv = devAtivaDeNota(j, r); return h('span', null, r.fornecedor || '—', h('small', { class: 'est-tam' }, r.motivo ? h('span', { class: 'prc-st ' + (r.compra ? 'prc-st-v' : 'prc-st-n') }, r.motivo) : null,
           dv ? h('span', { class: 'prc-st nf-dev', title: dv.dica }, `↩ devolução${dv.total > 1 ? ` (${dv.total})` : ''}`) : null,
-          j.lotesPend && j.lotesPend[r.id] ? h('span', { class: 'prc-st vl-pend', title: `${j.lotesPend[r.id]} produto(s) (chá a granel, envasado ou alimentação) sem o nº do lote: abra a nota e preencha` }, `🍃 lote pendente (${j.lotesPend[r.id]})`) : null)); } },
+          j.lotesPend && j.lotesPend[r.id] ? h('span', { class: 'prc-st vl-pend', title: `${j.lotesPend[r.id]} produto(s) (chá a granel, envasado ou alimentação) sem o nº do lote: abra a nota e preencha` }, `🍃 lote pendente (${j.lotesPend[r.id]})`) : feitos.has(String(r.id)) ? h('span', { class: 'prc-st vl-feito', title: 'Os lotes desta nota foram preenchidos agora e estão salvos. Ela sai de "Lote pendente" quando você sair da tela.' }, '🍃 lotes preenchidos ✓') : null)); } },
         { key: 'nItens', label: 'Itens', title: 'Quantos produtos diferentes vieram na nota.', fmt: fmt.int },
         ...(temDescLido ? [{ key: 'desconto', label: 'Desconto', title: 'Desconto da nota (a franquia dá o desconto das devoluções diluído nos produtos)', render: (r) => (r.desconto == null ? h('span', { class: 'muted' }, '—') : r.desconto > 0.005 ? h('b', { class: 'nf-desc' }, fmt.brl(r.desconto)) : h('span', { class: 'muted' }, 'R$ 0,00')), sortVal: (r) => r.desconto ?? -1 }] : []),
         { key: 'total', label: 'Total da nota', title: 'Valor total da nota fiscal, como veio no XML (produtos, frete e impostos, menos os descontos).', fmt: (v) => (v == null ? '—' : fmt.brl(v)) },
@@ -804,7 +807,7 @@
     let lotesNota = null, lotesVieram = false;
     const faltaLote = h('span', { class: 'vl-falta' });
     const contarLotes = () => { if (!lotesNota) return; const f = lotesNota.itens.filter((x) => x.lote === '0').length; faltaLote.textContent = f ? `🍃 ${f} sem lote` : '🍃 lotes preenchidos ✓'; faltaLote.className = f ? 'vl-falta' : 'vl-falta ok'; };
-    const aoSalvarLote = () => { contarLotes(); TS.validade.pendentes(D.loja).then((p) => { j.lotesPend = p; const c = document.querySelector('.prc-notas > .mt'); if (c) c.replaceChildren(listaNotas(D, j, aoMudar)); }); };
+    const aoSalvarLote = () => { contarLotes(); TS.validade.pendentes(D.loja).then((p) => { const f = j.lotesFeitos || (j.lotesFeitos = new Set()); for (const id of Object.keys(j.lotesPend || {})) if (!p[id]) f.add(String(id)); for (const id of Object.keys(p)) f.delete(String(id)); j.lotesPend = p; const c = document.querySelector('.prc-notas > .mt'); if (c) c.replaceChildren(listaNotas(D, j, aoMudar)); }); };
     const celLote = (r) => {
       const box = h('div', { class: 'vl-nota-cel', 'data-cod': r.cod });
       if (lotesNota) { const c = lotesNota.campos(r.cod); if (c) box.append(c); else box.append(h('span', { class: 'muted' }, '—')); }

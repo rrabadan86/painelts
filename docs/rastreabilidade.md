@@ -391,6 +391,9 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | RD-PED-01 | Pedido → Produtos sem rolar para o lado a 1100 px (7 colunas, detalhe embaixo) | `pedido.js` colunas, CSS `.ped-t` | `tests/datas/datas.spec.js` (DATA-01 Pedido), `pedido-tabela.spec` | ✅ |
 | PED-EST-COL-01 | Pedido → Produtos: Situação e Estoque em colunas separadas (pedido do dono, 15/12/2026): Situação só com a etiqueta (quebra a linha, `.ped-sit-c`), Estoque com a quantidade (livre, com reserva) e o "dura N dias" embaixo, ordenável pela quantidade; continua sem rolar para o lado a 1100 px | `pedido.js` (colunas `sit` e `estq`), CSS `.ped-sit-c`/`.ped-estq` | `pedido-tabela.spec` "PED-EST-COL-01: …", DATA-01 | ✅ |
 | LOTE-PEND-01 | Lotes sem preencher (mockup aprovado pelo dono em 15/12/2026): nota de entrada com produto sem o nº do lote vira aviso no Início ("Também pede atenção"; Agora com nota de mais de 30 dias) e janela "🍃 Tem lote sem preencher" ao entrar, uma vez por login, para todos os perfis, que só fecha; com a tela Notas fiscais, "Preencher agora" abre as notas em "Lote pendente"; sem ela, "Avise quem lança as notas na loja". A rota só leva número, entrada e quantos produtos | `GET /api/lotes/pendentes` (`server.js`, `lotesPendentesDe`, a mesma conta de `/api/validade/notas`), `lotespend.js`, `inicio.js`, `main.js` | `espera-zap.test` "LOTE-PEND-01: …", `lotes-pendentes.spec` | ✅ |
+| LOTE-CAR-01 | Nº do lote aceita também º, °, vírgula, dois-pontos, # e parênteses ("Nº 123", "L:2345"; pedido do dono, 15/12/2026: lotes recusados pareciam salvos); até 30, sempre começando por letra, número, º, °, # ou ( | `src/lotes.js` (`editar`) | `lotes.test` "lotes: edição do nº do lote…" | ✅ |
+| LOTE-ERRO-01 | Lote ou validade recusados ao salvar (nota de entrada e tela Validade) abrem "⚠️ Não foi salvo" com o motivo e marcam o campo (`TS.naoSalvo`), nunca só um aviso que some com o campo ainda preenchido | `validade.js` (`camposItem`, `salvar`) | `lotes-pendentes.spec` "LOTE-ERRO-01: …" | ✅ |
+| LOTE-FEITO-01 | Notas fiscais em "Lote pendente": a nota que ficou completa continua na lista com "🍃 lotes preenchidos ✓" até a pessoa sair da tela (antes sumia e parecia que o lote tinha sumido) | `precos.js` (`j.lotesFeitos`, `aoSalvarLote`), CSS `.vl-feito` | `lotes-pendentes.spec` "LOTE-FEITO-01: …" | ✅ |
 | VAL-NF-01 | Na Validade, o "NF nº" do lote abre a janela da nota de entrada por cima da tela (a mesma de Notas fiscais), só para quem tem a tela Notas fiscais | `validade.js` `linkNF`, `precos.js` `TS.abrirNotaEntrada` | `validade-nf.spec` | ✅ |
 | VAL-TODOS-01 | Estoque → Validade abre com "Todos" os lotes marcado (pedido do dono, 26/11/2026; antes, "Vence em até 90 dias"); trocar de tipo também volta para "Todos"; aviso do Início continua abrindo já filtrado (`state.valFaixa`) | `validade.js` (`F.faixa`) | `validade-nf.spec` "VAL-TODOS-01" | ✅ |
 | CAT-01 | Catálogo online de chás (pedido do dono, 12/12/2026): só chá a granel e envasado com estoque livre (saldo − reservado), nunca acessório, saco ou embalagem; atualiza sozinho com a planilha de estoque | `src/catalogo.js` (`montar`, `NAO_CHA`), `src/catalogo-api.js` (`chasDaLoja`) | `catalogo.test` CAT-01 | ✅ |
@@ -1075,7 +1078,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 63 | 63 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 112 | 106 | 6 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 115 | 109 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 68 | 68 | 0 | 0 |
 | Vendas e métricas (VEN) | 36 | 36 | 0 | 0 |
@@ -1083,7 +1086,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 87 | 86 | 1 | 0 |
-| **Total** | **747** | **727 (97%)** | **20 (3%)** | **0 (0%)** |
+| **Total** | **750** | **730 (97%)** | **20 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

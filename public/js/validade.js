@@ -123,7 +123,7 @@
     const extra = h('div', { class: 'vl-nota-extra' });
     const piscar = (el, cls) => { el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 1200); };
     const enviar = (corpoReq, el) => {
-      if (TS.demo) { if ('validade' in corpoReq) it.validade = corpoReq.validade || it.validadePadrao; if ('lote' in corpoReq) it.lote = corpoReq.lote || '0'; piscar(el, 'vl-salvo'); pintarExtra(); return; }
+      if (TS.demo) { if ('validade' in corpoReq) it.validade = corpoReq.validade || it.validadePadrao; if ('lote' in corpoReq) it.lote = corpoReq.lote || '0'; piscar(el, 'vl-salvo'); pintarExtra(); if (aoSalvar) aoSalvar(it); return; }
       el.classList.add('vl-salvando');
       req('PUT', 'validade/lote', { loja, chave: it.chave, ...corpoReq }).then((j) => {
         cache.delete(loja);
@@ -133,7 +133,7 @@
         if ('validade' in corpoReq) val.value = it.validade;
         pintarExtra();
         if (aoSalvar) aoSalvar(it);
-      }).catch((e) => { el.classList.remove('vl-salvando'); toast(e.message, true); });
+      }).catch((e) => { el.classList.remove('vl-salvando'); TS.naoSalvo(e, el); }); // LOTE-ERRO-01: nunca só um aviso que some (o campo continuava preenchido e parecia salvo)
     };
     lote.addEventListener('change', () => { lote.value = lote.value.trim().toUpperCase(); lote.classList.toggle('vl-vazio', !lote.value); enviar({ lote: lote.value }, lote); });
     lote.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lote.blur(); } });
@@ -470,7 +470,7 @@
         if (j.lote) Object.assign(l, j.lote);
         el.classList.remove('vl-salvando'); el.classList.add('vl-salvo'); setTimeout(() => el.classList.remove('vl-salvo'), 1200);
         if ('validade' in corpoReq) repintar();
-      }).catch((e) => { el.classList.remove('vl-salvando'); toast(e.message, true); });
+      }).catch((e) => { el.classList.remove('vl-salvando'); TS.naoSalvo(e, el); }); // LOTE-ERRO-01
     }
     /** situação dos pacotes do lote: o que está na lata (com a data de abertura) e os fechados, com a ordem para abrir */
     function pacotes(l) {

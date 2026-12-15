@@ -41,3 +41,50 @@ test('LOTE-PEND-01: sem a tela Notas fiscais, a janela pede para avisar quem lan
   await page.keyboard.press('Escape');
   await expect(page.locator('.lp-bg')).toHaveCount(0);
 });
+
+// LOTE-FEITO-01: em "Lote pendente", a nota que ficou completa continua na lista, marcada "lotes preenchidos ✓", até sair da tela
+test('LOTE-FEITO-01: nota preenchida fica em "Lote pendente" com "lotes preenchidos ✓"', async ({ page }) => {
+  let tirar = null; // id da nota que "ficou completa" (a apresentação não grava: a resposta das pendentes é ajustada aqui)
+  await page.route('**/api/demo/validade/notas?*', async (route) => {
+    const url = route.request().url();
+    if (!tirar || url.includes('nota=')) return route.continue();
+    const r = await route.fetch(); const j = await r.json();
+    delete j.pendentes[tirar];
+    return route.fulfill({ response: r, json: j });
+  });
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  await page.evaluate(() => { TS.state.prcNotasFil = 'lote'; location.hash = '#notas'; });
+  const link = page.locator('main a.prc-nome').first();
+  await expect(link).toBeVisible({ timeout: 30000 });
+  const nf = (await link.textContent()).trim();
+  await link.click();
+  const inp = page.locator('.prc-drawer input.vl-lote').first();
+  await expect(inp).toBeVisible({ timeout: 30000 });
+  tirar = await page.evaluate(async (nfTxt) => { const r = await fetch(TS.api(`validade/notas?loja=${encodeURIComponent(TS.state.loja)}`)); const j = await r.json(); return Object.keys(j.pendentes)[0] && (j.notas.find((n) => `${n.nf}` === nfTxt.split(' ')[0]) || {}).id; }, nf);
+  expect(tirar).toBeTruthy();
+  await inp.fill('L123');
+  await inp.press('Enter');
+  await page.locator('.prc-drawer .exp-fechar').click();
+  const linha = page.locator('main a.prc-nome', { hasText: nf }).first();
+  await expect(linha).toBeVisible();
+  await expect(page.locator('main .vl-feito').first()).toContainText('lotes preenchidos ✓');
+});
+
+// LOTE-ERRO-01: lote recusado pelo servidor abre "Não foi salvo" e marca o campo (nunca só um aviso que some)
+test('LOTE-ERRO-01: lote recusado abre "Não foi salvo" e marca o campo', async ({ page }) => {
+  await page.route('**/api/validade/lote', (route) => route.fulfill({ status: 400, json: { erro: 'O nº do lote só pode ter letras, números, espaço e . / - _ , : # º ( ) — até 30. Confira o que foi digitado e salve de novo.' } }));
+  await page.goto('/apresentacao');
+  await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  await page.evaluate(() => { TS.state.prcNotasFil = 'lote'; location.hash = '#notas'; });
+  await page.locator('main a.prc-nome').first().click();
+  const inp = page.locator('.prc-drawer input.vl-lote').first();
+  await expect(inp).toBeVisible({ timeout: 30000 });
+  await page.evaluate(() => { TS.demo = false; }); // só o salvar vai ao servidor (respondido acima com a recusa)
+  await inp.fill('A<B');
+  await inp.press('Enter');
+  await expect(page.getByRole('heading', { name: /Não foi salvo/ }).or(page.getByText('Não foi salvo')).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Corrigir' }).click();
+  await expect(inp).toHaveAttribute('aria-invalid', 'true');
+  await expect(inp).toHaveValue('A<B');
+});

@@ -388,7 +388,8 @@ function editar(id, b, por, lotesAtuais, compras) {
   const novo = { ...atual };
   if (b.lote !== undefined) {
     const lote = String(b.lote ?? '').trim().toUpperCase();
-    if (lote && !/^[A-Z0-9][A-Z0-9 ./_-]{0,29}$/.test(lote)) return { erro: 'Lote: use letras, números, ponto, barra ou hífen (até 30).' };
+    // LOTE-CAR-01 (pedido do dono, 15/12/2026): também º, °, vírgula, dois-pontos, # e parênteses ("Nº 123", "L:2345")
+    if (lote && !/^[A-Z0-9º°#(][A-Z0-9 ./_,:#()º°-]{0,29}$/.test(lote)) return { erro: 'O nº do lote só pode ter letras, números, espaço e . / - _ , : # º ( ) — até 30. Confira o que foi digitado e salve de novo.' };
     novo.lote = lote && lote !== '0' ? lote : undefined;
   }
   if (b.validade !== undefined) {
