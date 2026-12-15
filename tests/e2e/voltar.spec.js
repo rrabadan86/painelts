@@ -98,7 +98,10 @@ test('Prêmio de fidelidade: acha o cupom da venda em que o prêmio saiu (mesmo 
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.fx);
   const r = await page.evaluate(() => {
     const db = TS.db;
-    let i = -1; for (let k = db.n - 1; k >= 0; k--) if (db.min[k] != null) { i = k; break; }
+    // uma venda cujo produto não está em outro cupom da mesma loja no mesmo dia (senão o mais perto da hora pode ser o outro;
+    // a apresentação muda com a data e em 15/12/2026 tinha dois cupons com o mesmo produto)
+    const outro = (k) => { for (let j = 0; j < db.n; j++) if (j !== k && db.day[j] === db.day[k] && db.loja[j] === db.loja[k] && db.cupom[j] !== db.cupom[k] && db.desc[j] === db.desc[k]) return true; return false; };
+    let i = -1; for (let k = db.n - 1; k >= 0; k--) if (db.min[k] != null && !outro(k)) { i = k; break; }
     db.fidelidade = [{ id: 'lojaX', vendaLoja: db.D.loja[db.loja[i]], nomes: [], lojas: [], propria: [], ev: [], regras: {} }];
     const res = TS.fx.cupomDosResgates('lojaX', [
       { data: TS.dayToIso(db.day[i]), min: db.min[i] + 5, produtos: [db.D.descricao[db.desc[i]]] },

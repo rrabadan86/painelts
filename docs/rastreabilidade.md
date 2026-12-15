@@ -828,6 +828,11 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | MATRIZ-01…06 | A matriz sempre em dia (decisão do dono, 23/11/2026): códigos únicos; teste citado existe; código de regra no nome de um teste está na matriz; ✅ sempre com teste; resumo em números contado pelas linhas; `npm run testar-alteracao` roda primeiro os testes das regras dos arquivos mexidos e avisa as sem teste; o hook lembra de atualizar a matriz | `scripts/matriz.js`; `scripts/testar-alteracao.js`; `.claude/hooks/lembrar-docs.js` | `matriz.test` MATRIZ-01…06 | ✅ |
 | LARG-01 | Nada rola para o lado dentro da tela (tabela, grade, cartão) no computador, a 1366 e a 1100 px, e no celular; só as faixas de abas e o submenu rolam de propósito. As que já rolavam em 23/11/2026 ficam numa lista (`ROLA_CONHECIDO`) que falha também quando uma delas deixa de rolar (achado G-01) | `telas.spec` `quemRolaDeLado`; `styles.css` (cabeçalho que quebra a linha em `.conf-t`, `.cv-t`, `.rfm-t`) | `telas.spec` LARG-01 | ✅ (com as exceções do achado G-01) |
 | CLIQUE-VISTA-01 | Todo clique dos testes de tela (apresentação, perfis e datas) é num elemento à vista: se a página ou um bloco precisou rolar para o lado para mostrar o botão, o teste falha. O Playwright rola sozinho e escondia o problema: o "✕ Tirar" da campanha, o "Editar" de Usuários no celular e o "Incluir na devolução" da nota | `tests/e2e/_base.js` (todos os specs importam dele); `config.js` (Usuários em cartão no celular); `precos.js` (nota com `est-t-larga`) | `config-telas.spec`, `lotes-envasados.spec`, `campanha-fora.spec` (e todos os testes de tela) | ✅ |
+| WIDGET-01 | Widget do celular: vendas de Hoje, Semana (de segunda até hoje) e Mês pela conta oficial (`CT.resumo`: faturamento, atendimentos, TKM, chá, EG), comparação (mesmo dia 7 dias antes, semana anterior até o mesmo dia, mesmas datas do mês anterior), meta de hoje (`MH.calcular`), meta da semana e esperado do mês por dias de loja aberta (`IND.lojaAberta`) e projeção (`IND.projecaoMes`); sem custo nem cliente | `src/widget.js` (`numeros`) | `widget.test` WIDGET-01 | ✅ |
+| WIDGET-02 | Robô do WhatsApp no widget em uma palavra: enviando (com hoje/teto e a próxima), pausado com o motivo, desconectado, fora do horário, desligado; sem texto de mensagem nem número | `src/widget.js` (`resumoRobo`) | `widget.test` WIDGET-02 | ✅ |
+| WIDGET-03 | Chave do widget: só admin e franqueado geram (X-Painel, auditado só com os 4 últimos); aparece uma vez; o painel guarda só o SHA-256; lê só `/api/widget` das lojas da pessoa (Bearer ou `?k=`) e pede o ↻ (`/api/widget/atualizar`, 5 min por loja, desligado sem coletor/homologação); não abre outra rota; gerar outra ou apagar corta na hora | `src/widget.js`, `src/config.js` (`widget` do usuário), `server.js` | `widget.test` WIDGET-03 | ✅ |
+| WIDGET-04 | Menu do nome → "📱 Widget do celular" (admin e franqueado): gerar, copiar endereço e chave, gerar outra, apagar; apresentação com chave de mentira | `public/js/widgetcel.js`, `public/index.html`, `public/styles.css` (`.wcel`) | `tests/e2e/widget.spec.js` WIDGET-04 | ✅ |
+| WIDGET-05 | Usuário desativado, vencido ou que deixou de ser admin/franqueado perde o widget na hora; chave errada responde 401 sem dizer o porquê e 20 erros por IP em 15 min dão 429 | `src/widget.js` (`donoDa`) | `widget.test` WIDGET-05 | ✅ |
 | CLIQUE-VISTA-02 | Todo spec de tela (e2e, perfis, datas) importa `test`/`expect` de `tests/e2e/_base.js`, senão passaria sem a conferência do clique (fora `aplicativo.spec`, que abre o navegador com perfil próprio) | `tests/e2e/_base.js` | `base-testes.test` CLIQUE-VISTA-02 | ✅ |
 
 ---
@@ -1065,8 +1070,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 130 | 123 | 7 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 80 | 79 | 1 | 0 |
-| **Total** | **730** | **710 (97%)** | **20 (3%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 85 | 84 | 1 | 0 |
+| **Total** | **735** | **715 (97%)** | **20 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

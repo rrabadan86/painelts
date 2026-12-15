@@ -1,0 +1,211 @@
+'use strict';
+/**
+ * Widget do celular (Android, pedido do dono de 15/12/2026; WIDGET-01…06): dois widgets na tela inicial —
+ * Vendas (Hoje · Semana · Mês, com ↻ que aciona a busca das vendas) e Robô do WhatsApp (enviando / pausado com o motivo).
+ *
+ * O widget não tem o login do painel: cada pessoa (só admin e franqueado) gera uma CHAVE própria no menu do nome
+ * ("📱 Widget do celular"). O painel guarda só o SHA-256 e os 4 últimos caracteres; a chave aparece uma vez, ao gerar.
+ * A chave vale para:
+ *  - GET  /api/widget            → os números das lojas da pessoa (sem custo, margem nem cliente; as contas oficiais)
+ *  - POST /api/widget/atualizar  → o mesmo "Atualizar agora" do coletor (auditado, 1 a cada 5 min por loja; a homologação
+ *                                   nunca roda: COL.ativo() é falso lá)
+ * Mais nada: não abre o painel, não grava outra coisa. A permissão é conferida a cada pedido (usuário ativo, perfil admin
+ * ou franqueado, prazo de acesso, lojas do cadastro) — tirar a loja, desativar ou apagar a chave corta na hora.
+ * A chave vai no cabeçalho `Authorization: Bearer <chave>` (ou `?k=` para o widget que só sabe fazer um GET simples).
+ */
+const crypto = require('crypto');
+const express = require('express');
+const C = require('./config');
+const CT = require('../public/js/contas');
+const IND = require('./indicadores');
+const MH = require('./metahoje');
+
+const PERFIS = new Set(['admin', 'franqueado']);
+const PREFIXO = 'tsw_';
+const DIA = 86400000;
+const diaIso = (s) => Math.floor(Date.parse(s + 'T00:00:00Z') / DIA);
+const isoDia = (d) => new Date(d * DIA).toISOString().slice(0, 10);
+const r2 = (x) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 100) / 100);
+const r3 = (x) => (x == null || !Number.isFinite(x) ? null : Math.round(x * 1000) / 1000);
+
+// ---------- chave ----------
+const hashDe = (chave) => crypto.createHash('sha256').update(String(chave)).digest('hex');
+function novaChave() { return PREFIXO + crypto.randomBytes(24).toString('base64url'); }
+/** quem é o dono da chave (usuário ativo, admin ou franqueado, no prazo) → nome do usuário ou null */
+function donoDa(chave) {
+  if (typeof chave !== 'string' || !chave.startsWith(PREFIXO) || chave.length > 80) return null;
+  const h = Buffer.from(hashDe(chave), 'hex');
+  for (const [nome, u] of Object.entries(C.get().usuarios || {})) {
+    const w = u && u.widget;
+    if (!w || typeof w.h !== 'string' || w.h.length !== 64) continue;
+    if (!crypto.timingSafeEqual(h, Buffer.from(w.h, 'hex'))) continue;
+    if (!u.ativo || C.expirado(u) || !PERFIS.has(u.perfil)) return null;
+    return nome;
+  }
+  return null;
+}
+const chaveDoPedido = (req) => {
+  const a = String(req.get('Authorization') || '');
+  if (/^Bearer\s+/i.test(a)) return a.replace(/^Bearer\s+/i, '').trim();
+  return typeof req.query.k === 'string' ? req.query.k : '';
+};
+
+// ---------- números (contas oficiais: TS.contas.resumo, IND.metaMes, metahoje, IND.projecaoMes) ----------
+function abertosEntre(loja, de, ate) {
+  let n = 0;
+  for (let d = diaIso(de); d <= diaIso(ate); d++) if (IND.lojaAberta(loja, isoDia(d))) n++;
+  return n;
+}
+const varPct = (a, b) => (b > 0 ? r3(a / b - 1) : null);
+function bloco(linhas) {
+  const r = CT.resumo(linhas);
+  return { fat: r2(r.fat), vendasMeta: r2(r.vendasMeta), cupons: r.cupons, tkm: r2(r.tkm), kg: r3(r.kg), eg: r2(r.eg) };
+}
+/**
+ * { loja, vendas, metaPlanilha, hoje (AAAA-MM-DD) } → { hoje, semana, mes } com faturamento, atendimentos, TKM, chá (kg), EG,
+ * a comparação e a meta. Hoje: contra o mesmo dia da semana passada; a meta é a "Meta de hoje" do Início (metahoje.js).
+ * Semana (segunda até hoje): contra os mesmos dias da semana passada; meta = meta do mês × dias abertos da semana no mês ÷ dias
+ * abertos do mês. Mês (dia 1 até hoje): contra as mesmas datas do mês anterior; % da meta pelas vendas da meta, o esperado
+ * (dias abertos completos ÷ dias abertos do mês) e a projeção do faturamento (IND.projecaoMes, base loja).
+ */
+function numeros({ loja, vendas, metaPlanilha, hoje }) {
+  const H = diaIso(hoje), ym = hoje.slice(0, 7), ini = ym + '-01';
+  const fimMes = isoDia(diaIso(ini) + CT.diasNoMes(ym) - 1);
+  const por = new Map();
+  for (const v of vendas || []) if (v.data) (por.get(v.data) || por.set(v.data, []).get(v.data)).push(v);
+  const entre = (a, b) => { const out = []; for (let d = diaIso(a); d <= diaIso(b); d++) { const l = por.get(isoDia(d)); if (l) out.push(...l); } return out; };
+  const temHoje = por.has(hoje);
+  // hoje
+  const dHoje = bloco(por.get(hoje) || []), dAnt = bloco(por.get(isoDia(H - 7)) || []);
+  const mh = MH.calcular({ loja, vendas, metaPlanilha, hoje });
+  const metaHoje = mh && !mh.fechadaHoje ? { valor: r2(mh.metaHoje), pct: mh.metaHoje > 0 ? r3(mh.vendHoje / mh.metaHoje) : null, falta: r2(Math.max(0, mh.metaHoje - mh.vendHoje)) } : null;
+  // semana (segunda a hoje)
+  const seg = H - ((new Date(H * DIA).getUTCDay() + 6) % 7);
+  const sem = bloco(entre(isoDia(seg), hoje)), semAnt = bloco(entre(isoDia(seg - 7), isoDia(H - 7)));
+  // mês
+  const mes = bloco(entre(ini, hoje));
+  const H1 = diaIso(ini) - 1, ymA = isoDia(H1).slice(0, 7); // mês anterior: as mesmas datas, até o último dia dele
+  const mesAnt = bloco(entre(ymA + '-01', isoDia(Math.min(diaIso(ymA + '-01') + (H - diaIso(ini)), H1))));
+  const meta = IND.metaMes(loja, ym, metaPlanilha, vendas);
+  const abMes = abertosEntre(loja, ini, fimMes);
+  const ontem = isoDia(H - 1);
+  const feitos = ontem >= ini ? abertosEntre(loja, ini, ontem) : 0;
+  const domingo = isoDia(seg + 6);
+  const sIni = isoDia(Math.max(seg, diaIso(ini))), sFim = domingo > fimMes ? fimMes : domingo;
+  const abSem = abertosEntre(loja, sIni, sFim), feitosSem = ontem >= sIni ? abertosEntre(loja, sIni, ontem) : 0;
+  const metaSem = meta && abMes ? meta * abSem / abMes : null;
+  const vendSem = bloco(entre(sIni, hoje)).vendasMeta; // só os dias da semana que são deste mês contam na meta do mês
+  let proj = null;
+  try { const p = ontem >= ini ? IND.projecaoMes({ loja, vendas: vendas || [], ym, ate: ontem, base: 'loja' }) : null; proj = p && p.proj != null ? r2(p.proj) : null; } catch { proj = null; }
+  const tira = (b) => { const { vendasMeta, ...x } = b; return x; };
+  return {
+    temHoje,
+    hoje: { ...tira(dHoje), vs: varPct(dHoje.fat, dAnt.fat), vsTxt: 'vs. ' + ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(H * DIA).getUTCDay()] + '. passada', meta: metaHoje, fechada: !!(mh && mh.fechadaHoje) },
+    semana: { ...tira(sem), vs: varPct(sem.fat, semAnt.fat), vsTxt: 'vs. sem. passada', meta: metaSem ? { valor: r2(metaSem), pct: r3(vendSem / metaSem), esperado: abSem ? r3(feitosSem / abSem) : null, falta: r2(Math.max(0, metaSem - vendSem)) } : null },
+    mes: { ...tira(mes), vs: varPct(mes.fat, mesAnt.fat), vsTxt: 'vs. mesmas datas do mês passado', proj, meta: meta ? { valor: r2(meta), pct: r3(mes.vendasMeta / meta), esperado: abMes ? r3(feitos / abMes) : null, falta: r2(Math.max(0, meta - mes.vendasMeta)) } : null },
+  };
+}
+
+// ---------- robô do WhatsApp (resumo da situação da faixa do robô; nunca QR, número nem cliente) ----------
+const FORA = new Set(['fora_janela', 'fora_dia', 'loja_fechada']);
+function resumoRobo(s) {
+  if (!s || !s.servico) return null;
+  const base = { hoje: s.hoje ? s.hoje.n : 0, teto: s.hoje ? s.hoje.teto : null, proximaEm: s.proximoEm || null };
+  if (!s.ligado) return { ...base, estado: 'desligado', texto: 'Robô desligado' };
+  if (s.pausa) return { ...base, estado: 'pausado', texto: String(s.pausa.motivo || (s.pausa.auto ? 'Pausado sozinho' : 'Pausado no painel')).slice(0, 160), desde: s.pausa.em || null };
+  if (s.motivo && s.motivo.cod === 'desconectado') return { ...base, estado: 'desconectado', texto: 'WhatsApp da loja desconectado' };
+  if (!s.motivo || s.motivo.cod === 'ritmo') return { ...base, estado: 'enviando', texto: 'Enviando' };
+  if (FORA.has(s.motivo.cod)) return { ...base, estado: 'fora', texto: 'Fora do horário de envio' };
+  return { ...base, estado: 'parado', texto: String(s.motivo.texto || '').slice(0, 160) };
+}
+
+// ---------- rotas ----------
+function registrarPublico(app, { dadosLoja, situacaoRobo, COL }) {
+  const falhas = new Map(); // ip → { n, ate }: chave errada demais → espera
+  const bloqueado = (ip) => { const f = falhas.get(ip); return f && f.n >= 20 && f.ate > Date.now(); };
+  const errou = (ip) => { const f = falhas.get(ip); const ate = Date.now() + 15 * 60e3; falhas.set(ip, f && f.ate > Date.now() ? { n: f.n + 1, ate } : { n: 1, ate }); if (falhas.size > 5000) falhas.clear(); };
+  const cors = (res) => res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'GET, POST', 'Cache-Control': 'no-store' });
+  const quem = (req, res) => {
+    cors(res);
+    if (bloqueado(req.ip)) { res.status(429).json({ erro: 'Muitas tentativas. Espere 15 minutos.' }); return null; }
+    const u = donoDa(chaveDoPedido(req));
+    if (!u) { errou(req.ip); res.status(401).json({ erro: 'Chave do widget inválida ou apagada. Gere outra no painel: menu do nome → 📱 Widget do celular.' }); return null; }
+    const lojas = C.lojasDoUsuario(u);
+    if (!lojas.length) { res.status(403).json({ erro: 'Sem lojas.' }); return null; }
+    return { u, lojas };
+  };
+  app.options(['/api/widget', '/api/widget/atualizar'], (req, res) => { cors(res); res.status(204).end(); });
+  const cache = new Map();
+  app.get('/api/widget', async (req, res) => {
+    const q = quem(req, res); if (!q) return;
+    const so = String(req.query.loja || '');
+    const lojas = so ? q.lojas.filter((l) => l.id === so) : q.lojas;
+    if (!lojas.length) return res.status(403).json({ erro: 'Sem permissão para esta loja.' });
+    try {
+      const hoje = IND.hojeSP().iso;
+      const out = [];
+      for (const loja of lojas.slice(0, 10)) {
+        const e = await dadosLoja(loja);
+        const ch = `${loja.id}|${e.sig}|${e.at}|${hoje}`;
+        let n = cache.get(loja.id);
+        if (!n || n.ch !== ch) { n = { ch, v: numeros({ loja, vendas: e.raw.vendas, metaPlanilha: e.raw.metaPlanilha, hoje }) }; cache.set(loja.id, n); }
+        let robo = null;
+        try { robo = resumoRobo(await situacaoRobo(loja.id)); } catch { robo = null; }
+        out.push({ id: loja.id, nome: loja.nome, dadosEm: e.at ? new Date(e.at).toISOString() : null, vendas: n.v, robo });
+      }
+      res.json({ agora: new Date().toISOString(), lojas: out, podeAtualizar: COL.ativo() });
+    } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+  });
+  const ultimoPedido = new Map(); // loja → quando o widget pediu a última atualização
+  app.post('/api/widget/atualizar', async (req, res) => {
+    const q = quem(req, res); if (!q) return;
+    const loja = q.lojas.find((l) => l.id === String(req.query.loja || '')) || (q.lojas.length === 1 ? q.lojas[0] : null);
+    if (!loja) return res.status(400).json({ erro: 'Escolha a loja.' });
+    if (!COL.ativo()) return res.status(400).json({ erro: 'A busca das vendas não está ligada neste painel.' });
+    const ult = ultimoPedido.get(loja.id) || 0;
+    if (Date.now() - ult < 5 * 60e3) return res.json({ ok: true, msg: 'Já pedido há pouco: as vendas chegam em alguns minutos.' });
+    try {
+      const x = await COL.rodar(loja.id, q.u);
+      if (x.status !== 200) return res.status(x.status).json({ erro: (x.json && x.json.erro) || 'Falha ao pedir.' });
+      ultimoPedido.set(loja.id, Date.now());
+      C.auditar(q.u, 'pediu a atualização das vendas pelo widget do celular', loja.id, { loja: loja.id });
+      res.json({ ok: true, msg: 'Buscando as vendas no AppNext. Chegam em alguns minutos.' });
+    } catch (e) { res.status(502).json({ erro: C.msgErro(e) }); }
+  });
+}
+
+/** menu do nome → "📱 Widget do celular": ver, gerar e apagar a chave (com login; só admin e franqueado) */
+function registrarConta(app) {
+  const json = express.json({ limit: '1kb' });
+  const pode = (req, res, grava) => {
+    if (grava && req.get('X-Painel') !== '1') { res.status(403).json({ erro: 'Pedido inválido.' }); return null; }
+    const u = req.user && req.user !== '*' ? C.usuario(req.user) : null;
+    if (!u || !PERFIS.has(u.perfil)) { res.status(403).json({ erro: 'O widget é do administrador e do franqueado.' }); return null; }
+    return u;
+  };
+  const info = (u) => (u.widget && u.widget.h ? { tem: true, fim: u.widget.fim, em: u.widget.em } : { tem: false });
+  app.get('/api/widget-chave', (req, res) => { const u = pode(req, res); if (u) res.json(info(u)); });
+  app.post('/api/widget-chave', json, (req, res) => {
+    if (!pode(req, res, true)) return;
+    const chave = novaChave();
+    const w = { h: hashDe(chave), fim: chave.slice(-4), em: new Date().toISOString() };
+    C.alterar((cfg) => { cfg.usuarios[req.user].widget = w; });
+    C.auditar(req.user, 'gerou a chave do widget do celular (a anterior parou de funcionar)', null, { fim: w.fim });
+    res.set('Cache-Control', 'no-store').json({ tem: true, fim: w.fim, em: w.em, chave, endereco: '/api/widget' });
+  });
+  app.delete('/api/widget-chave', (req, res) => {
+    if (!pode(req, res, true)) return;
+    C.alterar((cfg) => { delete cfg.usuarios[req.user].widget; });
+    C.auditar(req.user, 'apagou a chave do widget do celular', null, {});
+    res.json({ tem: false });
+  });
+}
+
+/** apresentação: nada é gravado; a chave mostrada é de mentira e não abre nada (antes do "não disponível" das rotas demo) */
+function registrarDemo(app) {
+  app.get('/api/demo/widget-chave', (req, res) => res.json({ tem: false }));
+  app.post('/api/demo/widget-chave', (req, res) => res.json({ tem: true, fim: 'demo', em: new Date().toISOString(), chave: 'tsw_apresentacao_nada_funciona_demo', endereco: '/api/widget', demo: true }));
+  app.delete('/api/demo/widget-chave', (req, res) => res.json({ tem: false }));
+}
+
+module.exports = { registrarDemo, registrarPublico, registrarConta, numeros, resumoRobo, donoDa, novaChave, hashDe, PREFIXO };
