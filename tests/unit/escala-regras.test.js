@@ -643,3 +643,27 @@ test('ESC-VIG-06: a escala usa as regras que valem em cada mês — agosto com o
   assert.ok(seg('2026-08-31').some((t) => t.ini < 12 * 60), 'segunda 31/08: a loja abre às 10h (regras de antes)');
   assert.ok(seg('2026-09-07').length > 0 && seg('2026-09-07').every((t) => t.ini >= 12 * 60), 'segunda 07/09: ninguém antes das 12h (regras de setembro)');
 });
+
+// ======================= ESC-ROD2-01: duas folgas seguidas =======================
+test('ESC-ROD2-01: duas folgas seguidas — folgou no domingo: domingo e segunda; trabalhou: segunda e terça; ninguém na segunda', () => {
+  const TS = painel();
+  const f = func();
+  for (const N of [3, 4]) {
+    const r = js(TS._escala.montarRodizio(needDe(f), { funcionamento: f, equipe: { funcionarios: N, cargaSemanal: 44, escala: '5x2', intervalo: 60, capacidade: 4, modelo: 'rodizio-2', maxFolgaDia: 1 } }, Array.from({ length: N }, (_, i) => P('P' + i))));
+    assert.strictEqual(r.folgamDom, 1, `${N}: uma folga por domingo`);
+    assert.strictEqual(r.L, N, `${N}: todos folgam um domingo no ciclo`);
+    for (const s of r.semanas) {
+      s.turnosP.forEach((p, i) => {
+        assert.strictEqual(p[0], null, `${N}: ninguém da escala na segunda`);
+        const folgouDom = p[6] == null;
+        if (folgouDom) assert.ok(p[1], `${N}: quem folgou no domingo trabalha na terça`);
+        else assert.strictEqual(p[1], null, `${N}: quem trabalhou no domingo folga na terça`);
+        assert.strictEqual(p.filter(Boolean).length, 5, `${N}: 5 dias de trabalho`);
+        assert.ok(/segunda e terça|após domingo/.test(s.motivos[i][0]), s.motivos[i][0]);
+      });
+      assert.deepStrictEqual(s.excesso, [], 'a segunda sem ninguém não é "excesso de folgas"');
+      assert.ok(!s.problemas.some((x) => x.wd === 0), 'a segunda não aparece como descoberta');
+    }
+    assert.deepStrictEqual(r.seguidos, [], 'ninguém passa de 6 dias seguidos');
+  }
+});
