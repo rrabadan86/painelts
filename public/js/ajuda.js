@@ -256,6 +256,7 @@
     ], [
       ['Abri um pacote hoje. Como registro?', 'No nome do chá, "Abrir lote".'],
       ['Apareceu "Tem lote sem preencher" ao entrar. O que faço?', 'Alguma nota de entrada tem chá, envasado ou alimentação sem o nº do lote. Quem lança as notas abre Estoque → Notas fiscais em "Lote pendente" ("Preencher agora") e digita o lote e a validade. A janela só avisa, uma vez por entrada, e não bloqueia nada; o aviso fica no Início até preencher.'],
+      ['Preenchi o lote e sumiu. Perdi?', 'Não: em "Lote pendente" a nota completa fica marcada "lotes preenchidos ✓" e sai da lista quando você sai da tela; abra em "Todas" para conferir. Se o lote não puder ser salvo, aparece a janela "Não foi salvo" com o motivo. O nº aceita letras, números, espaço e . / - _ , : # º ( ).'],
     ]],
     ['pedido', 'Estoque', 'Pedido', 'O pedido sugerido para a franquia e o robô que monta o carrinho no Sistema de Pedidos.', 'Admin, franqueado e gerente com a tela', [
       ['Seu pedido desta semana', 'O valor do pedido com a barra do limite.', C],

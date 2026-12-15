@@ -55,9 +55,12 @@ test('lotes: edição do nº do lote e da validade, resumo e valor em risco', ()
   const calc = () => L.calcular({ estoque, compras, tabela, edits: L.ler('lj'), hoje: '2026-11-18' }).lotes;
   let lotes = calc();
   const ch = lotes.find((l) => l.cod === '80149' && l.entrada === '2026-03-10').chave;
-  assert.match(L.editar('lj', { chave: ch, lote: 'a<b' }, 'v', lotes).erro, /Lote/);
+  assert.match(L.editar('lj', { chave: ch, lote: 'a<b' }, 'v', lotes).erro, /nº do lote/);
   assert.match(L.editar('lj', { chave: ch, validade: '2020-01-01' }, 'v', lotes).erro, /Validade/);
   assert.match(L.editar('lj', { chave: 'nada', lote: '1' }, 'v', lotes).erro, /não encontrado/);
+  // LOTE-CAR-01: º, °, vírgula, dois-pontos, # e parênteses também valem; < e outros continuam recusados
+  for (const ok of ['nº 123', 'L:2345', '12,34', '#A1', 'LOTE (2)', '10°C-1']) assert.ok(L.editar('lj', { chave: ch, lote: ok }, 'v', lotes).ok, ok);
+  for (const ruim of ['a<b', 'x;y', '-1', 'ÇA']) assert.match(L.editar('lj', { chave: ch, lote: ruim }, 'v', lotes).erro, /nº do lote/, ruim);
   assert.ok(L.editar('lj', { chave: ch, lote: 'l2603-a', validade: '2026-12-20' }, 'vendedora', lotes).ok);
   lotes = calc();
   const l = lotes.find((x) => x.chave === ch);
