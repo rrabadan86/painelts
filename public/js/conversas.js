@@ -361,8 +361,32 @@
       if (!largo() || !split.isConnected) return;
       split.style.removeProperty('--cv-alto');
       const topo = split.getBoundingClientRect().top + window.scrollY;
-      // as colunas terminam 16 px acima do pé da janela (o rodapé do painel fica abaixo, para quem rolar até ele)
-      split.style.setProperty('--cv-alto', Math.max(440, Math.round(window.innerHeight - Math.min(topo, window.innerHeight * 0.45) - 16)) + 'px');
+      // CONV-ALTO-01 (pedido do dono, 15/12/2026: "a tela de ver as mensagens é pequena a depender do monitor"): com uma
+      // conversa aberta, as colunas ocupam a janela inteira abaixo do que fica preso no alto (a página rola até elas, ver
+      // `encaixar`); sem conversa, terminam 16 px acima do pé da janela, como antes
+      const alto = st.aberta ? window.innerHeight - fixoTopo() - 16 : window.innerHeight - Math.min(topo, window.innerHeight * 0.45) - 16;
+      split.style.setProperty('--cv-alto', Math.max(440, Math.round(alto)) + 'px');
+    }
+    /** a altura do que fica preso no alto da janela ao rolar (linha do caminho, submenu do grupo) */
+    function fixoTopo() {
+      let f = 0;
+      for (const el of document.querySelectorAll('#sidebar, .submenu, .submenu-grupo, header.topbar, .faixa-demo, .demo-faixa')) {
+        const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+        if ((cs.position === 'sticky' || cs.position === 'fixed') && cs.display !== 'none' && r.width > window.innerWidth / 2 && r.height < window.innerHeight / 3) f = Math.max(f, (parseFloat(cs.top) || 0) + r.height);
+      }
+      return f;
+    }
+    /** CONV-ALTO-01: abriu uma conversa no computador → a página rola até as colunas (o título sobe), uma vez; trocar de
+     *  conversa depois não mexe na página */
+    function encaixar() {
+      if (!largo() || !split.isConnected) return;
+      ajustarAltura();
+      // só rola quando as colunas não cabem inteiras na janela (já cabendo, a página não pula)
+      const r0 = split.getBoundingClientRect(), falta = r0.top - fixoTopo() - 8;
+      if (falta > 4 && r0.bottom > window.innerHeight - 12) window.scrollTo({ top: window.scrollY + falta, behavior: 'auto' });
+      // a página não rolou o bastante (pouco conteúdo abaixo): encurta para o pé continuar à vista
+      const passa = split.getBoundingClientRect().bottom - (window.innerHeight - 12);
+      if (passa > 0) split.style.setProperty('--cv-alto', Math.max(440, Math.round(split.offsetHeight - passa)) + 'px');
     }
 
     /** "‹ Voltar" (celular): se a conversa tem entrada no histórico, consome (o popstate chama voltar); senão volta direto */
@@ -530,6 +554,7 @@
       soltarMidias(chave); // outra conversa: as mídias da anterior saem da memória
       let msgs, adiada = null;
       const pEst = carregarEstoque(); // EST-CONV-01: junto com as mensagens (fica guardado 2 min)
+      const pEsp = carregarEspera(chave); // ESP-CONV-01: o que o cliente espera na Lista de espera
       try { const r = await api('GET', `conversas/mensagens?loja=${encodeURIComponent(loja)}&chave=${encodeURIComponent(chave)}`); msgs = r.mensagens; adiada = r.adiada || null; } catch (e) { TS.avisarErro(e); if (st.aberta === chave) st.aberta = null; return; }
       if (!corpo.isConnected || st.aberta !== chave) return;
       // atualização automática com a conversa aberta: sem mensagem nova, não mexe em nada (a leitura continua onde estava);
@@ -557,7 +582,12 @@
       // EST-CONV-01: os produtos citados nas últimas mensagens do cliente — as que ainda esperam resposta (ou, já respondidas, o
       // último bloco dele), até 6 e dos últimos 2 dias da conversa
       const est = await pEst;
+      const esp = await pEsp;
       if (!corpo.isConnected || st.aberta !== chave) return;
+      // ESP-CONV-01 (opção B do mockup aprovada pelo dono, 15/12/2026): sempre que a conversa abre, mesmo sem o cliente falar do
+      // produto — uma etiqueta que abre a lista do que ele espera
+      const chipEsp = chipEspera(chave, esp);
+      if (chipEsp) ficha.prepend(chipEsp);
       const fimEm = msgs.length ? Date.parse(msgs[msgs.length - 1].em) : 0;
       let iFim = msgs.length;
       while (iFim > 0 && msgs[iFim - 1].deMim) iFim--; // pula as respostas da loja depois da última dele
@@ -643,12 +673,14 @@
         faixaEstoque(chave, cliente, c, achados, est, assuntos, fecharEst, respondida),
         barraAcoes(chave, cliente, fx),
         caixaResposta(chave, cliente),
-        h('p', { class: 'muted cv-rodape' }, '🔒 Só quem o administrador liberou responde por aqui. A mensagem sai pelo WhatsApp da loja; o texto não fica em log nem auditoria.',
-          msgs.some((m) => MIDIA[m.tipo]) ? h('span', null, ' Fotos e áudios vêm do WhatsApp na hora e não ficam guardados no painel.', TS.dica('Ao tocar em "Ver foto" ou "Ouvir áudio", o painel pede ao WhatsApp da loja naquele momento e mostra só para você. Nada fica guardado no servidor (decisão do dono). Para guardar, use "Baixar": o arquivo vai para o seu computador ou celular. Foto muito antiga pode não estar mais disponível no WhatsApp.')) : null));
+        // CONV-ALTO-01: o aviso numa linha curta (o texto inteiro no ⓘ), para sobrar altura para as mensagens
+        h('p', { class: 'muted cv-rodape' }, '🔒 Sai pelo WhatsApp da loja · nada fica em log ', TS.dica('Só quem o administrador liberou responde por aqui. A mensagem sai pelo WhatsApp da loja; o texto não fica em log nem auditoria.'
+          + (msgs.some((m) => MIDIA[m.tipo]) ? ' Fotos e áudios vêm do WhatsApp na hora e não ficam guardados no painel: ao tocar em "Ver foto" ou "Ouvir áudio", o painel pede ao WhatsApp da loja naquele momento e mostra só para você. Para guardar, use "Baixar": o arquivo vai para o seu computador ou celular. Foto muito antiga pode não estar mais disponível no WhatsApp.' : ''))));
       if (largo()) {
         // computador: a lista continua ao lado; só marca a conversa aberta
         if (!split.isConnected) montar();
         marcar(chave);
+        if (topo) { encaixar(); setTimeout(() => { if (st.aberta === chave) encaixar(); }, 450); } // de novo depois que o resto da página assentar
       } else if (topo || !colConv.isConnected) {
         // celular: a conversa entra no lugar da lista, com o "‹ Voltar" abaixo da barra fixa do topo
         corpo.replaceChildren(h('div', { class: 'cp-acoes' }, h('button', { type: 'button', class: 'btn', onclick: botaoVoltar }, '‹ Voltar')), colConv);
@@ -754,10 +786,12 @@
     }
     /** PREMIO-05: uma foto por prêmio, com o nome e os pontos na legenda — só depois da confirmação; o servidor baixa a foto
      *  do site da Tea Shop e manda pelo número da loja (na apresentação nada sai). Devolve se saiu pelo menos uma. */
-    async function enviarFotos(chave, cpf, r) {
-      const lista = h('ul', { class: 'pr-fotos-conf' }, ...r.fotos.map((f) => h('li', null, '📷 ', f.legenda)));
+    async function enviarFotos(chave, cpf, r, o = { coisa: 'prêmio', tipo: 'premio' }) {
+      // EST-CONV-12: a mesma janela para os chás do estoque (com a foto ao lado da legenda, e o *negrito* como sai no WhatsApp)
+      const lista = h('ul', { class: 'pr-fotos-conf' }, ...r.fotos.map((f) => h('li', null, f.mini ? h('img', { class: 'cv-foto-mini', src: f.mini, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : '📷 ',
+        h('span', { class: 'cv-foto-leg' }, ...comNegrito(f.legenda, (t) => [t])))));
       const ok = await TS.janelaConfirmar(`📷 Mandar ${r.fotos.length === 1 ? '1 foto' : r.fotos.length + ' fotos'} para o cliente?`, [
-        h('p', null, 'Sai agora pelo WhatsApp da loja, uma foto de cada prêmio com esta legenda:'), lista,
+        h('p', null, `Sai agora pelo WhatsApp da loja, uma foto de cada ${o.coisa} com esta legenda:`), lista,
         r.sem && r.sem.length ? h('p', { class: 'muted' }, `Sem foto no site (vão na caixa de resposta): ${r.sem.join(', ')}.`) : h('p', { class: 'muted' }, 'Depois, "Quer que eu separe algum? 😊" fica na caixa de resposta para você enviar.'),
         TS.demo ? h('p', { class: 'muted' }, 'Apresentação: nada é enviado.') : null].filter(Boolean), 'Mandar as fotos', 'Cancelar');
       if (!ok || st.aberta !== chave) return false;
@@ -773,7 +807,7 @@
         aviso.replaceChildren(h('span', { class: 'spinner cv-envio-sp', 'aria-hidden': 'true' }), ' ',
           h('b', null, r.fotos.length > 1 ? `Enviando foto ${i + 1} de ${r.fotos.length}…` : 'Enviando a foto…'), ' ', f.legenda,
           h('small', { class: 'muted' }, ' · o painel pega a foto no site da Tea Shop e manda pelo WhatsApp da loja; leva alguns segundos'));
-        const corpoFoto = { loja, chave, cpf: cpf || undefined, url: f.url, legenda: f.legenda, confirmado };
+        const corpoFoto = { loja, chave, cpf: cpf || undefined, url: f.url, legenda: f.legenda, tipo: o.tipo, confirmado };
         try {
           await api('POST', 'conversas/responder-foto', corpoFoto);
         } catch (e) {
@@ -793,6 +827,111 @@
         if (!TS.demo) { setTimeout(() => { if (st.aberta === chave) abrir(chave); }, 4000); setTimeout(() => { if (st.aberta === chave) abrir(chave); }, 15000); }
       }
       return true;
+    }
+
+    /** EST-CONV-12: a foto do chá no site da Tea Shop — pelo código do estoque, depois pelos pacotes do chá a granel (código do
+     *  chá + 1 ou 2 dígitos, como na tabela de preços) e pelo nome; null sem foto */
+    function fotoDoCha(x) {
+      if (!TS.foto) return null;
+      const cods = [x.cod, ...(x.un === 'kg' ? ['2', '1', '3', '4', '5', '02', '01', '03'].map((d) => x.cod + d) : [])];
+      for (const c of cods) { const f = TS.foto.de(c, null); if (f && f.imgs && f.imgs[0]) return f.imgs[0]; }
+      const f = TS.foto.de(null, x.nome || x.desc);
+      return f && f.imgs && f.imgs[0] ? f.imgs[0] : null;
+    }
+    /** a legenda de cada chá: o nome em negrito, o preço (com "com preço") e as partes da ficha escolhidas, até 1.000 caracteres
+     *  (cortada entre linhas) */
+    function legendaCha(x, bp, bf) {
+      const p = bp && bp.comPreco() ? precoResp(x, bp.tams()) : '';
+      const linhas = [negrito(x.nome || nomeBonito(x.desc)), p, ...(bf ? bf.partes(x) : [])].filter(Boolean);
+      let t = '';
+      for (const l of linhas) { const n = t ? `${t}\n${l}` : l; if (n.length > 1000) { if (!t) t = l.slice(0, 997).trimEnd() + '…'; break; } t = n; }
+      return t;
+    }
+    /** EST-CONV-12: os chás marcados, um por foto (nada sai sem a confirmação); os sem foto vão na caixa de resposta */
+    async function enviarChasComFoto(chave, cliente, esc, bp, bf) {
+      const ta = colConv.querySelector('.cv-resp-txt');
+      if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return false; }
+      if (TS.foto) await TS.foto.carregar();
+      const fotos = [], sem = [];
+      for (const x of esc) { const url = fotoDoCha(x); if (url) fotos.push({ url, legenda: legendaCha(x, bp, bf), mini: url + (/^data:/.test(url) ? '' : (url.includes('?') ? '&' : '?') + 'width=120') }); else sem.push(x); }
+      const semTxt = sem.map((x) => legendaCha(x, bp, bf)).join('\n\n');
+      const fim = esc.length > 1 ? 'Qual prefere? Posso separar 😊' : 'Quer que eu separe? 😊';
+      if (!fotos.length) {
+        TS.avisar('Nenhum destes chás tem foto no site da Tea Shop: o texto foi para a caixa de resposta.');
+      } else if (!(await enviarFotos(chave, cliente && cliente.cpf, { fotos, sem: sem.map((x) => x.nome || nomeBonito(x.desc)) }, { coisa: 'chá', tipo: 'cha' }))) return false;
+      const txt = [semTxt, fim].filter(Boolean).join('\n\n');
+      const caixa = colConv.querySelector('.cv-resp-txt');
+      if (caixa) {
+        caixa.value = caixa.value.trim() ? `${caixa.value.trim()}\n${txt}` : txt;
+        st.rascunho[chave] = caixa.value;
+        caixa.rows = Math.min(10, caixa.value.split('\n').length + 1);
+        caixa.focus();
+      }
+      return true;
+    }
+
+    // ---------- Lista de espera do cliente da conversa (ESP-CONV-01, pedido do dono, 15/12/2026) ----------
+    // Pelo CPF do cadastro ligado à conversa ou pelo celular do pedido (a conta é do servidor, src/espera.js → daConversa).
+    const esperas = new Map(); // chave da conversa → { t, d } (30 s)
+    async function carregarEspera(chave, forcar) {
+      const v = esperas.get(chave);
+      if (!forcar && v && Date.now() - v.t < 30e3) return v.d;
+      const cliente = mapaClientes().get(chave);
+      try {
+        const d = await api('GET', `conversas/espera?loja=${encodeURIComponent(loja)}&chave=${encodeURIComponent(chave)}${cliente && cliente.cpf ? '&cpf=' + encodeURIComponent(cliente.cpf) : ''}`);
+        esperas.set(chave, { t: Date.now(), d });
+        return d;
+      } catch { return v ? v.d : null; } // sem a lista: a conversa abre igual
+    }
+    const ESP_ST = { chegou: ['ok', 'Chegou'], esperando: ['cinza', 'Esperando'], avisado: ['warn', 'Avisado'] };
+    const diaCurto = (iso) => (iso ? fmt.date(new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })).slice(0, 5) : '');
+    const itensEsp = (p) => p.itens.map((i) => (i.qtd > 1 ? `${i.qtd}× ` : '') + nomeBonito(i.desc)).join(', ');
+    /** "⏳ Esperando 3 · 1 chegou ▾" na ficha da conversa; tocar abre a lista */
+    function chipEspera(chave, d) {
+      const ps = (d && d.pedidos) || [];
+      if (!ps.length) return null;
+      const chegou = ps.filter((p) => p.st === 'chegou').length;
+      const n = ps.reduce((s, p) => s + p.itens.length, 0);
+      const resumo = `⏳ Esperando ${n} ${n === 1 ? 'produto' : 'produtos'}${chegou ? ` · ${chegou} ${chegou === 1 ? 'chegou' : 'chegaram'}` : ''} ▾`;
+      return h('button', { type: 'button', class: 'chip cv-esp-chip' + (chegou ? ' chegou' : ''), 'aria-haspopup': 'dialog',
+        title: `Este cliente está na Lista de espera: ${ps.map(itensEsp).join('; ')}. Toque para ver a situação de cada um.`, onclick: () => janelaEspera(chave, d) }, resumo);
+    }
+    function janelaEspera(chave, d) {
+      const fundo = h('div', { class: 'cp-modal-bg' });
+      const fechar = () => fundo.remove();
+      fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+      fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
+      const temTela = TS.paginas && TS.paginas().includes('espera');
+      const linhaP = (p) => {
+        const [cor, rot] = ESP_ST[p.st];
+        const quando = [`pediu em ${diaCurto(p.criadoEm)}`, p.st === 'esperando' ? `há ${Math.max(0, Math.round((Date.now() - Date.parse(p.criadoEm)) / 864e5))} dias` : null,
+          p.chegouEm ? `chegou em ${diaCurto(p.chegouEm)}` : null, p.avisadoEm ? `avisado em ${diaCurto(p.avisadoEm)}` : null].filter(Boolean).join(' · ');
+        return h('li', { class: 'cv-esp-it', 'data-st': p.st },
+          h('span', { class: 'cv-esp-n' }, h('b', null, itensEsp(p)), h('small', { class: 'muted' }, quando)),
+          h('span', { class: 'badge ' + cor }, rot),
+          p.st === 'chegou' && p.aviso && d.podeAvisar ? h('button', { type: 'button', class: 'btn primary sm', title: 'Manda o aviso da Lista de espera pelo WhatsApp da loja (você confere o texto antes)', onclick: () => avisarEspera(chave, p, fechar) }, 'Avisar que chegou') : null);
+      };
+      fundo.append(h('div', { class: 'card cp-copiar ts-perg cv-esp-jan', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Lista de espera do cliente' },
+        h('h3', null, '⏳ Lista de espera'),
+        h('p', { class: 'muted' }, 'O que este cliente pediu e ainda não levou.'),
+        h('ul', { class: 'cv-esp-lista' }, ...d.pedidos.map(linhaP)),
+        h('div', { class: 'ts-perg-acoes' }, ...[temTela ? h('button', { type: 'button', class: 'btn', onclick: () => { fechar(); location.hash = '#espera'; } }, 'Abrir a Lista de espera ›') : null,
+          h('button', { type: 'button', class: 'btn', onclick: fechar }, 'Fechar')].filter(Boolean))));
+      document.body.append(fundo);
+      const f = fundo.querySelector('button'); if (f) f.focus({ preventScroll: true });
+    }
+    /** ESP-ZAP-01 pela conversa: o mesmo aviso da Lista de espera (confere o texto, sai pelo WhatsApp da loja, marca "avisado") */
+    async function avisarEspera(chave, p, fecharJanela) {
+      if (!(await TS.janelaConfirmar('Enviar o aviso de que chegou?', [h('p', { class: 'muted' }, 'Sai agora pelo WhatsApp da loja, nesta conversa, e o pedido fica "avisado" na Lista de espera.'), h('blockquote', { class: 'esp-prev' }, p.aviso),
+        TS.demo ? h('p', { class: 'muted' }, 'Apresentação: nada é enviado.') : null].filter(Boolean), 'Enviar', 'Cancelar'))) return;
+      fecharJanela();
+      if (TS.demo) { TS.avisar('Na apresentação nada é enviado.'); return; }
+      try {
+        await api('POST', `espera/${encodeURIComponent(p.id)}/enviar-zap`, { loja, texto: p.aviso });
+        TS.avisar('Aviso enviado pelo WhatsApp da loja.', { titulo: 'Enviado' });
+      } catch (e) { TS.avisarErro(e); return; }
+      await carregarEspera(chave, true);
+      if (st.aberta === chave) abrir(chave, true);
     }
 
     // ---------- estoque dos produtos citados na conversa (EST-CONV-01, pedido do dono, 14/12/2026) ----------
@@ -840,7 +979,9 @@
       const quadro = h('div', { class: 'cv-est', 'data-cv-est': '' });
       const abrirSug = () => { recolhida = false; novo = false; EST_VISTO.set(chave, { sig, aberta: true }); pintar(); };
       const minimizar = () => { recolhida = true; novo = false; EST_VISTO.set(chave, { sig, aberta: false }); pintar(); };
-      const marcados = new Map(); // EST-CONV-02: assunto → Set dos chás marcados para oferecer
+      // EST-CONV-02/13: os chás marcados para oferecer — um conjunto só para o quadro (código → item), que continua marcado ao
+      // trocar de assunto ou buscar outra coisa; cada assunto marca sozinho os 2 primeiros com estoque uma vez
+      const escolhidos = new Map(), jaMarcou = new Set();
       const linha = h('div', { class: 'cv-est-l' }), det = h('div', { class: 'cv-est-det' });
       const inBusca = h('input', { class: 'f-input cv-est-busca', type: 'search', placeholder: 'Produto, ingrediente ou efeito (ex.: paradise, hibisco, dormir)…', autocomplete: 'off', 'aria-label': 'Consultar outro produto, ingrediente ou efeito no estoque', hidden: true });
       let tB;
@@ -858,7 +999,10 @@
           const porNome = r.length && q.split(/\s+/).filter((w) => w.length >= 3).length > 1;
           const doNomeQ = porNome ? new Set(TS.achaProd.palavras(r[0].desc)) : new Set();
           const assQ = ass.filter((a) => !(a.partes || [a]).some((p) => p.tipo === 'ing' && doNomeQ.has(p.palavra)));
-          lista = assQ.length ? r.slice(0, 4) : r; assuntos = assQ; sel = porNome ? r[0] : assQ[0] || r[0] || null;
+          // EST-CONV-13 (pedido do dono, 15/12/2026): vários produtos achados viram uma lista com caixinhas (como "chás com
+          // canela"), para marcar mais de um; o que já foi marcado continua marcado na busca seguinte
+          const busca = !porNome && r.length > 1 ? { tipo: 'busca', rot: q, palavra: 'busca:' + TS.achaProd.norm(q), itens: r, achadas: [] } : null;
+          lista = busca ? [] : assQ.length ? r.slice(0, 4) : r; assuntos = busca ? [busca, ...assQ] : assQ; sel = porNome ? r[0] : busca || assQ[0] || r[0] || null;
           pintar(!r.length && !ass.length ? `Nenhum produto, ingrediente ou efeito da loja com "${q}".` : '');
         }, 250);
       });
@@ -878,11 +1022,11 @@
         TS.esperaPre = { loja, cliente: cliente ? { cpf: cliente.cpf, nome: cliente.nome, celular: cliente.celular || chave } : { nome: conv.nome || '', celular: chave }, itens: [{ desc: it.desc, cod: it.cod }] };
         location.hash = '#espera';
       };
-      const rotAss = (a) => (a.tipo === 'mix' ? `🎯 ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : p.rot)).join(' + ')}` : a.tipo === 'ing' ? `🌿 com ${a.rot}` : `✨ ${a.rot}`);
+      const rotAss = (a) => (a.tipo === 'busca' ? `🔎 "${a.rot}"` : a.tipo === 'mix' ? `🎯 ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : p.rot)).join(' + ')}` : a.tipo === 'ing' ? `🌿 com ${a.rot}` : `✨ ${a.rot}`);
       const chipsAss = () => [
             ...assuntos.map((a) => h('button', { type: 'button', class: `cv-est-chip assunto${a === sel ? ' on' : ''}`, 'aria-pressed': a === sel ? 'true' : 'false', 'data-assunto': a.palavra,
-            title: a.tipo === 'mix' ? 'Chás que atendem as duas coisas que o cliente pediu' : a.tipo === 'ing' ? `Chás com ${a.rot} nos ingredientes (ficha do site da Tea Shop)` : `Chás marcados com "${a.rot}" no catálogo`, onclick: () => { sel = a; pintar(); } },
-            rotAss(a), h('span', null, `${a.itens.length} ${a.itens.length === 1 ? 'chá' : 'chás'}`))),
+            title: a.tipo === 'busca' ? `Produtos da loja com "${a.rot}" no nome` : a.tipo === 'mix' ? 'Chás que atendem as duas coisas que o cliente pediu' : a.tipo === 'ing' ? `Chás com ${a.rot} nos ingredientes (ficha do site da Tea Shop)` : `Chás marcados com "${a.rot}" no catálogo`, onclick: () => { sel = a; pintar(); } },
+            rotAss(a), h('span', null, `${a.itens.length} ${a.tipo === 'busca' ? (a.itens.length === 1 ? 'produto' : 'produtos') : a.itens.length === 1 ? 'chá' : 'chás'}`))),
       ];
       function pintar(vazio) {
         quadro.classList.toggle('cv-est-novo', !!(recolhida && novo));
@@ -931,37 +1075,49 @@
           bp ? bp.el : null,
           h('span', { class: 'cv-est-acoes' }, it.situacao === 'acabou'
             ? h('button', { type: 'button', class: 'btn sm', title: 'Abre a Lista de espera com este cliente e este produto já escolhidos.', onclick: () => anotar(it) }, 'Anotar na lista de espera')
-            : h('button', { type: 'button', class: 'btn sm', title: 'Escreve a resposta na caixa abaixo (com o preço se "com preço" estiver marcado e o painel souber). Confira e toque em Enviar: nada sai sozinho.', onclick: () => responder(it, bp, bf) }, 'Responder "temos"')),
+            : [h('button', { type: 'button', class: 'btn sm', title: 'Escreve a resposta na caixa abaixo (com o preço se "com preço" estiver marcado e o painel souber). Confira e toque em Enviar: nada sai sozinho.', onclick: () => responder(it, bp, bf) }, 'Responder "temos"'),
+              btFoto(() => [it], bp, bf)]),
         ].filter(Boolean));
       }
       /** EST-CONV-02: os chás do ingrediente ou da funcionalidade, com o estoque; a pessoa marca quais oferecer */
       const ORDEM = { tem: 0, pouco: 1, acabou: 2 };
       const PARA = { sono: 'o sono', relaxar: 'relaxar', digestao: 'a digestão', energia: 'dar energia', foco: 'o foco', imunidade: 'a imunidade', 'sem cafeina': 'quem não quer cafeína' };
       function pintarAssunto(a) {
-        const itens = [...a.itens].sort((x, y) => ORDEM[x.situacao] - ORDEM[y.situacao] || (y.un === x.un ? y.qtd - x.qtd : 0) || x.desc.localeCompare(y.desc));
-        if (!marcados.has(a)) marcados.set(a, new Set(itens.filter((x) => x.situacao !== 'acabou').slice(0, 2)));
-        const marc = marcados.get(a);
+        const ord = (x, y) => ORDEM[x.situacao] - ORDEM[y.situacao] || (y.un === x.un ? y.qtd - x.qtd : 0) || x.desc.localeCompare(y.desc);
+        const itens = [...a.itens].sort(ord);
+        if (!jaMarcou.has(a.palavra)) {
+          jaMarcou.add(a.palavra);
+          if (a.tipo !== 'busca') for (const x of itens.filter((y) => y.situacao !== 'acabou').slice(0, 2)) escolhidos.set(x.cod, x); // a busca: a pessoa escolhe
+        }
         const nomeIt = (x) => x.nome || nomeBonito(x.desc);
         const total = h('small', { class: 'muted' });
-        const conta = () => { total.textContent = `${marc.size} ${marc.size === 1 ? 'escolhido' : 'escolhidos'} · o que acabou não dá para marcar`; };
+        const conta = () => { total.textContent = `${escolhidos.size} ${escolhidos.size === 1 ? 'escolhido' : 'escolhidos'} · o que acabou não dá para marcar`; };
         const linhaIt = (x) => {
-          const cx = h('input', { type: 'checkbox', checked: marc.has(x) || null, disabled: x.situacao === 'acabou' || null, 'aria-label': `Oferecer ${nomeIt(x)}` });
-          cx.addEventListener('change', () => { if (cx.checked) marc.add(x); else marc.delete(x); conta(); });
-          return h('label', { class: 'cv-est-it' }, cx,
+          const cx = h('input', { type: 'checkbox', checked: escolhidos.has(x.cod) || null, disabled: x.situacao === 'acabou' || null, 'aria-label': `Oferecer ${nomeIt(x)}` });
+          cx.addEventListener('change', () => { if (cx.checked) escolhidos.set(x.cod, x); else escolhidos.delete(x.cod); conta(); });
+          return h('label', { class: 'cv-est-it', 'data-cod': x.cod }, cx,
             h('span', { class: 'cv-est-it-n' }, h('b', null, nomeIt(x)), h('small', { class: 'muted' }, [TS.grupoProd ? TS.grupoProd.texto(x.cod, x.desc, x.un === 'kg', x.grupo) : x.grupo, EST_TIPO[x.tipo]].filter(Boolean).join(' · '))),
             h('span', { class: 'badge ' + EST_COR[x.situacao] }, x.situacao === 'acabou' ? 'acabou' : `${x.situacao === 'pouco' ? 'pouco: ' : 'tem '}${qtdEst(x)}`),
             h('span', { class: 'cv-est-it-p' }, precoEst(x.preco)));
         };
+        // EST-CONV-13: os marcados em outra busca ou assunto ficam em cima, ainda marcados
+        const deFora = [...escolhidos.values()].filter((x) => !itens.some((y) => y.cod === x.cod));
         const MAX = 12;
-        const caixa = h('div', { class: 'cv-est-its' }, ...itens.slice(0, MAX).map(linhaIt));
+        const caixa = h('div', { class: 'cv-est-its' }, ...[
+          deFora.length ? h('small', { class: 'cv-est-sec' }, `Marcados antes (${deFora.length})`) : null, ...deFora.map(linhaIt),
+          deFora.length ? h('small', { class: 'cv-est-sec' }, a.tipo === 'busca' ? `Achados para "${a.rot}" (${itens.length})` : `Desta lista (${itens.length})`) : null,
+          ...itens.slice(0, MAX).map(linhaIt)].filter(Boolean));
         const mais = itens.length > MAX ? h('button', { type: 'button', class: 'link-btn', onclick: () => { caixa.append(...itens.slice(MAX).map(linhaIt)); mais.remove(); } }, `Mostrar todos (${itens.length})`) : null;
+        const marcadosAgora = () => [...escolhidos.values()].sort(ord);
         const responderVarios = () => {
-          const esc = itens.filter((x) => marc.has(x));
+          const esc = marcadosAgora();
           if (!esc.length) { TS.avisar('Marque pelo menos um chá para oferecer.'); return; }
           const ta = colConv.querySelector('.cv-resp-txt');
           if (!ta) { TS.avisar('Responda pelo WhatsApp da loja: a resposta por aqui não está disponível nesta conversa.'); return; }
           const fala = (p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para ${PARA[p.palavra] || p.rot.toLowerCase()}`);
-          const cab = `Temos sim! ${(a.partes || [a]).map(fala).join(', ').replace(/^./, (c) => c.toUpperCase())}:`;
+          // marcou de outra busca ou é a busca: o cabeçalho não fala de um ingrediente só
+          const soDaqui = a.tipo !== 'busca' && esc.every((x) => itens.some((y) => y.cod === x.cod));
+          const cab = soDaqui ? `Temos sim! ${(a.partes || [a]).map(fala).join(', ').replace(/^./, (c) => c.toUpperCase())}:` : 'Temos sim! Separei estas opções:';
           const preco = bp.comPreco(), tams = bp.tams();
           const txt = [cab, ...esc.flatMap((x) => { const p = preco ? precoResp(x, tams) : ''; return [`• ${negrito(nomeIt(x))}${p ? ` — ${p}` : ''}`, ...(bf ? bf.partes(x).map((l) => `   ${l}`) : [])]; }), 'Qual prefere? Posso separar 😊'].join('\n');
           ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt}` : txt;
@@ -971,15 +1127,28 @@
           ta.focus();
         };
         conta();
+        const todosIts = [...itens, ...deFora];
         // os tamanhos que algum chá da lista tem na tabela de preços
-        const gs = [...new Set(itens.flatMap((x) => (x.tamanhos || []).map((p) => p.g)))].sort((x, y) => x - y);
-        const bp = blocoPreco(gs.map((g) => ({ g })), false, Math.max(0, ...itens.filter((x) => x.situacao !== 'acabou').map(gLivre)));
-        const bf = blocoFicha(itens.filter((x) => x.situacao !== 'acabou')); // EST-CONV-08: a ficha também na lista (vale para cada marcado)
+        const gs = [...new Set(todosIts.flatMap((x) => (x.tamanhos || []).map((p) => p.g)))].sort((x, y) => x - y);
+        const bp = blocoPreco(gs.map((g) => ({ g })), false, Math.max(0, ...todosIts.filter((x) => x.situacao !== 'acabou').map(gLivre)));
+        const bf = blocoFicha(todosIts.filter((x) => x.situacao !== 'acabou')); // EST-CONV-08: a ficha também na lista (vale para cada marcado)
+        const titulo = a.tipo === 'busca' ? `Produtos com "${a.rot}"` : a.tipo === 'mix' ? `Chás ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para "${p.rot}"`)).join(' e ')}` : a.tipo === 'ing' ? `Chás com ${a.rot}` : `Chás para "${a.rot}"`;
         det.replaceChildren(h('div', { class: 'cv-est-ass' },
-          h('div', null, h('b', null, a.tipo === 'mix' ? `Chás ${a.partes.map((p) => (p.tipo === 'ing' ? `com ${p.rot}` : `para "${p.rot}"`)).join(' e ')}` : a.tipo === 'ing' ? `Chás com ${a.rot}` : `Chás para "${a.rot}"`), ' ',
-            h('small', { class: 'muted' }, `${a.tipo === 'mix' ? 'atendem as duas coisas' : a.tipo === 'ing' ? 'pelos ingredientes do site' : 'pelas funcionalidades do catálogo'} · marque os que quer oferecer`)),
+          h('div', null, h('b', null, titulo), ' ',
+            h('small', { class: 'muted' }, `${a.tipo === 'busca' ? 'pela busca' : a.tipo === 'mix' ? 'atendem as duas coisas' : a.tipo === 'ing' ? 'pelos ingredientes do site' : 'pelas funcionalidades do catálogo'} · marque os que quer oferecer`)),
           caixa, mais, bf ? bf.el : null, bp.el,
-          h('div', { class: 'cv-est-pe' }, total, h('button', { type: 'button', class: 'btn sm', title: 'Escreve a lista dos marcados na caixa abaixo (com o preço se "com preço" estiver marcado). Confira e toque em Enviar: nada sai sozinho.', onclick: responderVarios }, 'Responder com os escolhidos'))));
+          h('div', { class: 'cv-est-pe' }, total,
+            h('button', { type: 'button', class: 'btn sm', title: 'Escreve a lista dos marcados na caixa abaixo (com o preço se "com preço" estiver marcado). Confira e toque em Enviar: nada sai sozinho.', onclick: responderVarios }, 'Responder com os escolhidos'),
+            btFoto(marcadosAgora, bp, bf))));
+      }
+      /** EST-CONV-12 (pedido do dono, 15/12/2026): "📷 Enviar com foto" — uma foto por chá, com a descrição na legenda */
+      function btFoto(quais, bp, bf) {
+        return h('button', { type: 'button', class: 'btn primary sm cv-est-foto', title: 'Manda pelo WhatsApp da loja uma foto de cada chá marcado (a do site da Tea Shop), com o nome, o preço (se "com preço" estiver marcado) e as partes da ficha escolhidas na legenda. Você confere antes; sem foto no site, o chá vai para a caixa de resposta.',
+          onclick: async () => {
+            const esc = quais().filter((x) => x.situacao !== 'acabou');
+            if (!esc.length) { TS.avisar('Marque pelo menos um chá para mandar.'); return; }
+            if (await enviarChasComFoto(chave, cliente, esc, bp, bf)) { sel = null; pintar(); }
+          } }, '📷 Enviar com foto');
       }
       pintar();
       quadro.append(linha, inBusca, det);

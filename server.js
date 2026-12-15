@@ -984,7 +984,10 @@ app.get('/api/demo/site/fotos', (req, res) => {
     const svg = ([f, a, b], k) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#FAF8F3"/><path d="M70 40h8a12 12 0 010 24h-8" fill="none" stroke="#b9b2a2" stroke-width="5"/><rect x="24" y="26" width="48" height="52" rx="8" fill="${f}"/>${[0, 1, 2, 3].map((n) => `<circle cx="${36 + (n % 2) * 24}" cy="${42 + Math.floor(n / 2) * 22}" r="${k ? 4 : 6}" fill="${n % 2 ? a : b}"/>`).join('')}</svg>`);
     const itens = ((DEMO.estoqueDemo(req.query.loja).estoque.itens) || []).filter((i) => i.un !== 'Kg').slice(0, 1500)
       .map((i, k) => ({ s: String(i.cod), n: i.desc, v: '', u: '#', i: [svg(CORES[k % CORES.length], 0), svg(CORES[(k + 2) % CORES.length], 1)] }));
-    res.json({ demo: true, em: new Date().toISOString(), itens });
+    // EST-CONV-12: o pacote de 100 g (código do chá + 2) dos chás a granel, para a conversa mandar o chá com foto
+    const granel = ((DEMO.estoqueDemo(req.query.loja).estoque.itens) || []).filter((i) => i.un === 'Kg').slice(0, 400)
+      .map((i, k) => ({ s: String(i.cod) + '2', n: i.desc + ' 100G', v: '', u: '#', i: [svg(CORES[(k + 1) % CORES.length], 0)] }));
+    res.json({ demo: true, em: new Date().toISOString(), itens: [...itens, ...granel] });
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 app.get('/api/demo/site', (req, res) => res.json({ demo: true, em: new Date().toISOString(), origem: 'agendada', itens: [] }));
@@ -1113,6 +1116,21 @@ app.get('/api/demo/conversas/mensagens', (req, res) => {
 app.post('/api/demo/conversas/lida', (req, res) => res.json({ ok: true }));
 // EST-CONV-01 na apresentação: o estoque fictício da loja, com a mesma conta
 app.get('/api/demo/conversas/fichas', (req, res) => res.json({ fichas: {} })); // CONV-PERF-02: na apresentação a tela já tem os clientes fictícios
+// ESP-CONV-01 na apresentação: a primeira conversa de exemplo espera três produtos (um chegou), montados com o estoque fictício
+app.get('/api/demo/conversas/espera', (req, res) => {
+  if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  const chave = String(req.query.chave || '').replace(/\D/g, '');
+  if (!chave || chave === DEMO_SEMCAD || demoIndice(chave) !== 0) return res.json({ pedidos: [], podeAvisar: true });
+  const todos = (DEMO.estoqueDemo(req.query.loja).estoque.itens || []).filter((i) => i.custo > 0);
+  const its = [...todos.filter((i) => i.un === 'Kg'), ...todos.filter((i) => i.un !== 'Kg')]; // chás primeiro
+  const ag = DEMO.agora().getTime(), dia = (n) => new Date(ag - n * 864e5).toISOString();
+  const desc = (k) => (its[k] ? its[k].desc : 'Chá de exemplo');
+  res.json({ podeAvisar: true, pedidos: [
+    { id: 'dconv1', st: 'chegou', criadoEm: dia(13), itens: [{ desc: desc(0), qtd: 1 }], chegouEm: dia(1), avisadoEm: null, aviso: `Oi! Tudo bem? Aqui é da Tea Shop Centro 😊 O ${desc(0)} que você pediu chegou! Quando quiser, é só passar aqui que separamos para você.` },
+    { id: 'dconv2', st: 'esperando', criadoEm: dia(5), itens: [{ desc: desc(3), qtd: 1 }], chegouEm: null, avisadoEm: null },
+    { id: 'dconv3', st: 'avisado', criadoEm: dia(17), itens: [{ desc: desc(6), qtd: 2 }], chegouEm: dia(4), avisadoEm: dia(3) },
+  ] });
+});
 app.get('/api/demo/conversas/estoque', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
   const e = DEMO.estoqueDemo(req.query.loja);
@@ -1511,7 +1529,8 @@ app.post('/api/conversas/responder', express.json({ limit: '8kb' }), async (req,
   C.auditar(req.user, 'respondeu uma conversa do WhatsApp', id, { loja: id, fim: ZF.fim4(para), naoQuer: naoQuer || undefined });
   res.json({ ok: true, em: new Date().toISOString() });
 });
-// PREMIO-05 (pedido do dono, 14/12/2026): prêmio da fidelidade com a foto do site da Tea Shop e a legenda "nome — pontos".
+// PREMIO-05 (pedido do dono, 14/12/2026): prêmio da fidelidade com a foto do site da Tea Shop e a legenda "nome — pontos";
+// EST-CONV-12 (15/12/2026): também o chá do estoque, com a descrição na legenda.
 // Mesmas travas da resposta (quem vê as Conversas, número da conversa, "não quer mensagens" pede confirmação); a foto é
 // baixada só dos servidores de HOSTS_FOTO e fica só na memória. Um pedido por foto (a tela manda uma de cada vez).
 app.post('/api/conversas/responder-foto', express.json({ limit: '4kb' }), async (req, res) => {
@@ -1538,7 +1557,8 @@ app.post('/api/conversas/responder-foto', express.json({ limit: '4kb' }), async 
     return res.status(502).json({ erro: r && r.motivo === 'desconectado' ? 'O WhatsApp da loja não está conectado agora: a foto não saiu.' : r && r.motivo === 'sem_whatsapp' ? 'Este número não tem WhatsApp.' : 'A foto não saiu. Tente de novo em instantes.' });
   }
   CONV.marcarResposta(id, r.idMsg, req.user);
-  C.auditar(req.user, 'mandou foto de prêmio numa conversa do WhatsApp', id, { loja: id, fim: ZF.fim4(para), naoQuer: naoQuer || undefined });
+  // EST-CONV-12: a mesma rota manda a foto do chá do estoque (tipo 'cha'); a auditoria diz qual, sem a legenda
+  C.auditar(req.user, b.tipo === 'cha' ? 'mandou foto de chá numa conversa do WhatsApp' : 'mandou foto de prêmio numa conversa do WhatsApp', id, { loja: id, fim: ZF.fim4(para), naoQuer: naoQuer || undefined });
   res.json({ ok: true, em: new Date().toISOString() });
 });
 app.post('/api/conversas/lida', express.json({ limit: '2kb' }), (req, res) => {
@@ -1558,6 +1578,29 @@ app.post('/api/conversas/historico', express.json({ limit: '2kb' }), async (req,
 });
 // EST-CONV-01: o estoque para achar os produtos citados na conversa (só o livre, a situação e o preço de venda; nunca custo).
 // A procura do nome é na tela: o texto da conversa não vem para cá.
+// ESP-CONV-01 (pedido do dono, 15/12/2026, opção B do mockup): ao abrir a conversa, o que o cliente espera na Lista de espera,
+// mesmo que ele não fale do produto. Quem vê a conversa vê (lojaConv); só produto, situação e datas. "Avisar que chegou" fica
+// com quem tem a Lista de espera (a mesma rota de lá, ESP-ZAP-01): o texto do aviso vem pronto pelo modelo da loja.
+function esperaDaConversa(req, lojaNome, pedidos, modelo) {
+  const ZF = require('./src/zapfila'), MW = require('./public/js/msgwpp');
+  const cpf = CPF_OK.test(String(req.query.cpf || '')) ? String(req.query.cpf) : null;
+  const chave = String(req.query.chave || '').replace(/\D/g, '');
+  const lista = ESP.daConversa(pedidos, { cpf, chave }, (n) => ZF.foneChave(MW.linkDoCelular(n) || n));
+  const podeAvisar = req.perfil === 'vendedor' || podeTela(req, 'espera');
+  const nomes = (p) => { const n = p.itens.map((i) => (i.qtd > 1 ? `${i.qtd}× ` : '') + i.desc); return n.length <= 1 ? n[0] || '' : n.slice(0, -1).join(', ') + ' e ' + n[n.length - 1]; };
+  return { pedidos: lista.map((x) => {
+    const p = pedidos.find((y) => y.id === x.id) || {};
+    const aviso = podeAvisar && x.st === 'chegou' ? String(modelo || ESP.MODELO_PADRAO).replace(/\{(nome|produto|loja|vendedora)\}/g, (_, k) => ({ nome: MW.primeiroNome((p.cliente && p.cliente.nome) || ''), produto: nomes(x), loja: lojaNome || 'loja', vendedora: p.vendedora || 'equipe' })[k]) : undefined;
+    return { ...x, aviso };
+  }), podeAvisar };
+}
+app.get('/api/conversas/espera', (req, res) => {
+  const id = lojaConv(req, res); if (!id) return;
+  try {
+    const d = ESP.ler(id), loja = C.get().lojas.find((l) => l.id === id) || {};
+    res.json(esperaDaConversa(req, loja.nome, d.pedidos, d.modelo));
+  } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+});
 app.get('/api/conversas/estoque', (req, res) => {
   const id = lojaConv(req, res); if (!id) return;
   try {

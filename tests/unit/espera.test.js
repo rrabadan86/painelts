@@ -98,3 +98,17 @@ test('ESP-EST-01: "estoque voltou" no chá a granel só com o granel e pelo meno
   const p = E.ler('l1').pedidos.find((x) => x.id === a.ok.id);
   assert.deepStrictEqual([p.st, p.chegou], ['esperando', undefined]);
 });
+
+test('ESP-CONV-01: daConversa — pelo CPF ou pelo celular (com e sem o 9), só o que ainda vale, chegou primeiro, sem dado de quem anotou', () => {
+  const chaveDe = (n) => { let d = String(n).replace(/\D/g, ''); if (d.length <= 11) d = '55' + d; if (d.length === 12 && /[6-9]/.test(d[4])) d = d.slice(0, 4) + '9' + d.slice(4); return d; };
+  const p = (id, st, cli, em) => ({ id, st, criadoEm: em, por: 'gabi', vendedora: 'ANA', cliente: cli, itens: [{ desc: 'Formosa 100G', qtd: 2 }], chegou: st !== 'esperando' ? { em: '2026-12-10T12:00:00Z' } : null });
+  const ana = { cpf: '111', nome: 'Ana', celular: '6281112222' };
+  const ped = [p('a', 'esperando', ana, '2026-12-05'), p('b', 'chegou', ana, '2026-12-09'), p('c', 'cancelado', ana, '2026-12-01'), p('d', 'comprou', ana, '2026-12-01'),
+    p('e', 'avisado', { cpf: '111', nome: 'Ana', celular: '' }, '2026-12-01'), p('f', 'esperando', { cpf: '222', nome: 'Bia', celular: '62999990000' }, '2026-12-01')];
+  const r = E.daConversa(ped, { cpf: null, chave: '5562981112222' }, chaveDe);
+  assert.deepStrictEqual(r.map((x) => x.id), ['b', 'a']);
+  assert.deepStrictEqual(E.daConversa(ped, { cpf: '111', chave: '5500000000000' }, chaveDe).map((x) => x.id), ['b', 'a', 'e']);
+  assert.deepStrictEqual(Object.keys(r[0]).sort(), ['avisadoEm', 'chegouEm', 'criadoEm', 'id', 'itens', 'st']);
+  assert.deepStrictEqual(r[0].itens, [{ desc: 'Formosa 100G', qtd: 2 }]);
+  assert.deepStrictEqual(E.daConversa(ped, { cpf: null, chave: '' }, chaveDe), []);
+});
