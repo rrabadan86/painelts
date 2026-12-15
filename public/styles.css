@@ -5240,3 +5240,16 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 .cv-foto-mini { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); flex: none; }
 .cv-foto-leg { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
 .cv-est-sec { display: block; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 6px 0 2px; }
+
+/* LOTE-PEND-01: janela "Tem lote sem preencher" ao entrar */
+.lp-caixa { background: var(--card, #fff); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; box-shadow: 0 12px 40px rgba(0,0,0,.18); }
+.lp-caixa h2 { margin: 0 0 6px; font-size: 19px; }
+.lp-caixa > p { margin: 0 0 12px; }
+.lp-lista { list-style: none; margin: 0 0 12px; padding: 0; max-height: 300px; overflow-y: auto; }
+.lp-it { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.lp-it:first-child { border-top: 0; }
+.lp-nf { display: flex; flex-direction: column; min-width: 0; }
+.lp-n { font-weight: 700; color: var(--gold-t); white-space: nowrap; }
+.lp-avise { margin: 0 0 12px; font-weight: 600; }
+.lp-acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 860px) { .lp-caixa { padding: 18px; } .lp-acoes .btn { flex: 1 1 auto; } }

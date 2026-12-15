@@ -1,6 +1,8 @@
 (function () {
   // tela de entrar: nenhum dado do painel fica guardado neste aparelho (vale também para sessão expirada)
   try { if (window.indexedDB) indexedDB.deleteDatabase('teashop-painel'); } catch (x) { /* ok */ }
+  // a janela "Tem lote sem preencher" abre de novo no próximo login (LOTE-PEND-01)
+  try { sessionStorage.removeItem('ts-lotes-jan'); } catch (x) { /* ok */ }
   var q = new URLSearchParams(location.search);
   var e = q.get('e');
   if (e) {
