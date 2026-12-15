@@ -78,3 +78,23 @@ test('trocar vendedora do pedido e registrar vendedora ao avisar', () => {
   assert.strictEqual(r2.ok.vendedora, 'Lyandra');
 });
 
+
+test('ESP-EST-01: "estoque voltou" no chá a granel só com o granel e pelo menos 100 g; marcado sem isso volta a esperar', () => {
+  const est = (kg, un) => ({ em: new Date(Date.now() + 60000).toISOString(), itens: [{ cod: '44010', desc: 'Formosa Tarry Lapsang Souchong', un: 'Kg', qtd: kg }, { cod: '440102', desc: 'Formosa Tarry Lapsang Souchong 100G', un: 'Un', qtd: un }] });
+  assert.strictEqual(E.temNoEstoque(['440102', '44010'], est(0, 3)), false, 'pacote com saldo não é o granel que chegou');
+  assert.strictEqual(E.temNoEstoque(['44010'], est(0.05, 0)), false, 'menos de 100 g');
+  assert.strictEqual(E.temNoEstoque(['44010'], est(0.1, 0)), true);
+  assert.strictEqual(E.temNoEstoque(['5001'], { itens: [{ cod: '5001', un: 'Un', qtd: 1 }] }), true, 'item que não é granel: qualquer saldo');
+  const a = E.criar('l1', { cliente: { nome: 'Clay', celular: '62981112222' }, itens: [{ desc: 'Formosa Tarry Lapsang Souchong 100G', cod: '440102' }] }, 'gabi', est(0, 0));
+  assert.deepStrictEqual(a.ok.estoqueCods.sort(), ['44010', '440102']);
+  assert.strictEqual(a.ok.zerado, true);
+  const ctx = (e) => ({ notas: { notas: [] }, estoque: e, xml: [], fixe: [], vendas: [] });
+  E.avaliar('l1', ctx(est(0, 3)));
+  assert.strictEqual(E.ler('l1').pedidos.find((p) => p.id === a.ok.id).st, 'esperando');
+  E.avaliar('l1', ctx(est(0.3, 0)));
+  assert.strictEqual(E.ler('l1').pedidos.find((p) => p.id === a.ok.id).chegou.origem, 'estoque');
+  // marcado "chegou" pelo estoque (como na regra antiga) e o granel está zerado: volta a esperar
+  E.avaliar('l1', ctx(est(0, 3)));
+  const p = E.ler('l1').pedidos.find((x) => x.id === a.ok.id);
+  assert.deepStrictEqual([p.st, p.chegou], ['esperando', undefined]);
+});

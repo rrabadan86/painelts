@@ -63,6 +63,15 @@ function codsEstoque(item, estoque) {
   return [...out];
 }
 const qtdEstoque = (cods, estoque) => { const { porCod } = idxEstoque(estoque); return cods.reduce((s, c) => { const i = porCod.get(c); return s + (i ? Math.max(0, i.qtd || 0) : 0); }, 0); };
+// ESP-EST-01: "o estoque voltou" — com chá a granel entre os códigos, só o granel conta e precisa de pelo menos 100 g
+// (a mesma trava das mensagens, MINIMO_GRANEL_KG); pacote, sachê ou outro item parecido com saldo não é o chá que chegou
+function temNoEstoque(cods, estoque) {
+  const { porCod } = idxEstoque(estoque);
+  const kg = (cods || []).filter((c) => porCod.has(c) && porCod.get(c).un === 'Kg');
+  if (!kg.length) return qtdEstoque(cods || [], estoque) > 0;
+  const min = require('./lotes').MINIMO_GRANEL_KG; // dentro da função: lotes.js também usa este arquivo
+  return qtdEstoque(kg, estoque) >= min - 0.0005;
+}
 
 // ---------- validação ----------
 function validarNovo(b, estoque) {
@@ -77,7 +86,7 @@ function validarNovo(b, estoque) {
   const cods = [...new Set(itens.flatMap((i) => codsEstoque(i, estoque)))];
   const nomes = cods.map((c) => { const i = ((estoque && estoque.itens) || []).find((x) => String(x.cod) === c); return i ? `${i.desc}${i.un === 'Kg' ? ' (kg)' : ''}` : c; });
   // ESP-SUG-01: "Pedir no próximo pedido" (o cliente quer comprar) vem marcado; desmarcado = só avisar quando chegar
-  return { ok: { cliente: { cpf: cpf || null, nome, celular: cel }, itens, obs: txt(b.obs, 300), vendedora: txt(b.vendedora, 60) || null, pedir: b.pedir !== false, estoqueCods: cods, estoqueNomes: nomes, zerado: cods.length ? qtdEstoque(cods, estoque) <= 0 : null } };
+  return { ok: { cliente: { cpf: cpf || null, nome, celular: cel }, itens, obs: txt(b.obs, 300), vendedora: txt(b.vendedora, 60) || null, pedir: b.pedir !== false, estoqueCods: cods, estoqueNomes: nomes, zerado: cods.length ? !temNoEstoque(cods, estoque) : null } };
 }
 
 function criar(id, b, por, estoque) {
@@ -152,7 +161,12 @@ function avaliar(id, ctx) {
     return Number.isFinite(ms) ? C.diaSP(ms) : s.slice(0, 10);
   };
   const agora = Date.now();
+  const temEstoque = !!(ctx.estoque && Array.isArray(ctx.estoque.itens) && ctx.estoque.itens.length);
   for (const p of d.pedidos) {
+    // ESP-EST-01: marcado "chegou" só pelo estoque e o produto não está mais lá (ou nunca esteve de verdade): volta a esperar
+    if (p.st === 'chegou' && p.chegou && p.chegou.origem === 'estoque' && temEstoque && !temNoEstoque(p.estoqueCods, ctx.estoque)) {
+      delete p.chegou; p.st = 'esperando'; mudou = true;
+    }
     if (p.st === 'esperando') {
       const desde = diaLocal(p.criadoEm);
       const nf = notas.filter((n) => n.dia >= desde && n.itens.some((i) => (p.estoqueCods || []).includes(String(i.cod)))).sort((a, b) => (a.dia < b.dia ? -1 : 1))[0];
@@ -161,7 +175,7 @@ function avaliar(id, ctx) {
         const veio = vi.map((i) => `${String(i.un || '').toLowerCase() === 'kg' ? String(i.qtd).replace('.', ',') + ' kg' : (i.qtd ?? '') + ' ' + String(i.un || 'un').toLowerCase()} de ${i.nome}`).join(', ');
         p.chegou = { em: new Date(nf.dia + 'T12:00:00-03:00').toISOString(), nf: `${nf.nf ?? ''}${nf.serie ? '/' + nf.serie : ''}`, fornecedor: nf.fornecedor || '', origem: 'nota', veio };
       }
-      else if (p.zerado && estEm > Date.parse(p.criadoEm) && (p.estoqueCods || []).length && qtdEstoque(p.estoqueCods, ctx.estoque) > 0) p.chegou = { em: new Date(estEm).toISOString(), origem: 'estoque' };
+      else if (p.zerado && estEm > Date.parse(p.criadoEm) && (p.estoqueCods || []).length && temNoEstoque(p.estoqueCods, ctx.estoque)) p.chegou = { em: new Date(estEm).toISOString(), origem: 'estoque' };
       if (p.chegou) { p.st = 'chegou'; mudou = true; novos.push(p); }
     }
     if ((p.st === 'chegou' || p.st === 'avisado') && p.cliente.cpf) {
@@ -193,4 +207,4 @@ function resumoPorCod(id) {
   return out;
 }
 
-module.exports = { ler, criar, acao, salvarModelo, avaliar, resumoPorCod, codsEstoque, MODELO_PADRAO, DIAS_COMPRA, ESQ };
+module.exports = { ler, criar, acao, salvarModelo, avaliar, resumoPorCod, codsEstoque, temNoEstoque, MODELO_PADRAO, DIAS_COMPRA, ESQ };

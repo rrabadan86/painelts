@@ -275,13 +275,47 @@
       if (w) { try { w.opener = null; } catch { /* ok */ } w.location.href = u; } else window.location.href = u;
       return true;
     };
-    const btnW = (rot) => h('a', { class: 'btn primary esp-wpp', href: '#', onclick: async (e) => {
-      e.preventDefault();
+    // o jeito antigo (WhatsApp Web), só quando o WhatsApp da loja não está ligado ao painel e a pessoa escolhe
+    const pelaWeb = async () => {
       const u = linkW();
       if (!u) { TS.avisar('Este cliente está sem celular válido. Corrija o celular no cadastro do AppNext para avisar pelo WhatsApp.'); return; }
       if (!(await abrirW(u))) return;
       fazer('avisado', null, vNome ? { vendedora: vNome } : null);
+    };
+    /**
+     * ESP-ZAP-01 (pedido do dono, 15/12/2026): o aviso sai pelo WhatsApp da loja conectado no painel, sem abrir o WhatsApp Web.
+     * Como o clique já envia, a pessoa confirma o texto antes; o servidor confere o número, o "não quer mensagens" e não manda duas vezes.
+     */
+    const btnW = (rot) => h('button', { type: 'button', class: 'btn primary esp-wpp', onclick: async (e) => {
+      const bt = e.currentTarget;
+      if (!wpp(p.cliente.celular, '')) { TS.avisar('Este cliente está sem celular válido. Corrija o celular no cadastro do AppNext para avisar pelo WhatsApp.'); return; }
+      const texto = msg.value.trim();
+      if (!texto) { TS.avisar('Escreva a mensagem do aviso.'); return; }
+      const nome = (TS.msgWpp && TS.msgWpp.primeiroNome ? TS.msgWpp.primeiroNome(p.cliente.nome) : '') || 'o cliente';
+      if (!(await TS.janelaConfirmar(`Enviar o aviso para ${nome}?`, [h('p', { class: 'muted' }, 'Sai agora pelo WhatsApp da loja e fica na conversa em Clientes → Conversas.'), h('blockquote', { class: 'esp-prev' }, texto)], 'Enviar', 'Cancelar'))) return;
+      if (TS.demo) { TS.avisar('Na apresentação nada é enviado.'); return; }
+      bt.disabled = true; bt.textContent = 'Enviando…';
+      try {
+        const r = await fetch('/api/espera/' + encodeURIComponent(p.id) + '/enviar-zap', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja, texto, ...(vNome ? { vendedora: vNome } : {}) }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          bt.disabled = false; bt.textContent = rot;
+          if (j.semRobo) { if (await TS.janelaConfirmar('Aviso não enviado', [h('p', null, `${j.erro || 'O WhatsApp da loja não está ligado ao painel.'} Quer abrir no WhatsApp Web, como antes?`)], 'Abrir no WhatsApp Web', 'Agora não')) pelaWeb(); return; }
+          if (j.bloqueado) TS.avisar(j.erro, { titulo: 'Aviso não enviado' }); else TS.avisarErro(new Error(j.erro || 'O aviso não saiu.'));
+          return;
+        }
+        if (j.pedido) Object.assign(p, j.pedido);
+        TS.avisar(`Aviso enviado para ${nome} pelo WhatsApp da loja.`, { titulo: 'Enviado' });
+        repintar();
+      } catch (er) { bt.disabled = false; bt.textContent = rot; TS.avisarErro(er); }
     } }, rot);
+    // "Abrir conversa": em Clientes → Conversas, para quem tem as Conversas; os outros continuam no WhatsApp Web
+    const veConversas = () => TS.paginas && TS.paginas().includes('conversas') && TS.foneConversa;
+    const abrirConversa = () => {
+      if (veConversas()) { TS.abrirConversa = TS.foneConversa({ celular: p.cliente.celular }); location.hash = '#conversas'; return; }
+      if (TS.demo) { TS.avisar('Na apresentação nada é enviado.'); return; }
+      const u = wpp(p.cliente.celular, ''); if (!u) { TS.avisar('Este cliente está sem celular válido.'); return; } abrirW(u);
+    };
     const quemAvisou = (p.avisado && bonito(p.avisado.vendedora || (!LOGIN_GEN.test(p.avisado.por || '') ? p.avisado.por : ''))) || vNome || (p.avisado && p.avisado.por) || '—';
     const sit = p.st === 'chegou' ? `Chegou ${dataTxt(p.chegou.em)}${p.chegou.nf ? ` na NF ${p.chegou.nf}${p.chegou.veio ? ` (${p.chegou.veio})` : ''}` : p.chegou.origem === 'estoque' ? ' (estoque voltou)' : ' (marcado à mão)'}`
       : p.st === 'esperando' ? `Esperando há ${Math.max(0, Math.round((Date.now() - Date.parse(p.criadoEm)) / 864e5))}d`
@@ -289,9 +323,9 @@
           : p.st === 'comprou' ? `Comprou em ${fmt.date(p.compra.data)}${p.compra.cupom ? ` (cupom ${p.compra.cupom})` : p.compra.fixe ? ' (FIXE)' : ''} · ${p.compra.levou ? 'levou o produto ✓' : 'comprou outro item'}`
             : p.st === 'naocomprou' ? `Não comprou em ${d.dias} dias após aviso de ${dataTxt(p.avisado && p.avisado.em)}`
               : `Cancelado ${dataTxt(p.cancelado && p.cancelado.em)} por ${(p.cancelado && p.cancelado.por) || '—'}`;
-    const acoes = p.st === 'chegou' ? [btnW('Avisar no WhatsApp ›'), h('button', { type: 'button', class: 'btn', onclick: () => fazer('cancelar', 'Cancelar este pedido da lista de espera?') }, 'Cancelar')]
+    const acoes = p.st === 'chegou' ? [btnW('Avisar pelo WhatsApp ›'), h('button', { type: 'button', class: 'btn', onclick: () => fazer('cancelar', 'Cancelar este pedido da lista de espera?') }, 'Cancelar')]
       : p.st === 'esperando' ? [h('button', { type: 'button', class: 'btn', title: 'Use se o produto chegou e a nota ainda não apareceu no painel', onclick: () => fazer('chegou') }, 'Já chegou'), h('button', { type: 'button', class: 'btn', onclick: () => fazer('cancelar', 'Cancelar este pedido da lista de espera?') }, 'Cancelar')]
-        : p.st === 'avisado' ? [h('a', { class: 'btn', href: '#', onclick: (e) => { e.preventDefault(); if (TS.demo) { TS.avisar('Na apresentação nada é enviado.'); return; } const u = wpp(p.cliente.celular, ''); if (!u) { TS.avisar('Este cliente está sem celular válido.'); return; } abrirW(u); } }, 'Abrir conversa'), h('button', { type: 'button', class: 'btn', onclick: () => fazer('cancelar', 'Cancelar este pedido?') }, 'Cancelar')]
+        : p.st === 'avisado' ? [h('button', { type: 'button', class: 'btn esp-conv', title: 'Abre a conversa com o cliente em Clientes → Conversas', onclick: abrirConversa }, 'Abrir conversa'), h('button', { type: 'button', class: 'btn', onclick: () => fazer('cancelar', 'Cancelar este pedido?') }, 'Cancelar')]
           : p.st === 'naocomprou' || p.st === 'cancelado' ? [h('button', { type: 'button', class: 'btn', onclick: () => fazer('reabrir') }, 'Reabrir')] : [];
 
     // seletor discreto para definir/trocar a vendedora do pedido quando necessário

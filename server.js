@@ -3591,6 +3591,39 @@ app.post('/api/espera', express.json({ limit: '20kb' }), (req, res) => {
   }
   res.json({ ok: true, pedido: r.ok, estrelas });
 });
+// ESP-ZAP-01 (pedido do dono, 15/12/2026): "Avisar" pela Lista de espera sai pelo WhatsApp da loja conectado no painel, sem abrir
+// o WhatsApp Web. Quem tem a Lista de espera avisa (é o mesmo aviso de antes, um clique por cliente); o número vem do pedido
+// no servidor (nunca da tela); só "não quer mensagens" trava (regra da Lista de espera); o mesmo pedido não sai duas vezes
+// (id fixo, o robô devolve o resultado anterior em 24 h). Log e auditoria sem o texto e só com os 4 últimos dígitos.
+app.post('/api/espera/:id/enviar-zap', express.json({ limit: '8kb' }), async (req, res) => {
+  const loja = lojaEsp(req);
+  if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  const b = req.body || {};
+  const texto = String(b.texto || '').replace(/\r\n/g, '\n').trim();
+  if (!texto) return res.status(400).json({ erro: 'Escreva a mensagem.' });
+  if (texto.length > 2000) return res.status(400).json({ erro: 'Mensagem grande demais (até 2.000 caracteres).' });
+  const p = ESP.ler(loja.id).pedidos.find((x) => x.id === String(req.params.id));
+  if (!p) return res.status(404).json({ erro: 'Pedido não encontrado.' });
+  if (p.st !== 'chegou') return res.status(400).json({ erro: p.st === 'avisado' ? 'Este cliente já foi avisado.' : 'Só dá para avisar quando o produto chegou.' });
+  const ZF = require('./src/zapfila'), ZAPc = require('./src/zap');
+  const link = require('./public/js/msgwpp').linkDoCelular(p.cliente && p.cliente.celular);
+  if (!link) return res.status(400).json({ erro: 'Este cliente está sem celular válido. Corrija o celular no cadastro do AppNext.' });
+  const para = ZF.foneChave(link);
+  if (!ZAPc.ativo()) return res.status(503).json({ erro: 'O WhatsApp da loja não está ligado ao painel.', semRobo: true });
+  const cpf = CPF_OK.test(String((p.cliente && p.cliente.cpf) || '')) ? p.cliente.cpf : null;
+  const nq = ZF.porChave(ZF.lerJson(loja.id, 'naoquer'));
+  if ((cpf && (lerContatos(loja.id)[cpf] || {}).optout) || nq[para]) return res.status(409).json({ erro: 'Este cliente pediu para não receber mensagens: o aviso não foi enviado.', bloqueado: true });
+  let r;
+  try { r = await ZAPc.enviar(loja.id, { id: 'esp-' + p.id, para, texto }); } catch (e) { r = { ok: false, erro: C.msgErro(e) }; }
+  if (!r || !r.ok) {
+    console.error(`[espera] ${loja.id}: aviso para ···${ZF.fim4(para)} não saiu: ${(r && (r.motivo || r.erro)) || 'falha'}`);
+    return res.status(502).json({ erro: r && r.motivo === 'desconectado' ? 'O WhatsApp da loja não está conectado agora: o aviso não saiu.' : r && r.motivo === 'sem_whatsapp' ? 'Este número não tem WhatsApp.' : 'O aviso não saiu. Tente de novo em instantes.', semRobo: !!(r && r.motivo === 'desconectado') });
+  }
+  try { CONV.marcarResposta(loja.id, r.idMsg, req.user); } catch { /* só a autoria na conversa */ }
+  const a = ESP.acao(loja.id, p.id, 'avisado', req.user, { vendedora: b.vendedora });
+  C.auditar(req.user, 'lista de espera: avisou pelo WhatsApp do painel', loja.id, { loja: loja.id, id: p.id, fim: ZF.fim4(para) });
+  res.json({ ok: true, pedido: a.ok || null });
+});
 app.post('/api/espera/:id/:acao', express.json({ limit: '2kb' }), (req, res) => {
   const loja = lojaEsp(req);
   if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
