@@ -172,7 +172,7 @@ function montar({ estoque, grupoDe = () => '', livreDe = (i) => Number(i.qtd) ||
     if (acess) {
       const s = doSite(idx, cod, false), manual = Array.isArray(marc[cod]) ? marc[cod] : null;
       out.push({ cod, nome: nomeBonito(it.desc, s && s.nome), tipo: ACESS_TIPO, granel: false, acess: true,
-        funcs: (manual || []).filter((f) => ids.has(f)), auto: !manual, foto: (s && s.imgs[0]) || null, ficha: (s && fichas[s.handle]) || null, ultimas: livre <= POUCO_ENVASADO_UN });
+        funcs: (manual || []).filter((f) => ids.has(f)), auto: !manual, foto: (s && s.imgs[0]) || null, fotos: (s && s.imgs.slice(0, MAX_FOTOS)) || [], ficha: (s && fichas[s.handle]) || null, ultimas: livre <= POUCO_ENVASADO_UN });
       continue;
     }
     const c = chaDe(it, { grupoDe, idx, fichas, marc, ids });
@@ -192,7 +192,7 @@ function chaDe(it, { grupoDe, idx, fichas, marc, ids }) {
   let tipo = tipoNome(grupo);
   if (tipo === OUTROS_TIPO) tipo = tipoPeloNome(nome) || OUTROS_TIPO;
   const manual = Array.isArray(marc[cod]) ? marc[cod] : null;
-  return { cod, nome, tipo, granel, funcs: (manual || autoFuncs(ficha, grupo)).filter((f) => ids.has(f)), auto: !manual, foto: (s && s.imgs[0]) || null, ficha, ultimas: false };
+  return { cod, nome, tipo, granel, funcs: (manual || autoFuncs(ficha, grupo)).filter((f) => ids.has(f)), auto: !manual, foto: (s && s.imgs[0]) || null, fotos: (s && s.imgs.slice(0, MAX_FOTOS)) || [], ficha, ultimas: false };
 }
 /**
  * todos os chás da loja (com ou sem estoque), para o Espaço Gourmet (CAT-18): o chá servido no EG não depende do estoque.
@@ -212,6 +212,8 @@ function todosChas({ estoque, grupoDe = () => '', idx = null, fichas = {}, funcs
   return [...porNome.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
+/** CAT-21: até 4 fotos do site por produto na janela da foto grande (o mesmo limite da consulta do site) */
+const MAX_FOTOS = 4;
 /** entra no catálogo da cliente? (foto ou "Produtos sem foto"; acessório só com "Acessórios" ligado) */
 const entra = (c, cfg) => (c.foto || cfg.semFoto) && (!c.acess || cfg.acessorios);
 /** só o que a cliente pode ver (CAT-02): nome, tipo, funcionalidades (nomes), foto, selo e a ficha; nunca código nem quantidade */
@@ -219,6 +221,7 @@ function paraPublico(chas, cfg, lista) {
   const nomes = new Map((lista || FUNCS_PADRAO).map((f) => [f.id, f.nome]));
   return chas.filter((c) => entra(c, cfg)).map((c) => ({
     nome: c.nome, tipo: c.tipo, acess: !!c.acess, funcs: c.funcs.map((f) => nomes.get(f)).filter(Boolean), foto: c.foto || null,
+    fotos: c.foto ? (c.fotos && c.fotos.length ? c.fotos : [c.foto]).slice(0, MAX_FOTOS) : [], // CAT-21: as fotos do site para a janela da foto grande
     ultimas: !!(cfg.selo && c.ultimas),
     ficha: c.ficha ? Object.fromEntries(['descricao', 'beneficios', 'ingredientes', 'preparo'].filter((k) => c.ficha[k]).map((k) => [k, String(c.ficha[k])])) : null,
   }));

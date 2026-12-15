@@ -100,7 +100,7 @@ function paraPublico(r, chasEg, cfgCat, lista, fotoDe = () => null) {
   const disp = (s) => r.itens.filter((i) => i.disp && i.secao === s);
   const bules = disp('bule');
   const chas = chasEg.filter((c) => c.foto || cfgCat.semFoto).map((c) => ({
-    nome: c.nome, tipo: c.tipo, eg: true, funcs: c.funcs.map((f) => nomes.get(f)).filter(Boolean), foto: c.foto || null, ultimas: false,
+    nome: c.nome, tipo: c.tipo, eg: true, funcs: c.funcs.map((f) => nomes.get(f)).filter(Boolean), foto: c.foto || null, fotos: c.foto ? (c.fotos && c.fotos.length ? c.fotos : [c.foto]).slice(0, 4) : [], ultimas: false,
     ficha: c.ficha ? Object.fromEntries(['descricao', 'beneficios', 'ingredientes', 'preparo'].filter((k) => c.ficha[k]).map((k) => [k, String(c.ficha[k])])) : null,
     bules: bules.filter((b) => tipoCasa(b.tipo, c.tipo)).map((b) => ({ nome: b.nome, preco: b.preco })),
   }));

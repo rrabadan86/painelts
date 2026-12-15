@@ -128,6 +128,7 @@ function chasDemo(lojaId) {
     const h = hashTxt(lojaId + it.cod);
     if (h % 8 === 0) continue; // sem foto no site
     const v = { handle: 'demo-' + it.cod, nome: '', imgs: [desenho(CORES[h % CORES.length])] };
+    if (h % 3 === 0) v.imgs.push(desenho(CORES[(h + 1) % CORES.length]), desenho(CORES[(h + 2) % CORES.length])); // CAT-21: alguns com mais fotos
     porCod.set(String(it.cod), v); porBase.set(String(it.cod), v);
     fichas[v.handle] = { descricao: `${CAT.nomeBonito(it.desc)}: texto fictício da apresentação. Na loja de verdade, aqui aparece a descrição que o site mostra.`, ...FICHAS_DEMO[h % FICHAS_DEMO.length], preparo: 'Temperatura da água: 85°C\nTempo de infusão: 4 min' };
   }

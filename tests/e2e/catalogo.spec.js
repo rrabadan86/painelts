@@ -261,3 +261,32 @@ test('CAT-20: na tela, bule com o tipo de chá e "Foto e descrição" da comida 
   await expect(linha).toContainText('Feito na loja todos os dias.');
   await expect(linha.locator('img.cat-eg-mini')).toBeVisible();
 });
+
+test('CAT-21: tocar na foto abre a foto grande (sem abrir a ficha), troca as fotos do site, "＋ Quero" marca e fecha', async ({ page }) => {
+  await page.goto('/catalogo/demo?loja=demo-centro');
+  // um produto com mais de uma foto no site (na apresentação, 1 em cada 3)
+  const zid = await page.evaluate(() => [...document.querySelectorAll('.zoom')].find((z) => z.querySelectorAll('.zth').length > 1 && z.querySelector('.zq')).previousElementSibling.id);
+  const cha = page.locator('.vista-tipo .cha-w').filter({ has: page.locator(`label.zoomavel[for=${zid}]`) }).first();
+  await cha.locator('.zoomavel').click();
+  const jan = page.locator(`#${zid} + .zoom`);
+  await expect(jan).toBeVisible();
+  await expect(cha.locator('details.cha')).not.toHaveAttribute('open', '');
+  const grandes = jan.locator('.zim');
+  await expect(grandes.nth(0)).toBeVisible();
+  await expect(grandes.nth(1)).toBeHidden();
+  await jan.locator('.zth').nth(1).click();
+  await expect(grandes.nth(1)).toBeVisible();
+  await expect(grandes.nth(0)).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  // "＋ Quero" na janela marca o produto (o rodapé passa a enviar) e "Fechar" fecha
+  await jan.locator('.zq').click();
+  await expect(jan.locator('.zq')).toContainText('Escolhido');
+  await jan.locator('.zfe').click();
+  await expect(jan).toBeHidden();
+  await expect(page.locator('footer .env')).toBeVisible();
+  // o ✕ e o toque fora também fecham
+  await cha.locator('.zoomavel').click();
+  await jan.locator('.zx').click();
+  await expect(jan).toBeHidden();
+  await expect(jan.locator('.zim').first()).toHaveAttribute('src', /^data:image\/svg|width=900/);
+});
