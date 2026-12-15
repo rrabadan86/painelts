@@ -308,7 +308,7 @@ const APP_SCRIPTS = [
   'msgwpp.js', 'recompra.js', 'clientes.js', 'qualidadecad.js', 'campretorno.js', 'campanhas.js', 'conversas.js', 'zap.js', 'espera.js', 'premios.js', 'extras.js', 'contabilidade.js',
   'ruptura.js', 'visaodono.js', 'classeprod.js', 'grupoprod.js', 'achaprod.js', 'fotoprod.js', 'custodata.js', 'custovendas.js', 'notasdepois.js', 'estoque.js', 'devolucao.js', 'precos.js', 'inventario.js', 'sugestoes.js', 'catalogo.js', 'validade.js', 'nfsaida.js', 'creditos.js', 'orcamento.js', 'checklist.js',
   'sitedia.js', 'site.js', 'conferencia.js', 'conferencia-tela.js', 'inicio.js', 'pedido.js', 'ia.js', 'dre.js', 'apagar.js', 'comprasvendas.js', 'efeitopreco.js', 'equipe.js', 'mapa.js', 'bancohoras.js', 'feriados.js', 'fidretorno.js',
-  'guia.js', 'notificacoes.js', 'novidades.js', 'ajuda.js', 'config.js', 'script.js', 'fechamento.js', 'sistema.js', 'main.js',
+  'guia.js', 'notificacoes.js', 'novidades.js', 'widgetcel.js', 'ajuda.js', 'config.js', 'script.js', 'fechamento.js', 'sistema.js', 'main.js',
 ];
 let bundleMem = null, bundleCheckEm = 0;
 function comprimirAsset(buf) {
@@ -1192,6 +1192,7 @@ app.get('/api/demo/meta-hoje', (req, res) => {
   const fechadaHoje = /-(12-25|01-01)$/.test(hj) || !!((DEMO.OPERACAO[L.id] || {}).funcionamento || {})[dia]?.fechado;
   res.json({ minhaParte: 412, vendiHoje: 268.5, temHoje: true, modo: 'igual', restam: 8, semParte: null, fechadaHoje });
 });
+require('./src/widget').registrarDemo(app); // widget do celular na apresentação: chave de mentira (WIDGET-04)
 require('./src/catalogo-api').demo(app); // catálogo online na apresentação: chás fictícios, nada gravado (CAT-10)
 app.all('/api/demo/*', (req, res) => res.status(404).json({ erro: 'Isto não está disponível na apresentação.' }));
 
@@ -1246,6 +1247,9 @@ require('./src/catalogo-api').publico(app);
     res.status(r.erro ? 404 : 200).json(r.erro ? r : { ok: true });
   });
 }
+
+// ---------- widget do celular (WIDGET-01…06): chave própria, sem o login do painel (src/widget.js) ----------
+require('./src/widget').registrarPublico(app, { dadosLoja, situacaoRobo: (id) => require('./src/zap-api').situacao(id, false), COL: require('./src/coletor') });
 
 // ---------- tudo abaixo exige login ----------
 app.use((req, res, next) => {
@@ -1959,6 +1963,8 @@ app.get('/api/meta-hoje', async (req, res) => {
     res.json(MH.completa(r));
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
+
+require('./src/widget').registrarConta(app); // menu do nome → 📱 Widget do celular (a chave)
 
 // ---------- fechamento do dia (substitui a planilha preenchida à mão) ----------
 const FECH = require('./src/fechamento');

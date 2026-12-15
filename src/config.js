@@ -118,6 +118,9 @@ function normalizar(cfg) {
       novidadesVisto: typeof v.novidadesVisto === 'string' ? v.novidadesVisto.slice(0, 80) : undefined,
       // Conversas do WhatsApp: vem liberada para o franqueado (só o admin tira: false); gerente e vendedora só com true (CONV-PERF-01)
       conversas: typeof v.conversas === 'boolean' ? v.conversas : undefined,
+      // widget do celular (WIDGET-03): só o hash da chave, os 4 últimos e quando foi gerada — nunca a chave
+      widget: v.widget && typeof v.widget.h === 'string' && /^[0-9a-f]{64}$/.test(v.widget.h)
+        ? { h: v.widget.h, fim: String(v.widget.fim || '').slice(-4), em: typeof v.widget.em === 'string' ? v.widget.em.slice(0, 40) : '' } : undefined,
       guiaVisto: Array.isArray(v.guiaVisto) && v.guiaVisto.length ? v.guiaVisto.filter((x) => typeof x === 'string').slice(-200) : undefined,
     };
   }

@@ -6,6 +6,9 @@ paths:
   - "public/sw.js"
   - "public/js/notificacoes.js"
   - "tests/unit/push*.test.js"
+  - "src/widget.js"
+  - "public/js/widgetcel.js"
+  - "tests/unit/widget.test.js"
   - "tests/e2e/aplicativo.spec.js"
 ---
 # Notificações no aparelho (Web Push)
@@ -18,3 +21,9 @@ Movido do CLAUDE.md em 11/12/2026 (o CLAUDE.md guarda só o que vale para o proj
 - Evento novo: um item em `TIPOS` (`src/push.js`, com a regra de quem pode) + `PUSH.avisarDepois({ tipo, loja, chave, titulo, texto, link, menos })` no ponto do evento. A `chave` identifica o evento e é marcada antes do envio (nunca repete). O texto segue as regras de perfil: sem custo, sem dado de cliente, sem texto de mensagem do WhatsApp.
 - O service worker só mostra a notificação e abre o painel; não guarda página em cache (o painel sempre vem do servidor) e só aceita link começando com "/".
 - Teste em navegador: `tests/e2e/aplicativo.spec.js` usa o Chromium completo com perfil normal (no "sem tela" enxuto e em janela anônima as notificações vêm bloqueadas).
+
+## Widget do celular (Android, WIDGET-01…05, pedido do dono de 15/12/2026)
+- Só admin e franqueado. Menu do nome → "📱 Widget do celular" (`public/js/widgetcel.js`) gera a chave (`tsw_…`), mostra **uma vez só** com o endereço `/api/widget` e "Copiar"; "Gerar outra" corta a anterior na hora; "Apagar" desliga. O painel guarda só o SHA-256, os 4 últimos e a data (`usuarios[].widget`, `src/widget.js`); nunca devolve a chave depois, nunca vai para log nem auditoria (só os 4 últimos).
+- A chave só lê `GET /api/widget` (Bearer ou `?k=`) e só pede `POST /api/widget/atualizar?loja=` (o ↻, mesma busca do "Atualizar agora", no máximo 1 a cada 5 min por loja, auditado; desligado sem o coletor, e na homologação). Nunca abre outra rota do painel. Vale só com o usuário ativo, no prazo e ainda admin/franqueado; lojas = as da pessoa. 20 chaves erradas por IP em 15 min → 429.
+- Números do widget pela conta oficial: `CT.resumo` (faturamento, atendimentos, TKM, chá, EG), `MH.calcular` (meta de hoje), `IND.projecaoMes` e `IND.lojaAberta` (meta da semana e esperado do mês = dias abertos); nunca refaça. Sem custo, margem nem cliente na resposta. Robô em uma palavra (`resumoRobo`, a partir de `zap-api.situacao`), sem texto de mensagem nem número.
+- Apresentação: `/api/demo/widget-chave` (chave de mentira, nada gravado).

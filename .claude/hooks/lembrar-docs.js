@@ -20,7 +20,7 @@ const AREAS = [
   { nome: 'escala e banco de horas', codigo: /^public\/js\/(mapa|bancohoras|vigencia|feriados|metadia|equipe)\.js$|^src\/metahoje\.js$/, doc: '.claude/rules/escala.md', o: 'regras da escala, feriados, banco de horas, regras a partir de um mês' },
   { nome: 'Resultado (DRE)', codigo: /^(public\/js\/(dre|contas|custodata|custovendas|apagar)\.js|src\/(cmvestoque|fixosmes|apagar|contador)\.js)$/, doc: '.claude/rules/dre.md', o: 'linhas da DRE, CMV, custo fixo do mês, receita e royalties' },
   { nome: 'estoque e validade', codigo: /^(src\/(lotes|tipoprod|estoque|catalogo|catalogo-api|catalogo-pagina|fichas)\.js|public\/js\/(validade|estoque|catalogo)\.js)$/, doc: '.claude/rules/estoque.md', o: 'envasado em unidade, validade do chá a granel, lotes, catálogo online' },
-  { nome: 'notificações', codigo: /^(src\/(webpush|push|push-api)\.js|public\/sw\.js|public\/js\/notificacoes\.js)$/, doc: '.claude/rules/push.md', o: 'quem recebe, endereço de entrega, cifra' },
+  { nome: 'notificações', codigo: /^(src\/(webpush|push|push-api|widget)\.js|public\/sw\.js|public\/js\/(notificacoes|widgetcel)\.js)$/, doc: '.claude/rules/push.md', o: 'quem recebe, endereço de entrega, cifra' },
   { nome: 'testes e subida', codigo: /^(package\.json|playwright\.config\.js|\.github\/workflows\/)/, doc: '.claude/skills/subir-versao/SKILL.md', o: 'comandos de teste e o caminho até o main' },
 ];
 
