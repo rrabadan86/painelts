@@ -83,7 +83,8 @@ test('CONV-PERF-01: vendedora com as Conversas liberadas — lê e responde, sem
   expect(t).toContain('tem chá verde');
   expect(t).not.toMatch(CUSTO);
   expect(t).not.toMatch(CPF);
-  expect(t).toContain('Só quem o administrador liberou');
+  // CONV-ALTO-01: o aviso de quem responde fica no ⓘ do rodapé
+  await expect(page.locator('.cv-rodape .dica-i')).toHaveAttribute('aria-label', /Só quem o administrador liberou/);
   for (const nome of ['Reimportar histórico', 'Religar o WhatsApp', 'Vincular a um cliente', 'Ver cliente']) await expect(page.getByRole('button', { name: nome })).toHaveCount(0);
   // as outras telas de clientes continuam fechadas para ela
   for (const p of ['hoje', 'clilista', 'clientes', 'campanhas']) expect(await abrirPagina(page, p), `#${p} abriu`).not.toBe(p);
