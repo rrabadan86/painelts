@@ -133,3 +133,15 @@ test('ESP-CONV-01: a Lista de espera do cliente da conversa — só quem vê as 
   assert.strictEqual(ger.podeAvisar, false);
   assert.strictEqual(ger.pedidos[0].aviso, undefined);
 });
+
+test('LOTE-PEND-01: o resumo dos lotes sem preencher vale para todos os perfis da loja, só com nº, entrada e quantos', async () => {
+  const ler = (nome, q) => fetch(BASE + '/api/lotes/pendentes?' + q, { headers: { Cookie: cookies[nome] || '' } });
+  assert.strictEqual((await ler('dono2', 'loja=l1')).status, 400, 'loja dos outros');
+  const v = await ler('vend1', 'loja=l1');
+  assert.strictEqual(v.status, 200, 'a vendedora também recebe');
+  const j = await v.json();
+  assert.deepStrictEqual(Object.keys(j).sort(), ['notas', 'podePreencher', 'total']);
+  assert.strictEqual(j.podePreencher, false, 'a vendedora não abre Notas fiscais');
+  assert.deepStrictEqual(j.notas, []);
+  assert.strictEqual((await (await ler('gersem', 'loja=l1')).json()).podePreencher, false, 'gerente sem a tela Notas fiscais');
+});

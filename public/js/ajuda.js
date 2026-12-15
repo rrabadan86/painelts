@@ -255,6 +255,7 @@
       ['Valor em risco', 'Valor a custo do que vence em breve.', C],
     ], [
       ['Abri um pacote hoje. Como registro?', 'No nome do chá, "Abrir lote".'],
+      ['Apareceu "Tem lote sem preencher" ao entrar. O que faço?', 'Alguma nota de entrada tem chá, envasado ou alimentação sem o nº do lote. Quem lança as notas abre Estoque → Notas fiscais em "Lote pendente" ("Preencher agora") e digita o lote e a validade. A janela só avisa, uma vez por entrada, e não bloqueia nada; o aviso fica no Início até preencher.'],
     ]],
     ['pedido', 'Estoque', 'Pedido', 'O pedido sugerido para a franquia e o robô que monta o carrinho no Sistema de Pedidos.', 'Admin, franqueado e gerente com a tela', [
       ['Seu pedido desta semana', 'O valor do pedido com a barra do limite.', C],

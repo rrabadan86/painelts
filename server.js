@@ -308,7 +308,7 @@ const APP_SCRIPTS = [
   'msgwpp.js', 'recompra.js', 'clientes.js', 'qualidadecad.js', 'campretorno.js', 'campanhas.js', 'conversas.js', 'zap.js', 'espera.js', 'premios.js', 'extras.js', 'contabilidade.js',
   'ruptura.js', 'visaodono.js', 'classeprod.js', 'grupoprod.js', 'achaprod.js', 'fotoprod.js', 'custodata.js', 'custovendas.js', 'notasdepois.js', 'estoque.js', 'devolucao.js', 'precos.js', 'inventario.js', 'sugestoes.js', 'catalogo.js', 'validade.js', 'nfsaida.js', 'creditos.js', 'orcamento.js', 'checklist.js',
   'sitedia.js', 'site.js', 'conferencia.js', 'conferencia-tela.js', 'inicio.js', 'pedido.js', 'ia.js', 'dre.js', 'apagar.js', 'comprasvendas.js', 'efeitopreco.js', 'equipe.js', 'mapa.js', 'bancohoras.js', 'feriados.js', 'fidretorno.js',
-  'guia.js', 'notificacoes.js', 'novidades.js', 'widgetcel.js', 'ajuda.js', 'config.js', 'script.js', 'fechamento.js', 'sistema.js', 'main.js',
+  'guia.js', 'notificacoes.js', 'novidades.js', 'lotespend.js', 'widgetcel.js', 'ajuda.js', 'config.js', 'script.js', 'fechamento.js', 'sistema.js', 'main.js',
 ];
 let bundleMem = null, bundleCheckEm = 0;
 function comprimirAsset(buf) {
@@ -829,6 +829,15 @@ app.get('/api/demo/nfsaida', (req, res) => { if (!lojaDemo(req)) return res.stat
 app.get('/api/demo/nfsaida/nota', (req, res) => { const n = lojaDemo(req) && nfsDemo(req.query.loja).find((x) => x.chave === req.query.chave); if (!n) return res.status(404).json({ erro: 'Nota não encontrada.' }); res.json(n); });
 app.get('/api/demo/nfsaida/danfe', (req, res) => { const n = lojaDemo(req) && nfsDemo(req.query.loja).find((x) => x.chave === req.query.chave); if (!n) return res.status(404).send('Nota não encontrada.'); res.set('X-Robots-Tag', 'noindex').type('html').send(NFSd.danfe(n)); });
 app.get('/api/demo/nfsaida/xml', (req, res) => res.status(404).type('text/plain; charset=utf-8').send('Na apresentação as notas são fictícias e não têm XML.'));
+// LOTE-PEND-01 na apresentação: as notas fictícias com lote pendente
+app.get('/api/demo/lotes/pendentes', (req, res) => {
+  if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  const LOTd = require('./src/lotes');
+  const notas = notasEntradaDemo(req.query.loja).notas;
+  const e = DEMO.estoqueDemo(req.query.loja);
+  const pend = LOTd.pendentesNotas({ notas, estoque: e.estoque, compras: e.compras, edits: { lotes: {} } });
+  res.json({ ...resumoLotesPend(pend, notas), podePreencher: true });
+});
 // lotes das notas de entrada na apresentação (nada é salvo: o navegador só mostra)
 app.get('/api/demo/validade/notas', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
@@ -3458,12 +3467,31 @@ app.put('/api/validade/abertura', express.json({ limit: '4kb' }), (req, res) => 
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 // lotes das notas de entrada (Estoque → Notas fiscais e Validade → "Notas que chegaram"): sem esperar o estoque
-app.get('/api/validade/notas', (req, res) => {
-  const loja = lojaVal(req, res); if (!loja) return;
-  const ctx = LOT.daLoja(loja.id), ns = ES.notas(loja.id);
+/** notas de entrada com lote pendente da loja: { pendentes: { id da nota: quantos }, notas, ctxN } (a conta da marca de Notas fiscais) */
+function lotesPendentesDe(lojaId) {
+  const ctx = LOT.daLoja(lojaId), ns = ES.notas(lojaId);
   const notas = (ns && ns.notas) || [];
   const ctxN = { estoque: ctx.estoque, compras: ctx.compras, edits: ctx.edits };
-  const pendentes = LOT.pendentesNotas({ notas, ...ctxN, abertos: new Set([...ctx.lotes, ...ctx.outros].map((l) => l.chaveNota || l.chave)) });
+  return { pendentes: LOT.pendentesNotas({ notas, ...ctxN, abertos: new Set([...ctx.lotes, ...ctx.outros].map((l) => l.chaveNota || l.chave)) }), notas, ctxN };
+}
+/** LOTE-PEND-01: o resumo para o aviso do Início e a janela ao entrar — só número da nota, entrada e quantos produtos sem lote
+ *  (nunca custo, valor nem fornecedor), para todos os perfis da loja; `podePreencher` = quem abre a tela Notas fiscais */
+const resumoLotesPend = (pendentes, notas) => {
+  const lista = notas.filter((n) => pendentes[n.id]).map((n) => ({ id: String(n.id), nf: String(n.nf || n.id), entrada: String(n.entrada || n.emissao || '').slice(0, 10), n: pendentes[n.id] }))
+    .sort((a, b) => a.entrada.localeCompare(b.entrada));
+  return { notas: lista, total: lista.reduce((t, x) => t + x.n, 0) };
+};
+app.get('/api/lotes/pendentes', (req, res) => {
+  const loja = req.lojas.find((l) => l.id === String(req.query.loja || ''));
+  if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  try {
+    const { pendentes, notas } = lotesPendentesDe(loja.id);
+    res.json({ ...resumoLotesPend(pendentes, notas), podePreencher: podeTela(req, 'notas') });
+  } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+});
+app.get('/api/validade/notas', (req, res) => {
+  const loja = lojaVal(req, res); if (!loja) return;
+  const { pendentes, notas, ctxN } = lotesPendentesDe(loja.id);
   // uma nota (o detalhe aberto) ou as recentes que têm chá a granel, envasado ou alimentação (até 15)
   const so = String(req.query.nota || '');
   const recentes = (so ? notas.filter((n) => String(n.id) === so) : notas.slice().sort((a, b) => String(b.entrada || b.emissao || '').localeCompare(String(a.entrada || a.emissao || ''))))

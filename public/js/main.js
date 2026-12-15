@@ -407,6 +407,7 @@
   document.querySelectorAll('form.logout-form').forEach((f) => f.addEventListener('submit', (e) => {
     if (f.dataset.limpo) return;
     e.preventDefault();
+    if (TS.lotesPend) TS.lotesPend.esquecer(); // o próximo login mostra de novo a janela dos lotes (LOTE-PEND-01)
     Guardados.apagarTudo().then(() => { f.dataset.limpo = '1'; f.submit(); });
   }));
 
@@ -821,6 +822,7 @@
       TS.ajuda && TS.ajuda.iniciar && TS.ajuda.iniciar(); // menu do nome → ❓ Ajuda (AJUDA-01)
       TS.widgetCel && TS.widgetCel.iniciar(); // menu do nome → 📱 Widget do celular (admin e franqueado; WIDGET-04)
       TS.novidades && TS.novidades.iniciar(); // "O que mudou no painel": uma vez por novidade, só as da pessoa (NOV-01)
+      TS.lotesPend && TS.lotesPend.iniciar(); // "Tem lote sem preencher": uma vez por login, todos os perfis (LOTE-PEND-01)
       const salvo = localStorage.getItem(TS.demo ? 'teashop.demo.loja' : 'teashop.loja');
       const ids = TS.lojas.map((l) => l.id);
       if (TS.lojas.length > 1) ids.push('todas');
