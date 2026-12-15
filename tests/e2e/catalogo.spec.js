@@ -290,3 +290,33 @@ test('CAT-21: tocar na foto abre a foto grande (sem abrir a ficha), troca as fot
   await expect(jan).toBeHidden();
   await expect(jan.locator('.zim').first()).toHaveAttribute('src', /^data:image\/svg|width=900/);
 });
+
+test('CAT-22: preço especial — grupo com xícara e take away próprios, chá no grupo pela coluna Preço; o catálogo mostra o preço do grupo', async ({ page }, info) => {
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas');
+  await page.evaluate(() => { location.hash = '#catalogo'; });
+  await page.locator('.cat-secoes button', { hasText: 'Espaço Gourmet' }).click();
+  const card = page.locator('[data-card=eg]');
+  // a apresentação já vem com "Seleção Especial" (itens próprios) e um chá nele
+  const esp = card.locator('[data-eg-grupo="Seleção Especial"]');
+  await expect(esp).toBeVisible();
+  await expect(esp.locator('select').first()).toContainText('Xícara Seleção Especial');
+  // criar "Matcha" pelo "+ Outro preço"
+  await card.locator('[data-acao=eg-novo-preco]').click();
+  await page.locator('.modal input, dialog input, [role=dialog] input').first().fill('Matcha');
+  await page.getByRole('button', { name: 'Criar' }).click();
+  await expect(card.locator('[data-eg-grupo="Matcha"]')).toBeVisible();
+  // pôr um chá no Matcha pela coluna Preço
+  const sel = card.locator('[data-eg-pcha]:visible').nth(1);
+  await sel.selectOption({ label: 'Matcha' });
+  await expect(card.locator('[data-eg-grupo="Matcha"]')).toContainText('1 chá');
+  await card.locator('[data-eg-grupo="Matcha"] [data-eg-gremover]').click();
+  await expect(card.locator('[data-eg-grupo="Matcha"]')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  // o catálogo: o chá da Seleção Especial com o preço dela, os outros com o de Todos os chás
+  await page.goto('/catalogo/demo?loja=demo-centro&ordem=eg');
+  await page.locator('label[for=v-eg]').click();
+  const precos = await page.locator('.vista-eg .pr-eg').allTextContents();
+  expect(precos.some((t) => /Xícara R\$\s?19,90 · Take away R\$\s?17,90/.test(t))).toBe(true);
+  expect(precos.some((t) => /Xícara R\$\s?14,00 · Take away R\$\s?12,00/.test(t))).toBe(true);
+  if (info.project.name === 'celular') await page.screenshot({ path: 'test-results/cat22-pag.png' });
+});

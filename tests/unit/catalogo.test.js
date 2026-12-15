@@ -1,4 +1,4 @@
-// Catálogo online de chás (CAT-01…21): a conta pura, o link e as rotas com permissão (dados fictícios)
+// Catálogo online de chás (CAT-01…22): a conta pura, o link e as rotas com permissão (dados fictícios)
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const os = require('os');
@@ -416,7 +416,7 @@ test('CAT-18: a aba mostra preço só no EG (preço de venda), chás marcados se
   assert.deepStrictEqual(Object.keys(pub).sort(), ['chas', 'comps', 'secoes', 'take', 'xicara']);
   assert.deepStrictEqual(pub.comps, [], 'complemento fora (não disponível) não aparece');
   assert.strictEqual(pub.xicara, 14);
-  for (const c of pub.chas) assert.deepStrictEqual(Object.keys(c).sort(), ['bules', 'eg', 'ficha', 'foto', 'fotos', 'funcs', 'nome', 'tipo', 'ultimas']);
+  for (const c of pub.chas) assert.deepStrictEqual(Object.keys(c).sort(), ['bules', 'eg', 'ficha', 'foto', 'fotos', 'funcs', 'nome', 'take', 'tipo', 'ultimas', 'xicara']);
   assert.deepStrictEqual(pub.chas[0].bules, [{ nome: 'Bule para 2 Pessoas', preco: 32 }], 'o bule é forma de servir do chá (CAT-20), não item solto');
   assert.deepStrictEqual(pub.secoes, [{ nome: 'Para comer', itens: [{ nome: 'Pão de Queijo', preco: 9, desc: '', foto: null }] }]);
   assert.strictEqual(EG.paraPublico(r, chasEg, CAT.cfgDe({}), CAT.FUNCS_PADRAO).chas.length, 0, 'sem foto fica fora, como no catálogo');
@@ -478,6 +478,49 @@ test('CAT-18: complemento (Adicional de Leite) sai da lista e aparece dentro de 
   // só complemento disponível, sem chá: a aba não aparece
   const soComp = EG.paraPublico(EG.resolver({ xicara: null, take: null, escolheu: false, disp: { 9008: true }, secao: {}, chas: [] }, it), [], CAT.cfgDe({}), CAT.FUNCS_PADRAO);
   assert.ok(EG.vazio(soComp));
+});
+
+test('CAT-22: preço especial (Seleção Especial, Matcha) — itens e chás sugeridos pelo nome, preço do grupo no chá, na janela e na mensagem', () => {
+  const tab = { itens: [...TAB_EG.itens, { cod: '9101', desc: 'XICARA SELECAO ESPECIAL', grupo: 'ESPAÇO GOURMET (Xícara EG)', preco: 19.9 },
+    { cod: '9102', desc: 'TAKE AWAY SELEÇÃO ESPECIAL', grupo: 'ESPAÇO GOURMET (Take Aways)', preco: 17.9 }] };
+  const it = EG.itensEg(tab), chas = new Set(['11124', '11125', '11126']);
+  const nomes = new Map([['11124', 'Chá Verde Dragon Pearls *Seleção Especial'], ['11125', 'Camomila'], ['11126', 'Matcha Original - 30 gr']]);
+  for (const c of chas) EG.alterar('l22', { cha: { cod: c, on: true } }, it, chas, new Set(), nomes);
+  assert.throws(() => EG.alterar('l22', { preco: { novo: 'x' } }, it, chas, new Set(), nomes), /2 a 30 letras/);
+  const o = EG.alterar('l22', { preco: { novo: 'Seleção Especial' } }, it, chas, new Set(), nomes);
+  assert.strictEqual(o.chas, 1, 'o chá com "Seleção Especial" no nome entra sozinho');
+  assert.throws(() => EG.alterar('l22', { preco: { novo: 'seleção especial' } }, it, chas, new Set(), nomes), /Já existe/);
+  let d = EG.ler('l22');
+  assert.deepStrictEqual([d.precos[0].xicara, d.precos[0].take], ['9101', '9102'], 'xícara e take away do grupo sugeridos pelo nome');
+  assert.strictEqual(d.precoCha['11124'], d.precos[0].id);
+  assert.throws(() => EG.alterar('l22', { precoCha: { cod: '11125', id: 'nao-existe' } }, it, chas), /não encontrado/);
+  const r = EG.resolver(d, it);
+  assert.ok(!r.itens.some((i) => ['9101', '9102', '9001', '9002'].includes(i.cod)), 'os itens dos preços não ficam soltos na lista');
+  assert.deepStrictEqual(EG.precoDoCha(r, '11124'), { xicara: 19.9, take: 17.9 });
+  assert.deepStrictEqual(EG.precoDoCha(r, '11125'), { xicara: 14, take: 12 }, 'sem grupo: Todos os chás');
+  // item do grupo sem escolha usa o de Todos os chás
+  EG.alterar('l22', { preco: { id: d.precos[0].id, take: null } }, it, chas);
+  assert.deepStrictEqual(EG.precoDoCha(EG.resolver(EG.ler('l22'), it), '11124'), { xicara: 19.9, take: 12 });
+  EG.alterar('l22', { preco: { id: d.precos[0].id, take: '9102' } }, it, chas);
+  // o nome do chá no EG sai sem o peso do pacote
+  assert.strictEqual(EG.semPeso('Matcha Original - 30 gr'), 'Matcha Original');
+  assert.strictEqual(EG.semPeso('Chá Verde 250g'), 'Chá Verde');
+  assert.strictEqual(EG.semPeso('Earl Grey'), 'Earl Grey');
+  // a página: o preço do grupo ao lado do chá e na janela; a mensagem confere a opção com o preço do chá
+  d = EG.ler('l22');
+  const fake = [...chas].map((cod) => ({ cod, nome: nomes.get(cod), tipo: 'Chá verde', funcs: [], foto: null, ficha: null }));
+  const pub = EG.paraPublico(EG.resolver(d, it), fake, CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO);
+  const esp = pub.chas.find((c) => /Dragon/.test(c.nome)), mat = pub.chas.find((c) => /Matcha/.test(c.nome));
+  assert.strictEqual(mat.nome, 'Matcha Original', 'sem o "- 30 gr"');
+  assert.deepStrictEqual([esp.xicara, esp.take, mat.xicara], [19.9, 17.9, 14]);
+  const nomesP = EG.nomesPedido(pub);
+  const html = PAG.pagina({ loja: 'L', pub: [], todos: [], grupos: { tipos: [], funcs: [] }, ordem: 'eg', whats: '5562999990000', eg: pub, egTodo: pub, egNomes: nomesP });
+  assert.match(html, /Dragon Pearls[^<]*<\/b>[\s\S]{0,400}Xícara R\$\s?19,90 · Take away R\$\s?17,90/);
+  assert.match(html, /Na xícara<\/b><span>R\$\s?19,90 cada/);
+  assert.ok(!/30 gr/.test(html));
+  // EG_DEMO sem o grupo: remover tira o preço dos chás
+  EG.alterar('l22', { preco: { id: d.precos[0].id, remover: true } }, it, chas);
+  assert.deepStrictEqual(EG.ler('l22').precoCha, {});
 });
 
 test('CAT-19: janela do Espaço Gourmet — quantidade de cada opção entra na mensagem, conferida contra a aba', () => {

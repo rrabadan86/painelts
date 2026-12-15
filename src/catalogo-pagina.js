@@ -17,7 +17,9 @@ const ROT = { descricao: 'Sobre', beneficios: 'Benefícios', ingredientes: 'Ingr
 
 const brl = (v) => 'R$ ' + (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
 /** preço do chá servido no Espaço Gourmet: "Xícara R$ 14,00 · Take away R$ 12,00 · Bule Infusão R$ 29,90" (CAT-18/20) */
-const precoEg = (eg, c) => [eg.xicara ? `Xícara ${brl(eg.xicara)}` : '', eg.take ? `Take away ${brl(eg.take)}` : '', ...((c && c.bules) || []).map((b) => `${esc(b.nome)} ${brl(b.preco)}`)].filter(Boolean).join(' · ');
+// CAT-22: cada chá com o preço do grupo dele (c.xicara/c.take); sem isso, o de "Todos os chás"
+const pxDe = (eg, c, k) => (c && c[k] !== undefined ? c[k] : eg[k]);
+const precoEg = (eg, c) => [pxDe(eg, c, 'xicara') ? `Xícara ${brl(pxDe(eg, c, 'xicara'))}` : '', pxDe(eg, c, 'take') ? `Take away ${brl(pxDe(eg, c, 'take'))}` : '', ...((c && c.bules) || []).map((b) => `${esc(b.nome)} ${brl(b.preco)}`)].filter(Boolean).join(' · ');
 /** foto de comida ou bebida do EG (CAT-20): só a do próprio catálogo (guardada no painel) ou o desenho da apresentação */
 const fotoItemOk = (u, demo) => typeof u === 'string' && (/^\/catalogo\/[\w-]+\/eg-foto\?i=[\w.%-]+&v=\d+$/.test(u) || (demo && /^data:image\/svg\+xml,/.test(u)));
 /** o "＋ Quero" de quem abre a janela (CAT-19/20): escolhido, vira "✓ Escolhido · mudar" e reabre a janela */
@@ -252,7 +254,8 @@ function janelas(pops, eg, ops, prontos) {
     if (!c && !it) return '';
     const titulo = c ? c.nome : it.nome;
     const ja = new Map([...ops].filter((o) => o.startsWith(nome + '|')).map((o) => { const j = o.lastIndexOf('|'); return [o.slice(nome.length + 1, j), Number(o.slice(j + 1))]; }));
-    const servir = c ? [eg.xicara ? ['x', 'Na xícara', brl(eg.xicara) + ' cada'] : null, eg.take ? ['t', 'Take away', brl(eg.take) + ' cada'] : null,
+    const px = c ? pxDe(eg, c, 'xicara') : null, pt = c ? pxDe(eg, c, 'take') : null;
+    const servir = c ? [px ? ['x', 'Na xícara', brl(px) + ' cada'] : null, pt ? ['t', 'Take away', brl(pt) + ' cada'] : null,
       ...(c.bules || []).map((b) => ['b:' + b.nome, b.nome, brl(b.preco) + ' cada'])].filter(Boolean) : [];
     const linhas = c ? (servir.length ? servir : [['q', 'Quantidade', '']]) : [['q', 'Quantidade', brl(it.preco) + ' cada']];
     const padrao = ja.size ? null : linhas[0][0];

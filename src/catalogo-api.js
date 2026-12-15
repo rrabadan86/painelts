@@ -146,14 +146,16 @@ function chasDemo(lojaId) {
   // foto e descrição fictícias das comidas (CAT-20): desenhos no lugar das fotos
   const desc = {}, fotos = {}, fotoDemo = (cod) => DESENHO_EG[cod] || null;
   for (const i of itensEg) { const k = EG_DESC_DEMO[i.nome]; if (k) { desc[i.cod] = k[0]; fotos[i.cod] = { ext: 'png', v: 1 }; DESENHO_EG[i.cod] = desenhoEg(k[1]); } }
-  const cfgEg = { escolheu: false, xicara: null, take: null, disp: Object.fromEntries(itensEg.filter((x, i) => i % 5 !== 3 || /^(ADICIONAL|BULE)/.test(x.nome)).map((x) => [x.cod, true])), secao: {}, tipoBule: {}, desc, fotos, chas: marcados };
+    // CAT-22: um preço especial fictício (Seleção Especial) com o 1º chá marcado
+  const xEsp = itensEg.find((i) => /Xícara Seleção/i.test(i.nome)), tEsp = itensEg.find((i) => /Take Away Seleção/i.test(i.nome));
+  const cfgEg = { precos: [{ id: 'pd-esp', nome: 'Seleção Especial', xicara: xEsp && xEsp.cod, take: tEsp && tEsp.cod }], precoCha: marcados.length ? { [marcados[0]]: 'pd-esp' } : {}, escolheu: false, xicara: null, take: null, disp: Object.fromEntries(itensEg.filter((x, i) => i % 5 !== 3 || /^(ADICIONAL|BULE)/.test(x.nome)).map((x) => [x.cod, true])), secao: {}, tipoBule: {}, desc, fotos, chas: marcados };
   const eg = EG.resolver(cfgEg, itensEg, tipos);
   return { em: d.estoque.em, chas, funcs, eg, itensEg, todosChas: () => todos, tipos: () => tipos, chasEg: () => CAT.todosChas({ ...base, so: eg.chas }), fotoDemo };
 }
 const EG_DEMO = [['CHÁ NA XÍCARA', 14, 'ESPAÇO GOURMET (Xícara EG)'], ['CHÁ TAKE AWAY 400ML', 12, 'ESPAÇO GOURMET (Take Aways)'], ['CHAI LATTE', 18, 'ESPAÇO GOURMET (Take Aways)'],
   ['MATCHA LATTE', 19, 'ESPAÇO GOURMET (Take Aways)'], ['CHÁ GELADO DA CASA', 15, 'ESPAÇO GOURMET (Take Aways)'], ['ÁGUA COM GÁS', 6, 'ESPAÇO GOURMET'], ['BULE PARA 2 PESSOAS', 32, 'TEA ROOM (BULE PARA 2 PESSOAS)'],
   ['PÃO DE QUEIJO (PORÇÃO)', 9, 'ESPAÇO GOURMET'], ['BOLO DE LARANJA (FATIA)', 12, 'ESPAÇO GOURMET'], ['SCONE COM GELEIA', 13, 'TEA ROOM'], ['CROISSANT', 11, 'ESPAÇO GOURMET'], ['TAXA DE SERVIÇO', 5, 'ESPAÇO GOURMET'],
-  ['ADICIONAL DE LEITE', 3.9, 'TEA ROOM'], ['ADICIONAL DE MEL', 2, 'ESPAÇO GOURMET'], ['BULE INFUSÃO', 29.9, 'TEA ROOM (BULE PARA 2 PESSOAS)']];
+  ['XÍCARA SELEÇÃO ESPECIAL', 19.9, 'ESPAÇO GOURMET (Xícara EG)'], ['TAKE AWAY SELEÇÃO ESPECIAL', 17.9, 'ESPAÇO GOURMET (Take Aways)'], ['ADICIONAL DE LEITE', 3.9, 'TEA ROOM'], ['ADICIONAL DE MEL', 2, 'ESPAÇO GOURMET'], ['BULE INFUSÃO', 29.9, 'TEA ROOM (BULE PARA 2 PESSOAS)']];
 const EG_DESC_DEMO = { Croissant: ['Massa folhada amanteigada, assada na hora (texto fictício).', '#D9A05B'], 'Pão de Queijo (porção)': ['Porção com 6 unidades, quentinhos (texto fictício).', '#E9C46A'],
   'Scone com Geleia': ['Scone inglês com geleia da casa (texto fictício).', '#C98B5E'] };
 const DESENHO_EG = {};
@@ -176,11 +178,12 @@ function egTela(dados) {
   const e = dados.eg, emEstoque = new Set(dados.chas.map((c) => c.cod));
   return {
     cadastro: dados.itensEg.length > 0, xicara: e.xicara, take: e.take, precoXicara: e.precoXicara, precoTake: e.precoTake,
+    precos: e.grupos.map((g) => ({ id: g.id, nome: g.nome, xicara: g.xicara, take: g.take, precoXicara: g.precoXicara, precoTake: g.precoTake })), // CAT-22
     opcoes: dados.itensEg.map((i) => ({ cod: i.cod, nome: i.nome, preco: i.preco })),
     itens: e.itens.map((i) => ({ cod: i.cod, nome: i.nome, grupo: i.grupo, preco: i.preco, secao: i.secao, secaoAuto: i.secaoAuto, disp: i.disp, tipo: i.tipo, tipoAuto: i.tipoAuto,
       desc: i.desc, foto: i.foto ? (dados.fotoDemo ? dados.fotoDemo(i.cod) : i.foto.v) : null })),
     tipos: (dados.tipos ? dados.tipos() : []).filter((t) => t && t !== CAT.ACESS_TIPO).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    chas: dados.chasEg().map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, foto: !!c.foto, estoque: emEstoque.has(c.cod) })),
+    chas: dados.chasEg().map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo, foto: !!c.foto, estoque: emEstoque.has(c.cod), preco: e.precoCha[c.cod] || null })),
     todos: dados.todosChas().map((c) => ({ cod: c.cod, nome: c.nome, tipo: c.tipo })),
   };
 }
@@ -304,7 +307,7 @@ function registrar(app, { podeTela, podeContabilidade }) {
     const l = daLoja(req, res, true); if (!l) return;
     try {
       const dados = chasDaLoja(l.id);
-      const o = EG.alterar(l.id, req.body || {}, dados.itensEg, new Set(dados.todosChas().map((c) => c.cod).concat(dados.chas.filter((c) => !c.acess).map((c) => c.cod))), new Set(dados.tipos()));
+      const o = EG.alterar(l.id, req.body || {}, dados.itensEg, new Set(dados.todosChas().map((c) => c.cod).concat(dados.chas.filter((c) => !c.acess).map((c) => c.cod))), new Set(dados.tipos()), new Map(dados.todosChas().map((c) => [c.cod, c.nome])));
       C.auditar(req.user, 'alterou o Espaço Gourmet do catálogo online', l.id, { loja: l.id, ...o });
       res.json(resposta(req, l));
     } catch (e) { res.status(400).json({ erro: C.msgErro(e) }); }
