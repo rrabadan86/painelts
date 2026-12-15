@@ -181,6 +181,7 @@ const NOVIDADES = [
   { id: '2026-12-14-premio-foto-cha', data: '2026-12-14', titulo: 'Prêmios: foto também do chá', texto: 'No "📷 Enviar com foto" dos prêmios, o pacote de chá (ex.: Caprice 50G) agora vai com a foto do chá, a mesma do Pedido.', para: ['admin', 'franqueado', 'gerente', 'vendedor'], tela: 'conversas' },
   { id: '2026-12-14-conversa-sugestao-dourada', data: '2026-12-14', titulo: 'Conversas: sugestão do estoque fechada', texto: 'Quando o cliente pergunta de um produto, o "📦 No estoque" chega numa linha só, em dourado com "NOVO", e a conversa fica à vista. Toque em "▾ Abrir" para ver; o "—" ao lado do ✕ minimiza de novo, como no Windows.', para: ['admin', 'franqueado', 'gerente', 'vendedor'], tela: 'conversas' },
   { id: '2026-12-14-premio-ingredientes', data: '2026-12-14', titulo: 'Prêmios: com os ingredientes', texto: 'No "🎁 O que dá para resgatar" da conversa, "com os ingredientes dos chás" põe os ingredientes de cada chá na lista e na legenda da foto.', para: ['admin', 'franqueado', 'gerente', 'vendedor'], tela: 'conversas' },
+  { id: '2026-12-15-premio-mais-compra', data: '2026-12-15', titulo: 'Prêmios: os que o cliente mais compra', texto: 'No "🎁 O que dá para resgatar", os chás que o cliente mais compra aparecem primeiro, com quanto ele já comprou, e o primeiro já vem marcado.', para: ['admin', 'franqueado', 'gerente'], tela: 'conversas' },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;
