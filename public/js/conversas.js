@@ -381,8 +381,9 @@
     function encaixar() {
       if (!largo() || !split.isConnected) return;
       ajustarAltura();
-      const falta = split.getBoundingClientRect().top - fixoTopo() - 8;
-      if (falta > 4) window.scrollTo({ top: window.scrollY + falta, behavior: 'auto' });
+      // só rola quando as colunas não cabem inteiras na janela (já cabendo, a página não pula)
+      const r0 = split.getBoundingClientRect(), falta = r0.top - fixoTopo() - 8;
+      if (falta > 4 && r0.bottom > window.innerHeight - 12) window.scrollTo({ top: window.scrollY + falta, behavior: 'auto' });
       // a página não rolou o bastante (pouco conteúdo abaixo): encurta para o pé continuar à vista
       const passa = split.getBoundingClientRect().bottom - (window.innerHeight - 12);
       if (passa > 0) split.style.setProperty('--cv-alto', Math.max(440, Math.round(split.offsetHeight - passa)) + 'px');

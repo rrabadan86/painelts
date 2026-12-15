@@ -240,7 +240,8 @@ test('CONV-14: foto e áudio da conversa vêm do WhatsApp só quando a pessoa to
   const bt = conv.getByRole('button', { name: 'Ver foto', exact: true });
   await expect(bt).toBeVisible();
   expect(pedidos, 'nada é buscado antes de tocar').toEqual([]);
-  await expect(conv).toContainText('não ficam guardados no painel');
+  // CONV-ALTO-01: o aviso das fotos fica no ⓘ do rodapé
+  await expect(conv.locator('.cv-rodape .dica-i')).toHaveAttribute('aria-label', /não ficam guardados no painel/);
   await bt.click();
   const img = conv.locator('.cv-midia img');
   await expect(img).toBeVisible();
@@ -782,6 +783,10 @@ test('EST-CONV-13 / EST-CONV-12: "🔎 outro" com vários produtos dá para marc
     return [x && { cod: x.cod, q: palavra(x) }, y && { cod: y.cod, q: palavra(y) }];
   });
   expect(a && b, 'a apresentação precisa de dois produtos com foto').toBeTruthy();
+  // a conversa pode abrir com chás já marcados pela sugestão do assunto: começa sem nenhum
+  const marcados = est.locator('.cv-est-it input:checked');
+  for (let i = 0; i < 10 && await marcados.count(); i++) await marcados.first().uncheck();
+  await expect(marcados).toHaveCount(0);
   await busca.fill(a.q);
   await expect(est.locator('.cv-est-chip.assunto[aria-pressed="true"]')).toContainText('🔎');
   await est.locator(`.cv-est-it[data-cod="${a.cod}"] input`).check();
