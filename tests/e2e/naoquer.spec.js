@@ -16,7 +16,8 @@ test('NAOQUER-02: conversa → Ver cliente → "Não quer mensagens": sem erro, 
   await lista.locator('.cv-item', { hasText: nome }).first().click();
   const conv = page.locator('.cv-conversa');
   await expect(conv.locator('.cv-naoquer')).toHaveCount(0);
-  await conv.getByRole('button', { name: 'Ver cliente' }).click();
+  await conv.getByRole('button', { name: '👤 Ficha' }).click();
+  await page.getByRole('dialog', { name: 'Ficha do cliente' }).getByRole('button', { name: 'Ver cliente' }).click();
   await page.getByRole('button', { name: 'Não quer mensagens' }).last().click();
   // a janela explica o que aconteceu (no lugar do erro)
   const janela = page.locator('.ts-perg, [role="dialog"]').filter({ hasText: 'não vai mais receber mensagens' });

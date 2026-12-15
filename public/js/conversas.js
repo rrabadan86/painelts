@@ -549,8 +549,6 @@
       const ficha = cliente ? h('div', { class: 'cv-ficha' }, ...[
         cliente.chaFavorito ? h('span', { class: 'chip' }, '🍵 ', cliente.chaFavorito) : null,
         cliente.ultima != null ? h('span', { class: 'chip' }, 'última compra ', fmt.date(TS.dayToIso(cliente.ultima))) : null,
-        fx ? h('span', { class: 'chip' }, `★ ${fmt.int(fx.saldo || 0)} pts`) : null,
-        TS.premios ? h('button', { type: 'button', class: 'chip cv-premios', title: 'Prêmios da fidelidade: escolha o que oferecer com os pontos do cliente e a lista vai para a caixa de resposta (nada sai sozinho).', onclick: () => resgatar(chave, fx ? fx.saldo || 0 : 0, cliente.cpf) }, '🎁 O que dá para resgatar') : null,
         cliente.vendedoraPref ? h('span', { class: 'chip' }, 'atende: ', cliente.vendedoraPref) : null,
         chipAdiada,
         naoQuerDe(cliente) ? h('span', { class: 'badge erro cv-naoquer', title: 'Pediu para não receber mensagens: o painel e o robô não enviam para este cliente e ele saiu das listas de campanha. Para desfazer: "Ver cliente" → "Voltou a aceitar".' }, '🚫 não quer mensagens') : null,
@@ -625,17 +623,25 @@
         lista.scrollTop = antes.noFim ? lista.scrollHeight : antes.top;
         return;
       }
+      // CONV-LAYOUT-01 (mockup aprovado pelo dono em 15/12/2026): o topo numa linha (nome cortado com "…", telefone e pontos
+      // embaixo) e as ações do cadastro juntas em "👤 Ficha"; sem cadastro, "Vincular a um cliente" continua à vista
+      const pts = fx ? ` · ★ ${fmt.int(fx.saldo || 0)} pts` : '';
+      const acoesFicha = () => [
+        cliente && comClientes() ? h('button', { type: 'button', class: 'btn', onclick: () => TS.cliApi.abrirClientes([cliente.cpf]) }, 'Ver cliente') : null,
+        botaoVinculo(chave, cliente),
+        botaoNome(chave, cliente),
+      ].filter(Boolean);
+      const temFicha = cliente && acoesFicha().length;
       colConv.replaceChildren(
         h('div', { class: 'cv-topo' },
           h('span', { class: 'cv-av ' + corAv(chave), 'aria-hidden': 'true' }, cliente || c.nome ? iniciais(nome) : '#'),
-          h('div', { class: 'cv-topo-c' }, h('b', { class: 'cv-nome' }, nome), cadDe ? h('small', { class: 'muted cv-cad', title: 'O cadastro da fidelidade (CPF, pontos e compras) é desta pessoa; quem usa este WhatsApp é quem está no nome acima.' }, `cadastro: ${cadDe}`) : null, h('small', { class: 'muted cv-fone' }, foneTxt(chave))),
-          h('div', { class: 'cv-topo-acoes' }, ...[
-            cliente && comClientes() ? h('button', { type: 'button', class: 'btn', onclick: () => TS.cliApi.abrirClientes([cliente.cpf]) }, 'Ver cliente') : null,
-            botaoVinculo(chave, cliente),
-            botaoNome(chave, cliente),
-          ].filter(Boolean))),
+          h('div', { class: 'cv-topo-c' }, h('b', { class: 'cv-nome', title: nome }, nome), cadDe ? h('small', { class: 'muted cv-cad', title: 'O cadastro da fidelidade (CPF, pontos e compras) é desta pessoa; quem usa este WhatsApp é quem está no nome acima.' }, `cadastro: ${cadDe}`) : null, h('small', { class: 'muted cv-fone' }, foneTxt(chave) + pts)),
+          h('div', { class: 'cv-topo-acoes' }, ...(temFicha
+            ? [h('button', { type: 'button', class: 'btn cv-ficha-bt', 'aria-haspopup': 'dialog', title: 'Nome completo, "Ver cliente" e "É outro cliente?"', onclick: () => janelaFicha(chave, cliente, nome, cadDe, pts, acoesFicha()) }, '👤 Ficha')]
+            : acoesFicha()))),
         ficha, h('div', { class: 'cv-msgs-w' }, lista, btNovas),
         faixaEstoque(chave, cliente, c, achados, est, assuntos, fecharEst, respondida),
+        barraAcoes(chave, cliente, fx),
         caixaResposta(chave, cliente),
         h('p', { class: 'muted cv-rodape' }, '🔒 Só quem o administrador liberou responde por aqui. A mensagem sai pelo WhatsApp da loja; o texto não fica em log nem auditoria.',
           msgs.some((m) => MIDIA[m.tipo]) ? h('span', null, ' Fotos e áudios vêm do WhatsApp na hora e não ficam guardados no painel.', TS.dica('Ao tocar em "Ver foto" ou "Ouvir áudio", o painel pede ao WhatsApp da loja naquele momento e mostra só para você. Nada fica guardado no servidor (decisão do dono). Para guardar, use "Baixar": o arquivo vai para o seu computador ou celular. Foto muito antiga pode não estar mais disponível no WhatsApp.')) : null));
@@ -655,6 +661,82 @@
         return;
       }
       lista.scrollTop = lista.scrollHeight; // abre na mensagem mais nova
+    }
+
+    /** CONV-LAYOUT-01: "👤 Ficha" — o nome inteiro e as ações do cadastro (Ver cliente, É outro cliente?, Nome nas mensagens) */
+    function janelaFicha(chave, cliente, nome, cadDe, pts, acoes) {
+      const fundo = h('div', { class: 'cp-modal-bg' });
+      const fechar = () => fundo.remove();
+      fundo.addEventListener('click', (e) => { if (e.target === fundo) fechar(); });
+      fundo.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
+      // tocar numa ação fecha a ficha (a ação abre a janela dela ou a tela do cliente)
+      const caixa = h('div', { class: 'cv-ficha-acoes' }, ...acoes);
+      caixa.addEventListener('click', (e) => { if (e.target.closest('button')) fechar(); });
+      fundo.append(h('div', { class: 'card cp-copiar ts-perg cv-ficha-jan', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Ficha do cliente' },
+        h('h3', null, nome),
+        cadDe ? h('p', { class: 'muted' }, `Cadastro da fidelidade: ${cadDe}`) : null,
+        h('p', { class: 'muted' }, foneTxt(chave) + pts),
+        caixa,
+        h('div', { class: 'ts-perg-acoes' }, h('button', { type: 'button', class: 'btn', onclick: fechar }, 'Fechar'))));
+      document.body.append(fundo);
+      const f = caixa.querySelector('button'); if (f) f.focus({ preventScroll: true });
+    }
+
+    /** CONV-LAYOUT-01/CONV-CAT-01: a barra em cima da resposta, onde o dedo já está — 🎁 Resgatar, 📖 Catálogo e 📦 Estoque */
+    function barraAcoes(chave, cliente, fx) {
+      const eu = TS.eu || {};
+      const podeCat = TS.demo || ['admin', 'franqueado'].includes(eu.perfil) || (eu.perfil === 'gerente' && (eu.telas || []).includes('catalogo'));
+      const bts = [
+        cliente && TS.premios ? h('button', { type: 'button', class: 'cv-acao cv-premios', title: 'Prêmios da fidelidade: escolha o que oferecer com os pontos do cliente e a lista vai para a caixa de resposta (nada sai sozinho).', onclick: () => resgatar(chave, fx ? fx.saldo || 0 : 0, cliente.cpf) }, '🎁 Resgatar') : null,
+        podeCat ? h('button', { type: 'button', class: 'cv-acao cv-catalogo', title: 'Põe o link do catálogo online da loja na resposta (você confere e envia) ou só copia o link.', onclick: () => mandarCatalogo(chave) }, '📖 Catálogo') : null,
+        h('button', { type: 'button', class: 'cv-acao cv-estoque', title: 'Consultar o estoque da loja (o que o cliente perguntou ou outro produto)', onclick: () => {
+          const q = colConv.querySelector('[data-cv-est]');
+          const bt = q && (q.querySelector('.cv-est-abrir') || q.querySelector('.cv-est-chip.mais[aria-expanded="false"]'));
+          if (bt) bt.click();
+          const v = colConv.querySelector('[data-cv-est]');
+          if (v) { v.scrollIntoView({ block: 'nearest' }); const b = v.querySelector('.cv-est-busca:not([hidden])'); if (b) b.focus(); } else TS.avisar('O estoque da loja não está disponível agora.');
+        } }, '📦 Estoque'),
+      ].filter(Boolean);
+      return h('div', { class: 'cv-acoes-resp', role: 'group', 'aria-label': 'Ações da resposta' }, ...bts);
+    }
+    /** CONV-CAT-01 (pedido do dono, 15/12/2026): o link do catálogo (o mesmo de Estoque → Compartilhar catálogo) entra na caixa
+     *  de resposta com uma frase curta — nunca sai sozinho; "Só copiar o link" põe na área de transferência */
+    async function mandarCatalogo(chave) {
+      let d;
+      try {
+        const r = await fetch(TS.api(`catalogo?loja=${encodeURIComponent(loja)}`), { credentials: 'same-origin' });
+        d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.erro || 'Não deu para buscar o link do catálogo.');
+      } catch (e) { TS.avisarErro(e); return; }
+      if (st.aberta !== chave) return;
+      const base = location.origin + d.link;
+      const comEg = (u) => u + (u.includes('?') ? '&' : '?') + 'v=eg';
+      const temEg = !!(d.cfg && d.cfg.eg && d.eg && (d.eg.chas || []).length + (d.eg.itens || []).length);
+      TS.folha({
+        titulo: '📖 Mandar o catálogo',
+        sub: 'O link entra na caixa da resposta. Você confere e envia.',
+        opcoes: [
+          { v: 'loja', nome: 'Catálogo da loja', dica: 'Chás e acessórios em estoque agora' },
+          temEg ? { v: 'eg', nome: '☕ Espaço Gourmet', dica: 'Abre direto na aba do Espaço Gourmet, com os preços' } : null,
+          { v: 'copiar', nome: '📋 Só copiar o link', dica: 'Para colar em outro lugar' },
+        ].filter(Boolean),
+        valor: null,
+        onEscolher: async (v) => {
+          if (v === 'copiar') { await copiar(base) ? TS.avisar('Link do catálogo copiado.', { titulo: '📋 Copiado' }) : TS.avisar(base, { titulo: 'Copie o link' }); return; }
+          const ta = colConv.querySelector('.cv-resp-txt');
+          const url = v === 'eg' ? comEg(base) : base;
+          if (!ta) { await copiar(url); TS.avisar('Responda pelo WhatsApp da loja: o link foi copiado para colar lá.'); return; }
+          const frase = v === 'eg' ? `Este é o cardápio do nosso Espaço Gourmet: ${url}` : `Dá uma olhada nos chás que temos hoje: ${url}`;
+          ta.value = ta.value.trim() ? `${ta.value.trim()}\n${frase}` : frase;
+          st.rascunho[chave] = ta.value;
+          ta.focus();
+          ta.dispatchEvent(new Event('input'));
+        },
+      });
+    }
+    async function copiar(txt) {
+      try { await navigator.clipboard.writeText(txt); return true; } catch (e) { /* sem permissão: tenta do jeito antigo */ }
+      try { const a = h('textarea', { class: 'cv-copia' }); a.value = txt; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); return ok; } catch (e) { return false; }
     }
 
     // ---------- prêmios da fidelidade (PREMIO-04): escolhe na janela e escreve na caixa de resposta; nada sai sozinho ----------
@@ -805,6 +887,8 @@
       function pintar(vazio) {
         quadro.classList.toggle('cv-est-novo', !!(recolhida && novo));
         quadro.classList.toggle('cv-est-min', !!recolhida);
+        // CONV-LAYOUT-01: sem nada achado e sem busca aberta, o quadro some — o "📦 Estoque" da barra de ações abre a busca
+        quadro.classList.toggle('cv-est-vazio', !temSug() && !buscando && !vazio);
         if (recolhida && temSug()) {
           // EST-CONV-05/11: fechada — uma linha só, para a conversa ficar à vista; "Abrir" mostra tudo
           const resumo = [...assuntos.map((a) => `${rotAss(a)} ${a.itens.length} ${a.itens.length === 1 ? 'chá' : 'chás'}`),

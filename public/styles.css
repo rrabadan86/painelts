@@ -5187,3 +5187,25 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 .pr-sec-fav { color: var(--gold-t); }
 .pr-it.pr-fav { background: #FFFBEF; }
 .pr-fav-l { color: var(--gold-t); font-weight: 600; }
+/* CONV-LAYOUT-01 (mockup aprovado pelo dono em 15/12/2026): topo da conversa numa linha, "👤 Ficha" e a barra de ações em cima da resposta */
+.cv-topo .cv-nome { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; overflow-wrap: normal; }
+.cv-topo .cv-cad, .cv-topo .cv-fone { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cv-topo-acoes { flex: none; }
+.cv-ficha-jan { max-width: 420px; width: calc(100vw - 32px); }
+.cv-ficha-jan h3 { overflow-wrap: anywhere; }
+.cv-ficha-jan p { margin: 2px 0; }
+.cv-ficha-acoes { display: grid; gap: 8px; margin: 12px 0 4px; }
+.cv-ficha-acoes .btn { width: 100%; justify-content: center; }
+.cv-acoes-resp { display: flex; gap: 6px; margin-top: 10px; }
+.cv-acoes-resp + .cv-resp, .cv-acoes-resp + .cv-resp-nao { margin-top: 6px; }
+.cv-acao { flex: 1 1 0; min-width: 0; min-height: 36px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--dark); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-acao:hover, .cv-acao:focus-visible { background: var(--cream-2); border-color: var(--green); }
+@media (min-width: 861px) { .cv-acao { flex: 0 1 auto; padding: 6px 14px; } }
+@media (max-width: 860px) {
+  .cv-topo { gap: 8px; }
+  .cv-topo .cv-nome { font-size: 15px; }
+  .cv-av { flex: none; }
+  .cv-acao { min-height: 40px; }
+}
+.cv-copia { position: fixed; left: -9999px; top: 0; }
+.cv-est.cv-est-vazio { display: none; }
