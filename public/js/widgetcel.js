@@ -5,8 +5,8 @@
   const { h } = TS;
   const W = (TS.widgetCel = {});
   const pode = () => TS.eu && ['admin', 'franqueado'].includes(TS.eu.perfil);
-  const api = async (metodo) => {
-    const r = await fetch(TS.api('widget-chave'), { method: metodo, credentials: 'same-origin', headers: { 'X-Painel': '1' } });
+  const api = async (metodo, rota = 'widget-chave', corpo) => {
+    const r = await fetch(TS.api(rota), { method: metodo, credentials: 'same-origin', headers: corpo ? { 'X-Painel': '1', 'Content-Type': 'application/json' } : { 'X-Painel': '1' }, body: corpo ? JSON.stringify(corpo) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || `Erro ${r.status}`);
     return j;
@@ -39,14 +39,21 @@
         nova ? campo('Endereço', end) : null,
         nova ? campo('Chave', nova.chave, TS.demo ? 'Apresentação: esta chave é de mentira e não abre nada.' : 'Vai no cabeçalho "Authorization: Bearer <chave>". Gerar outra faz esta parar na hora.') : null,
         !nova ? h('p', null, est.tem ? ['Chave ativa terminada em ', h('b', null, '…' + est.fim), ` · gerada em ${quando(est.em)}.`] : 'Nenhuma chave ainda.') : null,
+        Array.isArray(est.lojas) && est.lojas.length ? h('fieldset', { class: 'wcel-abertas' },
+          h('legend', null, 'Sem chave (só o administrador) ', TS.dica ? TS.dica('Para widget que não guarda chave. A loja marcada fica com os números do widget (vendas, meta e robô em uma palavra) abertos para quem souber o endereço com ?loja=; nunca cliente, custo nem margem. O ↻ dela fica limitado a 1 pedido a cada 5 min. As outras lojas continuam pedindo a chave.') : null),
+          ...est.lojas.map((l) => h('label', { class: 'wcel-ab' }, h('input', { type: 'checkbox', checked: l.aberto, onchange: async (ev) => {
+            const quer = ev.target.checked;
+            if (quer && !(await TS.janelaConfirmar(`Abrir o widget de ${l.nome} sem chave?`, [h('p', null, `Quem souber o endereço ${location.origin}/api/widget?loja=${l.id} vê as vendas, a meta e a situação do robô desta loja, sem entrar no painel. Nada de cliente, custo nem margem.`)], 'Abrir sem chave', 'Cancelar'))) { ev.target.checked = false; return; }
+            try { const r = await api('POST', 'widget-aberto', { loja: l.id, aberto: quer }); est.lojas = r.lojas; pintar(); } catch (e) { ev.target.checked = !quer; TS.avisarErro(e); }
+          } }), ' ', l.nome, l.aberto ? h('small', { class: 'muted' }, ` · ?loja=${l.id}`) : null))) : null,
         h('div', { class: 'ts-perg-acoes wcel-acoes' }, ...[
           est.tem ? h('button', { type: 'button', class: 'btn ghost-danger', onclick: async () => {
             if (!(await TS.janelaConfirmar('Apagar a chave do widget?', [h('p', null, 'Os widgets deste celular param de mostrar os números até você gerar outra chave.')], 'Apagar', 'Cancelar'))) return;
-            try { est = await api('DELETE'); nova = null; pintar(); } catch (e) { TS.avisarErro(e); }
+            try { est = { ...(await api('DELETE')), lojas: est.lojas }; nova = null; pintar(); } catch (e) { TS.avisarErro(e); }
           } }, 'Apagar a chave') : null,
           h('button', { type: 'button', class: 'btn primary', onclick: async () => {
             if (est.tem && !(await TS.janelaConfirmar('Gerar outra chave?', [h('p', null, 'A chave de agora para de funcionar na hora: o widget precisa da nova.')], 'Gerar outra', 'Cancelar'))) return;
-            try { nova = await api('POST'); est = nova; pintar(); } catch (e) { TS.avisarErro(e); }
+            try { nova = await api('POST'); est = { ...nova, lojas: est.lojas }; pintar(); } catch (e) { TS.avisarErro(e); }
           } }, est.tem ? 'Gerar outra chave' : 'Gerar a chave'),
           h('button', { type: 'button', class: 'btn', onclick: fechar }, 'Fechar'),
         ].filter(Boolean)),

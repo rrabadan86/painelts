@@ -16,6 +16,12 @@ test('WIDGET-04: menu do nome → Widget do celular — gerar, ver uma vez, gera
   await expect(jan.locator('code').nth(1)).toHaveText(/^tsw_/);
   await expect(jan).toContainText('de mentira');
   expect(await jan.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  // WIDGET-06: o admin marca a loja que abre sem chave (confirma antes; na apresentação nada é gravado)
+  const ab = jan.locator('.wcel-ab').first();
+  await ab.locator('input').check();
+  await page.locator('.ts-aviso-bg').getByRole('button', { name: 'Abrir sem chave' }).click();
+  await expect(jan.locator('.wcel-ab').first()).toContainText('?loja=');
+  await expect(jan.locator('.wcel-ab input').first()).toBeChecked();
   // gerar outra pede confirmação
   await jan.getByRole('button', { name: 'Gerar outra chave' }).click();
   await page.locator('.ts-aviso-bg').getByRole('button', { name: 'Gerar outra' }).click();

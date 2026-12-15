@@ -124,11 +124,27 @@ function registrarPublico(app, { dadosLoja, situacaoRobo, COL }) {
   const falhas = new Map(); // ip → { n, ate }: chave errada demais → espera
   const bloqueado = (ip) => { const f = falhas.get(ip); return f && f.n >= 20 && f.ate > Date.now(); };
   const errou = (ip) => { const f = falhas.get(ip); const ate = Date.now() + 15 * 60e3; falhas.set(ip, f && f.ate > Date.now() ? { n: f.n + 1, ate } : { n: 1, ate }); if (falhas.size > 5000) falhas.clear(); };
+  // sem chave (WIDGET-06): só a loja que o admin liberou, com limite por IP (leitura 30/min; ↻ 6 a cada 15 min)
+  const usos = new Map();
+  const passou = (tipo, ip, max, janela) => {
+    const k = tipo + '|' + ip, agora = Date.now(), f = usos.get(k);
+    if (usos.size > 5000) usos.clear();
+    if (!f || f.ate <= agora) { usos.set(k, { n: 1, ate: agora + janela }); return false; }
+    f.n++; return f.n > max;
+  };
+  const lojaAberta = (req) => { const id = String(req.query.loja || ''); return id ? (C.get().lojas || []).find((l) => l.id === id && l.widgetAberto === true) || null : null; };
   const cors = (res) => res.set({ 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'GET, POST', 'Cache-Control': 'no-store' });
   const quem = (req, res) => {
     cors(res);
     if (bloqueado(req.ip)) { res.status(429).json({ erro: 'Muitas tentativas. Espere 15 minutos.' }); return null; }
-    const u = donoDa(chaveDoPedido(req));
+    const chave = chaveDoPedido(req);
+    const ab = !chave ? lojaAberta(req) : null;
+    if (ab) {
+      const post = req.method === 'POST';
+      if (passou(post ? 'p' : 'g', req.ip, post ? 6 : 30, post ? 15 * 60e3 : 60e3)) { res.status(429).json({ erro: post ? 'Muitos pedidos. Aguarde 15 min.' : 'Muitas leituras. Aguarde 1 min.' }); return null; }
+      return { u: null, lojas: [ab], aberto: true };
+    }
+    const u = donoDa(chave);
     if (!u) { errou(req.ip); res.status(401).json({ erro: 'Chave do widget inválida ou apagada. Gere outra no painel: menu do nome → 📱 Widget do celular.' }); return null; }
     const lojas = C.lojasDoUsuario(u);
     if (!lojas.length) { res.status(403).json({ erro: 'Sem lojas.' }); return null; }
@@ -136,6 +152,9 @@ function registrarPublico(app, { dadosLoja, situacaoRobo, COL }) {
   };
   app.options(['/api/widget', '/api/widget/atualizar'], (req, res) => { cors(res); res.status(204).end(); });
   const cache = new Map();
+  const ultimoPedido = new Map(); // loja → quando o widget pediu a última atualização
+  const ESPERA = 5 * 60e3;
+  const espera = (id) => Math.max(0, (ultimoPedido.get(id) || 0) + ESPERA - Date.now()); // ms até poder pedir de novo
   app.get('/api/widget', async (req, res) => {
     const q = quem(req, res); if (!q) return;
     const so = String(req.query.loja || '');
@@ -153,22 +172,22 @@ function registrarPublico(app, { dadosLoja, situacaoRobo, COL }) {
         try { robo = resumoRobo(await situacaoRobo(loja.id)); } catch { robo = null; }
         out.push({ id: loja.id, nome: loja.nome, dadosEm: e.at ? new Date(e.at).toISOString() : null, vendas: n.v, robo });
       }
-      res.json({ agora: new Date().toISOString(), lojas: out, podeAtualizar: COL.ativo() });
+      res.json({ agora: new Date().toISOString(), lojas: out, podeAtualizar: COL.ativo() && lojas.slice(0, 10).some((l) => espera(l.id) === 0) });
     } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
   });
-  const ultimoPedido = new Map(); // loja → quando o widget pediu a última atualização
   app.post('/api/widget/atualizar', async (req, res) => {
     const q = quem(req, res); if (!q) return;
     const loja = q.lojas.find((l) => l.id === String(req.query.loja || '')) || (q.lojas.length === 1 ? q.lojas[0] : null);
     if (!loja) return res.status(400).json({ erro: 'Escolha a loja.' });
     if (!COL.ativo()) return res.status(400).json({ erro: 'A busca das vendas não está ligada neste painel.' });
-    const ult = ultimoPedido.get(loja.id) || 0;
-    if (Date.now() - ult < 5 * 60e3) return res.json({ ok: true, msg: 'Já pedido há pouco: as vendas chegam em alguns minutos.' });
+    const falta = espera(loja.id);
+    if (falta) return res.status(429).json({ erro: `Aguarde ${Math.ceil(falta / 60e3)} min para atualizar de novo` });
+    const por = q.u || 'widget sem chave';
     try {
-      const x = await COL.rodar(loja.id, q.u);
+      const x = await COL.rodar(loja.id, por);
       if (x.status !== 200) return res.status(x.status).json({ erro: (x.json && x.json.erro) || 'Falha ao pedir.' });
       ultimoPedido.set(loja.id, Date.now());
-      C.auditar(q.u, 'pediu a atualização das vendas pelo widget do celular', loja.id, { loja: loja.id });
+      C.auditar(por, 'pediu a atualização das vendas pelo widget do celular', loja.id, { loja: loja.id, semChave: q.aberto || undefined });
       res.json({ ok: true, msg: 'Buscando as vendas no AppNext. Chegam em alguns minutos.' });
     } catch (e) { res.status(502).json({ erro: C.msgErro(e) }); }
   });
@@ -184,7 +203,18 @@ function registrarConta(app) {
     return u;
   };
   const info = (u) => (u.widget && u.widget.h ? { tem: true, fim: u.widget.fim, em: u.widget.em } : { tem: false });
-  app.get('/api/widget-chave', (req, res) => { const u = pode(req, res); if (u) res.json(info(u)); });
+  // admin: quais lojas o widget lê sem chave (WIDGET-06)
+  const abertas = (u) => (u.perfil === 'admin' ? { lojas: (C.get().lojas || []).map((l) => ({ id: l.id, nome: l.nome, aberto: l.widgetAberto === true })) } : {});
+  app.get('/api/widget-chave', (req, res) => { const u = pode(req, res); if (u) res.json({ ...info(u), ...abertas(u) }); });
+  app.post('/api/widget-aberto', json, (req, res) => {
+    const u = pode(req, res, true); if (!u) return;
+    if (u.perfil !== 'admin') return res.status(403).json({ erro: 'Só o administrador libera o widget sem chave.' });
+    const id = String((req.body || {}).loja || ''), aberto = (req.body || {}).aberto === true;
+    if (!(C.get().lojas || []).some((l) => l.id === id)) return res.status(400).json({ erro: 'Loja não encontrada.' });
+    C.alterar((cfg) => { const l = cfg.lojas.find((x) => x.id === id); if (aberto) l.widgetAberto = true; else delete l.widgetAberto; });
+    C.auditar(req.user, aberto ? 'liberou o widget do celular sem chave' : 'voltou a exigir a chave no widget do celular', id, { loja: id });
+    res.json(abertas(u));
+  });
   app.post('/api/widget-chave', json, (req, res) => {
     if (!pode(req, res, true)) return;
     const chave = novaChave();
@@ -203,9 +233,11 @@ function registrarConta(app) {
 
 /** apresentação: nada é gravado; a chave mostrada é de mentira e não abre nada (antes do "não disponível" das rotas demo) */
 function registrarDemo(app) {
-  app.get('/api/demo/widget-chave', (req, res) => res.json({ tem: false }));
+  app.get('/api/demo/widget-chave', (req, res) => res.json({ tem: false, lojas: require('./demo').LOJAS.map((l) => ({ id: l.id, nome: l.nome, aberto: false })) }));
   app.post('/api/demo/widget-chave', (req, res) => res.json({ tem: true, fim: 'demo', em: new Date().toISOString(), chave: 'tsw_apresentacao_nada_funciona_demo', endereco: '/api/widget', demo: true }));
   app.delete('/api/demo/widget-chave', (req, res) => res.json({ tem: false }));
+  const lojasDemo = () => require('./demo').LOJAS.map((l) => ({ id: l.id, nome: l.nome, aberto: false }));
+  app.post('/api/demo/widget-aberto', express.json({ limit: '1kb' }), (req, res) => res.json({ lojas: lojasDemo().map((l) => ({ ...l, aberto: l.id === String((req.body || {}).loja) && (req.body || {}).aberto === true })) }));
 }
 
 module.exports = { registrarDemo, registrarPublico, registrarConta, numeros, resumoRobo, donoDa, novaChave, hashDe, PREFIXO };
