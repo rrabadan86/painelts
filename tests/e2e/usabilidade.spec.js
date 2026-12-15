@@ -49,12 +49,25 @@ test('Lista de espera na apresentação: o aviso abre na janela do painel, não 
   page.on('dialog', (d) => { nativo++; d.accept(); });
   await abrir(page);
   await ir(page, 'espera');
-  const bt = page.locator('.esp-item.esp-chegou a.esp-wpp').first();
+  // ESP-ZAP-01: o aviso sai pelo WhatsApp da loja no painel — confirma o texto antes; na apresentação nada sai
+  const bt = page.locator('.esp-item.esp-chegou button.esp-wpp').first();
   await bt.scrollIntoViewIfNeeded();
   await bt.click();
-  await expect(page.locator('.ts-perg')).toContainText('Na apresentação nada é salvo.');
+  await expect(page.locator('.esp-prev')).toBeVisible();
+  await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+  await expect(page.locator('.ts-perg')).toContainText('Na apresentação nada é enviado.');
   await page.locator('.ts-perg').getByRole('button', { name: 'Entendi' }).click();
   expect(nativo).toBe(0);
+});
+
+test('ESP-ZAP-01: "Abrir conversa" de quem já foi avisado abre Clientes → Conversas no painel', async ({ page }) => {
+  await abrir(page);
+  await ir(page, 'espera');
+  await page.locator('.seg button', { hasText: /^Avisados/ }).first().click();
+  const bt = page.locator('button.esp-conv').first();
+  await bt.scrollIntoViewIfNeeded();
+  await bt.click();
+  await expect(page).toHaveURL(/#conversas/);
 });
 
 test('Início: plural certo, "lembrar depois" por 7 dias e aviso vermelho sem adiar', async ({ page }) => {

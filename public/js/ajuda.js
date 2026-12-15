@@ -153,6 +153,8 @@
       ['Esperando', 'Pedidos anotados que ainda não chegaram.'],
       ['Voltaram para comprar', 'Clientes avisados que compraram depois.'],
     ], [
+      ['Como o aviso sai?', '"Avisar pelo WhatsApp" mostra a mensagem para conferir e, ao tocar em Enviar, ela sai pelo WhatsApp da loja ligado ao painel e fica em Clientes → Conversas. Se o WhatsApp da loja não estiver ligado, o painel oferece abrir no WhatsApp Web, como antes. "Abrir conversa" abre a conversa em Clientes → Conversas (quem não tem as Conversas abre no WhatsApp Web).'],
+      ['Quando um pedido vira "chegou" sozinho?', 'Quando entra uma nota de entrada com o produto ou quando o estoque volta. No chá a granel, só conta o próprio chá (não o pacote nem o sachê) e com pelo menos 100 g na loja; se marcou "chegou" pelo estoque e o chá zerou de novo, o pedido volta a esperar.'],
       ['Posso avisar quem já recebeu outra mensagem?', 'Sim: o aviso de chegada foi pedido pelo cliente. Só "não quer mensagens" trava.'],
       ['O que faz "⭐ Pedir no próximo pedido"?', 'Vem marcado: o cliente quer comprar, então o produto entra em Estoque → ⭐ Sugestões para quem faz o pedido (se já tiver estrela, o cliente se junta a ela). Desmarque quando ele só quer saber quando chega. Cancelar o pedido tira a estrela, se ninguém mais estiver esperando.'],
     ]],
