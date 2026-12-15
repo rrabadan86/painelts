@@ -117,7 +117,7 @@ async function passo(lojaId, agora = Date.now(), { zap = require('./zap'), rnd =
     CAMP.marcar(lojaId, msg.campanha, msg.rodada, msg.cliente.cpf, 'e', POR, null, msg.v);
     try { require('./conversas').marcarRobo(lojaId, r.idMsg, msg.nome, agora); } catch { /* só a marca 🤖 na conversa */ }
     const quando = new Date(agora).toISOString();
-    ZF.mudarContato(lojaId, msg.cliente.cpf, (c) => Object.assign(c, { em: quando, por: POR, motivo: M.motivoCampanha(msg.nome) }));
+    ZF.mudarContato(lojaId, msg.cliente.cpf, (c) => M.anotarMotivo(Object.assign(c, { em: quando, por: POR, motivo: M.motivoCampanha(msg.nome) }), msg.m, quando)); // RESUMO-MOTIVO-01
     const env = ZF.porChave(ZF.lerJson(lojaId, 'enviados'));
     for (const k of Object.keys(env)) if (agora - Date.parse(env[k].em) > 120 * 864e5) delete env[k];
     env[ZF.foneChave(msg.para)] = { em: quando, cpf: msg.cliente.cpf };

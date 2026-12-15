@@ -343,10 +343,13 @@ test('RESUMO-08: "Desfazer" depois de abrir o WhatsApp volta a marca de antes �
   const todos = lerC();
   todos[cpf] = { em: new Date(Date.now() - 60 * 864e5).toISOString(), por: 'chefe', motivo: 'Campanha: antiga' };
   fs.writeFileSync(path.join(tmp, 'l1', 'contatos.json'), JSON.stringify(todos));
-  assert.strictEqual((await post('gercli', '/api/contatos', { loja: 'l1', cpf, acao: 'contatado', motivo: 'Hoje · Em risco', envio: true })).status, 200);
+  assert.strictEqual((await post('gercli', '/api/contatos', { loja: 'l1', cpf, acao: 'contatado', motivo: 'Hoje · Em risco', envio: true, resumo: 'risco' })).status, 200);
+  // RESUMO-MOTIVO-01: o envio pelo Hoje guarda o motivo ("sumiu" junta Em risco/Não pode perder/Precisa de atenção)
+  assert.ok(Date.now() - Date.parse(lerC()[cpf].mot.sumiu) < 60e3, 'o motivo do envio fica no contato');
   const d2 = await (await post('gercli', '/api/contatos/desfazer', { loja: 'l1', cpf })).json();
   assert.strictEqual(d2.contato.motivo, 'Campanha: antiga');
   assert.strictEqual(d2.contato.por, 'chefe');
+  assert.strictEqual(d2.contato.mot, undefined, 'desfazer também tira o motivo anotado');
   // passou o tempo: não desfaz
   assert.strictEqual((await post('gercli', '/api/contatos', { loja: 'l1', cpf: novo, acao: 'contatado', motivo: 'Hoje', envio: true })).status, 200);
   const t = lerC(); t[novo].em = new Date(Date.now() - 3 * 60e3).toISOString();

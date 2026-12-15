@@ -466,15 +466,15 @@
     if (!TS.cli.contatos) TS.cli.contatos = {};
     if (TS.demo) {
       const a = { ...(TS.cli.contatos[c.cpf] || {}) };
-      if (acao === 'contatado') Object.assign(a, { em: new Date().toISOString(), por: 'você', motivo });
+      if (acao === 'contatado') { Object.assign(a, { em: new Date().toISOString(), por: 'você', motivo }); if (envio && envio.resumo) TS.msgWpp.anotarMotivo(a, envio.resumo, a.em); }
       if (acao === 'optout') a.optout = true;
       if (acao === 'aceita') { delete a.optout; delete a.optoutOrigem; }
       if (acao === 'limpar') { delete a.em; delete a.motivo; }
-      if (acao === 'contatado' && envio) { const ant = TS.cli.contatos[c.cpf]; a.desfazer = { antes: ant && ant.em ? { em: ant.em, por: ant.por, motivo: ant.motivo } : null }; }
+      if (acao === 'contatado' && envio) { const ant = TS.cli.contatos[c.cpf]; a.desfazer = { antes: ant && ant.em ? { em: ant.em, por: ant.por, motivo: ant.motivo, ...(ant.mot ? { mot: ant.mot } : {}) } : null }; }
       novo = a;
       if (envio) desfazerAte = new Date(Date.now() + 120e3).toISOString();
     } else {
-      const r = await fetch('/api/contatos', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja, cpf: c.cpf, acao, motivo, ...(envio ? { envio: true, para: c.wpp || '', campanha: envio.campanha || '' } : {}) }) });
+      const r = await fetch('/api/contatos', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja, cpf: c.cpf, acao, motivo, ...(envio ? { envio: true, para: c.wpp || '', campanha: envio.campanha || '', ...(envio.resumo ? { resumo: envio.resumo } : {}) } : {}) }) });
       const j = await r.json();
       if (!r.ok) { const e = new Error(j.erro || 'Falha ao salvar.'); e.bloqueado = !!j.bloqueado; throw e; }
       novo = j.contato ? { ...j.contato, loja } : null;
@@ -491,7 +491,7 @@
     if (TS.demo) {
       const a = TS.cli.contatos[c.cpf] || {};
       const antes = a.desfazer && a.desfazer.antes;
-      const { em, por, motivo, desfazer, ...resto } = a;
+      const { em, por, motivo, desfazer, mot, ...resto } = a;
       const novo = { ...resto, ...(antes || {}) };
       if (Object.keys(novo).length) TS.cli.contatos[c.cpf] = novo; else delete TS.cli.contatos[c.cpf];
       return;
@@ -527,11 +527,11 @@
    * não recebem; a pessoa vê o porquê (erro com `bloqueado`). A janela é aberta já no clique (senão o navegador a bloqueia) e
    * fecha se o servidor recusar. → true quando abriu.
    */
-  async function enviarWpp(c, txt, motivo, campanha) {
-    if (TS.demo) { const r = await marcar(c, 'contatado', motivo, { campanha }); TS.avisar('Na apresentação o WhatsApp não abre (número fictício). A mensagem seria:\n\n' + txt, { titulo: 'Mensagem de exemplo' }); return r; }
+  async function enviarWpp(c, txt, motivo, campanha, resumo) {
+    if (TS.demo) { const r = await marcar(c, 'contatado', motivo, { campanha, resumo }); TS.avisar('Na apresentação o WhatsApp não abre (número fictício). A mensagem seria:\n\n' + txt, { titulo: 'Mensagem de exemplo' }); return r; }
     const w = window.open('about:blank', '_blank');
     let r;
-    try { r = await marcar(c, 'contatado', motivo, { campanha }); } catch (e) { if (w) w.close(); throw e; }
+    try { r = await marcar(c, 'contatado', motivo, { campanha, resumo }); } catch (e) { if (w) w.close(); throw e; }
     const link = linkWpp(c, txt);
     if (w) { try { w.opener = null; } catch { /* ok */ } w.location.href = link; } else window.location.href = link;
     return r;
@@ -925,7 +925,7 @@
    * Quem contatar hoje e por quê (tela Clientes → Hoje e Campanha Resumo diário, que roda também no servidor pelo robô):
    * com WhatsApp, sem "não quer", sem mensagem dentro do intervalo da loja; motivos em ordem de importância; o motivo cuja
    * mensagem cita um chá sem estoque (chá a granel: menos de 100 g) sai. val = TS.validade.dados (lotes), disp = TS.estoqueDisp.
-   * → { itens: [{ c, ms, oferta, peso }], foraSemEstoque, contatadosHoje }
+   * → { itens: [{ c, ms, oferta, peso }], foraSemEstoque, contatadosHoje, foraMesmoMotivo } — o mesmo motivo só depois de 120 dias (RESUMO-MOTIVO-01)
    */
   /** chá que o motivo "perto da validade" pode oferecer (VAL-OFERTA-01, decisão do dono 09/12/2026): só o FAVORITO.
    *  O último chá comprado só entra sem favorito e com a compra nos últimos 90 dias — antes, um chá comprado uma vez
@@ -944,7 +944,7 @@
       // trava: não oferecer produto que a loja não tem (estoque 0 no AppNext e nenhuma nota de entrada depois do estoque)
       let foraSemEstoque = 0;
       const hojeIso = TS.hojeSP(), hojeD = TS.todayDay();
-      let contatadosHoje = 0;
+      let contatadosHoje = 0, foraMesmoMotivo = 0;
       const itens = [];
       for (const c of TS.cli.lista) {
         const ct = contatoDe(c);
@@ -959,6 +959,9 @@
         if (oferta) ms.push('validade');
         if (c.tags.has('vence')) ms.push('vence');
         if (!ms.length) continue;
+        // RESUMO-MOTIVO-01: o mesmo motivo (o "sumiu" junta Não pode perder, Em risco e Precisa de atenção) só depois de 120 dias
+        for (let k = ms.length - 1; k >= 0; k--) if (ct && TS.msgWpp.motivoRecente(ct, ms[k], Date.now())) ms.splice(k, 1);
+        if (!ms.length) { foraMesmoMotivo++; continue; }
         // a mensagem do motivo cita o chá ({cha}/{ultimocha})? se ele está sem estoque (chá a granel: menos de 100 g), o motivo sai (volta quando chegar a nota)
         const mods0 = modelosDe(lojaIdDe(c));
         const txtDe = (m) => { const x = MOTIVOS_HOJE[m]; return x.texto || ((mods0.find((y) => y.nome === x.modelo) || mods0[0] || {}).texto || ''); };
@@ -969,7 +972,7 @@
         itens.push({ c, ms, oferta, peso: MOTIVOS_HOJE[ms[0]].peso + ms.length + Math.min(9, (c.gasto12 || 0) / 500) });
       }
       itens.sort((a, b) => b.peso - a.peso);
-      return { itens, foraSemEstoque, contatadosHoje };
+      return { itens, foraSemEstoque, contatadosHoje, foraMesmoMotivo };
   }
 
   TS.pages.hoje = function (root) {
@@ -1004,7 +1007,7 @@
     };
     const pintar = (val) => {
       const disp = (val && val.disp) || null;
-      const { itens, foraSemEstoque, contatadosHoje } = hojeItens(val, disp);
+      const { itens, foraSemEstoque, contatadosHoje, foraMesmoMotivo } = hojeItens(val, disp);
       // Campanha Resumo diário com o robô: quem está na lista de hoje dele aparece com "🤖 o robô envia hoje" (sem botão)
       const rs = (val && val.resumo) || null;
       for (const x of itens) { x.robo = !!(rs && rs.pendentes.has(x.c.cpf)); x.comp = !!(rs && rs.comparacao && rs.comparacao.has(x.c.cpf)); }
@@ -1057,7 +1060,7 @@
             const bt = e.currentTarget;
             bt.disabled = true;
             try {
-              await enviarWpp(c, txt, 'Hoje · ' + m0.nome.replace(/^\S+\s/, ''));
+              await enviarWpp(c, txt, 'Hoje · ' + m0.nome.replace(/^\S+\s/, ''), '', x.ms[0]);
               pintar(val); // sai da lista e "contatados hoje" já conta
               mostrarDesfazer(c, val);
             } catch (er) { bt.disabled = false; if (er.bloqueado) { TS.avisar(er.message); await recarregarContatos(); pintar(val); } else TS.avisarErro(er); }
@@ -1091,6 +1094,7 @@
           TS.ehCelular() ? filtrosMob() : h('div', { class: 'hj-ferr' }, chips, selV),
           sel.length ? h('div', { class: 'hj-lista' }, ...sel.slice(0, LIM).map(linha)) : TS.empty('Ninguém para contatar com esses filtros. 🎉'),
           sel.length > LIM ? h('p', { class: 'muted' }, `Mostrando os ${LIM} mais importantes de ${fmt.int(sel.length)}. Depois de contatar, a lista anda.`) : null,
+          foraMesmoMotivo ? h('p', { class: 'muted hj-fora hj-fora-mot', title: 'Regra da loja: o mesmo motivo só volta ao mesmo cliente depois de 120 dias. "Não pode perder", "Em risco" e "Precisa de atenção" contam como um motivo só (o cliente sumiu).' }, `🔁 ${fmt.int(foraMesmoMotivo)} cliente${foraMesmoMotivo === 1 ? '' : 's'} fora da lista: já ${foraMesmoMotivo === 1 ? 'recebeu' : 'receberam'} mensagem pelo mesmo motivo nos últimos 120 dias.`) : null,
           foraSemEstoque ? h('p', { class: 'muted hj-fora' }, `🚫 ${fmt.int(foraSemEstoque)} cliente${foraSemEstoque === 1 ? '' : 's'} fora da lista: a mensagem citaria um chá sem estoque (no chá a granel, menos de 100 g). Voltam quando chegar a nota de entrada do chá.`) : null,
           h('details', { class: 'est-como hj-rodape' }, h('summary', null, 'Como funciona ▸'), h('p', { class: 'muted' }, 'Ordem: quem é mais importante primeiro (clientes bons sumindo, aniversário, hora de repor…). Ao abrir o WhatsApp, o cliente fica marcado como contatado e sai da lista (se a mensagem não foi enviada, dá para desfazer por alguns segundos). Mande poucas por vez para o WhatsApp não restringir o número.'))));
     };
@@ -2193,7 +2197,7 @@
     abrirClientes: (cpfs) => abrirClientes(cpfs), contatoDe: (c) => contatoDe(c), intervalo: () => intervaloDe(state.loja), recarregarContatos: () => recarregarContatos(), marcar: (c, acao, motivo) => marcar(c, acao, motivo),
     carregarContatos: () => carregarContatos(), modelos: () => modelosDe(state.loja), fmtTel: (x) => fmtTel(x), fmtCPF: (x) => fmtCPF(x), csv: (a, b, c) => csv(a, b, c),
     texto: (txt, c, extra = {}) => TS.msgWpp.montar(txt, valoresWpp(c), extra), valores: (c) => valoresWpp(c),
-    linkWpp: (c, txt) => linkWpp(c, txt), enviarWpp: (c, txt, motivo, campanha) => enviarWpp(c, txt, motivo, campanha),
+    linkWpp: (c, txt) => linkWpp(c, txt), enviarWpp: (c, txt, motivo, campanha, resumo) => enviarWpp(c, txt, motivo, campanha, resumo),
     hojeItens: (val, disp) => hojeItens(val, disp), MOTIVOS_HOJE,
     /** o filtro de período das telas de clientes (dia → está no período?) ou null sem período */
     noPeriodo: () => noPeriodoCli(),

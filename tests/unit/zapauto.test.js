@@ -310,6 +310,30 @@ test('RESUMO-04: Campanha Resumo diário no servidor — a lista de Clientes →
   assert.deepStrictEqual(await t.lista({ ausMin: 10 }), t.listaDe({ ausMin: 10 }));
 });
 
+test('RESUMO-MOTIVO-01: o mesmo motivo do Resumo diário só volta ao cliente depois de 120 dias; motivo diferente segue o intervalo', async () => {
+  const M = require('../../public/js/msgwpp');
+  const lista = async (ct) => {
+    const t = ZA.tela({ loja: { id: 'l1', nome: 'Loja Um' }, corpo: corpoDe('l1'), contatos: { ...CONTATOS, ...ct }, disponivel: () => ESTOQUE,
+      validade: () => ({ lotes: [{ desc: 'EARL GREY', dias: 20 }] }), agora: QUARTA_10H });
+    return t.lista({ resumo: M.MOTIVOS_RESUMO });
+  };
+  const antes = (d) => new Date(QUARTA_10H - d * DIA).toISOString();
+  assert.strictEqual((await lista({})).find((x) => x.cpf === ANA).m, 'validade');
+  // recebeu "validade" há 30 dias (fora do intervalo da loja, dentro dos 120): não recebe o mesmo motivo de novo
+  const a30 = (await lista({ [ANA]: { em: antes(30), motivo: 'Campanha: Campanha Resumo diário', mot: { validade: antes(30) } } })).find((x) => x.cpf === ANA);
+  assert.ok(!a30 || a30.m !== 'validade', 'o mesmo motivo não volta antes de 120 dias');
+  // há 130 dias: volta
+  assert.strictEqual((await lista({ [ANA]: { em: antes(130), mot: { validade: antes(130) } } })).find((x) => x.cpf === ANA).m, 'validade');
+  // "sumiu" junta Não pode perder, Em risco e Precisa de atenção
+  assert.deepStrictEqual(['naoperder', 'risco', 'atencao', 'repor'].map(M.familiaMotivo), ['sumiu', 'sumiu', 'sumiu', 'repor']);
+  const ct = M.anotarMotivo({}, 'risco', antes(30));
+  assert.deepStrictEqual(ct, { mot: { sumiu: antes(30) } });
+  assert.strictEqual(M.motivoRecente(ct, 'atencao', QUARTA_10H), true, 'Em risco e Precisa de atenção são o mesmo assunto');
+  assert.strictEqual(M.motivoRecente(ct, 'repor', QUARTA_10H), false);
+  assert.strictEqual(M.motivoRecente(ct, 'naoperder', QUARTA_10H + 91 * DIA), false, '120 dias depois do envio');
+  assert.deepStrictEqual(M.anotarMotivo({}, 'outro', antes(1)), {}, 'só motivos do Resumo diário');
+});
+
 test('CAMP-FORA-01: cliente tirado à mão (filtros.fora) não entra na lista da tela nem na do robô; o Resumo diário também respeita', async () => {
   const t = ZA.tela({ loja: { id: 'l1', nome: 'Loja Um' }, corpo: corpoDe('l1'), contatos: CONTATOS, disponivel: () => ESTOQUE, agora: QUARTA_10H });
   assert.deepStrictEqual(t.listaDe({ ausMin: 10 }).map((x) => x.cpf), [ANA, BIA]);

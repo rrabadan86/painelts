@@ -79,6 +79,20 @@
   const MOTIVOS_RESUMO = ['validade', 'vence', 'repor', 'aniv', 'naoperder', 'risco', 'atencao'];
   const RESUMO_PADRAO = ['validade', 'vence', 'repor'];
   const NOME_RESUMO = 'Campanha Resumo diário';
+  /**
+   * RESUMO-MOTIVO-01 (decisão do dono, 15/12/2026: "para o mesmo motivo pode ser 120 dias"): o mesmo motivo do Resumo diário
+   * (Hoje, robô e envio à mão) não volta ao mesmo cliente antes de 120 dias; motivo diferente segue só o intervalo da loja.
+   * "Não pode perder", "Em risco" e "Precisa de atenção" são o mesmo assunto (o cliente sumiu) e contam como um motivo só.
+   * Guardado no contato do cliente: `mot = { <família>: data do envio }`.
+   */
+  const MESMO_MOTIVO_DIAS = 120;
+  const familiaMotivo = (m) => (m === 'naoperder' || m === 'risco' || m === 'atencao' ? 'sumiu' : String(m || ''));
+  const motivoRecente = (ct, m, agora) => {
+    const em = ct && ct.mot && ct.mot[familiaMotivo(m)];
+    return !!em && agora - Date.parse(em) < MESMO_MOTIVO_DIAS * 864e5;
+  };
+  /** grava o envio do motivo no contato (robô e envio pelo painel); devolve o mesmo objeto */
+  const anotarMotivo = (ct, m, em) => { if (MOTIVOS_RESUMO.includes(m)) ct.mot = { ...(ct.mot || {}), [familiaMotivo(m)]: em }; return ct; };
   const ehResumo = (camp) => !!(camp && camp.filtros && Array.isArray(camp.filtros.resumo));
   /** os textos que valem para este cliente da lista: o do motivo dele (Resumo diário) ou a mensagem + variações */
   const textosDe = (camp, it) => (ehResumo(camp) && it && it.m && camp.porMotivo && camp.porMotivo[it.m] ? [camp.porMotivo[it.m]] : textos(camp));
@@ -130,7 +144,7 @@
 
   /** período da campanha: 'antes' (ainda não começou), 'depois' (já terminou) ou null (dentro, ou sem datas). dia = 'AAAA-MM-DD' de Brasília */
   const foraDoPeriodo = (c, dia) => (c && c.inicio && dia < c.inicio ? 'antes' : c && c.fim && dia > c.fim ? 'depois' : null);
-  const API = { nomeProprio, primeiroNome, APRES_PADRAO, apresentacao, apresentacaoValida, MOTIVOS_RESUMO, RESUMO_PADRAO, NOME_RESUMO, ehResumo, textosDe, foraDoPeriodo, CAMPOS, saudacao, montar, paraDoLink, linkDoCelular, linkComTexto, listaProdutos, nomesProdutos, extras, textos, variacaoDaVez, motivoCampanha, prazoCampanha, bloqueio, textoBloqueio, categoriaPulo };
+  const API = { nomeProprio, primeiroNome, APRES_PADRAO, apresentacao, apresentacaoValida, MOTIVOS_RESUMO, RESUMO_PADRAO, NOME_RESUMO, MESMO_MOTIVO_DIAS, familiaMotivo, motivoRecente, anotarMotivo, ehResumo, textosDe, foraDoPeriodo, CAMPOS, saudacao, montar, paraDoLink, linkDoCelular, linkComTexto, listaProdutos, nomesProdutos, extras, textos, variacaoDaVez, motivoCampanha, prazoCampanha, bloqueio, textoBloqueio, categoriaPulo };
   if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
   TS.msgWpp = API;
 })();
