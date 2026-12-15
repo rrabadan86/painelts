@@ -833,6 +833,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | WIDGET-03 | Chave do widget: só admin e franqueado geram (X-Painel, auditado só com os 4 últimos); aparece uma vez; o painel guarda só o SHA-256; lê só `/api/widget` das lojas da pessoa (Bearer ou `?k=`) e pede o ↻ (`/api/widget/atualizar`, 5 min por loja, desligado sem coletor/homologação); não abre outra rota; gerar outra ou apagar corta na hora | `src/widget.js`, `src/config.js` (`widget` do usuário), `server.js` | `widget.test` WIDGET-03 | ✅ |
 | WIDGET-04 | Menu do nome → "📱 Widget do celular" (admin e franqueado): gerar, copiar endereço e chave, gerar outra, apagar; apresentação com chave de mentira | `public/js/widgetcel.js`, `public/index.html`, `public/styles.css` (`.wcel`) | `tests/e2e/widget.spec.js` WIDGET-04 | ✅ |
 | WIDGET-05 | Usuário desativado, vencido ou que deixou de ser admin/franqueado perde o widget na hora; chave errada responde 401 sem dizer o porquê e 20 erros por IP em 15 min dão 429 | `src/widget.js` (`donoDa`) | `widget.test` WIDGET-05 | ✅ |
+| WIDGET-06 | Widget sem chave (o widget do app do Claude não guarda segredo; decisão do dono 15/12/2026): só a loja marcada pelo admin (`widgetAberto`, `POST /api/widget-aberto`, auditado); `GET /api/widget?loja=` e `POST /api/widget/atualizar?loja=` sem cabeçalho, mesmo formato, sem cliente/custo; outras lojas e o resto da API pedem chave/login; leitura 30/min e ↻ 6/15 min por IP; ↻ 1 a cada 5 min por loja com `{ erro: "Aguarde N min…" }` e `podeAtualizar` falso | `src/widget.js` (`lojaAberta`, `passou`, `espera`), `src/config.js`, `public/js/widgetcel.js` (`.wcel-abertas`) | `widget.test` WIDGET-06, `widget.spec` WIDGET-04 | ✅ |
 | CLIQUE-VISTA-02 | Todo spec de tela (e2e, perfis, datas) importa `test`/`expect` de `tests/e2e/_base.js`, senão passaria sem a conferência do clique (fora `aplicativo.spec`, que abre o navegador com perfil próprio) | `tests/e2e/_base.js` | `base-testes.test` CLIQUE-VISTA-02 | ✅ |
 
 ---
@@ -1070,8 +1071,8 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 130 | 123 | 7 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 85 | 84 | 1 | 0 |
-| **Total** | **735** | **715 (97%)** | **20 (3%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 86 | 85 | 1 | 0 |
+| **Total** | **736** | **716 (97%)** | **20 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

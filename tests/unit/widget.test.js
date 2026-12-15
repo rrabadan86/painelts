@@ -55,6 +55,39 @@ test('WIDGET-02: robô do WhatsApp em uma palavra — enviando, pausado com o mo
   assert.ok(!JSON.stringify(W.resumoRobo(s({}))).includes('data:image'), 'nunca o QR');
 });
 
+test('WIDGET-06: ↻ sem chave — 1 pedido a cada 5 min por loja (erro "Aguarde N min"), podeAtualizar acompanha, limite por IP', async () => {
+  const express = require('express');
+  const C = require('../../src/config');
+  const orig = { get: C.get, auditar: C.auditar };
+  const loja = { id: 'lx', nome: 'Loja X', widgetAberto: true };
+  C.get = () => ({ lojas: [loja], usuarios: {} });
+  const auditoria = [];
+  C.auditar = (...a) => auditoria.push(a);
+  let rodou = 0;
+  const app = express(); app.set('trust proxy', true);
+  W.registrarPublico(app, { dadosLoja: async () => ({ raw: { vendas: [], metaPlanilha: null }, sig: 's', at: Date.now() }), situacaoRobo: async () => null, COL: { ativo: () => true, rodar: async () => { rodou++; return { status: 200, json: {} }; } } });
+  const s = app.listen(0); const base = `http://127.0.0.1:${s.address().port}`;
+  try {
+    const ler = async () => (await (await fetch(base + '/api/widget?loja=lx')).json()).podeAtualizar;
+    const pedir1 = (ip = '10.0.0.1') => fetch(base + '/api/widget/atualizar?loja=lx', { method: 'POST', headers: { 'X-Forwarded-For': ip } });
+    assert.strictEqual(await ler(), true);
+    const a = await pedir1();
+    assert.strictEqual(a.status, 200);
+    assert.strictEqual(rodou, 1);
+    assert.deepStrictEqual(auditoria.map((x) => [x[0], x[2], x[3].semChave]), [['widget sem chave', 'lx', true]]);
+    assert.strictEqual(await ler(), false);
+    const b = await pedir1('10.0.0.2');
+    assert.strictEqual(b.status, 429);
+    assert.match((await b.json()).erro, /^Aguarde [1-5] min para atualizar de novo$/);
+    assert.strictEqual(rodou, 1);
+    // limite por IP: 6 pedidos em 15 min (mesmo recusados pelo cooldown)
+    let st = 0;
+    for (let i = 0; i < 7; i++) st = (await pedir1('10.0.0.3')).status;
+    assert.strictEqual(st, 429);
+    assert.match((await (await pedir1('10.0.0.3')).json()).erro, /Muitos pedidos/);
+  } finally { s.close(); C.get = orig.get; C.auditar = orig.auditar; }
+});
+
 // ---------- pelo painel de verdade ----------
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'widget-'));
 const CONFIG_FILE = path.join(tmp, 'lojas.json');
@@ -121,6 +154,45 @@ test('WIDGET-03: a chave — só admin e franqueado, aparece uma vez, o painel g
   // apagar
   assert.deepStrictEqual(await (await pedir('dono', '/api/widget-chave', { method: 'DELETE' })).json(), { tem: false });
   assert.strictEqual((await comChave(g2.chave, '/api/widget')).status, 401);
+});
+
+test('WIDGET-06: sem chave só a loja que o admin liberou — mesmo formato, limite por IP, cooldown no ↻, outras lojas pedem a chave', async () => {
+  const sem = (url, opt = {}, ip = '198.51.100.60') => fetch(BASE + url, { ...opt, headers: { 'X-Forwarded-For': ip } });
+  // antes de liberar: sem chave não abre
+  assert.strictEqual((await sem('/api/widget?loja=l1')).status, 401);
+  // só o admin libera (o franqueado não), com X-Painel, auditado
+  assert.strictEqual((await pedir('dono', '/api/widget-aberto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: 'l1', aberto: true }) })).status, 403);
+  assert.ok(!('lojas' in await (await pedir('dono', '/api/widget-chave')).json()));
+  const lib = await pedir('adm', '/api/widget-aberto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: 'l1', aberto: true }) });
+  assert.strictEqual(lib.status, 200);
+  assert.deepStrictEqual((await lib.json()).lojas.filter((l) => l.aberto).map((l) => l.id), ['l1']);
+  // leitura sem cabeçalho: só a loja pedida, o mesmo formato, sem cliente
+  const r = await sem('/api/widget?loja=l1');
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.headers.get('access-control-allow-origin'), '*');
+  const j = await r.json();
+  assert.deepStrictEqual(Object.keys(j).sort(), ['agora', 'lojas', 'podeAtualizar']);
+  assert.deepStrictEqual(j.lojas.map((l) => l.id), ['l1']);
+  assert.deepStrictEqual(Object.keys(j.lojas[0]).sort(), ['dadosEm', 'id', 'nome', 'robo', 'vendas']);
+  assert.strictEqual(j.podeAtualizar, false); // sem o coletor nesta máquina
+  for (const k of ['custo', 'margem', 'cpf', 'celular', 'cliente']) assert.ok(!JSON.stringify(j).includes(k), k);
+  // outra loja e o resto da API continuam pedindo a chave/login
+  assert.strictEqual((await sem('/api/widget?loja=l2')).status, 401);
+  assert.strictEqual((await sem('/api/widget')).status, 401);
+  assert.strictEqual((await sem('/api/dados?loja=l1')).status, 401);
+  assert.strictEqual((await sem('/api/widget-chave')).status, 401);
+  // ↻ sem cabeçalho: recusa com { erro } curto (aqui o coletor está desligado)
+  const at = await sem('/api/widget/atualizar?loja=l1', { method: 'POST' });
+  assert.strictEqual(at.status, 400);
+  assert.match((await at.json()).erro, /não está ligada/);
+  // limite por IP: 30 leituras por minuto
+  let st = 200;
+  for (let i = 0; i < 31 && st === 200; i++) st = (await sem('/api/widget?loja=l1', {}, '198.51.100.61')).status;
+  assert.strictEqual(st, 429);
+  assert.strictEqual((await sem('/api/widget?loja=l1', {}, '198.51.100.62')).status, 200); // outro IP segue
+  // voltar a exigir a chave
+  await pedir('adm', '/api/widget-aberto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: 'l1', aberto: false }) });
+  assert.strictEqual((await sem('/api/widget?loja=l1', {}, '198.51.100.63')).status, 401);
 });
 
 test('WIDGET-05: quem deixou de ser admin/franqueado ou foi desativado perde o widget na hora; chave errada não diz nada', async () => {
