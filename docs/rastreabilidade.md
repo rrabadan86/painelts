@@ -229,6 +229,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ESC-10 | No máximo N de folga no mesmo dia e o mínimo de pessoas na loja valem mais que a folga fixa: dia cheio → a folga fixa vai para outro dia (motivo "a fixa de segunda já tinha o máximo de folgas"); antes, 3 pessoas com folga fixa na segunda deixavam a loja vazia (print do dono, 26/11/2026) ; cede só para a lei dos 6 dias seguidos (ESC-7DIAS-01) | `mapa.js` `montarRodizio` (`capFolga`) | `esc` "ESC-10: …" | ✅ |
 | ESC-7DIAS-01 | Ninguém trabalha mais de 6 dias seguidos (pedido do dono, 26/11/2026; DSR): cada semana do rodízio olha os dias seguidos no fim da semana anterior (`cauda`, duas passadas para a volta do ciclo) e põe a folga cedo o bastante (folga fixa tarde demais vai para antes, motivo "para não passar de 6 dias seguidos"); prioridade: mínimo de pessoas na loja > 6 dias seguidos > máximo de folgas por dia; na 6x1 o domingo/segunda do rodízio é folga a mais e a folga da semana continua; o aviso diz quando o máximo de folgas cedeu (e sugere a semana começando na segunda) e quando alguém ainda passaria de 6 dias (`seguidos`) | `mapa.js` `montarRodizio` (`cauda`, `limCedo`, `seguidos`), `cartaoRodizio` | `esc` "ESC-7DIAS-01: …" (5x2, 6x1, 4x3 × semana dom/seg × 3 a 5 pessoas) | ✅ |
 | ESC-ROD-DOM-01 | Modelo "Rodízio de domingo (só o domingo, sem a segunda)" (pedido do dono, 26/11/2026): o domingo gira igualmente, a segunda não vem junto; a outra folga da semana segue as regras (2ª folga, máximo por dia, mínimo na loja, 6 dias seguidos); em todo rodízio, quem folga no domingo usa só a 2ª folga, porque a folga fixa é "quando trabalha no domingo"; o servidor aceita `rodizio-dom` | `mapa.js` (`ehRodizio`, `puxaSegunda`, `montarRodizio`); `src/admin-api.js` | `esc` "ESC-ROD-DOM-01: …" e ESC-7DIAS-01 com os dois modelos | ✅ |
+| ESC-ROD2-01 | Modelo "Duas folgas seguidas" (pedido do dono, 15/12/2026, loja de SP): escala 5x2 com as folgas sempre em dois dias seguidos — quem folga no domingo (rodízio igual entre a equipe) folga também na segunda; quem trabalha no domingo folga segunda e terça; na segunda ninguém da escala trabalha (a proprietária atende), então a segunda não conta como descoberta nem como excesso de folgas; escolher o modelo põe a escala em 5x2; o servidor aceita `rodizio-2` | `mapa.js` (`duasSeguidas`, `montarRodizio`); `src/admin-api.js` | `esc` "ESC-ROD2-01: …" | ✅ |
 | ESC-11 | Folgas de domingo giram igualmente | `montarRodizio` `domDe` | `esc` (indireto); `etapa5-escala-clientes.test.js` | ✅ — corrigido, ver M-10 |
 | ESC-12 | Folga no domingo puxa a segunda (mesma semana, ou a seguinte com semana Seg–Dom) | `montarRodizio` | `esc` "semana começando na segunda…"; `etapa5-escala-clientes.test.js` | ✅ |
 | ESC-13 | Folga fixa; domingo não pode ser folga fixa; automático nos dias de menor movimento | `montarRodizio`; `validarOperacao` (interna de `src/`, conferida pela rota) | `escala-regras.test.js` (3 testes) | ✅ |
@@ -1070,7 +1071,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | NF-e, devolução e notas de entrada (NFE) | 65 | 61 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
-| Escala, horários, feriados e férias (ESC) | 62 | 62 | 0 | 0 |
+| Escala, horários, feriados e férias (ESC) | 63 | 63 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 13 | 13 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 110 | 104 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
@@ -1080,7 +1081,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 87 | 86 | 1 | 0 |
-| **Total** | **744** | **724 (97%)** | **20 (3%)** | **0 (0%)** |
+| **Total** | **745** | **725 (97%)** | **20 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

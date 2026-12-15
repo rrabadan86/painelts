@@ -69,8 +69,12 @@
   /** dias de trabalho por semana de cada escala (ESC-4X3-01: 4x3 = 4 dias, 3 folgas) — a conta única da jornada (carga ÷ dias) */
   // modelos de escala: livre (uma semana que se repete), rodízio de domingo com a segunda junto (rodizio) e rodízio só do
   // domingo, sem amarrar a segunda (rodizio-dom, pedido do dono 26/11/2026; ESC-ROD-DOM-01)
-  const ehRodizio = (e) => !!e && (e.modelo === 'rodizio' || e.modelo === 'rodizio-dom');
-  const puxaSegunda = (e) => !!e && e.modelo === 'rodizio';
+  // e "duas folgas seguidas" (rodizio-2, pedido do dono 15/12/2026; ESC-ROD2-01): quem folga no domingo folga também na
+  // segunda; quem trabalha no domingo folga segunda e terça. Na segunda ninguém da escala trabalha (quem atende é a proprietária)
+  const ehRodizio = (e) => !!e && (e.modelo === 'rodizio' || e.modelo === 'rodizio-dom' || e.modelo === 'rodizio-2');
+  const puxaSegunda = (e) => !!e && (e.modelo === 'rodizio' || e.modelo === 'rodizio-2');
+  const duasSeguidas = (e) => !!e && e.modelo === 'rodizio-2';
+  TS.duasSeguidas = duasSeguidas;
   TS.ehRodizio = ehRodizio;
   const DIAS_ESCALA = { '6x1': 6, '5x2': 5, '4x3': 4 };
   const diasDaEscala = (esc) => DIAS_ESCALA[esc] || 5;
@@ -434,6 +438,8 @@
     const trabMin = Math.round(jornada / B) * B;
     const intervalo = intervaloBloco(e, trabMin);
     const abertura = DIAS.map((d) => faixaDia(op.funcionamento[d]));
+    // ESC-ROD2-01: no modelo de duas folgas seguidas a segunda fica sem ninguém da escala (não falta gente)
+    if (duasSeguidas(e)) need = need.map((row, wd) => (wd === 0 ? row.map(() => 0) : row));
     const slotsNeed = need.map((row, wd) => Array.from({ length: NB }, (_, x) => (abertura[wd] && x >= abertura[wd][0] && x < abertura[wd][1] ? row[Math.floor(x / PH)] : 0)));
     const DOM = 6, SEG = 0;
     const fechadosSem = [0, 1, 2, 3, 4, 5, 6].filter((wd) => !abertura[wd]);
@@ -494,6 +500,14 @@
       const folgasSem = pessoas.map(() => []);
       pessoas.forEach((_, i) => {
         if (!domAberto) { offs[i].add(DOM); motivos[i][DOM] = 'Fechado'; return; }
+        if (duasSeguidas(e)) {
+          // ESC-ROD2-01: sempre 2 dias seguidos — folgou no domingo: domingo e segunda; trabalhou: segunda e terça
+          const folgouDom = seg ? segDoAnterior.has(i) : folgaDom.has(i);
+          if (folgaDom.has(i)) { offs[i].add(DOM); cont[DOM]++; motivos[i][DOM] = 'Folga (rodízio)'; }
+          offs[i].add(SEG); cont[SEG]++; motivos[i][SEG] = folgouDom ? 'Folga (após domingo)' : 'Folga (segunda e terça)';
+          if (!folgouDom) { offs[i].add(1); cont[1]++; motivos[i][1] = 'Folga (segunda e terça)'; }
+          return;
+        }
         if (!puxaSegunda(e)) { if (folgaDom.has(i)) { offs[i].add(DOM); cont[DOM]++; motivos[i][DOM] = 'Folga (rodízio)'; } } // só o domingo
         else if (seg) {
           if (folgaDom.has(i)) { offs[i].add(DOM); cont[DOM]++; motivos[i][DOM] = 'Folga (rodízio)'; }
@@ -504,7 +518,7 @@
       // dia em que a loja fecha conta como folga para todos (5x2 com segunda fechada: 5 dias, não 4)
       // 6x1 (ESC-7DIAS-01): com uma folga por semana e no máximo 6 dias seguidos, a folga teria de cair sempre no mesmo dia;
       // por isso o domingo/segunda do rodízio é folga a mais e a folga da semana continua (senão alguém passaria de 6 dias)
-      const precisa = (i) => (nFolgas === 1 ? (fechadosSem.length ? 0 : 1) : Math.max(0, nFolgas - new Set([...offs[i], ...fechadosSem]).size));
+      const precisa = (i) => (duasSeguidas(e) ? 0 : nFolgas === 1 ? (fechadosSem.length ? 0 : 1) : Math.max(0, nFolgas - new Set([...offs[i], ...fechadosSem]).size));
       const manuais = (i) => [pessoas[i].folga, pessoas[i].folga2].filter((f) => f && f !== 'auto').length;
       const ordemP = pessoas.map((_, i) => i).sort((x, y) => manuais(y) - manuais(x) || ((x - w + N * 9) % N) - ((y - w + N * 9) % N));
       // limite de folgas no dia (ESC-10, pedido do dono 26/11/2026): o máximo de folgas E o mínimo de pessoas na loja
@@ -542,7 +556,8 @@
           motivos[i][d] = manual ? 'Folga fixa' : tarde && !(cont[DIAS.indexOf(cfgDias[j])] >= capFolga(DIAS.indexOf(cfgDias[j]))) ? 'Folga (para não passar de 6 dias seguidos)' : cheia ? `Folga (a fixa de ${DIAS_NOME[DIAS.indexOf(cfgDias[j])].toLowerCase()} já tinha o máximo de folgas)` : cedo && (j >= precisa0 || (d !== fixos[i][j] && fixos[i][j] != null && posSem(fixos[i][j]) > limCedo(i))) ? 'Folga (para não passar de 6 dias seguidos)' : 'Folga';
         }
       }
-      const excesso = [0, 1, 2, 3, 4, 5, 6].filter((wd) => abertura[wd] && cont[wd] > maxF);
+      // ESC-ROD2-01: segunda e terça são as folgas do modelo (o máximo por dia vale para o domingo)
+      const excesso = [0, 1, 2, 3, 4, 5, 6].filter((wd) => abertura[wd] && cont[wd] > maxF && !(duasSeguidas(e) && wd !== DOM));
       const trabalha = pessoas.map((_, i) => [0, 1, 2, 3, 4, 5, 6].filter((wd) => !offs[i].has(wd) && abertura[wd]));
       // primeiro o domingo (garante o mínimo), depois os outros dias; cada dia, pessoa por pessoa,
       // e depois algumas rodadas de ajuste (cada pessoa refaz o turno vendo os colegas) para fechar buracos
@@ -697,8 +712,10 @@
     const modelo = h('select', { class: 'f-input' },
       h('option', { value: 'livre', selected: !ehRodizio(e) || null }, 'Livre: o painel escolhe as folgas'),
       h('option', { value: 'rodizio', selected: e.modelo === 'rodizio' || null }, 'Rodízio de domingo (folga no domingo puxa a segunda)'),
-      h('option', { value: 'rodizio-dom', selected: e.modelo === 'rodizio-dom' || null }, 'Rodízio de domingo (só o domingo, sem a segunda)'));
-    modelo.addEventListener('change', () => { e.modelo = modelo.value; aoMudar && aoMudar(); });
+      h('option', { value: 'rodizio-dom', selected: e.modelo === 'rodizio-dom' || null }, 'Rodízio de domingo (só o domingo, sem a segunda)'),
+      h('option', { value: 'rodizio-2', selected: e.modelo === 'rodizio-2' || null }, 'Duas folgas seguidas (domingo e segunda, ou segunda e terça)'));
+    // ESC-ROD2-01: duas folgas por semana = 5x2
+    modelo.addEventListener('change', () => { e.modelo = modelo.value; if (e.modelo === 'rodizio-2') e.escala = '5x2'; aoMudar && aoMudar(); });
     const inicio = h('input', { class: 'f-input', type: 'date', value: e.inicioRodizio || '2026-01-04' });
     const iniSem = h('select', { class: 'f-input' }, h('option', { value: 'dom', selected: e.inicioSemana !== 'seg' || null }, 'Domingo (domingo a sábado)'), h('option', { value: 'seg', selected: e.inicioSemana === 'seg' || null }, 'Segunda (segunda a domingo)'));
     iniSem.addEventListener('change', () => { e.inicioSemana = iniSem.value; aoMudar && aoMudar(); });
@@ -753,7 +770,7 @@
       TS.aoConfirmar(ini, () => { if (ini.value) p.inicio = ini.value; else delete p.inicio; salvarPessoas(); aoMudar && aoMudar(); });
       return h('tr', null, h('td', { 'data-l': 'Nome' }, nome, nota), h('td', { 'data-l': 'Vendedor no AppNext', class: 'op-vend' }, vd, h('span', { class: 'so-mob' }, TS.dica(DICA_VEND_APPNEXT))), h('td', { 'data-l': 'Prefere trabalhar' }, tu), h('td', { 'data-l': 'Na escala desde' }, ini), h('td', { class: 'so-rodizio', 'data-l': 'Folga fixa' }, f1), h('td', { class: 'so-rodizio so-5x2', 'data-l': '2ª folga' }, f2));
     });
-    const tabP = h('table', { class: 'op-pessoas' + (ehRodizio(e) ? ' rodizio' : '') + (diasDaEscala(e.escala) <= 5 ? ' e5x2' : '') },
+    const tabP = h('table', { class: 'op-pessoas' + (ehRodizio(e) && !duasSeguidas(e) ? ' rodizio' : '') + (diasDaEscala(e.escala) <= 5 ? ' e5x2' : '') },
       h('thead', null, h('tr', null, h('th', null, 'Nome'), h('th', null, 'Vendedor no AppNext ', TS.dica(DICA_VEND_APPNEXT)), h('th', { title: 'Manhã = abre a loja · Noite = fecha a loja. A escala respeita ao máximo, sem deixar a loja descoberta.' }, 'Prefere trabalhar'), h('th', null, 'Na escala desde ', TS.dica(DICA_INICIO)), h('th', { class: 'so-rodizio' }, 'Folga fixa (quando trabalha no domingo)'), h('th', { class: 'so-rodizio so-5x2', title: 'Na 5x2 e na 4x3. Na 4x3 a 3ª folga é escolhida pelo painel (o dia de menor movimento).' }, '2ª folga (5x2 e 4x3)'))), h('tbody', null, linhasP));
     const campo = (rot, el, dica) => h('label', { class: 'cfg-campo' }, h('span', null, rot), el, dica ? h('small', null, dica) : null);
     box.append(
@@ -777,7 +794,7 @@
           jorn > JORNADA_MAX ? ` Passa de 10h por dia, o máximo da CLT (8h + 2h extras): na ${e.escala}, a carga semanal vai até ${Math.floor((JORNADA_MAX * dias) / 60)}h.` : jorn > 480 ? ' Acima de 8h por dia: precisa de acordo de compensação de horas (CLT, art. 59).' : '');
       })(),
       h('div', { class: 'f-label', style: { marginTop: '14px' } }, 'Regras da escala'),
-      h('div', { class: 'cfg-grid' }, campo('Modelo', modelo, ehRodizio(e) ? `Semana de ${semanaSeg(e) ? 'segunda a domingo' : 'domingo a sábado'}. As folgas de domingo giram igualmente entre a equipe${!puxaSegunda(e) ? '; a segunda não vem junto: a outra folga da semana é escolhida como as demais (folga fixa, máximo por dia, mínimo na loja e 6 dias seguidos)' : semanaSeg(e) ? '; a folga da segunda cai na semana seguinte e entra na conta dela' : ''}.` : null),
+      h('div', { class: 'cfg-grid' }, campo('Modelo', modelo, duasSeguidas(e) ? 'Escala 5x2 com as duas folgas sempre seguidas: quem folga no domingo folga também na segunda; quem trabalha no domingo folga na segunda e na terça. As folgas de domingo giram igualmente. Na segunda ninguém da escala trabalha (quem atende é quem não está na escala, como a proprietária).' : ehRodizio(e) ? `Semana de ${semanaSeg(e) ? 'segunda a domingo' : 'domingo a sábado'}. As folgas de domingo giram igualmente entre a equipe${!puxaSegunda(e) ? '; a segunda não vem junto: a outra folga da semana é escolhida como as demais (folga fixa, máximo por dia, mínimo na loja e 6 dias seguidos)' : semanaSeg(e) ? '; a folga da segunda cai na semana seguinte e entra na conta dela' : ''}.` : null),
         campo('A semana começa no', iniSem, 'Vale para a escala do mês, os totais por semana e o rodízio.'),
         ehRodizio(e) ? campo(`A "Semana 1" do rodízio começa ${semanaSeg(e) ? 'na semana de' : 'no domingo'}`, inicio, semanaSeg(e) ? 'Escolha uma data da semana (segunda a domingo) em que a Pessoa 1 folgou no domingo. A escala do mês segue a partir dela.' : 'Use um domingo em que a Pessoa 1 folgou. A escala do mês segue a partir dele.') : null),
       h('div', { class: 'cfg-grid', style: { marginTop: '10px' } }, campo('Máximo de pessoas de folga no mesmo dia', num('maxFolgaDia', { min: 1, max: 10, step: 1 }), 'Vale para todos os dias, inclusive domingo, e vale mais que a folga fixa (dia cheio: a folga vai para outro dia). Padrão: 1.')),
@@ -913,7 +930,7 @@
         h('ol', null,
           h('li', null, `Para cada dia da semana e hora aberta, pega o movimento de pico (o número de atendimentos que 80% dos dias não passam) e divide por ${op.equipe.capacidade} atendimentos por pessoa por hora. Nunca fica abaixo do mínimo de pessoas do dia. Isso dá as "pessoas necessárias por hora".`),
           h('li', null, `Horas necessárias = soma dessas pessoas em todas as horas da semana. Horas da equipe = funcionários × ${op.equipe.cargaSemanal} h.`),
-          h('li', null, `O painel monta a escala de verdade com 1, 2, 3… pessoas, usando as regras configuradas (${op.equipe.escala}, jornada, intervalo de ${intervaloMin(op.equipe, (op.equipe.cargaSemanal * 60) / diasDaEscala(op.equipe.escala))} min, ${ehRodizio(op.equipe) ? (puxaSegunda(op.equipe) ? 'rodízio de domingo com a segunda, ' : 'rodízio só do domingo, ') : ''}no máximo ${op.equipe.maxFolgaDia || 1} de folga por dia).`),
+          h('li', null, `O painel monta a escala de verdade com 1, 2, 3… pessoas, usando as regras configuradas (${op.equipe.escala}, jornada, intervalo de ${intervaloMin(op.equipe, (op.equipe.cargaSemanal * 60) / diasDaEscala(op.equipe.escala))} min, ${ehRodizio(op.equipe) ? (duasSeguidas(op.equipe) ? 'duas folgas seguidas, ' : puxaSegunda(op.equipe) ? 'rodízio de domingo com a segunda, ' : 'rodízio só do domingo, ') : ''}no máximo ${op.equipe.maxFolgaDia || 1} de folga por dia).`),
           h('li', null, h('b', null, 'Equipe mínima'), ': o menor número de pessoas em que nenhum horário fica com a loja sozinha (zero pessoas).'),
           h('li', null, h('b', null, 'Equipe ideal'), ': o menor número em que, além disso, todos os picos e o mínimo de cada dia ficam cobertos.')),
         h('p', { class: 'muted' }, 'A equipe pode ser maior que horas ÷ carga porque folgas, jornada máxima e intervalo não deixam encaixar as horas perfeitamente.')));
@@ -1336,7 +1353,7 @@
       document.getElementById('impressao')?.remove();
       const el = h('div', { id: 'impressao' }, h('section', { class: 'imp-pag imp-escala' },
         h('div', { class: 'imp-cab' }, h('div', null, h('div', { class: 'imp-marca' }, 'Tea Shop'), h('div', null, lojaNome || '')),
-          h('div', { class: 'imp-dir' }, h('div', { class: 'imp-tit' }, 'Escala de trabalho'), h('div', null, `${TS.MESES_LONGOS[+ym.slice(5, 7) - 1]} de ${ym.slice(0, 4)}`), h('div', null, `Escala ${op.equipe.escala}${op.equipe.modelo === 'rodizio' ? ' · rodízio de domingo' : ''}`))),
+          h('div', { class: 'imp-dir' }, h('div', { class: 'imp-tit' }, 'Escala de trabalho'), h('div', null, `${TS.MESES_LONGOS[+ym.slice(5, 7) - 1]} de ${ym.slice(0, 4)}`), h('div', null, `Escala ${op.equipe.escala}${op.equipe.modelo === 'rodizio' ? ' · rodízio de domingo' : op.equipe.modelo === 'rodizio-2' ? ' · duas folgas seguidas' : ''}`))),
         tabela(true), legenda(true),
         ferMes.length ? h('p', { class: 'imp-obs' }, 'Feriados: ' + ferMes.map((f) => `${f.data.slice(8)}/${f.data.slice(5, 7)} ${f.nome}`).join(' · ')) : null,
         alertas.length ? h('p', { class: 'imp-obs' }, 'Atenção: ' + alertas.join(' · ')) : null,
@@ -1623,7 +1640,7 @@
       : tot.abaixo > 0 ? h('div', { class: 'notice' }, `A loja nunca fica sozinha, mas faltam pessoas nos picos ou no mínimo do dia em ${fmt.n1(tot.abaixo / r.L)} h por semana, em média. Veja os alertas de cada semana.${ideal.tudo ? ` Com ${ideal.tudo} pessoas fica tudo coberto.` : ''}`)
         : h('div', { class: 'notice ok' }, 'Essa equipe cumpre o rodízio, os mínimos de cada dia e os picos.');
     return TS.cardWithTools(`Semana-modelo do rodízio de domingo (${op.equipe.escala})`,
-      `Semana de ${semanaSeg(op.equipe) ? 'segunda a domingo' : 'domingo a sábado'}. ${r.kDom ? `${r.kDom} pessoa(s) trabalham em cada domingo; ${r.folgamDom} folga(m)${puxaSegunda(op.equipe) ? ` — e folga(m) também na segunda${semanaSeg(op.equipe) ? ' seguinte' : ''}` : ' (a segunda não vem junto)'}.` : 'Loja fechada no domingo.'} O ciclo se repete a cada ${r.L} semana(s). Jornada de ${Math.floor(r.jornada / 60)}h${String(Math.round(r.jornada % 60)).padStart(2, '0')} por dia${r.intervalo ? ` + ${r.intervalo} min de intervalo` : ''}. Confira a CLT e a convenção coletiva.`,
+      `Semana de ${semanaSeg(op.equipe) ? 'segunda a domingo' : 'domingo a sábado'}. ${r.kDom ? `${r.kDom} pessoa(s) trabalham em cada domingo; ${r.folgamDom} folga(m)${duasSeguidas(op.equipe) ? ' — e folga(m) também na segunda; quem trabalha no domingo folga segunda e terça' : puxaSegunda(op.equipe) ? ` — e folga(m) também na segunda${semanaSeg(op.equipe) ? ' seguinte' : ''}` : ' (a segunda não vem junto)'}.` : 'Loja fechada no domingo.'} O ciclo se repete a cada ${r.L} semana(s). Jornada de ${Math.floor(r.jornada / 60)}h${String(Math.round(r.jornada % 60)).padStart(2, '0')} por dia${r.intervalo ? ` + ${r.intervalo} min de intervalo` : ''}. Confira a CLT e a convenção coletiva.`,
       seg, aviso,
       excessos.length ? h('div', { class: 'notice err' }, `Não deu para manter no máximo ${r.maxF} pessoa(s) de folga por dia em: ${excessos.map(([k, x]) => `semana ${k + 1} (${x.map((wd) => DIAS_NOME[wd]).join(', ')})`).join('; ')}. A regra de no máximo 6 dias seguidos de trabalho vale mais (quem folgou no rodízio trabalha de terça a sábado e precisa folgar logo no começo da semana seguinte). Para ter só ${r.maxF} de folga por dia: ${semanaSeg(op.equipe) ? '' : 'experimente "A semana começa na segunda" (a folga do domingo e a da segunda ficam em semanas diferentes e as folgas cabem), '}mais uma pessoa na equipe, um mínimo menor no sábado ou no domingo, ou mais folgas permitidas por dia.`) : null,
       r.seguidos && r.seguidos.length ? h('div', { class: 'notice err', 'data-aviso': 'seguidos' }, `Com essas regras alguém ainda passa de 6 dias seguidos de trabalho: ${r.seguidos.join('; ')}. Aumente o máximo de folgas por dia, diminua o mínimo de algum dia ou ajuste a escala à mão.`) : null,
