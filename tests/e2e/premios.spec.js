@@ -1,6 +1,6 @@
 // Clientes → Prêmios da fidelidade na apresentação (PREMIO-01…04): a lista da rede com o estoque da loja, filtros pelos
 // pontos do cliente, tipo, funcionalidade e ingrediente; o admin importa a planilha do sistema e muda pontos (na
-// apresentação nada é gravado); na conversa, "🎁 O que dá para resgatar" escreve a lista na caixa de resposta.
+// apresentação nada é gravado); na conversa, "🎁 Resgatar" escreve a lista na caixa de resposta.
 const { test, expect } = require('./_base');
 const ExcelJS = require('exceljs');
 
@@ -63,7 +63,7 @@ test('PREMIO-03: admin importa a planilha do sistema (mostra o que entra, muda e
   await expect(page.getByRole('spinbutton', { name: 'Pontos de Prêmio Novo de Teste' })).toHaveValue('31');
 });
 
-test('PREMIO-04: na conversa, "🎁 O que dá para resgatar" escreve os prêmios escolhidos na caixa (nada sai sozinho)', async ({ page }) => {
+test('PREMIO-04: na conversa, "🎁 Resgatar" escreve os prêmios escolhidos na caixa (nada sai sozinho)', async ({ page }) => {
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
   await page.goto('/apresentacao');
@@ -72,7 +72,7 @@ test('PREMIO-04: na conversa, "🎁 O que dá para resgatar" escreve os prêmios
   const lista = page.locator('.cv-col-lista');
   await expect(lista).toContainText('Contato sem cadastro');
   await lista.locator('.cv-item').nth(1).click();
-  const bt = page.locator('.cv-ficha').getByRole('button', { name: '🎁 O que dá para resgatar' });
+  const bt = page.locator('.cv-acoes-resp').getByRole('button', { name: '🎁 Resgatar' });
   await bt.click();
   const jan = page.locator('.pr-janela');
   await expect(jan).toBeVisible();
@@ -99,7 +99,7 @@ test('PREMIO-05: "📷 Enviar com foto" manda uma foto por acessório com só no
   const lista = page.locator('.cv-col-lista');
   await expect(lista).toContainText('Contato sem cadastro');
   await lista.locator('.cv-item').nth(1).click();
-  await page.locator('.cv-ficha').getByRole('button', { name: '🎁 O que dá para resgatar' }).click();
+  await page.locator('.cv-acoes-resp').getByRole('button', { name: '🎁 Resgatar' }).click();
   const jan = page.locator('.pr-janela');
   await expect(jan).toBeVisible();
   // um acessório com foto e estoque (a apresentação desenha as fotos dos produtos que não são a granel)

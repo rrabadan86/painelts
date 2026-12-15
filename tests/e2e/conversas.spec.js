@@ -40,7 +40,7 @@ test('CONV-08: Conversas — lista ligada aos clientes, abre a conversa (🤖 do
   await lista.locator('.cv-item', { hasText: nomes[0] }).first().click();
   const conv = page.locator('.cv-conversa');
   await expect(conv.locator('.cv-nome')).toHaveText(nomes[0]);
-  await expect(conv.getByRole('button', { name: 'Ver cliente' })).toBeVisible();
+  await expect(conv.getByRole('button', { name: '👤 Ficha' })).toBeVisible(); // CONV-LAYOUT-01: Ver cliente fica na Ficha
   await expect(conv.locator('.cv-resp textarea')).toBeVisible(); // responder pela conversa (fase 2)
   // a prévia da lista é a última mensagem da conversa (a apresentação monta as duas da mesma conta)
   const ultMsg = (await conv.locator('.cv-msg .cv-txt').last().textContent()).trim();
@@ -212,14 +212,16 @@ test('CONV-13: vincular a conversa a um cliente (trocou de número) — a conver
   await conf.getByRole('button', { name: 'Trocar o celular' }).click();
   // a conversa agora é do cliente; o número dele no painel é o da conversa
   await expect(conv.locator('.cv-nome')).toHaveText(alvo.nome);
-  await expect(conv.getByRole('button', { name: 'Ver cliente' })).toBeVisible();
-  await expect(conv.getByRole('button', { name: 'Desfazer vínculo' })).toBeVisible();
+  await conv.getByRole('button', { name: '👤 Ficha' }).click();
+  const fichaJ = page.getByRole('dialog', { name: 'Ficha do cliente' });
+  await expect(fichaJ.getByRole('button', { name: 'Ver cliente' })).toBeVisible();
+  await expect(fichaJ.getByRole('button', { name: 'Desfazer vínculo' })).toBeVisible();
   const depois = await page.evaluate((cpf) => { const c = TS.cli.porCPF.get(cpf); return { cel: c.celular, fixe: c.celFixe, vinc: !!c.celVinc, fone: TS.foneConversa(c) }; }, alvo.cpf);
   expect(depois.vinc).toBe(true);
   expect(depois.fixe).toBe(alvo.antes);
   expect(depois.fone.slice(-4)).toBe(fone.replace(/\D/g, '').slice(-4));
   // desfazer: volta o número do FIXE e a conversa fica sem cliente
-  await conv.getByRole('button', { name: 'Desfazer vínculo' }).click();
+  await fichaJ.getByRole('button', { name: 'Desfazer vínculo' }).click();
   await page.getByRole('dialog', { name: 'Desfazer o vínculo?' }).getByRole('button', { name: 'Desfazer' }).click();
   await expect(conv.getByRole('button', { name: 'Vincular a um cliente' })).toBeVisible();
   expect(await page.evaluate((cpf) => TS.cli.porCPF.get(cpf).celular, alvo.cpf)).toBe(alvo.antes);
@@ -299,9 +301,11 @@ test('CEL-NOME-03: com "Nome nas mensagens", a conversa mostra Paulo no topo, na
   const conv = page.locator('.cv-conversa');
   await expect(conv.locator('.cv-nome')).toHaveText('Paulo');
   await expect(conv.locator('.cv-cad')).toHaveText('cadastro: ' + alvo.nome);
-  await expect(conv.getByRole('button', { name: 'Mensagens para: Paulo' })).toBeVisible();
+  await conv.getByRole('button', { name: '👤 Ficha' }).click();
+  const fichaJ = page.getByRole('dialog', { name: 'Ficha do cliente' });
+  await expect(fichaJ.getByRole('button', { name: 'Mensagens para: Paulo' })).toBeVisible();
   // Ver cliente: o cadastro da fidelidade, com o WhatsApp do Paulo
-  await conv.getByRole('button', { name: 'Ver cliente' }).click();
+  await fichaJ.getByRole('button', { name: 'Ver cliente' }).click();
   await expect(page.locator('.cel-de').first()).toContainText('WhatsApp do Paulo');
 });
 
@@ -469,13 +473,15 @@ test('EST-CONV-03: o ✕ fecha a consulta do estoque até o cliente escrever de 
   await expect(est.locator('.cv-est-chip', { hasText: 'Rooibos Paradise' }).first()).toBeVisible();
   await est.getByRole('button', { name: 'Fechar esta consulta' }).click();
   await expect(est.locator('.cv-est-chip', { hasText: 'Rooibos Paradise' })).toHaveCount(0);
-  await expect(est.getByRole('button', { name: '📦 Consultar o estoque' })).toBeVisible();
+  await expect(est).toBeHidden(); // CONV-LAYOUT-01: sem consulta, o quadro some e fica o "📦 Estoque" da barra
+  await expect(page.locator('.cv-acoes-resp .cv-estoque')).toBeVisible();
   await expect(page.locator('mark.cv-est-m')).toHaveCount(0);
   // reabre a conversa: continua fechada
   await page.reload();
   const lista2 = await abrirTela(page);
   await lista2.locator('.cv-item').nth(1).click();
-  await expect(page.locator('[data-cv-est]').getByRole('button', { name: '📦 Consultar o estoque' })).toBeVisible();
+  await expect(page.locator('.cv-acoes-resp .cv-estoque')).toBeVisible();
+  await expect(page.locator('[data-cv-est]')).toBeHidden();
   await expect(page.locator('[data-cv-est] .cv-est-chip', { hasText: 'Rooibos Paradise' })).toHaveCount(0);
   // o cliente escreveu de novo: a consulta volta
   outra = true;
@@ -680,5 +686,46 @@ test('EST-CONV-11: a sugestão do estoque chega fechada em dourado (NOVO); abert
   await lista.locator('.cv-item').nth(1).click();
   await expect(page.locator('[data-cv-est]')).toHaveClass(/cv-est-min/);
   await expect(page.locator('[data-cv-est]')).not.toHaveClass(/cv-est-novo/);
+  expect(erros).toEqual([]);
+});
+
+test('CONV-LAYOUT-01 / CONV-CAT-01: topo numa linha com "👤 Ficha"; "📖 Catálogo" põe o link do catálogo (loja ou Espaço Gourmet) na resposta, sem enviar', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  const lista = await abrirTela(page);
+  const nome = await page.evaluate(() => TS.cli.lista.filter((c) => TS.foneConversa(c).length >= 12)[0].nome);
+  await lista.locator('.cv-item', { hasText: nome }).first().click();
+  const conv = page.locator('.cv-conversa');
+  // nome numa linha só (cortado com "…"), telefone e pontos embaixo
+  const nm = await conv.locator('.cv-nome').evaluate((e) => getComputedStyle(e).whiteSpace);
+  expect(nm).toBe('nowrap');
+  await expect(conv.locator('.cv-fone')).toContainText('pts');
+  // a Ficha junta o nome inteiro e as ações do cadastro
+  await conv.getByRole('button', { name: '👤 Ficha' }).click();
+  const ficha = page.getByRole('dialog', { name: 'Ficha do cliente' });
+  await expect(ficha.locator('h3')).toHaveText(nome);
+  await expect(ficha.getByRole('button', { name: 'É outro cliente?' })).toBeVisible();
+  await ficha.getByRole('button', { name: 'Fechar' }).click();
+  await expect(ficha).toHaveCount(0);
+  // 📖 Catálogo → Espaço Gourmet: a frase e o link (com v=eg) na caixa; nada foi enviado
+  const barra = conv.locator('.cv-acoes-resp');
+  await barra.getByRole('button', { name: '📖 Catálogo' }).click();
+  const folha = page.getByRole('dialog', { name: '📖 Mandar o catálogo' });
+  await expect(folha).toContainText('Catálogo da loja');
+  await folha.locator('.folha-op[data-v=eg]').click();
+  const ta = conv.locator('.cv-resp-txt');
+  await expect(ta).toHaveValue(/Espaço Gourmet: http.*\/catalogo\/demo\?.*v=eg/);
+  await expect(conv.locator('.cv-msg.eu .cv-meta', { hasText: 'apresentação, nada foi enviado' })).toHaveCount(0);
+  // o link abre a aba do Espaço Gourmet
+  const url = (await ta.inputValue()).match(/https?:\S+/)[0];
+  const html = await (await page.request.get(url)).text();
+  expect(html).toMatch(/id="v-eg"[^>]*checked/);
+  // catálogo da loja: entra numa linha nova, sem apagar o que já estava escrito
+  await barra.getByRole('button', { name: '📖 Catálogo' }).click();
+  await page.getByRole('dialog', { name: '📖 Mandar o catálogo' }).locator('.folha-op[data-v=loja]').click();
+  await expect(ta).toHaveValue(/v=eg\nDá uma olhada nos chás que temos hoje: http/);
+  // 📦 Estoque abre a consulta do estoque
+  await barra.getByRole('button', { name: '📦 Estoque' }).click();
+  await expect(page.locator('[data-cv-est]')).toBeVisible();
   expect(erros).toEqual([]);
 });
