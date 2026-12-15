@@ -1,4 +1,4 @@
-// Catálogo online de chás (CAT-01…20): a conta pura, o link e as rotas com permissão (dados fictícios)
+// Catálogo online de chás (CAT-01…21): a conta pura, o link e as rotas com permissão (dados fictícios)
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const os = require('os');
@@ -150,7 +150,7 @@ test('CAT-05: a marcação da equipe vale mais que a do site', () => {
 test('CAT-02: a página pública recebe só nome, tipo, funcionalidades, foto, selo e ficha (nunca código, quantidade, custo)', () => {
   const pub = CAT.paraPublico(montar(), CAT.cfgDe({}), CAT.FUNCS_PADRAO);
   assert.strictEqual(pub.length, 3, 'sem foto fica de fora por padrão');
-  for (const p of pub) assert.deepStrictEqual(Object.keys(p).sort(), ['acess', 'ficha', 'foto', 'funcs', 'nome', 'tipo', 'ultimas']);
+  for (const p of pub) assert.deepStrictEqual(Object.keys(p).sort(), ['acess', 'ficha', 'foto', 'fotos', 'funcs', 'nome', 'tipo', 'ultimas']);
   assert.strictEqual(CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { semFoto: true } }), CAT.FUNCS_PADRAO).length, 4);
   assert.ok(CAT.paraPublico(montar(), CAT.cfgDe({ catalogo: { selo: false } }), CAT.FUNCS_PADRAO).every((p) => p.ultimas === false));
   const html = PAG.pagina({ loja: 'Loja Fictícia', em: new Date().toISOString(), pub, grupos: CAT.agrupar(pub, CAT.FUNCS_PADRAO), ordem: 'tipo', whats: '5562999990000' });
@@ -162,6 +162,25 @@ test('CAT-02: a página pública recebe só nome, tipo, funcionalidades, foto, s
   assert.ok(!/wa\.me|WhatsApp/.test(semWhats), 'sem número, sem botão e sem falar em WhatsApp');
   assert.match(semWhats, /Pergunte na loja sobre este chá/);
   assert.ok(!/<img src="javascript/i.test(PAG.pagina({ loja: 'L', pub: [{ ...pub[0], foto: 'javascript:alert(1)' }], grupos: { tipos: [], funcs: [] }, ordem: 'tipo' })));
+});
+
+test('CAT-21: a foto abre grande numa janela sem JavaScript, com as outras fotos do site (até 4, só de HOSTS_FOTO)', () => {
+  const f = (n) => `https://cdn.shopify.com/s/files/1/x/mug-${n}.jpg`;
+  const pub = [{ nome: 'Mug Fictícia', tipo: 'Acessórios', acess: true, funcs: [], foto: f(1), fotos: [f(1), f(2), 'https://outro.site/m.jpg', f(3), f(4), f(5)], ultimas: false, ficha: null },
+    { nome: 'Chá Sem Foto', tipo: 'Chás', funcs: [], foto: null, fotos: [], ultimas: false, ficha: null }];
+  const html = PAG.pagina({ loja: 'L', pub, todos: pub, grupos: CAT.agrupar(pub), ordem: 'tipo', whats: '5562999990000' });
+  assert.ok(!/<script/i.test(html), 'sem JavaScript');
+  assert.strictEqual((html.match(/class="zoom-in"/g) || []).length, 1, 'uma janela só para quem tem foto');
+  assert.match(html, /<label class="foto zoomavel" for="z0"/);
+  assert.ok(!/outro\.site/.test(html), 'foto de outro servidor nunca');
+  assert.strictEqual((html.match(/class="zth"/g) || []).length, 4, 'até 4 fotos');
+  assert.match(html, /mug-1\.jpg\?width=900/);
+  assert.match(html, /form="sem-envio"/, 'a troca de foto não vai no formulário');
+  assert.match(html, /<label class="sel zq" for="s\d+"/, '"＋ Quero" na janela marca a mesma caixinha');
+  assert.ok(!/id="z0"[^>]*name=/.test(html), 'a caixinha da janela não vai no formulário');
+  // paraPublico leva as fotos do site, nunca mais de 4
+  const um = CAT.paraPublico([{ nome: 'X', tipo: 'T', funcs: [], foto: f(1), fotos: [f(1), f(2), f(3), f(4), f(5)], ultimas: false }], CAT.cfgDe({}), CAT.FUNCS_PADRAO);
+  assert.strictEqual(um[0].fotos.length, 4);
 });
 
 test('CAT-07: agrupar por tipo e por funcionalidade, com "Outros" para quem não tem nenhuma', () => {
@@ -397,7 +416,7 @@ test('CAT-18: a aba mostra preço só no EG (preço de venda), chás marcados se
   assert.deepStrictEqual(Object.keys(pub).sort(), ['chas', 'comps', 'secoes', 'take', 'xicara']);
   assert.deepStrictEqual(pub.comps, [], 'complemento fora (não disponível) não aparece');
   assert.strictEqual(pub.xicara, 14);
-  for (const c of pub.chas) assert.deepStrictEqual(Object.keys(c).sort(), ['bules', 'eg', 'ficha', 'foto', 'funcs', 'nome', 'tipo', 'ultimas']);
+  for (const c of pub.chas) assert.deepStrictEqual(Object.keys(c).sort(), ['bules', 'eg', 'ficha', 'foto', 'fotos', 'funcs', 'nome', 'tipo', 'ultimas']);
   assert.deepStrictEqual(pub.chas[0].bules, [{ nome: 'Bule para 2 Pessoas', preco: 32 }], 'o bule é forma de servir do chá (CAT-20), não item solto');
   assert.deepStrictEqual(pub.secoes, [{ nome: 'Para comer', itens: [{ nome: 'Pão de Queijo', preco: 9, desc: '', foto: null }] }]);
   assert.strictEqual(EG.paraPublico(r, chasEg, CAT.cfgDe({}), CAT.FUNCS_PADRAO).chas.length, 0, 'sem foto fica fora, como no catálogo');

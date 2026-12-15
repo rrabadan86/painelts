@@ -28,6 +28,7 @@ function cartao(c, ctx) {
   const foto = fotoValida(c.foto, demo)
     ? `<img src="${esc(fotoUrl(c.foto, 360))}" alt="" width="180" height="180" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
     : `<span class="sem-foto">${FOLHA}<small>${esc(c.tipo)}</small></span>`;
+  const zid = ctx.zooms && ctx.zooms.get(c.nome); // CAT-21: tocar na foto abre a foto grande
   const etqs = c.funcs.length ? `<span class="etqs">${c.funcs.map((f) => `<span class="etq">${esc(f)}</span>`).join('')}</span>` : '';
   const ficha = c.ficha ? Object.keys(ROT).filter((k) => c.ficha[k]).map((k) => `<h4>${ROT[k]}</h4><p>${esc(c.ficha[k])}</p>`).join('') : '';
   const quero = whats ? `<a class="bt bt-cha" href="${esc(wa(whats, `Olá! Vi no catálogo da ${loja} e quero o chá ${c.nome}${c.eg ? ' no Espaço Gourmet' : ''}.`))}" rel="noopener" target="_blank">${BALAO}Quero este: falar no WhatsApp</a>` : '';
@@ -41,7 +42,7 @@ function cartao(c, ctx) {
     ? selJanela(id)
     : `<label class="sel" for="${id}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>`;
   // CAT-17: uma linha por produto (foto pequena, nome, selo e funcionalidades; tocar abre a ficha) e o "＋ Quero" ao lado
-  return `<div class="cha-w"><details class="cha"><summary><span class="foto">${foto}</span>`
+  return `<div class="cha-w"><details class="cha"><summary>${zid ? `<label class="foto zoomavel" for="${zid}" title="Ver a foto grande">${foto}</label>` : `<span class="foto">${foto}</span>`}`
     + `<span class="info"><b class="nome">${esc(c.nome)}</b>${c.ultimas ? '<span class="selo">Últimas unidades</span>' : ''}${etqs}${pr}</span></summary>`
     + `<div class="ficha">${ficha || (whats ? '<p class="nada">A loja conta tudo sobre este chá pelo WhatsApp.</p>' : '<p class="nada">Pergunte na loja sobre este chá.</p>')}${quero}</div></details>${sel}</div>`;
 }
@@ -208,6 +209,31 @@ button.bt{border:0;width:100%;font:inherit;font-weight:600;cursor:pointer}
 .rod{position:sticky;bottom:0;padding:8px 16px 10px;background:var(--branco);border-top:1px solid var(--linha);display:flex;flex-direction:column;gap:6px}
 .rod p{margin:0 auto;font-size:11px;color:var(--apoio);text-align:center}
 .rod>*{width:100%;max-width:520px;margin-left:auto;margin-right:auto}
+.zoomavel{cursor:zoom-in}
+.zoomavel::after{content:"🔍";position:absolute;right:2px;bottom:2px;font-size:10px;line-height:1;padding:3px;border-radius:999px;background:rgba(255,255,255,.92)}
+.zoom-in{position:fixed;top:0;left:0;opacity:0;width:1px;height:1px;pointer-events:none}
+.zoom{display:none;position:fixed;inset:0;z-index:40;align-items:center;justify-content:center;padding:14px}
+.zoom-in:checked+.zoom{display:flex}
+.zoom-fora{position:absolute;inset:0;background:rgba(20,30,25,.85);cursor:zoom-out}
+.zbox{position:relative;width:100%;max-width:520px;max-height:100%;overflow-y:auto;background:var(--branco);border-radius:16px;display:flex;flex-direction:column}
+.zr{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.zbig{position:relative;background:#fff;aspect-ratio:1/1;max-height:62vh;display:flex;align-items:center;justify-content:center}
+.zim{display:none;width:100%;height:100%;object-fit:contain}
+.zbig .zim:first-child{display:block}
+.zr:checked~.zbig .zim{display:none}
+.zr:nth-of-type(1):checked~.zbig .zim:nth-child(1),.zr:nth-of-type(2):checked~.zbig .zim:nth-child(2),.zr:nth-of-type(3):checked~.zbig .zim:nth-child(3),.zr:nth-of-type(4):checked~.zbig .zim:nth-child(4){display:block}
+.zx{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:999px;background:var(--branco);box-shadow:0 1px 4px rgba(0,0,0,.25);display:flex;align-items:center;justify-content:center;font-size:18px;cursor:pointer}
+.zths{display:flex;gap:8px;padding:10px 14px 0}
+.zth{width:56px;height:56px;border-radius:8px;border:2px solid var(--linha);overflow:hidden;cursor:pointer;flex:none}
+.zth img{width:100%;height:100%;object-fit:cover;display:block}
+.zr:nth-of-type(1):checked~.zths .zth:nth-child(1),.zr:nth-of-type(2):checked~.zths .zth:nth-child(2),.zr:nth-of-type(3):checked~.zths .zth:nth-child(3),.zr:nth-of-type(4):checked~.zths .zth:nth-child(4){border-color:var(--cab)}
+.zinfo{padding:12px 14px 14px;display:flex;flex-direction:column;gap:2px}
+.zinfo b{font-size:16px;line-height:1.25}
+.zinfo small{font-size:12.5px;color:var(--apoio)}
+.zac{display:flex;gap:8px;margin-top:10px}
+.zac>*{flex:1 1 0;min-width:0;margin:0}
+.zfe{min-height:44px;border:1px solid var(--cab);border-radius:12px;color:var(--cab);font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.zac .sel{min-height:44px;border-radius:12px}
 .demo{background:#fff4cc;color:#5c4400;font-size:13px;text-align:center;padding:8px 16px}
 `;
 
@@ -246,6 +272,28 @@ function janelas(pops, eg, ops, prontos) {
       + `<label class="pronto" for="ok${id}">Pronto</label><label class="tirar" for="${id}">Tirar ${c ? 'este chá' : 'este item'} da lista</label></div></div>`;
   }).join('');
 }
+/**
+ * CAT-21 (mockup aprovado pelo dono, 15/12/2026): tocar na foto do produto abre a foto grande, sem JavaScript. Cada produto com
+ * foto tem uma caixinha (#zN, sem nome: não vai no formulário) e logo depois a janela (`.zoom-in:checked+.zoom`). As fotos
+ * do site (até 4) trocam pelas miniaturas (rádios fora do formulário, form="sem-envio"); a grande só carrega quando a janela abre.
+ * "＋ Quero" na janela marca a mesma caixinha do produto (o chá do Espaço Gourmet, que tem a janela "Como você quer?", não leva).
+ */
+function zooms(zs, ctx) {
+  return [...zs].map(([nome, { id, c }]) => {
+    const fotos = (c.fotos && c.fotos.length ? c.fotos : [c.foto]).filter((u) => fotoValida(u, ctx.demo)).slice(0, 4);
+    if (!fotos.length) return '';
+    const sid = ctx.ids && ctx.ids.get(nome), pop = ctx.pops && ctx.pops.has(nome);
+    const radios = fotos.length > 1 ? fotos.map((u, k) => `<input class="zr" type="radio" form="sem-envio" name="${id}r" id="${id}r${k}" aria-label="Foto ${k + 1} de ${fotos.length}"${k ? '' : ' checked'}>`).join('') : '';
+    const grandes = fotos.map((u) => `<img class="zim" src="${esc(fotoUrl(u, 900))}" alt="${esc(nome)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`).join('');
+    const minis = fotos.length > 1 ? `<div class="zths">${fotos.map((u, k) => `<label class="zth" for="${id}r${k}" title="Foto ${k + 1}"><img src="${esc(fotoUrl(u, 160))}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"></label>`).join('')}</div>` : '';
+    const quero = sid && !pop ? `<label class="sel zq" for="${sid}"><span class="s1">＋ Quero</span><span class="s2">✓ Escolhido</span></label>` : '';
+    return `<input class="zoom-in" type="checkbox" id="${id}" aria-label="Ver a foto grande: ${esc(nome)}">`
+      + `<div class="zoom" role="dialog" aria-label="${esc(nome)}: foto"><label class="zoom-fora" for="${id}" aria-hidden="true"></label><div class="zbox">${radios}`
+      + `<div class="zbig">${grandes}<label class="zx" for="${id}" title="Fechar">✕</label></div>${minis}`
+      + `<div class="zinfo"><b>${esc(nome)}</b><small>${esc(c.tipo || '')}${fotos.length > 1 ? ` · ${fotos.length} fotos` : ''} · foto do site da Tea Shop</small>`
+      + `<div class="zac"><label class="zfe" for="${id}">Fechar</label>${quero}</div></div></div></div>`;
+  }).join('');
+}
 /** CAT-19: submenu fixo da aba do Espaço Gourmet (Chás servidos · Bebidas · Para comer), só com as partes que existem */
 function navEg(eg) {
   if (!eg) return '';
@@ -267,15 +315,18 @@ function pagina(d) {
   const egT = d.egTodo || d.eg;
   // CAT-19/20: todo chá, comida e bebida do Espaço Gourmet abre a janela da quantidade (com WhatsApp da loja)
   const pops = ids && egT ? new Map([...egT.chas.map((c) => `${c.nome} (Espaço Gourmet)`), ...egT.secoes.flatMap((g) => g.itens.map((i) => i.nome))].filter((n) => ids.has(n)).map((n) => [n, ids.get(n)])) : null;
-  const ctx = { whats: d.whats, demo: !!d.demo, loja: d.loja, ids, eg: d.eg, pops };
+  // CAT-21: uma janela da foto grande por produto com foto (por nome: o mesmo chá nas duas vistas e no Espaço Gourmet)
+  const zs = new Map();
+  for (const c of [...d.pub, ...((d.eg && d.eg.chas) || [])]) if (!zs.has(c.nome) && fotoValida(c.foto, !!d.demo)) zs.set(c.nome, { id: 'z' + zs.size, c });
+  const ctx = { whats: d.whats, demo: !!d.demo, loja: d.loja, ids, eg: d.eg, pops, zooms: new Map([...zs].map(([n, z]) => [n, z.id])) };
   const total = d.pub.length, func = d.ordem === 'func', eg = d.eg || null, naEg = !!eg && d.ordem === 'eg';
   const atual = quando(d.em);
   const titulo = todos.some((c) => c.acess) ? 'Nossos chás e acessórios de hoje' : 'Nossos chás de hoje';
   const caixas = ids ? [...ids].map(([nome, id]) => `<input class="sel-in" type="checkbox" name="c" id="${id}" value="${esc(nome)}" aria-label="Quero ${esc(nome)}"${sel.has(nome) ? ' checked' : ''}>`).join('') : '';
   // estado de cada escolha (o cartão marcado e o nome na lista do rodapé), sem JavaScript: uma regra por chá
-  const css = ids && ids.size ? [...ids.values()].map((id) => `#${id}:checked~main [for=${id}]`).join(',') + '{background:var(--cab);border-color:var(--cab);color:#fff}'
-    + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s1`).join(',') + '{display:none}'
-    + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s2`).join(',') + '{display:inline}'
+  const css = ids && ids.size ? [...ids.values()].map((id) => `#${id}:checked~main [for=${id}],#${id}:checked~.zoom [for=${id}]`).join(',') + '{background:var(--cab);border-color:var(--cab);color:#fff}'
+    + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s1,#${id}:checked~.zoom [for=${id}] .s1`).join(',') + '{display:none}'
+    + [...ids.values()].map((id) => `#${id}:checked~main [for=${id}] .s2,#${id}:checked~.zoom [for=${id}] .s2`).join(',') + '{display:inline}'
     + [...ids.values()].map((id) => `#${id}:checked~.rod [for=${id}]`).join(',') + '{display:inline-flex}'
     + '.sel-in:checked~.rod .esc,.sel-in:checked~.rod .env{display:flex}.sel-in:checked~.rod .geral,.sel-in:checked~.rod p{display:none}'
     + (pops && pops.size ? [...pops.values()].map((id) => `#${id}:checked~#ok${id}:not(:checked)~#p${id}`).join(',') + '{display:flex}'
@@ -296,7 +347,7 @@ function pagina(d) {
     + `<form method="get" action="${esc(d.acao || '')}">${ocultos}`
     + `<input class="v-in" type="radio" name="v" value="tipo" id="v-tipo" aria-label="Por tipo"${func || naEg ? '' : ' checked'}><input class="v-in" type="radio" name="v" value="func" id="v-func" aria-label="Por funcionalidade"${func ? ' checked' : ''}>`
     + (eg ? `<input class="v-in" type="radio" name="v" value="eg" id="v-eg" aria-label="Espaço Gourmet"${naEg ? ' checked' : ''}>` : '')
-    + caixas + (pops && pops.size ? janelas(pops, egT, new Set(d.ops || []), new Set(d.prontos || [])) : '')
+    + caixas + (pops && pops.size ? janelas(pops, egT, new Set(d.ops || []), new Set(d.prontos || [])) : '') + zooms(zs, ctx)
     + `<header class="cab"><div class="marca">${d.logo ? `<img src="${esc(d.logo)}" alt="">` : ''}<span>${esc(d.loja)}</span></div>`
     + `<h1>${titulo}</h1><p>Só o que temos em estoque agora.${atual ? ` Atualizado em ${atual}.` : ''}</p></header>`
     + `<div class="topo"><div class="busca"><input type="search" name="q" value="${esc(q)}" maxlength="60" placeholder="Buscar por nome ou ingrediente (ex.: camomila)" aria-label="Buscar por nome ou ingrediente"><button class="bt-b" type="submit">Buscar</button></div>${navEg(eg)}`
