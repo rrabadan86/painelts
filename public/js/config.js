@@ -703,8 +703,9 @@
     const pct = inp({ type: 'number', step: 0.5, min: -90, max: 500, value: auto.pct ?? 10, style: { maxWidth: '96px' } });
     const db = TS.db;
     const lojaIdx = db && db.D ? (l.nomesVenda || []).map((n) => db.D.loja.indexOf(n)).filter((x) => x >= 0) : [];
-    // base da meta automática: o servidor manda; na apresentação (sem o servidor), a mesma conta das telas
-    const tot = l.totaisSemEG || (() => { if (!db || !TS.totaisSemEG) return {}; const m = TS.totaisSemEG(), t = {}; for (const n of l.nomesVenda || []) for (const [ym, v] of Object.entries(m.get(n) || {})) t[ym] = (t[ym] || 0) + v; return t; })();
+    // base da meta automática = vendas da meta do mesmo mês do ano anterior (META-AUTO-01): o servidor manda (vendasMetaMes);
+    // na apresentação (sem o servidor), a mesma conta das telas
+    const tot = l.vendasMetaMes && Object.keys(l.vendasMetaMes).length ? l.vendasMetaMes : (() => { if (!db || !TS.baseMetaAuto) return {}; const m = TS.baseMetaAuto(), t = {}; for (const n of l.nomesVenda || []) for (const [ym, v] of Object.entries(m.get(n) || {})) t[ym] = (t[ym] || 0) + v; return t; })();
     const ymAnt = (ym) => `${+ym.slice(0, 4) - 1}${ym.slice(4)}`;
     const valorAuto = (ym) => { const b = tot[ymAnt(ym)]; return autoOn.checked && b > 0 ? Math.round(b * (1 + (+pct.value || 0) / 100)) : null; };
     /** vendas da meta do mês: a conta da Evolução mensal quando os dados da loja estão na memória; senão a do servidor */
@@ -741,7 +742,7 @@
       h('thead', null, h('tr', null,
         h('th', { class: 'l' }, 'Mês'),
         h('th', { title: 'Digite só para mudar aquele mês: a meta digitada vale mais que a automática. Em cinza, a meta que vale.' }, 'Meta'),
-        h('th', { class: 'l', title: 'Digitada: o valor deste mês. Automática: vendas do mesmo mês do ano anterior (sem Espaço Gourmet) + o %. Padrão: a meta padrão.' }, 'De onde vem'),
+        h('th', { class: 'l', title: 'Digitada: o valor deste mês. Automática: vendas da meta (chá aromatizado, chá puro e acessórios) do mesmo mês do ano anterior + o %. Padrão: a meta padrão.' }, 'De onde vem'),
         h('th', { title: 'Chá aromatizado, chá puro e acessórios, sem o Espaço Gourmet: a mesma conta do Início e do Comissionamento.' }, 'Vendas da meta'),
         h('th', { title: 'Vendas da meta ÷ meta. Verde bateu, vermelho não bateu, amarelo mês em andamento (a marca é onde a loja deveria estar hoje).' }, 'Atingido'))),
       tbody, tfoot));
@@ -789,8 +790,8 @@
       h('p', { class: 'muted' }, 'A meta de cada mês, de onde ela vem e quanto a loja já atingiu. Para mudar um mês, digite na linha dele.'),
       h('div', { class: 'cfg-metas-topo' },
         h('label', { class: 'cfg-check-l' }, autoOn, h('b', null, ' Meta automática pelo ano anterior')),
-        h('span', { class: 'cfg-inline' }, h('span', { class: 'muted' }, 'vendas do mesmo mês do ano anterior (sem Espaço Gourmet) +'), pct, h('span', null, '%'),
-          TS.dica('Ex.: vendeu R$ 100.000 em nov/25 e o percentual é 10% → meta de nov/26 = R$ 110.000. Os meses sem venda no ano anterior usam a meta padrão.')),
+        h('span', { class: 'cfg-inline' }, h('span', { class: 'muted' }, 'vendas da meta do mesmo mês do ano anterior +'), pct, h('span', null, '%'),
+          TS.dica('Vendas da meta = chá aromatizado, chá puro e acessórios (sem Espaço Gourmet, taxas e outros grupos), a mesma conta que é comparada com a meta. Ex.: vendas da meta de R$ 100.000 em nov/25 e o percentual é 10% → meta de nov/26 = R$ 110.000. Os meses sem venda no ano anterior usam a meta padrão.')),
         h('label', { class: 'cfg-inline' }, h('span', null, 'Meta padrão (R$)'), padrao, TS.dica('Usada quando o mês não tem meta digitada nem venda no ano anterior.'))),
       abas,
       tabela,

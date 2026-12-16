@@ -231,6 +231,7 @@
       ['Perderam margem', 'Produtos cujo custo subiu mais que o preço.', C],
       ['Custo alterado e venda alterada', 'Produtos com reajuste no período dos filtros. Em Custo alterado, "Efeito no período" = cada venda × (custo do dia − custo de antes): quanto a loja pagou a mais (ou a menos) pelo que vendeu.', C],
       ['Caixa ≠ sistema', 'Produtos vendidos no caixa por um preço diferente do cadastro.'],
+      ['Margem com fixos', 'Margem bruta − despesas variáveis (Simples, comissão, royalties e marketing, maquininha, custos em %) − custos fixos rateados, no preço e no custo de agora. A mesma conta da Rentabilidade; embaixo, a margem de contribuição (sem os fixos).', C],
     ], []],
     ['site', 'Produtos', 'Site', 'Preços do e-commerce comparados com os da loja. Consulta todo dia às 10h.', 'Admin, franqueado e gerente com a tela', [
       ['Produtos no site', 'Produtos do e-commerce ligados aos da loja.'],
@@ -337,7 +338,7 @@
       ['Dados e atualização', 'Quando os dados chegaram e o botão para atualizar agora.'],
       ['Auto-conferência das contas', 'Na aba Erros e conferência: toda madrugada o painel refaz as contas com os dados de verdade de cada loja (vendas, faturamento do mês, meta de hoje, projeção, lotes × estoque, reservas) e diz se elas fecham. "Conferir agora" refaz na hora. Conta que não fecha vira aviso no Início.'],
       ['Erros no servidor', 'Só para o administrador, na mesma aba: os erros de código do servidor dos últimos 7 dias (sem dado pessoal), com o arquivo, a rota e quantas vezes. O erro novo vira aviso no Início.'],
-      ['Metas', 'Uma tabela por ano: a meta de cada mês, de onde vem (digitada, automática ou padrão), as vendas da meta e o % atingido, a mesma conta da Evolução mensal. Digite na linha do mês para mudar só aquele mês.'],
+      ['Metas', 'Uma tabela por ano: a meta de cada mês, de onde vem (digitada, automática ou padrão; a automática = vendas da meta do mesmo mês do ano anterior + o %), as vendas da meta e o % atingido, a mesma conta da Evolução mensal. Digite na linha do mês para mudar só aquele mês.'],
     ], []],
   ].map(([pag, grupo, nome, serve, quem, nums, perg]) => ({ pag, grupo, nome, serve, quem, nums, perg }));
 
