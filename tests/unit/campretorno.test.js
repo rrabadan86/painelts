@@ -224,3 +224,18 @@ test('CAMP-RET-DIAS-02: compra antiga só no FIXE (sem cupom ligado) conta como 
   assert.strictEqual(R.compraAnterior(null, fx, 21000), 19731);
   assert.strictEqual(R.compraAnterior(null, null, 21000), null);
 });
+
+test('CAMP-RET-ULT-01: o cliente só entra na taxa quando o prazo da ÚLTIMA mensagem fechou (antes contava "não voltou" ainda no prazo de outra)', () => {
+  // A no dia E (prazo 28), B no dia E+28 (prazo 28); a cliente compra no dia E+40 (só no prazo da B)
+  const k = { day: E + 40, vt: 90 };
+  const cuponsDe = (cpf) => (cpf === '1' ? [k] : []);
+  const dia = (d) => new Date(d * 864e5 + 18 * 3600e3).toISOString(); // 15h de Brasília do dia d
+  const A = { janela: 28, rodadas: [{ lista: [{ cpf: '1', st: 'e', em: dia(E) }, { cpf: '2', st: 'e', em: dia(E) }] }] };
+  const B = { janela: 28, rodadas: [{ lista: [{ cpf: '1', st: 'e', em: dia(E + 28) }] }] };
+  // dia E+35: o prazo da A fechou, o da B não → a 1 ainda está no prazo (fora da taxa); a 2 fechou e não voltou
+  let g = R.geral([A, B], cuponsDe, E + 35);
+  assert.strictEqual(g.rec.fechados, 1); assert.strictEqual(g.rec.voltFech, 0);
+  // dia E+60: os dois prazos fecharam; a 1 voltou (compra no prazo da B)
+  g = R.geral([A, B], cuponsDe, E + 60);
+  assert.strictEqual(g.rec.fechados, 2); assert.strictEqual(g.rec.voltFech, 1); perto(g.rec.taxa, 1 / 2);
+});

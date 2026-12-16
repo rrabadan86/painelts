@@ -5254,3 +5254,8 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 .lp-avise { margin: 0 0 12px; font-weight: 600; }
 .lp-acoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 860px) { .lp-caixa { padding: 18px; } .lp-acoes .btn { flex: 1 1 auto; } }
+/* CAMP-RET-PARC-01: taxa de retorno parcial (etiqueta ao lado do número) */
+.cp-ret-parc { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cp-ret-parc .badge { font-size: 12px; font-weight: 600; letter-spacing: 0; }
+/* CFG-WPP-INT-01: o campo "Uma mensagem a cada N dias" é uma caixinha, não a linha toda */
+.cfg-wpp-int .f-input { width: 90px !important; flex: 0 0 90px; max-width: 90px; }
