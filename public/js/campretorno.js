@@ -5,7 +5,8 @@
  * - "% voltaram" = voltaram ÷ enviados cujo prazo JÁ FECHOU; quem ainda está no prazo aparece separado.
  * - Grupo de comparação: 10% da lista fica sem mensagem (st 'c'), por sorteio estável pelo CPF + campanha (o mesmo cliente
  *   cai sempre do mesmo lado naquela campanha). Só em lista com 50 clientes ou mais. O retorno deles é medido na mesma
- *   janela, contada do dia em que a lista foi criada. Efeito da campanha = quem recebeu − quem não recebeu.
+ *   janela, contada do dia em que a lista foi criada. Efeito da campanha = quem recebeu − quem não recebeu (no total de várias
+ *   campanhas, `geral`: campanha por campanha e a média ponderada, CAMP-RET-EFE-01).
  *   Com menos de 20 clientes de prazo fechado em algum dos lados: "poucos dados".
  * st de cada cliente da lista: 'p' pendente · 'e' enviada · 'o' não quer mensagens · 'x' pulada · 'c' comparação (nunca recebe). */
 (function () {
@@ -94,50 +95,80 @@
    *  mesmo quando o cliente recebeu mais de uma campanha no mesmo prazo (cada campanha, olhada sozinha, conta a compra; a soma não).
    *  campanhas: [{ janela, rodadas: [{ lista }] }] · cuponsDe(cpf) → [{ day, vt, em? }] (objetos estáveis: a mesma compra é o mesmo objeto)
    *  hoje: dia de Brasília · noPer(dia) opcional: só os envios (e as listas do grupo de comparação) com o dia no período.
-   *  → { campanhas, rec: { n, fechados, volt, voltFech, vt, taxa }, ctl: { … }, efeito (pontos, fração) | null, poucos } */
+   *  Taxa (CAMP-RET-PRIM-01): cada cliente na janela da PRIMEIRA mensagem que recebeu no período (fechados, voltFech, volt1);
+   *  "Voltaram", faturamento e compras (volt, vt, compras): qualquer janela, cada compra uma vez.
+   *  Efeito (CAMP-RET-EFE-01): campanha por campanha, média ponderada pelos clientes de prazo fechado de quem recebeu.
+   *  → { campanhas, rec: { n, fechados, volt, volt1, voltFech, vt, taxa, compras }, ctl: { … }, efeito (pontos, fração) | null,
+   *      efeitoCamps (campanhas com comparação que entraram no efeito), poucos } */
   function geral(campanhas, cuponsDe, hoje, noPer) {
     const porCpf = { e: new Map(), c: new Map() }, comEnvio = new Set();
+    const porCamp = new Map(); // campanha → { e: Map(cpf → envios), c: Map(cpf → envios) } (o efeito é medido campanha por campanha)
     for (const camp of campanhas || []) {
       const jan = +camp.janela || 30;
       for (const r of camp.rodadas || []) for (const it of r.lista || []) {
         if ((it.st !== 'e' && it.st !== 'c') || !it.em || !Number.isFinite(Date.parse(it.em))) continue;
         const e = diaDe(it.em);
         if (noPer && !noPer(e)) continue;
+        const x = { it, jan, e, t: Date.parse(it.em), camp: camp.nome || '' };
         const m = porCpf[it.st];
         if (!m.has(it.cpf)) m.set(it.cpf, []);
-        m.get(it.cpf).push({ it, jan, e, camp: camp.nome || '' });
+        m.get(it.cpf).push(x);
+        if (!porCamp.has(camp)) porCamp.set(camp, { e: new Map(), c: new Map() });
+        const mc = porCamp.get(camp)[it.st];
+        if (!mc.has(it.cpf)) mc.set(it.cpf, []);
+        mc.get(it.cpf).push(x);
         if (it.st === 'e') comEnvio.add(camp);
       }
     }
+    const ordem = (a, b) => a.t - b.t;
+    /** CAMP-RET-PRIM-01 (decisão do dono, 16/12/2026): a taxa mede cada cliente na janela da PRIMEIRA mensagem que ele recebeu
+     *  no período — voltou = comprou em [envio1, envio1 + janela1]; fechado = hoje > envio1 + janela1. Antes (CAMP-RET-ULT-01)
+     *  só entrava quando fechava o prazo da ÚLTIMA: quem não volta recebe de novo e nunca fecha, e a taxa subia sozinha. */
+    const primeira = (envios, cupons) => {
+      const x1 = envios.reduce((a, b) => (ordem(b, a) < 0 ? b : a));
+      return { fechado: hoje > x1.e + x1.jan, voltou: cuponsDoEnvio(x1.it, cupons, x1.jan).length > 0 };
+    };
     const somar = (m, pular) => {
-      const g = { n: 0, fechados: 0, volt: 0, voltFech: 0, vt: 0, taxa: null, compras: [] };
+      const g = { n: 0, fechados: 0, volt: 0, volt1: 0, voltFech: 0, vt: 0, taxa: null, compras: [] };
       for (const [cpf, envios] of m) {
         if (pular && pular.has(cpf)) continue;
         const cupons = cuponsDe(cpf);
-        const contados = new Map(); // compra → o envio (o primeiro que a conta) — CAMP-RET-LISTA-01: quem voltou, com a compra e a campanha
-        // CAMP-RET-ULT-01 (16/12/2026): o cliente só entra na taxa quando o prazo da ÚLTIMA mensagem dele fechou — antes, o fim
-        // do prazo da primeira já o contava como "não voltou" enquanto ainda estava no prazo de outra campanha
-        let fechado = true;
-        for (const x of [...envios].sort((a, b) => a.e - b.e)) {
-          const ks = cuponsDoEnvio(x.it, cupons, x.jan);
-          for (const k of ks) if (!contados.has(k)) contados.set(k, x);
-          if (!(hoje > x.e + x.jan)) fechado = false;
-        }
-        const voltFech = fechado && contados.size > 0;
+        // "Voltaram", faturamento e "Quem voltou": compra em qualquer janela, cada compra uma vez (CAMP-RET-LISTA-01)
+        const contados = new Map(); // compra → o envio (o primeiro que a conta)
+        for (const x of [...envios].sort(ordem)) for (const k of cuponsDoEnvio(x.it, cupons, x.jan)) if (!contados.has(k)) contados.set(k, x);
+        const p = primeira(envios, cupons);
         g.n++;
         if (contados.size) {
           g.volt++;
           for (const [k, x] of contados) { g.vt += k.vt || 0; g.compras.push({ cpf, campanha: x.camp, envio: x.e, envioEm: x.it.em, day: k.day, em: k.em || null, cupom: k.cupom != null ? String(k.cupom) : '', vt: k.vt || 0 }); }
         }
-        if (fechado) { g.fechados++; if (voltFech) g.voltFech++; }
+        if (p.voltou) g.volt1++; // taxa parcial (CAMP-RET-PARC-01): volt1 ÷ n
+        if (p.fechado) { g.fechados++; if (p.voltou) g.voltFech++; }
       }
       g.taxa = g.fechados ? g.voltFech / g.fechados : null;
       return g;
     };
     const rec = somar(porCpf.e);
     const ctl = somar(porCpf.c, porCpf.e); // quem recebeu alguma campanha não serve de comparação
-    const efeito = rec.taxa != null && ctl.taxa != null ? rec.taxa - ctl.taxa : null;
-    return { campanhas: comEnvio.size, rec, ctl, efeito, poucos: efeito != null && (ctl.fechados < MIN_GRUPO || rec.fechados < MIN_GRUPO) };
+    // CAMP-RET-EFE-01 (decisão do dono, 16/12/2026): o efeito é medido campanha por campanha (quem recebeu × o grupo de
+    // comparação da mesma campanha, na mesma janela) e junto pela média ponderada pelos clientes de prazo fechado de quem
+    // recebeu. Antes comparava a taxa geral com a do grupo, com janelas de tamanhos diferentes (quem recebeu várias campanhas
+    // tinha mais dias para "voltar").
+    let soma = 0, peso = 0, fechRec = 0, fechCtl = 0, nCamp = 0;
+    for (const [, mc] of porCamp) {
+      if (!mc.c.size || !mc.e.size) continue;
+      const r = { fechados: 0, volt: 0 }, c = { fechados: 0, volt: 0 };
+      for (const [g, m, pular] of [[r, mc.e, null], [c, mc.c, mc.e]]) for (const [cpf, envios] of m) {
+        if (pular && pular.has(cpf)) continue;
+        const p = primeira(envios, cuponsDe(cpf));
+        if (p.fechado) { g.fechados++; if (p.voltou) g.volt++; }
+      }
+      if (!r.fechados || !c.fechados) continue;
+      soma += (r.volt / r.fechados - c.volt / c.fechados) * r.fechados; peso += r.fechados;
+      fechRec += r.fechados; fechCtl += c.fechados; nCamp++;
+    }
+    const efeito = peso ? soma / peso : null;
+    return { campanhas: comEnvio.size, rec, ctl, efeito, efeitoCamps: nCamp, poucos: efeito != null && (fechCtl < MIN_GRUPO || fechRec < MIN_GRUPO) };
   }
 
   /** dia da compra anterior a `day` (CAMP-RET-DIAS-01/02): os cupons do cliente (com CPF ou ligados pelo FIXE) e as compras desta

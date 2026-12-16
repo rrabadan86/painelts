@@ -176,9 +176,11 @@ test('CAMP-TOT-01 retorno de todas as campanhas: a mesma compra e o mesmo client
   assert.strictEqual(g.rec.fechados, 3); perto(g.rec.taxa, 2 / 3);
   // cada campanha sozinha conta a compra (é retorno dela): 100 + 50
   assert.strictEqual(R.resumo(B.rodadas[0].lista, cuponsDe, 30, E + 40).rec.vt, 150);
-  // comparação: quem recebeu alguma campanha (a 2) não entra; fica a 4, que voltou
+  // comparação no total: quem recebeu alguma campanha (a 2) não entra; fica a 4, que voltou
   assert.strictEqual(g.ctl.n, 1); assert.strictEqual(g.ctl.voltFech, 1);
-  perto(g.efeito, 2 / 3 - 1); assert.strictEqual(g.poucos, true);
+  // efeito (CAMP-RET-EFE-01): campanha por campanha — só a B tem comparação: 1 de 1 que recebeu × 2 de 2 sem mensagem
+  // (a 2 é do grupo de comparação da B: o sorteio é da campanha) → 0 ponto. Antes: taxa geral − comparação = 2/3 − 1
+  perto(g.efeito, 0); assert.strictEqual(g.efeitoCamps, 1); assert.strictEqual(g.poucos, true);
   // prazo aberto: entra no faturamento, não no %
   const h = R.geral([A], cuponsDe, E + 10);
   assert.strictEqual(h.rec.fechados, 0); assert.strictEqual(h.rec.taxa, null); assert.strictEqual(h.rec.vt, 220);
@@ -225,17 +227,68 @@ test('CAMP-RET-DIAS-02: compra antiga só no FIXE (sem cupom ligado) conta como 
   assert.strictEqual(R.compraAnterior(null, null, 21000), null);
 });
 
-test('CAMP-RET-ULT-01: o cliente só entra na taxa quando o prazo da ÚLTIMA mensagem fechou (antes contava "não voltou" ainda no prazo de outra)', () => {
-  // A no dia E (prazo 28), B no dia E+28 (prazo 28); a cliente compra no dia E+40 (só no prazo da B)
+test('CAMP-RET-PRIM-01: a taxa mede cada cliente na janela da PRIMEIRA mensagem (antes: só quando fechava a última, e a taxa subia sozinha)', () => {
+  const dia = (d) => new Date(d * 864e5 + 18 * 3600e3).toISOString(); // 15h de Brasília do dia d
+  // campanha mensal (prazo 30): 40 clientes; metade volta 10 dias depois da 1ª mensagem e sai das listas seguintes;
+  // a outra metade não volta e recebe de novo todo mês (6 listas). Antes: só os que voltaram "fechavam" → taxa 100%
+  const rodadas = [], cup = {};
+  for (let k = 0; k < 40; k += 2) cup['x' + k] = [{ day: E + 10, vt: 100 }];
+  for (let m = 0; m < 6; m++) rodadas.push({ lista: Array.from({ length: 40 }, (_, k) => 'x' + k).filter((c) => m === 0 || !cup[c]).map((cpf) => ({ cpf, st: 'e', em: dia(E + 30 * m) })) });
+  let g = R.geral([{ janela: 30, rodadas }], (c) => cup[c] || [], E + 155);
+  assert.strictEqual(g.rec.n, 40); assert.strictEqual(g.rec.fechados, 40); assert.strictEqual(g.rec.voltFech, 20);
+  perto(g.rec.taxa, 0.5);
+  assert.strictEqual(g.rec.volt1, 20); assert.strictEqual(g.rec.volt, 20);
+  // o cenário do antigo CAMP-RET-ULT-01: A no dia E (prazo 28), B no dia E+28 (prazo 28); a 1 compra no dia E+40 (só no prazo da B)
   const k = { day: E + 40, vt: 90 };
   const cuponsDe = (cpf) => (cpf === '1' ? [k] : []);
-  const dia = (d) => new Date(d * 864e5 + 18 * 3600e3).toISOString(); // 15h de Brasília do dia d
   const A = { janela: 28, rodadas: [{ lista: [{ cpf: '1', st: 'e', em: dia(E) }, { cpf: '2', st: 'e', em: dia(E) }] }] };
   const B = { janela: 28, rodadas: [{ lista: [{ cpf: '1', st: 'e', em: dia(E + 28) }] }] };
-  // dia E+35: o prazo da A fechou, o da B não → a 1 ainda está no prazo (fora da taxa); a 2 fechou e não voltou
-  let g = R.geral([A, B], cuponsDe, E + 35);
-  assert.strictEqual(g.rec.fechados, 1); assert.strictEqual(g.rec.voltFech, 0);
-  // dia E+60: os dois prazos fecharam; a 1 voltou (compra no prazo da B)
+  // dia E+35: o prazo da 1ª mensagem (A) já fechou para as duas, e nenhuma comprou nele → 0 de 2
+  g = R.geral([A, B], cuponsDe, E + 35);
+  assert.strictEqual(g.rec.fechados, 2); assert.strictEqual(g.rec.voltFech, 0);
+  // dia E+60: a 1 comprou no prazo da B — entra no "Voltaram" e no faturamento, não na taxa (fora da janela da 1ª mensagem)
   g = R.geral([A, B], cuponsDe, E + 60);
-  assert.strictEqual(g.rec.fechados, 2); assert.strictEqual(g.rec.voltFech, 1); perto(g.rec.taxa, 1 / 2);
+  assert.strictEqual(g.rec.fechados, 2); assert.strictEqual(g.rec.voltFech, 0); perto(g.rec.taxa, 0);
+  assert.strictEqual(g.rec.volt, 1); assert.strictEqual(g.rec.vt, 90); assert.strictEqual(g.rec.volt1, 0);
+  assert.strictEqual(g.rec.compras.length, 1); assert.strictEqual(g.rec.compras[0].envio, E + 28);
+  // ainda no prazo da 1ª mensagem: fora dos fechados; a compra já conta na parcial (volt1 ÷ n)
+  g = R.geral([A, B], (cpf) => (cpf === '2' ? [{ day: E + 5, vt: 30 }] : []), E + 10);
+  assert.strictEqual(g.rec.fechados, 0); assert.strictEqual(g.rec.volt1, 1); assert.strictEqual(g.rec.n, 2);
+});
+
+test('CAMP-RET-PRIM-01: duas mensagens no mesmo dia — a primeira é a de hora mais cedo', () => {
+  const cup = { 1: [{ day: E + 20, vt: 10 }] };
+  const A = { janela: 30, rodadas: [{ lista: [{ cpf: '1', st: 'e', em: '2026-03-10T20:00:00.000Z' }] }] }; // 17h
+  const B = { janela: 7, rodadas: [{ lista: [{ cpf: '1', st: 'e', em: '2026-03-10T12:00:00.000Z' }] }] };  // 9h, prazo 7
+  const g = R.geral([A, B], (c) => cup[c] || [], E + 40);
+  assert.strictEqual(g.rec.fechados, 1); assert.strictEqual(g.rec.voltFech, 0, 'mede na janela de 7 dias da B (a primeira)');
+  assert.strictEqual(g.rec.volt, 1);
+});
+
+test('CAMP-RET-EFE-01: efeito campanha por campanha, ponderado pelos de prazo fechado (antes comparava janelas de tamanhos diferentes)', () => {
+  const dia = (d) => new Date(d * 864e5 + 18 * 3600e3).toISOString();
+  // mensagem sem efeito: todos compram 45 dias depois da 1ª lista. Quem recebeu também ganhou a campanha B (dia E+30):
+  // na conta antiga a taxa de quem recebeu "via" a compra pela B e a comparação (só da A) não → efeito +100 pontos
+  const A = { janela: 30, rodadas: [{ lista: [] }] }, B = { janela: 30, rodadas: [{ lista: [] }] }, cup = {};
+  for (let k = 0; k < 40; k++) { A.rodadas[0].lista.push({ cpf: 'r' + k, st: 'e', em: dia(E) }); B.rodadas[0].lista.push({ cpf: 'r' + k, st: 'e', em: dia(E + 30) }); cup['r' + k] = [{ day: E + 45, vt: 100 }]; }
+  for (let k = 0; k < 40; k++) { A.rodadas[0].lista.push({ cpf: 'c' + k, st: 'c', em: dia(E) }); cup['c' + k] = [{ day: E + 45, vt: 100 }]; }
+  let g = R.geral([A, B], (c) => cup[c] || [], E + 200);
+  perto(g.efeito, 0); assert.strictEqual(g.poucos, false); assert.strictEqual(g.efeitoCamps, 1);
+  // duas campanhas com comparação: +20 pontos (30 fechados) e −10 pontos (10 fechados) → (20×30 − 10×10) ÷ 40 = +12,5
+  const mk = (nome, nR, vR, nC, vC, d0) => {
+    const l = [];
+    for (let k = 0; k < nR; k++) { const cpf = nome + 'r' + k; l.push({ cpf, st: 'e', em: dia(d0) }); if (k < vR) cup[cpf] = [{ day: d0 + 3, vt: 10 }]; }
+    for (let k = 0; k < nC; k++) { const cpf = nome + 'c' + k; l.push({ cpf, st: 'c', em: dia(d0) }); if (k < vC) cup[cpf] = [{ day: d0 + 3, vt: 10 }]; }
+    return { nome, janela: 30, rodadas: [{ lista: l }] };
+  };
+  const X = mk('X', 30, 15, 10, 3, E), Y = mk('Y', 10, 2, 10, 3, E + 5); // X: 50% × 30%; Y: 20% × 30%
+  g = R.geral([X, Y], (c) => cup[c] || [], E + 100);
+  perto(g.efeito, (0.2 * 30 - 0.1 * 10) / 40); assert.strictEqual(g.efeitoCamps, 2);
+  assert.strictEqual(g.poucos, false); // 40 que receberam e 20 de comparação, somando as campanhas
+  // poucos dados: a soma dos grupos de comparação abaixo de MIN_GRUPO
+  g = R.geral([X], (c) => cup[c] || [], E + 100);
+  assert.strictEqual(g.poucos, true);
+  // comparação ainda no prazo ou campanha sem comparação: sem efeito
+  assert.strictEqual(R.geral([X], (c) => cup[c] || [], E + 10).efeito, null);
+  assert.strictEqual(R.geral([B], (c) => cup[c] || [], E + 200).efeito, null);
 });
