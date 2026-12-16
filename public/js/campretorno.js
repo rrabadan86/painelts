@@ -115,12 +115,15 @@
         if (pular && pular.has(cpf)) continue;
         const cupons = cuponsDe(cpf);
         const contados = new Map(); // compra → o envio (o primeiro que a conta) — CAMP-RET-LISTA-01: quem voltou, com a compra e a campanha
-        let fechado = false, voltFech = false;
+        // CAMP-RET-ULT-01 (16/12/2026): o cliente só entra na taxa quando o prazo da ÚLTIMA mensagem dele fechou — antes, o fim
+        // do prazo da primeira já o contava como "não voltou" enquanto ainda estava no prazo de outra campanha
+        let fechado = true;
         for (const x of [...envios].sort((a, b) => a.e - b.e)) {
           const ks = cuponsDoEnvio(x.it, cupons, x.jan);
           for (const k of ks) if (!contados.has(k)) contados.set(k, x);
-          if (hoje > x.e + x.jan) { fechado = true; if (ks.length) voltFech = true; }
+          if (!(hoje > x.e + x.jan)) fechado = false;
         }
+        const voltFech = fechado && contados.size > 0;
         g.n++;
         if (contados.size) {
           g.volt++;

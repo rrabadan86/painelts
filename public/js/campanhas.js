@@ -315,6 +315,7 @@
     if (!r.n) return TS.heroi([{ rot: 'Faturamento do retorno', num: '—', linhas: [`nenhuma mensagem de campanha enviada ${noPer ? 'no período dos filtros' : 'ainda'}`, ir] }], { titulo: 'Retorno das campanhas' });
     const efeito = g.efeito == null ? (r.fechados ? 'sem grupo de comparação' : null)
       : { el: `${g.efeito >= 0 ? '+' : '−'}${fmt.n1(Math.abs(g.efeito) * 100)} pontos sobre quem não recebeu${g.poucos ? ' (poucos dados)' : ''}`, cls: g.poucos ? '' : g.efeito >= 0 ? 'pos' : 'neg' };
+    const parcial = r.fechados < TS.campRetorno.MIN_GRUPO && r.n > r.fechados;
     const unica = 'Cada cliente e cada compra contam uma vez: quem recebeu duas campanhas no mesmo prazo e voltou entra uma vez aqui (na lista de campanhas, a compra aparece em cada uma).';
     // CAMP-RET-LISTA-01 (pedido do dono, 01/12/2026): tocar no faturamento ou no "voltaram" abre quem voltou, compra a compra
     const btnNum = (txt, rot) => h('button', { type: 'button', class: 'heroi-num-btn', title: 'Ver quem voltou e as compras', 'aria-label': `${rot}: ${txt}. Ver quem voltou` , onclick: () => janelaVoltaram(r, perTxt) }, txt);
@@ -326,8 +327,13 @@
       { rot: 'Voltaram', num: r.volt ? btnNum(fmt.int(r.volt), 'Voltaram') : fmt.int(r.volt),
         dica: `Clientes que receberam pelo menos uma mensagem e compraram dentro do prazo. Toque no número para ver quem voltou, a campanha que recebeu e cada compra.\n\n${unica}`,
         linhas: [`de ${fmt.int(r.n)} ${r.n === 1 ? 'cliente que recebeu' : 'clientes que receberam'}`, verQuem] },
+      // CAMP-RET-PARC-01 (pedido do dono, 16/12/2026): com menos de MIN_GRUPO clientes de prazo fechado, a taxa parcial
+      // (voltaram até agora ÷ todos que receberam), marcada "parcial" — antes ficava "—" ou um 0% de poucos clientes
+      parcial ? { rot: 'Taxa de retorno', num: h('span', { class: 'cp-ret-parc' }, fmt.pct(r.volt / r.n, 1), h('small', { class: 'badge cinza' }, 'parcial')),
+        dica: `Parcial: ${fmt.int(r.volt)} dos ${fmt.int(r.n)} clientes que receberam já voltaram, e ${fmt.int(r.n - r.fechados)} ainda estão no prazo (podem voltar, então o número só sobe).\n\nA taxa definitiva conta só quem já teve o prazo inteiro da última mensagem que recebeu; ela aparece quando houver ${TS.campRetorno.MIN_GRUPO} clientes ou mais com o prazo fechado.`,
+        linhas: [`${fmt.int(r.volt)} de ${fmt.int(r.n)} já voltaram · ${fmt.int(r.n - r.fechados)} ainda no prazo`, r.fechados ? `prazo fechado: ${fmt.int(r.voltFech)} de ${fmt.int(r.fechados)}` : null] } :
       { rot: 'Taxa de retorno', num: r.taxa == null ? '—' : fmt.pct(r.taxa, 1), estado: g.efeito != null && !g.poucos ? (g.efeito >= 0 ? 'bom' : 'ruim') : null,
-        dica: `Voltaram ÷ receberam, só com quem já teve o prazo inteiro (o prazo de retorno de cada campanha). Quem ainda está no prazo fica de fora: ainda pode voltar.\n\nComparação: os ${TS.campRetorno.PCT}% das listas que ficam sem mensagem (listas com ${TS.campRetorno.MIN_LISTA} clientes ou mais). A diferença é o efeito das mensagens; com menos de ${TS.campRetorno.MIN_GRUPO} clientes de um lado ainda é sorte.`,
+        dica: `Voltaram ÷ receberam, só com quem já teve o prazo inteiro da última mensagem que recebeu (o prazo de retorno de cada campanha). Quem ainda está no prazo fica de fora: ainda pode voltar.\n\nComparação: os ${TS.campRetorno.PCT}% das listas que ficam sem mensagem (listas com ${TS.campRetorno.MIN_LISTA} clientes ou mais). A diferença é o efeito das mensagens; com menos de ${TS.campRetorno.MIN_GRUPO} clientes de um lado ainda é sorte.`,
         linhas: [r.fechados ? `${fmt.int(r.voltFech)} de ${fmt.int(r.fechados)} com o prazo fechado` : `${fmt.int(r.n)} ainda no prazo`, efeito] },
     ], { titulo: 'Retorno das campanhas' });
     heroi.classList.add('cp-ret');
@@ -710,6 +716,8 @@
     const caixaCampos = TS.camposMsg({ onde: 'resumo', alvo: () => (alvoR && alvoR.isConnected ? alvoR : Object.values(textos).find((t) => t.isConnected)) });
     if (todos[0]) { const c1 = clienteDe(todos[0].cpf); caixaCampos.exemplo(c1, { chaoferta: todos[0].o || c1.chaFavorito || 'chá' }); }
     const limite = h('input', { class: 'f-input', type: 'number', min: 0, max: 500, value: camp && camp.limiteDia != null ? camp.limiteDia : 20, style: { maxWidth: '110px' } });
+    // CAMP-JAN-01 (pedido do dono, 16/12/2026): o Resumo diário também escolhe o prazo do retorno (nova: o intervalo da loja)
+    const janelaR = h('input', { class: 'f-input cp-resumo-jan', type: 'number', min: 1, max: 365, value: camp && camp.janela ? camp.janela : (A().intervalo ? A().intervalo() : 30), style: { maxWidth: '110px' }, 'aria-label': 'Medir o retorno em (dias)' });
     const resumoTxt = h('small', { class: 'muted' });
     const linhas = h('div', { class: 'cp-resumo-motivos' });
     const pintarMotivos = () => {
@@ -730,7 +738,7 @@
       if (!marcados.size) { TS.avisar('Marque pelo menos um motivo.'); return; }
       const ms = TS.msgWpp.MOTIVOS_RESUMO.filter((m) => marcados.has(m));
       const porMotivo = Object.fromEntries(ms.map((m) => [m, textos[m].value.trim() || TEXTO_RESUMO[m]]));
-      const corpoReq = { loja: state.loja, nome: TS.msgWpp.NOME_RESUMO, mensagem: porMotivo[ms[ms.length - 1]], porMotivo, limiteDia: +limite.value || 0, filtros: { resumo: ms } };
+      const corpoReq = { loja: state.loja, nome: TS.msgWpp.NOME_RESUMO, mensagem: porMotivo[ms[ms.length - 1]], porMotivo, limiteDia: +limite.value || 0, janela: Math.min(365, Math.max(1, Math.round(+janelaR.value) || 30)), filtros: { resumo: ms } };
       salvar.disabled = true;
       try {
         const nova = listaResumo({ resumo: ms }, val, disp);
@@ -742,7 +750,7 @@
           if (r && new Date(r.em).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }) === TS.hojeSP()) { const y = await api('PUT', `/api/campanhas/${camp.id}/rodadas/${r.id}`, { loja: state.loja, lista: nova }); Object.assign(camp, y.campanha); }
           abrirCampanha(corpo, lista, camp);
         } else {
-          const x = await api('POST', '/api/campanhas', { ...corpoReq, recorrente: 'diaria', janela: 30, comparar: true, lista: nova });
+          const x = await api('POST', '/api/campanhas', { ...corpoReq, recorrente: 'diaria', comparar: true, lista: nova });
           lista.unshift(x.campanha);
           abrirCampanha(corpo, lista, x.campanha);
         }
@@ -758,6 +766,7 @@
           caixaCampos,
           resumoTxt,
           h('label', { class: 'cp-campo' }, h('span', null, 'Máximo de mensagens por dia nesta campanha', TS.dica('Comece baixo (15 a 20) e suba aos poucos: mais mensagens automáticas aumentam o risco de o WhatsApp restringir o número da loja. O robô também respeita o máximo por dia do número.')), limite),
+          h('label', { class: 'cp-campo' }, h('span', null, 'Medir o retorno em (dias)', TS.dica(`Conta como "voltou" quem comprar (cupom com CPF) depois da mensagem, até N dias depois do envio (no mesmo dia, se a venda tem hora; senão do dia seguinte em diante).\n\nUse o mesmo número do intervalo da loja (uma mensagem a cada ${A().intervalo ? A().intervalo() : 21} dias por cliente, em Configurações → Lojas → Mensagens de WhatsApp): assim a mesma compra não cai no prazo de duas mensagens.`)), janelaR),
           h('small', { class: 'muted' }, 'Depois de criar, use "🤖 Ligar o robô para esta campanha"; dá para desligar quando quiser.'),
           h('div', { class: 'cfg-acoes' }, salvar))));
   }
@@ -781,7 +790,7 @@
     const msg = h('textarea', { class: 'f-input cp-msg', rows: 4 }, base ? base.mensagem : (modelos.find((m) => /novidade/i.test(m.nome)) || modelos[0] || { texto: '' }).texto);
     const modSel = h('select', { class: 'f-input' }, h('option', { value: '' }, 'Usar um modelo…'), ...modelos.map((m, k) => h('option', { value: k }, m.nome)));
     modSel.addEventListener('change', () => { if (modSel.value !== '') { msg.value = modelos[+modSel.value].texto; atualizar(); } modSel.value = ''; });
-    const janela = h('input', { class: 'f-input', type: 'number', min: 1, max: 365, value: base ? base.janela : 30 });
+    const janela = h('input', { class: 'f-input', type: 'number', min: 1, max: 365, value: base ? base.janela : (A().intervalo ? A().intervalo() : 30) }); // CAMP-JAN-01: nova vem com o intervalo da loja
     // período da campanha (opcional): fora dele nada é enviado, pelo robô ou à mão
     const dIni = h('input', { class: 'f-input', type: 'date', value: (base && base.inicio) || '', 'aria-label': 'Início da campanha' });
     const dFim = h('input', { class: 'f-input', type: 'date', value: (base && base.fim) || '', 'aria-label': 'Término da campanha' });
@@ -1037,7 +1046,7 @@
               h('div', { class: 'cp-passo' }, h('span', { class: 'cp-n' }, '3'), h('div', null, h('b', null, 'Envio e retorno'))),
               podeRobo ? linha('Quem envia', quemEnvia, TS.dica('Eu envio: a fila da campanha abre o WhatsApp com a mensagem pronta, um toque por cliente.\n\nO robô envia: depois de salvar, aparece a janela com quantos vão receber, o limite por dia e quando termina; o robô só liga quando você confirmar. Ele manda pelo número da loja, no ritmo, horário e dias das configurações do robô. Mesmo com o robô, dá para enviar à mão.')) : null,
               linha('Enviar no máximo', limite, 'mensagens por dia nesta campanha', TS.dica('Ao chegar no limite, a fila para e continua no dia seguinte. 0 = sem limite. Poucas mensagens por dia, para quem tem motivo de receber, mantêm o número da loja saudável.')),
-              linha('Medir o retorno em', janela, 'dias', TS.dica('Conta como "voltou" quem comprar (cupom com CPF) depois da mensagem: do dia seguinte ao envio até N dias depois. Compra do mesmo dia não conta, porque o painel não sabe se foi antes ou depois da mensagem.')),
+              linha('Medir o retorno em', janela, 'dias', TS.dica(`Conta como "voltou" quem comprar (cupom com CPF) depois da mensagem, até N dias depois do envio (no mesmo dia, se a venda tem hora; senão do dia seguinte em diante).\n\nUse o mesmo número do intervalo da loja (uma mensagem a cada ${A().intervalo ? A().intervalo() : 21} dias por cliente, em Configurações → Lojas → Mensagens de WhatsApp): assim a mesma compra não cai no prazo de duas mensagens.`)),
               h('label', { class: 'cp-campo cp-check' }, comp, h('span', null, `Guardar ${CR.PCT}% da lista sem mensagem para comparar`, TS.dica(`Para saber se a campanha funciona de verdade: parte de quem recebe a mensagem voltaria de qualquer jeito.\n\nCom esta opção, ${CR.PCT}% da lista (sorteio feito pelo painel) fica sem mensagem. Depois o painel mostra lado a lado quem recebeu × quem não recebeu, no mesmo prazo: a diferença é o efeito da campanha.\n\nVale para listas com ${CR.MIN_LISTA} clientes ou mais (em lista menor o grupo ficaria pequeno demais). Quem está no grupo de comparação não recebe nem pelo robô nem pela fila manual; numa campanha que se repete, o mesmo cliente fica sempre do mesmo lado.`))),
               linha('Período', h('span', { class: 'cp-periodo' }, 'de ', dIni, ' até ', dFim), TS.dica('Data de início e de término da campanha (as duas são opcionais).\n\nAntes do início e depois do término nada é enviado: o robô pula a campanha e a fila manual fica travada. Campanha que se repete também não monta lista nova fora do período.\n\nEm branco: começa já e não tem data para acabar. Ex.: Black Friday de 23/11 a 30/11.')),
               linha('Repetir', rec, TS.dica('Todo dia, toda semana ou todo mês uma lista nova é montada com estes critérios.\n\nTodo dia: serve para critérios que mudam a cada dia (aniversariantes, quem acabou de completar os pontos, quem está há X dias sem comprar). Quem já recebeu não recebe de novo antes do intervalo da loja.\n\nEnvio manual: a lista nova nasce quando a tela de campanhas é aberta. Campanha enviada pelo robô: o painel monta sozinho, sem ninguém abrir a tela.')),
