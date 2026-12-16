@@ -111,3 +111,14 @@ test('PED-RES-NOTA-01: sem reserva a conta não muda (estoque + o que chega)', (
   assert.strictEqual(Math.round(r.precisa * 1000) / 1000, 1, '4 − 2 − 1');
   assert.match(r.conta, /− estoque 2 un − 1 un que já chegaram na NF 9 de 21\/11 \(Compra\), ainda fora da planilha\./);
 });
+
+test('PED-TXT-UN-01: Pedido — previsão em unidade abaixo de 1 por dia aparece com casas na conta; quantidades inteiras continuam inteiras', () => {
+  const r = lin(pedido(CANECA, RITMO), 'B1');
+  assert.match(r.conta, /^Previsão 0,19 un\/dia × \(7 dias de entrega \+ 14 dias até o próximo pedido\) = 4 un − estoque 2 un\./, r.conta);
+  assert.strictEqual(TS.fmt.un(3), '3');
+  assert.strictEqual(TS.fmt.un(2.6), '3', 'de 1 para cima continua inteiro');
+  assert.strictEqual(TS.fmt.un(0.5), '0,5');
+  assert.strictEqual(TS.fmt.un(0.004), '0,004');
+  assert.strictEqual(TS.fmt.un(0), '0');
+  assert.strictEqual(TS.fmt.un(null), '—');
+});

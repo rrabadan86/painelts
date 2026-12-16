@@ -541,7 +541,7 @@
     return cardSaz;
   };
   const TIPO_ITEM = (it) => (it.un === 'Kg' && it.tipo === 'IN' ? 'Chá a granel' : it.tipo === 'PN' ? 'Produto' : 'Insumo / embalagem');
-  const qtdTxt = (v, it) => (v == null ? '—' : it.un === 'Kg' ? `${fmt.kg(v)} kg` : `${fmt.int(v)} ${it.un ? it.un.toLowerCase() : ''}`);
+  const qtdTxt = (v, it) => (v == null ? '—' : it.un === 'Kg' ? `${fmt.kg(v)} kg` : `${fmt.un(v)} ${it.un ? it.un.toLowerCase() : ''}`);
 
   /** submenu do menu Estoque e Margem */
   TS.subEstoque = (atual) => TS.subGrupo(atual);
@@ -1066,7 +1066,8 @@
       // encomenda reservada que o saldo não cobre (falta): é demanda certa, entra no Pedir mesmo sem venda (RES-ENC-04)
       const faltaRes = reserva ? reserva.falta : 0;
       let pedir = Math.max(0, prev * H - qtd, minEf - qtd) + faltaRes;
-      pedir = it.un === 'Kg' ? Math.ceil(pedir * 10) / 10 : Math.ceil(pedir);
+      // para cima, sem pegar o erro do ponto flutuante (0,1 × 21 − 0,5 = 1,6000000000000003 → 1,6, não 1,7; EST-ARRED-01)
+      pedir = Math.max(0, it.un === 'Kg' ? Math.ceil(pedir * 10 - 1e-9) / 10 : Math.ceil(pedir - 1e-9));
       let sit = 'ok';
       if (prev > 0 && qtd <= 0) sit = 'acabou';
       else if (dias != null && dias < ent) sit = 'falta';
@@ -1081,7 +1082,7 @@
       }
       // mínimo sugerido: o que deve vender durante a entrega + margem de segurança
       let sug = prev * ent * (1 + seg / 100);
-      sug = sug <= 0 ? null : it.un === 'Kg' ? Math.ceil(sug * 10) / 10 : Math.ceil(sug);
+      sug = sug <= 0 ? null : it.un === 'Kg' ? Math.ceil(sug * 10 - 1e-9) / 10 : Math.ceil(sug - 1e-9); // EST-ARRED-01
       const minSit = sug == null ? null : !it.min ? 'sem' : it.min > sug * 2 ? 'alto' : it.min < sug * 0.7 ? 'baixo' : 'ok';
       const linha = { cod: it.cod, produto: it.desc, tipo: TIPO_ITEM(it), it, qtd, saldo, reserva, min: it.min, sug, minSit, vel, prev, fator: sz.f, origem: sz.origem, dias, pedir, custoPedido: pedir * (it.custo || 0), sit };
       if (vel > 0 || (minEf && qtd < minEf) || faltaRes > 0) repo.push(linha);

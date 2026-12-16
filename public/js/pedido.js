@@ -37,7 +37,7 @@
   const passoDe = (c, it) => (it.un === 'Kg' ? Math.max(1, Math.ceil(((c && c.mult) || 1) - 1e-9)) : (c && c.mult) || 1);
   // prioridade dos chás a granel: estoque abaixo de 500 g (sempre) e Estrela abaixo de 700 g
   const PISO = 0.5, PISO_ESTRELA = 0.7;
-  const qtdTxt = (v, it) => (v == null ? '—' : it.un === 'Kg' ? `${fmt.kg(v)} kg` : `${fmt.int(v)} ${unid(it)}`);
+  const qtdTxt = (v, it) => (v == null ? '—' : it.un === 'Kg' ? `${fmt.kg(v)} kg` : `${fmt.un(v)} ${unid(it)}`);
   const segundoDomingoMaio = (ano) => { const d = new Date(Date.UTC(ano, 4, 1)); const dom = (7 - d.getUTCDay()) % 7; return Math.floor(d.getTime() / DIA) + dom + 7; };
   const diaDe = (ano, mmdd) => TS.isoToDay(`${ano}-${mmdd}`);
 
