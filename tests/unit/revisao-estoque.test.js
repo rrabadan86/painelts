@@ -223,3 +223,40 @@ test('VAL-RISCO-ABERTO-01: Vendas → Promoção ("Vender primeiro") conta em kg
   assert.match(txt, /400 g · 30 d/);
   assert.match(txt, /1 lote vencido \(300 g\) não entram aqui/);
 });
+
+// ======================================= Início: lojas lado a lado (public/js/visaodono.js) =======================================
+/** core.js + ruptura.js + visaodono.js (parte da tela) num contexto novo; `estoqueDe` exposto só na memória do teste */
+function visaoDono() {
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout });
+  vm.runInContext("var window = globalThis; var location = { pathname: '/', hash: '' }; var document = { addEventListener() {}, title: 'Painel', hidden: false };", ctx);
+  vm.runInContext(fs.readFileSync(path.join(JS, 'core.js'), 'utf8'), ctx, { filename: 'core.js' });
+  vm.runInContext(fs.readFileSync(path.join(JS, 'ruptura.js'), 'utf8'), ctx, { filename: 'ruptura.js' });
+  const src = fs.readFileSync(path.join(JS, 'visaodono.js'), 'utf8');
+  const marca = '  TS.visaoDono = API;';
+  assert.ok(src.includes(marca), 'visaodono.js mudou: o teste procura "TS.visaoDono = API;"');
+  vm.runInContext(src.replace(marca, marca + ' TS.__estoqueDe = estoqueDe;'), ctx, { filename: 'visaodono.js' });
+  return vm.runInContext('TS', ctx);
+}
+
+test('VD-PERDE-INI-01: "Perdendo venda" das lojas lado a lado começa no primeiro dia com venda DA loja (o mesmo número da tela Estoque dela)', async () => {
+  const TSv = visaoDono();
+  const X = dia('2026-11-20');
+  // loja 0 vende desde X−200; loja 1 abriu em X−19 e vendeu o produto Z (hoje zerado) 1 un/dia por R$ 10 de X−19 a X−5
+  const linhas = [];
+  for (let d = X - 200; d <= X; d++) linhas.push({ loja: 0, d, cod: 'OUT' });
+  for (let d = X - 19; d <= X - 5; d++) linhas.push({ loja: 1, d, cod: 'Z' });
+  linhas.push({ loja: 1, d: X, cod: 'OUT' });
+  TSv.db = { n: linhas.length, loja: linhas.map((l) => l.loja), day: linhas.map((l) => l.d), qtd: linhas.map(() => 1), vt: linhas.map(() => 10),
+    minDay: X - 200, maxDay: X, D: { cod: ['Z'], loja: ['LOJA A', 'LOJA B'] } };
+  const itens = [{ cod: 'Z', un: 'UN', qtd: 0, custo: 4 }, { cod: 'OUT', un: 'UN', qtd: 50, custo: 1 }];
+  const porCod = new Map(itens.map((it) => [it.cod, it]));
+  TSv.eu = { pode: { custos: true } };
+  TSv.estoqueBuscar = async () => ({ estoque: { itens }, cfg: { paradoDias: 60 } });
+  TSv.motorEstoque = () => ({ consumo: (i) => [[porCod.get(linhas[i].cod), 1]], taxa: () => false, casar: (i) => ({ it: porCod.get(linhas[i].cod), kg: false }) });
+  const r = await TSv.__estoqueDe('l2', new Set([1]));
+  // a conta da tela Estoque da loja B (TS.db só dela: começa em X−19): R$ 150 em 15 dias = R$ 10 por dia
+  const est = TSv.ruptura.perda({ vendas: linhas.filter((l) => l.cod === 'Z').map((l) => ({ d: l.d, q: 1, v: 10 })), qtd: 0, un: 'UN', hoje: X, inicio: X - 19 });
+  assert.strictEqual(est.perdaDia, 10);
+  assert.strictEqual(r.zerados.n, 1);
+  assert.strictEqual(r.zerados.perdaDia, 10, 'antes: R$ 150 ÷ 60 dias (começava na primeira venda da loja A) = R$ 2,50');
+});

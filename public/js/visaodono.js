@@ -143,6 +143,7 @@
     const db = TS.db, M = TS.motorEstoque(x.estoque, x.cfg);
     const alvo = new Map(), ultima = new Map(), hojeD = TS.todayDay();
     let fimLoja = -Infinity; // o último dia com venda DESTA loja: o mesmo "hoje" da tela Estoque dela (com "Todas as lojas", db.maxDay é o de qualquer loja)
+    let iniLoja = Infinity; // e o primeiro (VD-PERDE-INI-01): a média do "Perdendo venda" não divide por dias antes de a loja vender
     const fl = (cod) => foraLinhaDe(x.foraDeLinha, cod, hojeD);
     const RSV = (x.reservas && x.reservas.porCod) || {};
     const livreDe = (it) => (RSV[String(it.cod)] ? Math.max(0, RSV[String(it.cod)].livre || 0) : Math.max(0, it.qtd || 0));
@@ -151,12 +152,13 @@
       if (soLoja && !soLoja.has(db.loja[i])) continue;
       const d = db.day[i];
       if (d > fimLoja) fimLoja = d;
+      if (d < iniLoja) iniLoja = d;
       for (const [it] of M.consumo(i)) { const k = String(it.cod); if (!ultima.has(k) || d > ultima.get(k)) ultima.set(k, d); }
       if (M.taxa(i)) continue;
       const c = M.casar(i), l = c && alvo.get(String(c.it.cod));
       if (l) { const q = db.qtd[i] || 0; l.push({ d, q: c.kg ? (q * c.g) / 1000 : q, v: db.vt[i] || 0 }); }
     }
-    return estoqueLoja({ itens: x.estoque.itens, vendas: alvo, ultima, hoje: Number.isFinite(fimLoja) ? fimLoja : db.maxDay, inicio: db.minDay, paradoDias: (x.cfg && x.cfg.paradoDias) || 60, foraLinha: fl, reservas: x.reservas, temCod: !!(db.D.cod && db.D.cod.some((c) => c)) });
+    return estoqueLoja({ itens: x.estoque.itens, vendas: alvo, ultima, hoje: Number.isFinite(fimLoja) ? fimLoja : db.maxDay, inicio: Number.isFinite(iniLoja) ? iniLoja : db.minDay, paradoDias: (x.cfg && x.cfg.paradoDias) || 60, foraLinha: fl, reservas: x.reservas, temCod: !!(db.D.cod && db.D.cod.some((c) => c)) });
   }
   /** validade de uma loja: valor em risco (< 60 dias, com os vencidos), vencidos e o que vence em 30 dias */
   async function validadeDe(lojaId) {
