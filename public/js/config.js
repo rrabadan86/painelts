@@ -484,7 +484,7 @@
       else acoes.append(acao('Atualizar agora', async () => { await api('POST', `/lojas/${l.id}/rodar`); return 'Atualização na fila. Leva alguns minutos.'; }, 'btn primary'));
       { const bs = botaoSaldos(l); if (bs) acoes.append(bs); }
       b.append(acoes);
-      if (!ocupado) b.append(formHistorico(l), formExtrato(l));
+      if (!ocupado) b.append(formHistorico(l), formExtrato(l), formCompostos(l));
     }
     if (ex && ex.log && ex.log.length && !ocupado) b.append(detalhes('log:' + l.id, { class: 'cfg-log' }, h('summary', null, 'Log técnico da última coleta'), logBonito(ex.log)));
     {
@@ -605,6 +605,32 @@
         situ.textContent = !j.diag ? 'Ainda não lido.' : j.diag.erro ? `A última leitura falhou: ${j.diag.erro}` : `Última leitura: ${new Date(j.diag.em).toLocaleString('pt-BR')} · ${j.movimentos != null ? `${fmt.int(j.movimentos)} movimentos guardados${j.leitura && j.leitura.ate ? ` (${fmt.date(j.leitura.desde)} a ${fmt.date(j.leitura.ate)}, ${j.leitura.incompletos ? `${j.leitura.incompletos} de ${j.leitura.blocos} blocos incompletos: leia de novo` : 'completo'})` : ''}` : 'a tela não trouxe uma lista com período (veja o diagnóstico)'}.`;
         const rc = j.reconstrucao;
         if (rc) situ.append(h('br'), rc.meses ? `Estoque reconstruído no dia 1 de ${fmt.int(rc.meses)} ${rc.meses === 1 ? 'mês' : 'meses'} (${fmt.date(rc.de)} a ${fmt.date(rc.ate)}): o Resultado já usa no CMV pelo estoque.` : `Estoque ainda não reconstruído${rc.motivo ? `: ${rc.motivo}` : ''}.`);
+        caixa.value = j.diag ? JSON.stringify(j.diag, null, 1) : '';
+      } catch (e) { situ.textContent = e.message; }
+    });
+    return det;
+  }
+  /** Composição dos Produtos Compostos (KIT-08): o robô só olha o AppNext e guarda a receita de cada kit (Produtos → Kits e Sets);
+   *  o diagnóstico (sem dado pessoal) aparece aqui para o dono copiar enquanto a leitura é ajustada */
+  function formCompostos(l) {
+    const cod = inp({ type: 'text', placeholder: 'ex.: 75070 (vazio = o primeiro da lista)', maxlength: 20 });
+    const caixa = h('textarea', { class: 'f-input cfg-extrato-diag', readonly: true, rows: 8, 'aria-label': 'Diagnóstico da composição' });
+    const situ = h('p', { class: 'muted' }, 'Ainda não lido.');
+    const det = h('details', { class: 'cfg-hist' }, h('summary', null, 'Composição dos kits (Produtos Compostos do AppNext)'),
+      h('p', { class: 'muted' }, 'O robô abre Produtos → Produtos Compostos no AppNext, só olhando (não salva nada), e lê o que vai dentro de cada kit, set e pack. A receita aparece em Produtos → Kits e Sets e entra no custo. Ele também lê sozinho uma vez por semana.'),
+      h('div', { class: 'cfg-grid c3' }, campo('Composto do diagnóstico', cod, 'O produto que o robô abre para entender a tela (opcional).')),
+      h('div', { class: 'cfg-acoes' }, acao('Ler a composição', async () => {
+        await api('POST', `/lojas/${l.id}/compostos`, { cod: cod.value.trim() });
+        return 'Leitura na fila do coletor. Leva alguns minutos; depois abra este quadro de novo para ver o diagnóstico.';
+      }, 'btn primary')),
+      situ,
+      h('label', { class: 'f-label' }, 'Diagnóstico (copie e mande para o Claude ajustar a leitura; não tem dado pessoal)'), caixa);
+    det.addEventListener('toggle', async () => {
+      if (!det.open) return;
+      try {
+        const j = await api('GET', `/lojas/${l.id}/compostos`);
+        const lt = j.leitura;
+        situ.textContent = lt && lt.em ? `Última leitura: ${new Date(lt.em).toLocaleString('pt-BR')} · ${lt.ok ? `${fmt.int(lt.kits)} kits lidos${lt.falhas ? `, ${fmt.int(lt.falhas)} não lidos` : ''}${lt.incompleto ? ' (incompleta: leia de novo)' : ''}` : 'a leitura ainda não reconheceu a tela (veja o diagnóstico)'}.` : j.diag ? 'Só o diagnóstico foi lido.' : 'Ainda não lido.';
         caixa.value = j.diag ? JSON.stringify(j.diag, null, 1) : '';
       } catch (e) { situ.textContent = e.message; }
     });

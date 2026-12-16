@@ -187,3 +187,13 @@ test('QUAL-CAD-04: a lista "sem WhatsApp" do robô (Qualidade do cadastro) é s�
   assert.strictEqual(await status('dono', '/api/clientes/semwpp?loja=l1'), 200);
   assert.strictEqual(await status('dono', '/api/clientes/semwpp?loja=nao-existe'), 400);
 });
+
+test('KIT-06: Kits e Sets — admin/franqueado e gerente com a tela; gerente sem ela e vendedora não; gravar exige X-Painel', async () => {
+  assert.strictEqual(await status('dono', '/api/kits?loja=l1'), 200);
+  for (const nome of ['ger_sem', 'ger_pad', 'vend']) assert.strictEqual(await status(nome, '/api/kits?loja=l1'), 403, nome);
+  assert.strictEqual(await status('vend', '/api/kits?loja=l1', { method: 'PUT', body: JSON.stringify({ cod: '1', versao: { cha: { n: 1, g: 20 } } }) }), 403);
+  assert.strictEqual(await status('dono', '/api/kits?loja=l2'), 400);
+  assert.strictEqual(await status('dono', '/api/kits?loja=l1', { method: 'PUT', headers: { 'X-Painel': '' }, body: JSON.stringify({ cod: '1', versao: { cha: { n: 1, g: 20 } } }) }), 403);
+  assert.strictEqual(await status('dono', '/api/kits?loja=l1', { method: 'PUT', body: JSON.stringify({ cod: '1', versao: { itens: [] } }) }), 400);
+  assert.strictEqual(await status('dono', '/api/kits?loja=l1', { method: 'PUT', body: JSON.stringify({ cod: '1', nome: 'Set', versao: { cha: { n: 3, g: 20 } } }) }), 200);
+});

@@ -55,6 +55,10 @@ async function historico(lojaId, partes, por, tipo = 'ambos', extras = []) {
 async function extrato(lojaId, por, desde) {
   return chamar(`/extrato/${encodeURIComponent(lojaId)}`, { method: 'POST', por, body: { desde } });
 }
+/** Composição dos Produtos Compostos do AppNext, só leitura (diagnóstico + itens de cada kit); cod = composto do diagnóstico */
+async function compostos(lojaId, por, cod) {
+  return chamar(`/compostos/${encodeURIComponent(lojaId)}`, { method: 'POST', por, body: cod ? { cod: String(cod) } : undefined });
+}
 async function fixe(lojaId, por) {
   return chamar(`/fixe/${encodeURIComponent(lojaId)}`, { method: 'POST', por });
 }
@@ -85,4 +89,4 @@ async function saude() {
   try { const r = await chamar('/saude'); return r.json; } catch (e) { return { ok: false, erro: e.message }; }
 }
 
-module.exports = { pdf, nfe, inventario, pedido, fixe, fixeSaldos, extrato, ativo, status, rodar, historico, cancelar, saude };
+module.exports = { pdf, nfe, inventario, pedido, fixe, fixeSaldos, extrato, compostos, ativo, status, rodar, historico, cancelar, saude };

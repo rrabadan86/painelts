@@ -306,7 +306,7 @@ const pub = path.join(__dirname, 'public');
 const APP_SCRIPTS = [
   'core.js', 'vigencia.js', 'errostela.js', 'contas.js', 'metadia.js', 'components.js', 'dicas.js', 'rules.js', 'pages.js', 'fidelidade.js',
   'msgwpp.js', 'recompra.js', 'clientes.js', 'qualidadecad.js', 'campretorno.js', 'campanhas.js', 'conversas.js', 'zap.js', 'espera.js', 'premios.js', 'extras.js', 'contabilidade.js',
-  'ruptura.js', 'visaodono.js', 'classeprod.js', 'grupoprod.js', 'achaprod.js', 'fotoprod.js', 'custodata.js', 'custovendas.js', 'notasdepois.js', 'estoque.js', 'devolucao.js', 'precos.js', 'inventario.js', 'sugestoes.js', 'catalogo.js', 'validade.js', 'nfsaida.js', 'creditos.js', 'orcamento.js', 'checklist.js',
+  'ruptura.js', 'visaodono.js', 'classeprod.js', 'grupoprod.js', 'achaprod.js', 'fotoprod.js', 'custodata.js', 'custovendas.js', 'notasdepois.js', 'kits.js', 'estoque.js', 'devolucao.js', 'precos.js', 'kitstela.js', 'inventario.js', 'sugestoes.js', 'catalogo.js', 'validade.js', 'nfsaida.js', 'creditos.js', 'orcamento.js', 'checklist.js',
   'sitedia.js', 'site.js', 'conferencia.js', 'conferencia-tela.js', 'inicio.js', 'pedido.js', 'ia.js', 'dre.js', 'apagar.js', 'comprasvendas.js', 'efeitopreco.js', 'equipe.js', 'mapa.js', 'bancohoras.js', 'feriados.js', 'fidretorno.js',
   'guia.js', 'notificacoes.js', 'novidades.js', 'lotespend.js', 'widgetcel.js', 'ajuda.js', 'config.js', 'script.js', 'fechamento.js', 'sistema.js', 'main.js',
 ];
@@ -641,6 +641,30 @@ app.get('/api/demo/orcamentos', (req, res) => {
 });
 /** reservas da apresentação: a mesma conta (src/reservas.js) sobre os orçamentos fictícios */
 const reservasDemo = (lojaId) => { const d = orcamentosDemo(lojaId); return require('./src/reservas').calcular(d.lista, d.estoque); };
+/** kits da apresentação (KIT-06): dois acessórios vendidos viram kits — um "do AppNext" com itens fixos e à escolha, um
+ *  "do painel" com 3 chás à escolha de 20 g (como o Set Noite Feliz). A tela muda só na página. */
+function kitsDemo(lojaId) {
+  const e = DEMO.estoqueDemo(lojaId);
+  const its = ((e && e.estoque.itens) || []).filter((i) => i.custo > 0);
+  const un = its.filter((i) => i.un === 'Un' && !/sacola|saco|embalagem|etiqueta|leite|adicional|x[ií]cara|gelad|caf[eé]|bebida|\beg\b/i.test(i.desc)).sort((x, y) => y.custo - x.custo);
+  const kg = its.filter((i) => i.un === 'Kg' && i.custo < 400);
+  if (un.length < 6 || kg.length < 4) return { motor: { kits: {} }, tela: { kits: [], appnextEm: null, leitura: null } };
+  const it = (x, qtd, escolha) => ({ cod: String(x.cod), nome: x.desc, un: x.un === 'Kg' ? 'Quilograma' : 'Unidade', qtd, escolha: !!escolha });
+  const caixa = (re) => un.find((i) => re.test(i.desc));
+  const a = caixa(/caixa|kit|lata/i) || un[0], b = caixa(/mug|caneca|bule/i) || un[1], barato = un[un.length - 1];
+  const kits = [
+    { cod: String(a.cod), nome: a.desc, grupo: 'CHÁS ENVASADOS', sub: 'NEW SETS', versoes: [{ desde: null, origem: 'appnext', min: 0, max: 2,
+      itens: [it(a, 1), it(barato, 1), it(kg[0], 0.02, true), it(kg[1], 0.02, true), it(kg[2], 0.02, true)] }] },
+    { cod: String(b.cod), nome: b.desc, grupo: 'ACESSÓRIOS', sub: '', versoes: [{ desde: null, origem: 'painel', min: 0, max: 0,
+      itens: [it(b, 1)], cha: { n: 3, g: 20 } }] },
+  ].filter((k, i, xs) => xs.findIndex((y) => y.cod === k.cod) === i);
+  return { motor: { kits: Object.fromEntries(kits.map((k) => [k.cod, k])) },
+    tela: { kits, appnextEm: DEMO.agora().toISOString(), leitura: { em: DEMO.agora().toISOString(), lidos: 2, falhas: 0 } } };
+}
+app.get('/api/demo/kits', (req, res) => {
+  if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
+  try { res.json({ ...kitsDemo(req.query.loja).tela, pode: { editar: true, ler: true } }); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+});
 app.get('/api/demo/estoque', (req, res) => {
   if (!lojaDemo(req)) return res.status(400).json({ erro: 'Escolha uma loja.' });
   try {
@@ -661,7 +685,7 @@ app.get('/api/demo/estoque', (req, res) => {
     // lista de espera fictícia: clientes aguardando dois produtos zerados que venderam há pouco (têm nota de compra recente)
     const espera = Object.fromEntries((e.estoque.itens || []).filter((i) => !(i.qtd > 0) && i.custo > 0 && e.compras.itens[i.cod]).slice(0, 2).map((i, k) => [String(i.cod), k + 1]));
     res.json({ estoque: e.estoque, cfg: { ...ESd.cfg({ estoqueCfg: e.estoqueCfg }), fixosMes: {} }, classe: ESd.classeCfg({}), historico: e.historico,
-      compras: require('./src/demo-compras').comprasDoAno(e.compras, e.estoque, e.historico, (DEMO.partes().find((x) => x.id === req.query.loja) || {}).vendas), tabela, foraDeLinha, espera, reservas: reservasDemo(req.query.loja) });
+      compras: require('./src/demo-compras').comprasDoAno(e.compras, e.estoque, e.historico, (DEMO.partes().find((x) => x.id === req.query.loja) || {}).vendas), tabela, foraDeLinha, espera, reservas: reservasDemo(req.query.loja), kits: kitsDemo(req.query.loja).motor });
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 // inventário na apresentação: o catálogo fictício (a contagem fica só no navegador; nada é salvo)
@@ -1898,7 +1922,7 @@ app.get('/api/eu', (req, res) => {
   res.json({
     usuario: req.user === '*' ? '' : req.user, nome: u?.nome || req.user, perfil: req.perfil, vendedor: req.vendedor || '',
     ambiente: C.homolog() ? 'homologacao' : 'producao', // HOMOLOG-01: a tela mostra a faixa amarela
-    pode: { configurar: req.perfil === 'admin' || req.perfil === 'franqueado', admin: req.perfil === 'admin', clientes: podeClientes(req), robo: C.podeRobo(req), conversas: C.podeConversas(req), custos: podeTela(req, 'rentab', 'estoque', 'precos', 'notas', 'pedido', 'dre') },
+    pode: { configurar: req.perfil === 'admin' || req.perfil === 'franqueado', admin: req.perfil === 'admin', clientes: podeClientes(req), robo: C.podeRobo(req), conversas: C.podeConversas(req), custos: podeTela(req, 'rentab', 'estoque', 'precos', 'notas', 'pedido', 'dre', 'kits') },
     telas: C.telasDo(u),
     lojas: req.lojas.map((l) => ({ id: l.id, nome: l.nome, marca: { nome: (l.marca && l.marca.nome) || l.nome, logo: !!arquivoLogo(l.id) } })),
   });
@@ -2073,8 +2097,9 @@ require('./src/catalogo-api').registrar(app, { podeTela, podeContabilidade }); /
 const ES = require('./src/estoque');
 const RSV = require('./src/reservas'); // reserva de estoque para encomenda (orçamento aprovado): conta única
 const TAB = require('./src/tabela'), FXM = require('./src/fixosmes');
+const KITS = require('./src/kits'); // Kits e Sets: receita de cada produto montado de outros (KIT-01…)
 app.get('/api/estoque', (req, res) => {
-  if (!podeTela(req, 'rentab', 'estoque', 'precos', 'notas', 'pedido', 'dre')) return res.status(403).json({ erro: 'Sem permissão.' });
+  if (!podeTela(req, 'rentab', 'estoque', 'precos', 'notas', 'pedido', 'dre', 'kits')) return res.status(403).json({ erro: 'Sem permissão.' });
   const loja = req.lojas.find((l) => l.id === String(req.query.loja || ''));
   if (!loja) return res.status(400).json({ erro: 'Escolha uma loja.' });
   const lc = C.get().lojas.find((l) => l.id === loja.id);
@@ -2091,7 +2116,26 @@ app.get('/api/estoque', (req, res) => {
   // reserva para encomenda (orçamentos aprovados não entregues): quantidade, livre e nº do orçamento — sem cliente nem preço (RES-ENC-06)
   let reservas = { porCod: {}, orcs: [] };
   try { reservas = RSV.reservasDaLoja(loja.id, est); } catch (e) { console.error('[reservas]', e.message); }
-  res.json({ estoque: est, cfg: { ...ES.cfg(lc), fixosMes: FXM.ler(loja.id).despesas, cmvEstoque }, classe: ES.classeCfg(lc), tabela: TAB.resumo(loja.id), historico: ES.historico(loja.id), compras: ES.compras(loja.id), foraDeLinha, espera, reservas });
+  res.json({ estoque: est, cfg: { ...ES.cfg(lc), fixosMes: FXM.ler(loja.id).despesas, cmvEstoque }, classe: ES.classeCfg(lc), tabela: TAB.resumo(loja.id), historico: ES.historico(loja.id), compras: ES.compras(loja.id), foraDeLinha, espera, reservas, kits: (() => { try { return KITS.paraMotor(loja.id); } catch (e) { console.error('[kits]', e.message); return null; } })() });
+});
+// Produtos → Kits e Sets (KIT-06): a lista com as receitas; quem tem a tela (admin, franqueado, gerente com ela) muda a receita
+const lojaKits = (req, res) => {
+  if (!podeTela(req, 'kits')) { res.status(403).json({ erro: 'Sem permissão.' }); return null; }
+  const loja = req.lojas.find((l) => l.id === String(req.query.loja || ''));
+  if (!loja) { res.status(400).json({ erro: 'Escolha uma loja.' }); return null; }
+  return loja.id;
+};
+app.get('/api/kits', (req, res) => {
+  const id = lojaKits(req, res); if (!id) return;
+  try { res.json({ ...KITS.paraTela(id), pode: { editar: true, ler: podeContabilidade(req) } }); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+});
+app.put('/api/kits', express.json({ limit: '32kb' }), (req, res) => {
+  if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
+  const id = lojaKits(req, res); if (!id) return;
+  let r;
+  try { r = KITS.alterar(id, req.body || {}); } catch (e) { return res.status(400).json({ erro: C.msgErro(e) }); }
+  C.auditar(req.user, `kits e sets: ${r.acao}`, id, { cod: r.cod });
+  res.json({ ok: true, ...KITS.paraTela(id) });
 });
 // notas de entrada (compras) do AppNext, inteiras: lista e detalhe na tela Preços
 // NF-e emitidas pela loja (saída): lista, nota completa, XML original e DANFE para imprimir
@@ -3374,7 +3418,7 @@ app.get('/api/inventario/contagem/:id/desfazer', (req, res) => {
 // ---------- validade e lotes do chá a granel (Estoque → Validade): a equipe informa o lote; o painel faz o resto ----------
 const LOT = require('./src/lotes');
 const podeValidade = (req) => req.perfil === 'vendedor' || podeTela(req, 'validade', 'notas', 'precos', 'estoque'); // no Estoque dá para informar a abertura do pacote // quem abre a nota de entrada também informa o lote
-const podeCustos = (req) => podeTela(req, 'rentab', 'estoque', 'precos', 'notas', 'pedido', 'dre');
+const podeCustos = (req) => podeTela(req, 'rentab', 'estoque', 'precos', 'notas', 'pedido', 'dre', 'kits');
 const lojaVal = (req, res) => {
   if (!podeValidade(req)) { res.status(403).json({ erro: 'Sem permissão.' }); return null; }
   const loja = req.lojas.find((l) => l.id === String((req.body && req.body.loja) || req.query.loja || ''));
@@ -4467,31 +4511,34 @@ const srv = app.listen(PORT, () => {
     const mig = [];
     C.alterar((cfg) => {
       for (const [nome, u] of Object.entries(cfg.usuarios || {})) {
-        if (u.telasV >= 9) continue;
+        if (u.telasV >= 10) continue;
+        // v10: Produtos → Kits e Sets (KIT-06): o gerente que vê a Rentabilidade ou os Preços passa a ver a receita dos kits
+        if (u.perfil === 'gerente' && Array.isArray(u.telas) && (u.telas.includes('rentab') || u.telas.includes('precos')) && !u.telas.includes('kits')) { u.telas.push('kits'); mig.push(nome); }
+        if (u.telasV >= 9) { u.telasV = 10; continue; }
         // v9: Compartilhar catálogo saiu do Estoque e virou tela própria (CAT-15): quem via o Estoque continua com ela
         if (u.perfil === 'gerente' && Array.isArray(u.telas) && u.telas.includes('estoque') && !u.telas.includes('catalogo')) { u.telas.push('catalogo'); mig.push(nome); }
-        if (u.telasV >= 8) { u.telasV = 9; continue; }
+        if (u.telasV >= 8) { u.telasV = 10; continue; }
         // v8: ⭐ Sugestões para o pedido virou tela que se libera: o gerente que já tinha telas escolhidas continua com ela
         if (u.perfil === 'gerente' && Array.isArray(u.telas) && !u.telas.includes('sugestoes')) { u.telas.push('sugestoes'); mig.push(nome); }
-        if (u.telasV >= 7) { u.telasV = 9; continue; }
+        if (u.telasV >= 7) { u.telasV = 10; continue; }
         // v7: Estoque → Validade (lotes do chá a granel): todo gerente acompanha
         if (u.perfil === 'gerente' && Array.isArray(u.telas) && !u.telas.includes('validade')) { u.telas.push('validade'); mig.push(nome); }
-        if (u.telasV >= 6) { u.telasV = 9; continue; }
+        if (u.telasV >= 6) { u.telasV = 10; continue; }
         // v6: Lista de espera virou uma tela que se libera: quem já tinha (todos os gerentes) continua com ela
         if (u.perfil === 'gerente' && Array.isArray(u.telas) && !u.telas.includes('espera')) { u.telas.push('espera'); mig.push(nome); }
-        if (u.telasV >= 5) { u.telasV = 9; continue; }
+        if (u.telasV >= 5) { u.telasV = 10; continue; }
         // v5: Estoque → Inventário (contagem pelo celular): quem vê o Estoque passa a ver o Inventário
         if (u.perfil === 'gerente' && Array.isArray(u.telas) && u.telas.includes('estoque') && !u.telas.includes('inventario')) { u.telas.push('inventario'); mig.push(nome); }
-        if (u.telasV >= 4) { u.telasV = 9; continue; }
+        if (u.telasV >= 4) { u.telasV = 10; continue; }
         // v4: o detalhamento de cupons saiu do Comissionamento e virou Vendas → Cupons
         if (u.perfil === 'gerente' && Array.isArray(u.telas) && u.telas.includes('comissionamento') && !u.telas.includes('cupons')) { u.telas.push('cupons'); mig.push(nome); }
-        if (u.telasV >= 3) { u.telasV = 9; continue; }
+        if (u.telasV >= 3) { u.telasV = 10; continue; }
         // v2: Preços e Site saíram do Estoque e margem; v3: o Estoque e margem virou Rentabilidade + Estoque (+ Notas fiscais)
         if (u.perfil === 'gerente' && Array.isArray(u.telas) && u.telas.includes('estoque')) {
           for (const t of [...(u.telasV >= 2 ? [] : ['precos', 'site']), 'rentab', 'notas']) if (!u.telas.includes(t)) u.telas.push(t);
           mig.push(nome);
         }
-        u.telasV = 9;
+        u.telasV = 10;
       }
     });
     if (mig.length) C.auditar('sistema', 'organizou as telas no menu novo (Vendas → Cupons; Produtos, Estoque, Resultado)', 'usuarios', { usuarios: [...new Set(mig)] });

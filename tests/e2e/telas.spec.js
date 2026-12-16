@@ -4,7 +4,7 @@
 const { test, expect } = require('./_base');
 
 const TELAS = ['inicio', 'resumo', 'comparativos', 'promocao', 'cupons', 'conferencia', 'hoje', 'clilista', 'clientes', 'campanhas', 'espera', 'premios', 'comissionamento', 'mapa',
-  'rentab', 'precos', 'site', 'estoque', 'validade', 'pedido', 'notas', 'nfsaida', 'creditos', 'orcamento', 'checklist', 'inventario', 'catalogo', 'dre', 'config'];
+  'rentab', 'precos', 'kits', 'site', 'estoque', 'validade', 'pedido', 'notas', 'nfsaida', 'creditos', 'orcamento', 'checklist', 'inventario', 'catalogo', 'dre', 'config'];
 
 /** carrega a apresentação uma vez por página do navegador */
 async function abrirApresentacao(page) {
