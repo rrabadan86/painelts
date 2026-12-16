@@ -142,18 +142,18 @@
       { key: 'itens', label: 'O que vai dentro', align: 'l', wrap: true, title: 'Os itens fixos, os itens à escolha (a cliente escolhe N entre eles) e os chás à escolha da loja.', sortVal: (r) => resumoItens(r.v), render: (r) => resumoItens(r.v) },
       { key: 'custo', label: 'Custo', title: 'Custo de 1 kit hoje: a soma dos itens pelo custo do estoque; item à escolha pela média das opções; chá à escolha pelo custo médio do quilo dos chás a granel que a loja mais vende (90 dias).',
         render: (r) => (r.custo != null ? fmt.brl(r.custo) : h('span', { class: 'neg', title: 'Sem custo: ' + r.falta.map((c) => nomeFalta(c, porCod, r.v)).join(', ') }, 'falta custo')) },
-      { key: 'preco', label: 'Preço de venda', title: 'O preço do cadastro do AppNext (Produtos Compostos); sem cadastro, o preço médio das vendas dos últimos 90 dias.', render: (r) => (r.preco ? fmt.brl(r.preco) : '—') },
-      { key: 'margem', label: 'Margem bruta', title: 'Preço de venda menos o custo do kit, sobre o preço (a mesma conta da tela Preços).', render: (r) => (r.margem != null ? h('span', { class: r.margem < 0.4 ? 'neg' : '' }, fmt.pct(r.margem)) : '—') },
-      { key: 'qtd', label: 'Vendidos (90 dias)', title: 'Quantos kits saíram nos últimos 90 dias.', render: (r) => fmt.int(r.qtd) },
+      { key: 'margem', label: 'Preço e margem', title: 'Preço de venda: o do cadastro do AppNext (Produtos Compostos); sem cadastro, o preço médio das vendas dos últimos 90 dias. Embaixo, a margem bruta: preço menos o custo do kit, sobre o preço (a mesma conta da tela Preços).',
+        render: (r) => (r.preco ? h('div', null, fmt.brl(r.preco), h('small', { class: 'muted kit-mg' }, r.margem != null ? h('span', { class: r.margem < 0.4 ? 'neg' : '' }, `margem ${fmt.pct(r.margem)}`) : 'margem —')) : '—') },
+      { key: 'qtd', label: 'Vendidos em 90 dias', title: 'Quantos kits saíram nos últimos 90 dias.', render: (r) => fmt.int(r.qtd) },
       { key: 'acao', label: 'Ação', labelMob: '', title: 'Ver a receita, mudar ou tirar das contas.', sortVal: () => 0,
-        render: (r) => h('button', { type: 'button', class: 'btn', onclick: () => editor(loja, d, r.k, porCod, preco, M, repintar) }, r.fora ? 'Ver' : 'Ver receita') },
+        render: (r) => h('button', { type: 'button', class: 'btn', onclick: () => editor(loja, d, r.k, porCod, preco, M, repintar) }, 'Ver receita') },
     ];
     const novo = h('button', { type: 'button', class: 'btn primary', onclick: () => escolherProduto(loja, d, x, porCod, preco, M, repintar) }, '+ Novo kit');
     corpo.replaceChildren(heroi, info,
       TS.card('Kits e Sets', null, h('div', { class: 'kit-topo' }, TS.seg(abas, aba, (v) => { state.kitAba = v; repintar(); }), novo),
-        TS.table({ cols, rows, sortKey: aba === 'sem' ? 'vt' : 'qtd', sortDir: 'desc', maxHeight: 'free', cls: 'kit-t', search: 'Procurar kit…', searchKeys: ['nome', 'cod', 'grupo'], pageSize: 50,
+        TS.table({ cols, rows, sortKey: aba === 'sem' ? 'vt' : 'qtd', sortDir: 'desc', maxHeight: 'free', cls: 'kit-t est-t-larga', search: 'Procurar kit…', searchKeys: ['nome', 'cod', 'grupo'], pageSize: 50,
           empty: aba === 'sem' ? 'Nenhum produto com nome de kit vendido sem receita. 👏' : aba === 'semcusto' ? 'Todos os kits com custo. 👏' : aba === 'fora' ? 'Nenhum kit tirado das contas.' : 'Nenhum kit com receita ainda. Use "+ Novo kit" ou espere a leitura do AppNext.',
-          linhaMob: aba === 'sem' ? { nome: 'nome', val: 'vt', l2: ['qtd'], l3: ['acao'] } : { nome: 'nome', val: 'custo', l2: ['itens', 'preco', 'margem'], l3: ['acao'] } })));
+          linhaMob: aba === 'sem' ? { nome: 'nome', val: 'vt', l2: ['qtd'], l3: ['acao'] } : { nome: 'nome', val: 'custo', l2: ['itens', 'margem'], l3: ['acao'] } })));
   }
 
   /** "+ Novo kit": o produto vendido (do cadastro do AppNext ou das vendas) */

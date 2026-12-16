@@ -5261,6 +5261,7 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 .cfg-wpp-int .f-input { width: 90px !important; flex: 0 0 90px; max-width: 90px; }
 
 /* Produtos → Kits e Sets (KIT-06) */
+.kit-mg { display: block; }
 .kit-leitura { margin: 8px 0 14px; font-size: 14px; }
 .kit-topo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .kit-topo .seg { min-width: 0; }
