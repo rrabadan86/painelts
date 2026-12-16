@@ -94,3 +94,26 @@ test('KIT-07: receita do painel (com chá à escolha), validação, tirar das co
   KS.alterar('lj', { cod: '84010', removerDesde: null });
   assert.ok(!KS.paraTela('lj').kits.find((k) => k.cod === '84010'));
 });
+
+test('KIT-10: minitins à escolha da loja — custo pelo minitin médio, consumo pelos pesos, validação no servidor', () => {
+  const v = { itens: [{ cod: 'A', qtd: 1 }], cha: null, mini: { n: 2 } };
+  const mi = K.chaMedio([['X', 3], ['Y', 1]], de); // (5×3 + 7×1) / 4 = 5,5
+  assert.strictEqual(mi.v, 5.5);
+  assert.strictEqual(K.custo(v, de, null, mi).v, 10 + 2 * 5.5);
+  assert.deepStrictEqual(K.custo(v, de, null, null).falta, ['minitin']);
+  const c = new Map(K.consumo(v, 2, null, [['X', 3], ['Y', 1]]));
+  assert.strictEqual(c.get('A'), 2);
+  assert.strictEqual(c.get('X'), 3); // 2 minitins × 2 kits × 3/4
+  assert.strictEqual(c.get('Y'), 1);
+  assert.ok(K.ehMinitin({ desc: 'Minitin Floral Whisper Green', un: 'Un' }));
+  assert.ok(!K.ehMinitin({ desc: 'Chá Verde', un: 'Kg' }));
+  assert.ok(K.indice({ k: { cod: 'K', versoes: [{ itens: [], mini: { n: 1 } }] } }).has('K'));
+  assert.deepStrictEqual(KS.validarVersao({ itens: [], mini: { n: 3 } }).mini, { n: 3 });
+  assert.throws(() => KS.validarVersao({ itens: [], mini: { n: 50 } }), /Minitins à escolha/);
+  assert.strictEqual(KS.validarVersao({ itens: [{ cod: 'A', qtd: 1 }] }).mini, undefined);
+  // o mesmo item pode entrar mais de uma vez (decisão do dono): as quantidades se somam no valor e no consumo
+  const rep = KS.validarVersao({ itens: [{ cod: 'A', qtd: 1 }, { cod: 'A', qtd: 2 }] });
+  assert.strictEqual(rep.itens.length, 2);
+  assert.strictEqual(K.custo(rep, de).v, 30);
+  assert.deepStrictEqual(K.consumo(rep, 1), [['A', 3]]);
+});

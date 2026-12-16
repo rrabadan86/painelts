@@ -55,13 +55,29 @@
       pesosCha = [...m].filter(([, p]) => p > 0);
       return pesosCha;
     };
+    let pesosMin = null;
+    /** minitins da loja pesados pelas unidades vendidas nos últimos 90 dias; sem venda, os minitins com saldo, por igual
+     *  (para os "minitins à escolha da loja" do kit) */
+    const pesosMini = () => {
+      if (pesosMin) return pesosMin;
+      const m = new Map(), ini = db.maxDay - 89;
+      for (let i = 0; i < db.n; i++) {
+        if (db.day[i] < ini) continue;
+        const c = casarBase(i);
+        if (c && !c.kg && c.it.custo > 0 && KT && KT.ehMinitin(c.it)) m.set(String(c.it.cod), (m.get(String(c.it.cod)) || 0) + (db.qtd[i] || 0));
+      }
+      pesosMin = [...m].filter(([, p]) => p > 0);
+      if (!pesosMin.length && KT) pesosMin = estoque.itens.filter((it) => KT.ehMinitin(it) && it.custo > 0 && (it.qtd || 0) > 0).map((it) => [String(it.cod), 1]);
+      return pesosMin;
+    };
     const custoDeHoje = (cod) => { const it = porCod.get(cod); return it && it.custo > 0 ? { v: it.custo, est: false } : null; };
     /** custo de 1 kit no dia (iso) — hoje: custo do estoque; dia passado com histórico: custo de cada item naquela data */
     function custoKit(kit, iso, dia) {
       const v = KT.versaoNoDia(kit, iso);
       const de = dia != null && CD ? (cod) => { const it = porCod.get(cod); if (!it) return null; const a = CD.custoEm(it, dia); return a.v > 0 ? a : null; } : custoDeHoje;
       const ch = v && v.cha ? KT.chaMedio(pesos(), de) : null;
-      return KT.custo(v, de, ch);
+      const mi = v && v.mini ? KT.chaMedio(pesosMini(), de) : null;
+      return KT.custo(v, de, ch, mi);
     }
     const gramasDoCod = (cod) => { const m = /\.(\d+)\s*g$/i.exec(cod || ''); return m ? +m[1] : null; };
     /** { it, kg:boolean, g, via } ou null */
@@ -138,7 +154,7 @@
       const q = db.qtd[i] || 0;
       if (c.kit) {
         const v = KT.versaoNoDia(c.kit, TS.dayToIso(db.day[i]));
-        return KT.consumo(v, q, v && v.cha ? pesos() : null).map(([cod, x]) => [porCod.get(cod), x]).filter(([it]) => it);
+        return KT.consumo(v, q, v && v.cha ? pesos() : null, v && v.mini ? pesosMini() : null).map(([cod, x]) => [porCod.get(cod), x]).filter(([it]) => it);
       }
       if (!c.kg) return [[c.it, q]];
       return [[c.it, (q * c.g) / 1000], ...(emb[c.g] || []).map((x) => [x.it, q * x.qtd])];
@@ -173,7 +189,7 @@
     }
     /** custo de 1 kit hoje pela receita (tela Kits e Sets): { v, est, falta } */
     const kitHoje = (cod) => { const k = KX.get(String(cod)); return k ? custoKit(k, TS.hojeSP(), null) : null; };
-    return { casar, kits: KX, kitHoje, pesosCha: pesos, custo, custoDet, custoHoje, custoNaData: CD ? CD.custoNaData : null, custoInicio: CD ? CD.inicio : null, consumo, taxa, porCod, materiaPrima, custoEmbLinha, custoCadastro, cfg };
+    return { casar, kits: KX, kitHoje, pesosCha: pesos, pesosMini, custo, custoDet, custoHoje, custoNaData: CD ? CD.custoNaData : null, custoInicio: CD ? CD.inicio : null, consumo, taxa, porCod, materiaPrima, custoEmbLinha, custoCadastro, cfg };
   }
 
   /** motor de custos da loja escolhida (ou null se não houver estoque / permissão) */

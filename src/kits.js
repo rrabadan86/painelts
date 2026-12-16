@@ -43,17 +43,13 @@ const numOk = (v, min, max) => Number.isFinite(+v) && +v >= min && +v <= max;
 
 /** confere e limpa uma versão da receita; erro em português quando não serve */
 function validarVersao(v) {
-  if (!v || typeof v !== 'object') throw new Error('Receita inválida.');
+  if (!v || typeof v !== 'object') throw new Error('Montagem inválida.');
   const itensIn = Array.isArray(v.itens) ? v.itens : [];
   if (itensIn.length > MAX_ITENS) throw new Error(`No máximo ${MAX_ITENS} itens por kit.`);
-  const vistos = new Set();
   const itens = itensIn.map((x, i) => {
     const cod = txt(x && x.cod, 30), nome = txt(x && x.nome, 120);
     if (!cod) throw new Error(`Item ${i + 1}: escolha o produto.`);
     if (!numOk(x.qtd, 0.0001, 1000)) throw new Error(`${nome || cod}: a quantidade tem de ser maior que zero (no chá a granel, em kg: 20 g = 0,020).`);
-    const k = cod + (x.escolha ? '*' : '');
-    if (vistos.has(k)) throw new Error(`${nome || cod} está duas vezes na receita.`);
-    vistos.add(k);
     return { cod, nome, un: txt(x.un, 20), qtd: Math.round(+x.qtd * 10000) / 10000, escolha: !!x.escolha };
   });
   let cha = null;
@@ -62,14 +58,19 @@ function validarVersao(v) {
     if (!numOk(v.cha.g, 1, 1000)) throw new Error('Chá à escolha: diga quantos gramas de cada chá (de 1 a 1000).');
     cha = { n: +v.cha.n, g: Math.round(+v.cha.g) };
   }
-  if (!itens.length && !cha) throw new Error('Coloque pelo menos um item ou o chá à escolha.');
+  let mini = null;
+  if (v.mini && +v.mini.n) {
+    if (!Number.isInteger(+v.mini.n) || !numOk(v.mini.n, 1, 20)) throw new Error('Minitins à escolha: diga quantos (de 1 a 20).');
+    mini = { n: +v.mini.n };
+  }
+  if (!itens.length && !cha && !mini) throw new Error('Coloque pelo menos um item, os chás ou os minitins à escolha.');
   const desde = v.desde ? String(v.desde) : null;
   if (desde && !ISO.test(desde)) throw new Error('Data "a partir de" inválida.');
   const min = numOk(v.min, 0, 99) ? Math.round(+v.min) : 0, max = numOk(v.max, 0, 99) ? Math.round(+v.max) : 0;
-  return { desde, itens, cha, min, max };
+  return { desde, itens, cha, ...(mini ? { mini } : {}), min, max };
 }
 
-const mesmaReceita = (a, b) => JSON.stringify([a.itens, a.cha || null, a.min || 0, a.max || 0]) === JSON.stringify([b.itens, b.cha || null, b.min || 0, b.max || 0]);
+const mesmaReceita = (a, b) => JSON.stringify([a.itens, a.cha || null, a.mini || null, a.min || 0, a.max || 0]) === JSON.stringify([b.itens, b.cha || null, b.mini || null, b.min || 0, b.max || 0]);
 const ordenar = (vs) => vs.sort((a, b) => String(a.desde || '').localeCompare(String(b.desde || '')));
 
 /** traz a leitura do robô (compostos.json) para kits.json: versão nova só quando a composição mudou. → { novos, mudaram } */
@@ -138,7 +139,7 @@ function alterar(id, b) {
     if (!kit) kit = d.kits[cod] = { cod, nome: txt(b.nome, 120) || cod, versoes: [] };
     if (b.nome) kit.nome = txt(b.nome, 120);
     kit.versoes = kit.versoes.filter((x) => !((x.desde || null) === v.desde && x.origem === 'painel'));
-    if (kit.versoes.length >= MAX_VERSOES) throw new Error(`No máximo ${MAX_VERSOES} receitas por kit: tire uma antiga antes.`);
+    if (kit.versoes.length >= MAX_VERSOES) throw new Error(`No máximo ${MAX_VERSOES} montagens por kit: tire uma antiga antes.`);
     kit.versoes.push({ ...v, origem: 'painel', em: new Date().toISOString() });
     ordenar(kit.versoes);
     delete kit.fora;
@@ -150,7 +151,7 @@ function alterar(id, b) {
     const desde = b.removerDesde || null;
     const antes = kit.versoes.length;
     kit.versoes = kit.versoes.filter((x) => !((x.desde || null) === desde && x.origem === 'painel'));
-    if (kit.versoes.length === antes) throw new Error('Só dá para tirar uma receita feita no painel (a do AppNext muda no AppNext).');
+    if (kit.versoes.length === antes) throw new Error('Só dá para tirar uma montagem feita no painel (a do AppNext muda no AppNext).');
     if (!kit.versoes.length) delete d.kits[cod];
     gravar(id, d);
     return { acao: 'tirou a receita', cod };
