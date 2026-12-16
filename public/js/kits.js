@@ -36,7 +36,7 @@
    * custo de 1 kit pela versão: custoDe(cod) → { v, est } | null (custo de 1 unidade do item na unidade dele); chaKg → { v, est } | null
    * (custo médio de 1 kg de chá a granel). → { v, est, falta: [cod|'chá'] } — `v` null quando falta o custo de algum item.
    */
-  function custo(versao, custoDe, chaKg) {
+  function custo(versao, custoDe, chaKg, miniUn) {
     if (!versao) return { v: null, est: false, falta: [] };
     let v = 0, est = false;
     const falta = [];
@@ -57,6 +57,12 @@
       if (!chaKg || !(chaKg.v > 0)) falta.push('chá');
       else { v += num(ch.n) * (num(ch.g) / 1000) * chaKg.v; est = est || !!chaKg.est; }
     }
+    // minitins à escolha da loja (`mini: { n }`): n × o custo médio de 1 minitin (pesado pelos minitins que a loja mais vende)
+    const mi = versao.mini;
+    if (mi && num(mi.n) > 0) {
+      if (!miniUn || !(miniUn.v > 0)) falta.push('minitin');
+      else { v += num(mi.n) * miniUn.v; est = est || !!miniUn.est; }
+    }
     return { v: falta.length ? null : Math.round(v * 10000) / 10000, est, falta };
   }
 
@@ -64,7 +70,7 @@
    * consumo de estoque de `q` kits: [[cod, quantidade na unidade do item]]. pesosCha: [[cod, peso]] dos chás a granel (para o chá
    * à escolha da loja); sem pesos, o chá à escolha não vira consumo (não dá para saber de qual chá saiu).
    */
-  function consumo(versao, q, pesosCha) {
+  function consumo(versao, q, pesosCha, pesosMini) {
     if (!versao || !(q > 0)) return [];
     const out = new Map();
     const add = (cod, x) => { if (x > 0) out.set(String(cod), (out.get(String(cod)) || 0) + x); };
@@ -76,6 +82,11 @@
     if (ch && num(ch.n) > 0 && num(ch.g) > 0 && pesosCha && pesosCha.length) {
       const tot = pesosCha.reduce((s, [, p]) => s + p, 0), kg = num(ch.n) * (num(ch.g) / 1000) * q;
       if (tot > 0) for (const [cod, p] of pesosCha) add(cod, (kg * p) / tot);
+    }
+    const mi = versao.mini;
+    if (mi && num(mi.n) > 0 && pesosMini && pesosMini.length) {
+      const tot = pesosMini.reduce((s, [, p]) => s + p, 0), un = num(mi.n) * q;
+      if (tot > 0) for (const [cod, p] of pesosMini) add(cod, (un * p) / tot);
     }
     return [...out];
   }
@@ -91,12 +102,14 @@
   function indice(kits) {
     const m = new Map();
     for (const k of Object.values((kits && kits.kits) || kits || {})) {
-      if (k && k.cod && (k.versoes || []).some((v) => (v.itens || []).length || (v.cha && v.cha.n > 0))) m.set(String(k.cod), k);
+      if (k && k.cod && (k.versoes || []).some((v) => (v.itens || []).length || (v.cha && v.cha.n > 0) || (v.mini && v.mini.n > 0))) m.set(String(k.cod), k);
     }
     return m;
   }
 
-  const API = { versaoNoDia, nEscolhas, custo, consumo, chaMedio, indice };
+  /** é minitin (para os "minitins à escolha da loja"): unidade, com "minitin" no nome */
+  const ehMinitin = (it) => !!it && it.un !== 'Kg' && /\bmini\s*-?\s*tins?\b/i.test(String(it.desc || it.nome || ''));
+  const API = { versaoNoDia, nEscolhas, custo, consumo, chaMedio, indice, ehMinitin };
   if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
   TS.kits = API;
 })();
