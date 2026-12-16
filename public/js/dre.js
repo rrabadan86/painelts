@@ -334,6 +334,12 @@
   ];
 
   TS.dreCalcular = calcular; // o caixa a pagar usa os mesmos royalties e impostos do Resultado
+  /** coluna "Variação" (DRE-VAR-NEG-01): (atual − antes) ÷ |antes|, como o lucro da promoção (RES-08). Com a base negativa,
+   *  vb ÷ va − 1 invertia o sinal: de −958 para −874 (prejuízo menor) saía −8,8% vermelho. null sem base. */
+  const variacao = (vb, va) => (vb != null && va ? (vb - va) / Math.abs(va) : null);
+  /** classe da variação: subirBom = a linha é receita/lucro (sobe = melhor); custo e despesa: desce = melhor */
+  const classeVar = (d, subirBom) => (d == null || Math.abs(d) < 0.0005 ? 'muted' : (subirBom ? d > 0 : d < 0) ? 'pos' : 'neg');
+  TS.dreVariacao = variacao;
   TS.pages.dre = function (root) {
     if (TS.subEstoque) root.append(TS.subEstoque('dre'));
     root.append(h('div', { class: 'page-head' }, h('div', null, h('h1', { class: 'page-title' }, 'Resultado do mês'),
@@ -493,26 +499,27 @@
       if (tipo === 'secao') { body.append(h('tr', { class: 'dre-secao', title: dica }, h('td', { class: 'l', colspan: nColMes }, rot, ic(dica)))); continue; }
       const v = f(m), vp = P ? f(P) : null, va = a ? f(a) : null, vb = f(base);
       if (cc) { // linha calculada que aceita o valor real do mês (Simples, maquininha, royalties, marketing)
-        const d2 = vb != null && va ? vb / va - 1 : null;
+        const d2 = variacao(vb, va);
+        const cls2 = classeVar(d2, cc === 'financeiro'); // linhas calculadas são custo (subir é ruim), menos o resultado financeiro
         if (MOB) { body.append(linhaMob(h('tr', { class: 'dre-' + tipo, title: typeof dica === 'function' ? dica(m) : dica }), h('td', { class: 'l' }, rot, ic(dica)),
           celCalc(m, cc, v == null ? '—' : fmt.brl(v), null, abrirCalc), pcL(v, m.recLiq), P ? celCalc(P, cc, vp == null ? '—' : fmt.brl(vp), 'dre-proj', abrirCalc, m.ym) : null, P ? pcL(vp, P.recLiq) : '',
-          a ? celCalc(a, cc, va == null ? '—' : fmt.brl(va), null, abrirCalc) : h('td', null, '—'), d2, d2 == null || Math.abs(d2) < 0.0005 ? 'muted' : d2 < 0 ? 'pos' : 'neg')); continue; }
+          a ? celCalc(a, cc, va == null ? '—' : fmt.brl(va), null, abrirCalc) : h('td', null, '—'), d2, cls2)); continue; }
         body.append(h('tr', { class: 'dre-' + tipo, title: typeof dica === 'function' ? dica(m) : dica },
           h('td', { class: 'l' }, rot, ic(dica)), celCalc(m, cc, v == null ? '—' : fmt.brl(v), null, abrirCalc), h('td', { class: 'muted' }, pcL(v, m.recLiq)),
           P ? celCalc(P, cc, vp == null ? '—' : fmt.brl(vp), 'dre-proj', abrirCalc, m.ym) : null, P ? h('td', { class: 'muted dre-proj' }, pcL(vp, P.recLiq)) : null,
           a ? celCalc(a, cc, va == null ? '—' : fmt.brl(va), null, abrirCalc) : h('td', null, '—'), h('td', { class: 'muted' }, a ? pcL(va, a.recLiq) : '—'),
-          h('td', { class: d2 == null || Math.abs(d2) < 0.0005 ? 'muted' : d2 < 0 ? 'pos' : 'neg' }, d2 == null ? '—' : fmt.delta(d2))));
+          h('td', { class: cls2 }, d2 == null ? '—' : fmt.delta(d2))));
         continue;
       }
-      const d = vb != null && va ? vb / va - 1 : null;
-      const bom = tipo === 'menos' || tipo === 'grupo' || tipo === 'vgrupo' || tipo === 'filho' || tipo === 'calc' ? d < 0 : d > 0;
+      const d = variacao(vb, va);
+      const clsD = classeVar(d, !(tipo === 'menos' || tipo === 'grupo' || tipo === 'vgrupo' || tipo === 'filho' || tipo === 'calc'));
       const rotL = rot;
       if (MOB) {
         body.append(linhaMob(h('tr', { class: 'dre-' + tipo, title: typeof dica === 'function' ? dica(m) : dica, onclick: gid ? () => alternar(gid) : null }),
           h('td', { class: 'l' }, gid ? h('span', { class: 'dre-seta' }, abertos.has(gid) ? '▾ ' : '▸ ') : null, fx ? nomeFixo(rotL, () => abrir(fx, sel)) : rotL, ic(dica)),
           fx ? celFixo(m, fx, v == null ? '—' : fmt.brl(v), null, abrir) : h('td', { class: tipo === 'tot' && v < 0 ? 'neg' : null }, v == null ? '—' : fmt.brl(v)), pcL(v, m.recLiq),
           P ? (fx ? celFixo(P, fx, vp == null ? '—' : fmt.brl(vp), 'dre-proj', abrir) : h('td', { class: 'dre-proj' + (tipo === 'tot' && vp < 0 ? ' neg' : '') }, vp == null ? '—' : fmt.brl(vp))) : null, P ? pcL(vp, P.recLiq) : '',
-          fx && a ? celFixo(a, fx, va == null ? '—' : fmt.brl(va), null, abrir) : h('td', null, va == null ? '—' : fmt.brl(va)), d, d == null || Math.abs(d) < 0.0005 ? 'muted' : bom ? 'pos' : 'neg'));
+          fx && a ? celFixo(a, fx, va == null ? '—' : fmt.brl(va), null, abrir) : h('td', null, va == null ? '—' : fmt.brl(va)), d, clsD));
         continue;
       }
       body.append(h('tr', { class: 'dre-' + tipo, title: typeof dica === 'function' ? dica(m) : dica, onclick: gid ? () => alternar(gid) : null },
@@ -520,7 +527,7 @@
         fx ? celFixo(m, fx, v == null ? '—' : fmt.brl(v), null, abrir) : h('td', { class: tipo === 'tot' && v < 0 ? 'neg' : null }, v == null ? '—' : fmt.brl(v)), h('td', { class: 'muted' }, pcL(v, m.recLiq)),
         P ? (fx ? celFixo(P, fx, vp == null ? '—' : fmt.brl(vp), 'dre-proj', abrir) : h('td', { class: 'dre-proj' + (tipo === 'tot' && vp < 0 ? ' neg' : '') }, vp == null ? '—' : fmt.brl(vp))) : null, P ? h('td', { class: 'muted dre-proj' }, pcL(vp, P.recLiq)) : null,
         fx && a ? celFixo(a, fx, va == null ? '—' : fmt.brl(va), null, abrir) : h('td', null, va == null ? '—' : fmt.brl(va)), h('td', { class: 'muted' }, a ? pcL(va, a.recLiq) : '—'),
-        h('td', { class: d == null || Math.abs(d) < 0.0005 ? 'muted' : bom ? 'pos' : 'neg' }, d == null ? '—' : fmt.delta(d))));
+        h('td', { class: clsD }, d == null ? '—' : fmt.delta(d))));
     }
     if (P && m.resultado != null && m.resultado < 0) body.append(MOB ? h('tr', { class: 'dre-info' }, h('td', { class: 'l' }, 'Falta cobrir dos custos fixos'), h('td', { class: 'neg' }, fmt.brl(-m.resultado)),
       h('td', { class: 'dre-proj muted' }, P.resultado >= 0 ? 'no ritmo atual, fecha no azul' : 'no ritmo atual, fecha no vermelho'))

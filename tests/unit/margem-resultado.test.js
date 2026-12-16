@@ -62,13 +62,13 @@ const REGRAS = { comissao: { modo: 'simples', arom: { acima120: 0.05, bate: 0.05
   premiacao: { ativa: false }, bonus: { abaixo: 0, bate: 0, acima120: 0 } };
 
 /** os arquivos do navegador (core, contas, rules, classeprod, custodata, grupoprod, ruptura, visaodono, estoque, dre) num contexto novo */
-function painel(linhas, { cfg = CFG, estoque = ESTOQUE, tabela = null, regras = REGRAS, classe = { meses: 6, fixas: {} } } = {}) {
+function painel(linhas, { cfg = CFG, estoque = ESTOQUE, tabela = null, regras = REGRAS, classe = { meses: 6, fixas: {} }, mais = [] } = {}) {
   const ctx = vm.createContext({ console, setTimeout, clearTimeout });
   vm.runInContext("var window = globalThis; var location = { pathname: '/', hash: '' };", ctx);
   const run = (f) => vm.runInContext(fs.readFileSync(path.join(JS, f), 'utf8'), ctx, { filename: f });
   for (const f of ['core.js', 'contas.js', 'rules.js', 'classeprod.js', 'custodata.js']) run(f);
   vm.runInContext(PECAS, ctx);
-  for (const f of ['grupoprod.js', 'ruptura.js', 'visaodono.js', 'estoque.js', 'dre.js']) run(f);
+  for (const f of ['grupoprod.js', 'ruptura.js', 'visaodono.js', 'estoque.js', 'dre.js', ...mais]) run(f);
   const dict = { loja: [], vendedor: [], descricao: [], produto: [], grupo: [], grupoC: [], cat: [], cod: [] };
   const id = (c, t) => { let i = dict[c].indexOf(t); if (i < 0) { dict[c].push(t); i = dict[c].length - 1; } return i; };
   const v = { data: [], cupom: [], min: [], qtd: [], soNumeros: [], qtdCha: [], vu: [], du: [], vt: [], loja: [], vendedor: [], cod: [], descricao: [], produto: [], grupo: [], grupoC: [], cat: [] };
@@ -477,4 +477,58 @@ test('PREMIO-CMV-01: custo do prêmio a R$ 0,01 entra no CMV do Resultado, fora 
   perto(out.premios, 20, 'custo do infusor que saiu a R$ 0,01');
   perto(out.fat, 540, 'o prêmio não entra no faturamento');
   assert.ok(out.cmv >= 20 && out.cmv - out.custo - (out.fat - out.fatCusto) * (out.custo / out.fatCusto) - 20 < 0.01, 'CMV = custo das vendas (+ estimado) + prêmios');
+});
+
+// ======================= DRE-VAR-NEG-01: coluna Variação com base negativa =======================
+// (vb − va) ÷ |va|, como o lucro da promoção (RES-08): de −958 para −874 é melhora (+8,8%, verde), não −8,8% vermelho
+const ult = (tr) => tr.kids[tr.kids.length - 1];
+test('DRE-VAR-NEG-01: Variação com o ano anterior negativo — prejuízo menor é melhora (sinal e cor certos); resultado financeiro: subir é bom', async () => {
+  const CFG1 = { ...CFG, outros: [{ nome: 'Aluguel', tipo: 'mes', valor: 1000, aplica: 'tudo' }], fixosMes: { '@financeiro': { '2025-10': { valor: 100 }, '2026-10': { valor: 200 } } } };
+  // out/25: 2 infusores; out/26: 6 infusores — os dois meses no prejuízo, out/26 melhor
+  const TS = painel([infusor('2025-10-05', 2), infusor('2026-10-05', 6)], { cfg: CFG1 });
+  const M = await TS.custosLoja();
+  const ms = TS.dreCalcular(M, {});
+  const a = ms.find((m) => m.ym === '2025-10'), b = ms.find((m) => m.ym === '2026-10');
+  assert.ok(a.resultado < 0 && b.resultado < 0 && b.resultado > a.resultado, 'os dois no prejuízo, out/26 melhor');
+  TS.state.dreMes = '2026-10';
+  const raiz = TS.h('div'); TS.pages.dre(raiz); await espera();
+  const res = ult(linhaDre(raiz, '= Resultado líquido'));
+  const d = (b.resultado - a.resultado) / Math.abs(a.resultado);
+  assert.ok(d > 0);
+  assert.strictEqual(res.textContent, TS.fmt.delta(d), 'variação positiva: o prejuízo diminuiu');
+  assert.strictEqual(res.attrs.class, 'pos', 'verde: melhorou');
+  // resultado financeiro (linha calculada, aceita o valor do mês): 100 → 200 é bom
+  const fin = ult(linhaDre(raiz, '± Resultado financeiro'));
+  assert.strictEqual(fin.textContent, TS.fmt.delta(1));
+  assert.strictEqual(fin.attrs.class, 'pos', 'rendimento maior é bom');
+  // as outras linhas calculadas continuam: custo que sobe é ruim
+  const simp = ult(linhaDre(raiz, 'Simples Nacional'));
+  assert.strictEqual(simp.attrs.class, 'neg', 'Simples maior (vendeu mais) é custo maior');
+  // a conta, pura
+  assert.strictEqual(TS.dreVariacao(-874, -958), (-874 + 958) / 958);
+  assert.strictEqual(TS.dreVariacao(50, 100), -0.5);
+  assert.strictEqual(TS.dreVariacao(10, 0), null);
+  assert.strictEqual(TS.dreVariacao(null, 10), null);
+});
+
+test('DRE-VAR-NEG-01: resultado financeiro negativo que piora (−100 → −200) fica vermelho, com −100%', async () => {
+  const CFG1 = { ...CFG, fixosMes: { '@financeiro': { '2025-10': { valor: -100 }, '2026-10': { valor: -200 } } } };
+  const TS = painel([infusor('2025-10-05', 2), infusor('2026-10-05', 6)], { cfg: CFG1 });
+  TS.state.dreMes = '2026-10';
+  const raiz = TS.h('div'); TS.pages.dre(raiz); await espera();
+  const fin = ult(linhaDre(raiz, '± Resultado financeiro'));
+  assert.strictEqual(fin.textContent, TS.fmt.delta(-1));
+  assert.strictEqual(fin.attrs.class, 'neg');
+});
+
+test('DRE-VAR-NEG-01: no celular a mesma variação e a mesma cor (linhaMob)', async () => {
+  const CFG1 = { ...CFG, outros: [{ nome: 'Aluguel', tipo: 'mes', valor: 1000, aplica: 'tudo' }], fixosMes: { '@financeiro': { '2025-10': { valor: 100 }, '2026-10': { valor: 200 } } } };
+  const TS = painel([infusor('2025-10-05', 2), infusor('2026-10-05', 6)], { cfg: CFG1 });
+  TS.ehCelular = () => true; TS.teclado = (el) => el; // a célula editável (celCalc) volta do TS.teclado
+  TS.state.dreMes = '2026-10';
+  const raiz = TS.h('div'); TS.pages.dre(raiz); await espera();
+  const sub = (rot) => achar(ult(linhaDre(raiz, rot)), (n) => n.tag === 'small')[0];
+  const res = sub('= Resultado líquido');
+  assert.match(res.attrs.class, /\bpos\b/); assert.ok(!/^−|^-/.test(res.textContent), 'variação positiva: ' + res.textContent);
+  assert.match(sub('± Resultado financeiro').attrs.class, /\bpos\b/);
 });
