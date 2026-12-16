@@ -320,10 +320,11 @@
       ['Receita bruta', 'Vendas pelo preço cheio (Loja e Espaço Gourmet). A taxa de serviço aparece à parte e fica fora.'],
       ['Receita líquida', 'Receita bruta − descontos − Simples. Os % das linhas são sobre ela.'],
       ['CMV', 'Com as fotos do estoque: estoque inicial + compras − estoque final. Sem elas: custo do que foi vendido + perdas conhecidas. O custo dos prêmios a R$ 0,01 entra aqui; a parte da franquia volta no desconto dos royalties. O DIFAL e o DIFAL-ST (guias das compras de outro estado) também entram: clique no valor do mês para lançar.', C],
-      ['Perdas e acertos', 'A diferença entre o CMV pelo estoque e o custo do que foi vendido.', C],
+      ['Perdas e acertos', 'A diferença entre o CMV pelo estoque e o custo do que foi vendido. Mês sem nenhuma venda com custo: fica "—" e o CMV vem só da conta do estoque.', C],
       ['Compras', 'Notas de compra concluídas no AppNext com entrada no mês (não a emissão), a custo, abertas em "Da franquia (TSB)" e "Outros fornecedores". O ⓘ lista cada nota que entrou e as que ficaram fora, com o porquê. Só aparece com o mês fechado.', C],
       ['Margem de contribuição', 'Lucro bruto − despesas variáveis.', C],
       ['Resultado líquido', 'Margem de contribuição − despesas fixas ± resultado financeiro.', C],
+      ['Variação', '(este mês − o mesmo mês do ano passado) ÷ o valor do ano passado, sem o sinal. Verde = melhorou: receita e resultado subindo, despesa caindo (no resultado financeiro, subir é bom).'],
       ['✎ Valor real do mês', 'Toque no valor de uma despesa para lançar o valor real daquele mês.', C],
     ], [
       ['A receita bruta é maior que o faturamento do Resumo. Por quê?', 'A receita bruta é o preço cheio; tirando os descontos, chega ao faturamento do Resumo.'],
