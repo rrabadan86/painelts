@@ -14,13 +14,14 @@ test('COMP-01 compras por mês: soma custo × quantidade pelo dia de entrada e c
   assert.deepEqual(CV.comprasPorMes(null), {});
 });
 
-test('COMP-02 mês em andamento: teto pela projeção das vendas, pedido somado e quanto ainda cabe', () => {
+test('COMP-02 mês em andamento: teto pela projeção das vendas (a oficial, COMP-PROJ-01), pedido somado e quanto ainda cabe', () => {
   const vendas = { '2026-10': { fat: 30000, fatCusto: 24000, custo: 8400, ultimo: '2026-10-31' }, '2026-11': { fat: 10000, fatCusto: 10000, custo: 3300, ultimo: '2026-11-10' } };
   const compras = { '2026-10': { valor: 12000, notas: 3 }, '2026-11': { valor: 6000, notas: 2 } };
-  const R = CV.resumo({ vendas, compras, desde: '2026-10-01', hoje: '2026-11-11', tetoPct: 32, pedido: 2000 });
+  // a projeção do mês é a oficial (TS.projecaoMes / contas.projecaoMes, decisão do dono): a tela passa pronta
+  const R = CV.resumo({ vendas, compras, desde: '2026-10-01', hoje: '2026-11-11', tetoPct: 32, pedido: 2000, projecao: 30000 });
   const m = R.mes;
   assert.equal(m.decorridos, 10);
-  assert.equal(m.projecao, 30000); // 10.000 em 10 dias × 30 dias
+  assert.equal(m.projecao, 30000);
   assert.equal(Math.round(m.teto), 9600);
   assert.equal(m.soma, 8000);
   assert.equal(Math.round(m.cabe), 1600);
@@ -29,20 +30,40 @@ test('COMP-02 mês em andamento: teto pela projeção das vendas, pedido somado 
   assert.equal(m.pct, 0.6); assert.equal(m.acima, true); assert.equal(m.parcial, true);
   assert.equal(Math.round(m.folga), 3600); // a folga continua pelo teto projetado: 9.600 − 6.000
   // comprou 3.000 até agora: 30% das vendas até hoje → até agora dentro do teto (32%)
-  const d = CV.resumo({ vendas, compras: { ...compras, '2026-11': { valor: 3000, notas: 1 } }, desde: '2026-10-01', hoje: '2026-11-11' }).mes;
+  const d = CV.resumo({ vendas, compras: { ...compras, '2026-11': { valor: 3000, notas: 1 } }, desde: '2026-10-01', hoje: '2026-11-11', projecao: 30000 }).mes;
   assert.equal(d.pct, 0.3); assert.equal(d.acima, false);
   // mês em andamento ainda sem venda: sem %, sem etiqueta (não divide por zero)
   const z0 = CV.resumo({ vendas: { '2026-10': vendas['2026-10'] }, compras, desde: '2026-10-01', hoje: '2026-11-02' }).mes;
   assert.equal(z0.pct, null); assert.equal(z0.acima, null);
   // pedido maior: perto (acima de 90% do teto) e depois acima
-  assert.equal(CV.resumo({ vendas, compras, desde: '2026-10-01', hoje: '2026-11-11', pedido: 3000 }).mes.estado, 'perto');
-  const ac = CV.resumo({ vendas, compras, desde: '2026-10-01', hoje: '2026-11-11', pedido: 5000 }).mes;
+  assert.equal(CV.resumo({ vendas, compras, desde: '2026-10-01', hoje: '2026-11-11', pedido: 3000, projecao: 30000 }).mes.estado, 'perto');
+  const ac = CV.resumo({ vendas, compras, desde: '2026-10-01', hoje: '2026-11-11', pedido: 5000, projecao: 30000 }).mes;
   assert.equal(ac.estado, 'acima'); assert.equal(Math.round(ac.cabe), -1400);
   // mês fechado: 12.000 ÷ 30.000 = 40% > 32% → acima; CMV com as vendas sem custo pelo mesmo % (35%)
   const out = R.meses.find((x) => x.ym === '2026-10');
   assert.equal(out.acima, true); assert.equal(out.pct, 0.4);
   assert.equal(Math.round(out.cmv), 10500); assert.equal(Math.round(out.saldo), 1500);
   assert.equal(R.total.meses, 1); assert.equal(R.total.acima, 1); assert.equal(R.total.pct, 0.4);
+});
+
+test('COMP-PROJ-01: projeção do mês em andamento = a oficial (contas.projecaoMes), não a linear; teto = teto% × projeção', () => {
+  // vende R$ 1.000 todo dia. Hoje = 02/12 às 10h: dia 1 fechou com 1.000; hoje, por enquanto, 100.
+  // A linear dava 1.100 ÷ 2 dias × 31 = 17.050; a oficial (dia 1 + cada dia que falta pela média do dia da semana) dá 31.000.
+  const CT = require('../../public/js/contas');
+  const P = CT.projecaoMes({ ym: '2026-12', ate: '2026-12-01', valorDia: (iso) => (iso <= '2026-12-01' ? 1000 : 0), inicio: '2026-06-01' });
+  assert.equal(P.proj, 31000);
+  const vendas = { '2026-11': { fat: 30000, fatCusto: 30000, custo: 12000, ultimo: '2026-11-30' }, '2026-12': { fat: 1100, fatCusto: 1100, custo: 440, ultimo: '2026-12-02' } };
+  const compras = { '2026-11': { valor: 9000, notas: 3 }, '2026-12': { valor: 3000, notas: 1 } };
+  const r = CV.resumo({ vendas, compras, desde: '2026-01-01', hoje: '2026-12-02', tetoPct: 32, projecao: P.proj });
+  const dez = r.meses.find((m) => m.ym === '2026-12');
+  assert.equal(dez.projecao, 31000);
+  assert.equal(dez.teto, 31000 * 0.32);
+  assert.equal(Math.round(dez.folga), 6920);
+  assert.equal(r.mes.teto, dez.teto);
+  // a projeção nunca fica abaixo do já vendido
+  assert.equal(CV.resumo({ vendas, compras, desde: '2026-01-01', hoje: '2026-12-02', projecao: 500 }).mes.projecao, 1100);
+  // mês fechado não usa projeção
+  assert.equal(r.meses.find((m) => m.ym === '2026-11').projecao, null);
 });
 
 test('COMP-03 sem dado não inventa número: sem notas, antes do início das notas, mês sem vendas', () => {

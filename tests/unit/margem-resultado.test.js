@@ -532,3 +532,15 @@ test('DRE-VAR-NEG-01: no celular a mesma variação e a mesma cor (linhaMob)', a
   assert.match(res.attrs.class, /\bpos\b/); assert.ok(!/^−|^-/.test(res.textContent), 'variação positiva: ' + res.textContent);
   assert.match(sub('± Resultado financeiro').attrs.class, /\bpos\b/);
 });
+
+// ======================= COMP-PROJ-01: Compras × vendas usa a projeção oficial do mês =======================
+test('COMP-PROJ-01: Compras × vendas (tela) pede a projeção oficial (TS.projecaoMes da loja, sem filtros) e o teto é teto% × projeção', async () => {
+  const TS = painel([...OUT, infusor('2026-11-05', 2)], { mais: ['comprasvendas.js'] });
+  const M = await TS.custosLoja();
+  const pedidos = [];
+  TS.projecaoMes = (ym, o) => { pedidos.push([ym, o.base, o.todas]); return { proj: 1234 }; };
+  const R = TS.comprasVendas.montar(M, { cfg: { comprasTetoPct: 30 }, compras: { itens: {}, desde: '2026-10-01' } }, 0);
+  assert.deepStrictEqual(js(pedidos), [['2026-11', 'loja', true]]);
+  assert.strictEqual(R.mes.projecao, 1234, 'a projeção oficial, não vendido ÷ dias × dias do mês');
+  perto(R.mes.teto, 1234 * 0.3);
+});

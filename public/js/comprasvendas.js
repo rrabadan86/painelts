@@ -35,8 +35,11 @@
    * compras: resultado de comprasPorMes, ou null se o painel não tem as notas
    * desde: data em que as notas começam (antes disso as compras são desconhecidas: "—")
    * hoje: 'AAAA-MM-DD'; tetoPct: % das vendas; pedido: valor do pedido que está na tela (soma às compras do mês)
+   * projecao: faturamento projetado do mês em andamento — a projeção OFICIAL (TS.projecaoMes / contas.projecaoMes: vendas até
+   *   ontem + cada dia que falta pela média do mesmo dia da semana; decisão do dono, COMP-PROJ-01), a mesma do Resumo e do
+   *   Resultado. Nunca abaixo do já vendido. Sem ela (quem chama não tem a oficial), a linear: vendido ÷ dias que passaram × dias do mês.
    */
-  function resumo({ vendas = {}, compras = null, desde = null, hoje, tetoPct = TETO_PADRAO, meses = 12, pedido = 0 }) {
+  function resumo({ vendas = {}, compras = null, desde = null, hoje, tetoPct = TETO_PADRAO, meses = 12, pedido = 0, projecao: projOficial }) {
     const pct = (tetoPct > 0 ? tetoPct : TETO_PADRAO) / 100;
     const ymHoje = String(hoje).slice(0, 7);
     const yC = Object.keys(compras || {}).sort(), yV = Object.keys(vendas).filter((k) => vendas[k] && vendas[k].fat > 0).sort();
@@ -55,7 +58,8 @@
         const cmvPct = v.fatCusto > 0 ? v.custo / v.fatCusto : null;
         const cmv = cmvPct == null ? null : v.custo + (fat - v.fatCusto) * cmvPct; // vendas sem custo entram pelo mesmo %
         const decorridos = parcial && v.ultimo && v.ultimo.slice(0, 7) === ym ? Math.min(dm, Math.max(1, +v.ultimo.slice(8, 10))) : null;
-        const projecao = parcial ? (decorridos && fat > 0 ? (fat * dm) / decorridos : null) : null;
+        const temOficial = parcial && projOficial != null && Number.isFinite(+projOficial);
+        const projecao = !parcial ? null : temOficial ? (Math.max(+projOficial, fat) > 0 ? Math.max(+projOficial, fat) : null) : decorridos && fat > 0 ? (fat * dm) / decorridos : null;
         const base = parcial ? projecao : fat; // o teto (R$) do mês em andamento usa a projeção: fica na coluna da folga
         const teto = base > 0 ? base * pct : null;
         // o % do mês em andamento é "até agora": compras até hoje ÷ vendas ATÉ HOJE (dividir pela projeção misturava o comprado de verdade com venda que ainda não aconteceu)
@@ -236,8 +240,10 @@
   /** junta o que o painel já tem (vendas, custos e notas de compra) → resumo */
   function montar(M, e, pedido) {
     const c = e && e.compras;
+    // a projeção do mês em andamento é a oficial, a mesma do Resumo e do Resultado (COMP-PROJ-01)
+    const PM = TS.projecaoMes ? TS.projecaoMes(TS.hojeSP().slice(0, 7), { base: 'loja', todas: true }) : null;
     return resumo({ vendas: vendasPorMes(M), compras: c ? comprasPorMes(c.itens) : null, desde: c ? c.desde : null, hoje: TS.hojeSP(),
-      tetoPct: e && e.cfg ? e.cfg.comprasTetoPct : TETO_PADRAO, pedido });
+      tetoPct: e && e.cfg ? e.cfg.comprasTetoPct : TETO_PADRAO, pedido, projecao: PM && PM.proj != null ? PM.proj : undefined });
   }
 
   const ONDE = 'Mude o teto em Configurações → Lojas → Estoque e margem → Reposição.';
@@ -363,13 +369,13 @@
         { key: 'ym', label: 'Mês', title: 'Mês das vendas e das compras e a etiqueta: dentro ou acima do teto de compras. Mês em andamento conta só até hoje.', align: 'l', sticky: true, wrap: true, render: (x) => h('span', null, h('b', null, TS.ymLabel(x.ym)), ' ',
           x.acima === true ? h('span', { class: 'badge ' + (x.parcial ? 'warn' : 'erro') }, x.parcial ? 'até agora acima do teto' : 'acima do teto') : x.acima === false ? h('span', { class: 'badge ok' }, x.parcial ? 'até agora dentro do teto' : 'dentro do teto') : h('span', { class: 'badge cinza' }, x.compras == null ? 'sem notas' : 'sem vendas'),
           x.parcial ? h('small', { class: 'muted cv-det' }, `em andamento · ${x.decorridos || 0} de ${x.diasMes} dias`) : x.comprasParcial ? h('small', { class: 'muted cv-det' }, `notas só a partir de ${fmt.date(R.desde)}`) : null) },
-        { key: 'vendas', label: 'Vendas', title: 'Faturamento da loja no mês (com Espaço Gourmet, sem taxa de serviço, entrega e itens a R$ 0,01), igual ao Resultado. No mês em andamento: o vendido até agora e, embaixo, a previsão no ritmo atual.',
+        { key: 'vendas', label: 'Vendas', title: 'Faturamento da loja no mês (com Espaço Gourmet, sem taxa de serviço, entrega e itens a R$ 0,01), igual ao Resultado. No mês em andamento: o vendido até agora e, embaixo, a previsão do mês inteiro (a mesma projeção do Resumo e do Resultado).',
           render: (x) => h('div', null, fmt.brl0(x.vendas), x.parcial && x.projecao != null ? h('small', { class: 'muted cv-det' }, `previsão ${fmt.brl0(x.projecao)}`) : null) },
         { key: 'compras', label: 'Compras', title: 'Notas de compra que deram entrada no mês (custo × quantidade de cada item; só compra concluída, sem devolução nem troca). "—" = o painel não tem as notas daquele mês.',
           render: (x) => (x.compras == null ? '—' : h('div', null, fmt.brl0(x.compras), h('small', { class: 'muted cv-det' }, `${fmt.int(x.notas)} ${x.notas === 1 ? 'nota' : 'notas'}`))), sortVal: (x) => x.compras ?? -1 },
         { key: 'pct', label: 'Compras ÷ vendas', title: `Quanto das vendas virou compra. Vermelho = passou do teto de ${fmt.n1(R.tetoPct)}%. Mês fechado: compras do mês ÷ vendas do mês. Mês em andamento: compras até hoje ÷ vendas ATÉ HOJE (não a previsão) — por isso a etiqueta diz "até agora". No começo do mês é normal ficar alto: uma nota grande já entrou e as vendas ainda estão no início; veja a folga ao lado, que usa a previsão do mês inteiro.`,
           render: (x) => (x.pct == null ? '—' : h('b', { class: x.acima ? 'neg' : 'pos' }, fmt.pct(x.pct))), sortVal: (x) => x.pct ?? -1 },
-        { key: 'folga', label: 'Folga no teto', title: `Teto (${fmt.n1(R.tetoPct)}% das vendas) − compras. Positivo: ainda cabia comprar; negativo: comprou além do teto. No mês em andamento o teto é ${fmt.n1(R.tetoPct)}% da previsão de vendas do mês inteiro (vendido até agora ÷ dias que passaram × dias do mês).`,
+        { key: 'folga', label: 'Folga no teto', title: `Teto (${fmt.n1(R.tetoPct)}% das vendas) − compras. Positivo: ainda cabia comprar; negativo: comprou além do teto. No mês em andamento o teto é ${fmt.n1(R.tetoPct)}% da previsão de vendas do mês inteiro (a mesma projeção do Resumo e do Resultado: vendas até ontem + cada dia que falta pela média do mesmo dia da semana nas últimas 8 semanas).`,
           render: (x) => (x.folga == null ? '—' : h('div', null, h('span', { class: x.folga < 0 ? 'neg' : null }, fmt.brl0(x.folga)), h('small', { class: 'muted cv-det' }, `teto ${fmt.brl0(x.teto)}`))), sortVal: (x) => x.folga ?? -1e12 },
         { key: 'cmv', label: 'Custo do que vendeu', title: 'CMV: custo dos produtos vendidos no mês, pelo custo que cada produto tinha na data da venda (no mês em andamento, o custo de hoje do estoque). É o mesmo do Resultado; vendas sem custo entram pelo mesmo % das outras. Antes do primeiro custo que o painel conhece do produto vale o mais antigo conhecido (estimado). É o que a loja precisaria comprar só para repor o que saiu.',
           render: (x) => (x.cmv == null ? '—' : h('div', null, fmt.brl0(x.cmv), h('small', { class: 'muted cv-det' }, `${fmt.pct(x.cmvPct)} das vendas`))), sortVal: (x) => x.cmv ?? -1 },
