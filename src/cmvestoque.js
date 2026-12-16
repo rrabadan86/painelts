@@ -145,6 +145,9 @@ function reconstruir(atual, extrato, custoNaData, ignorar) {
   if (!(lido >= base)) return { fotos: {}, motivo: 'a planilha de estoque é mais nova que o extrato: leia o extrato de novo' };
   const desde = String(extrato.desde || '').slice(0, 7);
   if (!/^\d{4}-\d{2}$/.test(desde)) return { fotos: {}, motivo: 'extrato sem a data de início' };
+  // o dia em que o extrato começa (CMV-REC-DESDE-01): o dia 1 de um mês só é reconstruído quando o extrato cobre esse dia
+  // inteiro; com o extrato começando no dia 15, a foto do dia 1 sairia sem os movimentos do dia 1 ao 14
+  const desdeDia = /^\d{4}-\d{2}-\d{2}/.test(String(extrato.desde)) ? String(extrato.desde).slice(0, 10) : `${desde}-01`;
   // movimentos até a hora da planilha, do mais novo para o mais antigo
   const movs = [];
   for (const m of extrato.itens) {
@@ -157,7 +160,7 @@ function reconstruir(atual, extrato, custoNaData, ignorar) {
   for (const it of atual.itens) { const c = codN(it.cod); qtd.set(c, (qtd.get(c) || 0) + (+it.qtd || 0)); if (+it.custo > 0) custoHoje.set(c, +it.custo); codOrig.set(c, it.cod); }
   // os dias 1 de cada mês, do mais novo (antes da planilha) ao mais antigo (o mês de `desde`)
   const dias = [];
-  for (let ym = C.diaSP(base).slice(0, 7); ym >= desde; ym = ymMais(ym, -1)) if (inicioDoDia(`${ym}-01`) < base) dias.push(`${ym}-01`);
+  for (let ym = C.diaSP(base).slice(0, 7); ym >= desde; ym = ymMais(ym, -1)) if (inicioDoDia(`${ym}-01`) < base && `${ym}-01` >= desdeDia) dias.push(`${ym}-01`);
   const fotos = {};
   let k = 0;
   for (const dia of dias) {
