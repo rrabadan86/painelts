@@ -168,7 +168,8 @@ test('RES-03: mês fechado — cada linha da DRE compara com a mesma linha do me
   TS.pages.dre(raiz);
   await espera();
   const ultima = (rot) => { const tr = linhaDre(raiz, rot); assert.ok(tr, `linha "${rot}" na DRE`); return tr.kids[tr.kids.length - 1].textContent; };
-  const delta = (x, y) => (y ? TS.fmt.delta(x / y - 1) : '—');
+  // (atual − antes) ÷ |antes| (DRE-VAR-NEG-01): de −25 para +25 é +200%, não −200%
+  const delta = (x, y) => (y ? TS.fmt.delta((x - y) / Math.abs(y)) : '—');
   const casos = [['Receita bruta', 'recBruta'], ['= Receita líquida', 'recLiq'], ['− CMV', 'cmvTot'], ['Custo dos produtos vendidos', 'cmv'], ['= Lucro bruto', 'lucroBruto'], ['= Margem de contribuição', 'contrib'], ['= Resultado operacional', 'resOper'], ['= Resultado líquido', 'resultado']];
   let conferidas = 0;
   for (const [rot, k] of casos) {

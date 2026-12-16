@@ -98,3 +98,24 @@ test('prêmios × venda a mais: custo médio por resgate × clientes analisados;
   assert.strictEqual(F.retorno({ clientes: 3, adicional: null }, 400, 20).saldo, null);
   assert.strictEqual(F.retorno(null, 400, 20).adicional, null);
 });
+
+test('FID-CUSTO-MEDIO-01: custo médio do prêmio = custo dos prêmios COM custo ÷ os resgates com custo (os sem custo ficam fora das duas pontas)', () => {
+  // 10 resgates no intervalo: 5 prêmios a R$ 20 e 5 sem custo cadastrado → médio R$ 20 (antes: 100 ÷ 10 = R$ 10)
+  const linhas = [...Array(5)].map(() => ({ qtd: 1, custo: 20 })).concat([...Array(5)].map(() => ({ qtd: 1, custo: null })));
+  const c = F.custoPremios(linhas, 10);
+  assert.strictEqual(c.custo, 100);
+  assert.strictEqual(c.comCusto, 5); assert.strictEqual(c.sem, 5);
+  assert.strictEqual(c.resgates, 5, 'resgates com custo');
+  assert.strictEqual(c.custoMedio, 20);
+  // linha com 2 unidades conta 2 prêmios
+  const d = F.custoPremios([{ qtd: 2, custo: 30 }, { qtd: 1, custo: null }], 3);
+  assert.strictEqual(d.custoMedio, 15); assert.strictEqual(d.resgates, 2);
+  // todos com custo: o mesmo de antes (custo ÷ resgates)
+  assert.strictEqual(F.custoPremios([{ qtd: 1, custo: 10 }, { qtd: 1, custo: 30 }], 2).custoMedio, 20);
+  // sem prêmio com custo ou sem resgate: não inventa
+  assert.strictEqual(F.custoPremios([{ qtd: 1, custo: null }], 3).custoMedio, null);
+  assert.strictEqual(F.custoPremios([{ qtd: 1, custo: 10 }], 0).custoMedio, null);
+  // e o retorno usa os resgates com custo
+  const r = F.retorno({ clientes: 4, adicional: 200 }, c.custo, c.resgates);
+  assert.strictEqual(r.custoMedio, 20); assert.strictEqual(r.custo, 80);
+});

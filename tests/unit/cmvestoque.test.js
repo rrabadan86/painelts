@@ -134,3 +134,17 @@ test('DRE-COMPRAS-01: notas do mês que entraram e que ficaram fora da conta das
   assert.strictEqual(m.notas[0].valor, 500);
   assert.deepStrictEqual(m.fora.map((x) => [x.nf, /não concluída/.test(x.porque) ? 'conc' : /não é compra/.test(x.porque) ? 'motivo' : '?']), [['11', 'conc'], ['12', 'motivo']]);
 });
+
+test('CMV-REC-DESDE-01: extrato que começa no meio do mês não reconstrói a foto do dia 1 daquele mês (faltam os movimentos de antes)', () => {
+  // planilha de agora: 10 un. a R$ 10. O extrato começa em 15/10: a saída de 05/10 não está nele.
+  const atual = { em: '2026-11-10T08:00:00-03:00', itens: [{ cod: '1', qtd: 10, custo: 10 }] };
+  const extrato = { em: '2026-11-10T09:00:00-03:00', desde: '2026-10-15', completo: true, itens: [{ d: '2026-10-20T12:00:00-03:00', c: '1', q: -20 }, { d: '2026-11-05T12:00:00-03:00', c: '1', q: -5 }] };
+  const r = CE.reconstruir(atual, extrato, null, null);
+  assert.equal(r.fotos['2026-10-01'], undefined, 'sem a foto de 01/10: a conta sairia sem os movimentos de 01/10 a 14/10');
+  assert.equal(r.fotos['2026-11-01'].valor, 150, '01/11: 10 + 5 que saíram em 05/11 = 15 un. × R$ 10');
+  // extrato desde o dia 1 (ou só o mês): a foto do dia 1 continua
+  const r1 = CE.reconstruir(atual, { ...extrato, desde: '2026-10-01' }, null, null);
+  assert.equal(r1.fotos['2026-10-01'].valor, 350);
+  const r2 = CE.reconstruir(atual, { ...extrato, desde: '2026-10' }, null, null);
+  assert.equal(r2.fotos['2026-10-01'].valor, 350);
+});
