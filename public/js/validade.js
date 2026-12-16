@@ -634,6 +634,8 @@
     const box = h('div');
     if (!loja || loja === 'todas') return box;
     dados(loja).then(async (d) => {
+      // chá aberto: o que vence na data do lote é só o que está na lata (kgVence; os fechados seguem a validade do pacote,
+      // VAL-RISCO-ABERTO-01) — kg e R$ abaixo contam só essa parte
       const ls = d.lotes.filter((l) => l.dias != null && l.dias >= 0 && l.dias < 60).sort((a, b) => a.dias - b.dias);
       const venc = d.lotes.filter((l) => l.faixa === 'vencido');
       if ((!ls.length && !venc.length) || !box.isConnected) return;
@@ -641,11 +643,11 @@
       try { M = await TS.custosLoja(); if (M) cfg = (await TS.estoqueBuscar(loja)).cfg; } catch { /* sem custos: combos sem desconto */ }
       const combos = montarCombos(ls, M, cfg);
       const temVal = TS.paginas && TS.paginas().includes('validade');
-      const vender = TS.card('🍃 Vender primeiro', ls.length ? `${fmt.int(ls.length)} lote${ls.length === 1 ? '' : 's'} vencem em menos de 60 dias · ${fmt.brl0(ls.reduce((a, l) => a + l.saldo * (l.precoKg || 0), 0))} a preço de venda` : 'Nenhum lote vence nos próximos 60 dias.',
+      const vender = TS.card('🍃 Vender primeiro', ls.length ? `${fmt.int(ls.length)} lote${ls.length === 1 ? '' : 's'} vencem em menos de 60 dias · ${fmt.brl0(ls.reduce((a, l) => a + (l.kgVence ?? l.saldo) * (l.precoKg || 0), 0))} a preço de venda` : 'Nenhum lote vence nos próximos 60 dias.',
         ls.length ? h('div', { class: 'vl-pp-lista' }, ...ls.slice(0, 8).map((l) => h('div', { class: 'vl-pp-it' }, badge(l.faixa),
-          h('div', null, h('b', null, l.desc), h('small', { class: 'muted vl-sub' }, `${kgTxt(l.saldo)} · ${diasTxt(l.dias)}${l.lote !== '0' ? ` · lote ${l.lote}` : ''}`))))) : null,
+          h('div', null, h('b', null, l.desc), h('small', { class: 'muted vl-sub' }, `${kgTxt(l.kgVence ?? l.saldo)} · ${diasTxt(l.dias)}${l.lote !== '0' ? ` · lote ${l.lote}` : ''}`))))) : null,
         ls.length > 8 ? h('small', { class: 'muted' }, `e mais ${ls.length - 8}`) : null,
-        venc.length ? h('div', { class: 'vl-pp-venc' }, `⚫ ${fmt.int(venc.length)} lote${venc.length === 1 ? '' : 's'} vencido${venc.length === 1 ? '' : 's'} (${kgTxt(venc.reduce((a, l) => a + l.saldo, 0))}) não entram aqui: retire da venda.`) : null,
+        venc.length ? h('div', { class: 'vl-pp-venc' }, `⚫ ${fmt.int(venc.length)} lote${venc.length === 1 ? '' : 's'} vencido${venc.length === 1 ? '' : 's'} (${kgTxt(venc.reduce((a, l) => a + (l.kgVence ?? l.saldo), 0))}) não entram aqui: retire da venda.`) : null,
         temVal ? h('a', { href: '#validade', class: 'link-btn vl-pp-link' }, 'Ver os lotes na Validade →') : null);
       const comb = TS.card('🎁 Combos sugeridos', M ? `Chá perto da validade + o acessório que mais sai junto · desconto que mantém a margem líquida acima de ${fmt.int((cfg && cfg.margemMin) ?? 15)}%` : 'Chá perto da validade + o acessório que mais sai junto (nos cupons dos últimos 12 meses)',
         combos.length ? h('div', { class: 'vl-pp-lista' }, ...combos.slice(0, 6).map((c) => h('div', { class: 'vl-combo' },
@@ -660,12 +662,21 @@
   };
   TS.validade.cartaoVenderPrimeiro = TS.validade.secaoPromocao;
 
-  /** Estoque → Pedido: por código, o lote mais urgente (< 90 dias) de cada chá */
+  /** o lote em partes com a data de cada uma: o que vence na data do lote (no chá aberto, só o que está na lata — `kgVence`) e o
+   *  resto (`partes` do servidor: pacotes fechados pela validade do pacote) — a mesma divisão do resumo de src/lotes.js */
+  const partesDoLote = (l) => [{ kg: l.kgVence ?? l.saldo, dias: l.dias, faixa: l.faixa }, ...(l.partes || [])];
+  /** Estoque → Pedido: por código, o lote mais urgente (< 90 dias) de cada chá e quanto vence em menos de 90 dias */
   TS.validade.riscoPorCod = async function (loja) {
     const out = new Map();
     try {
       const d = await dados(loja);
-      for (const l of d.lotes) if (l.dias != null && l.dias < 90 && (!out.has(l.cod) || l.dias < out.get(l.cod).dias)) out.set(l.cod, { dias: l.dias, faixa: l.faixa, kg: d.lotes.filter((x) => x.cod === l.cod && x.dias != null && x.dias < 90).reduce((s, x) => s + x.saldo, 0) });
+      // prazo da abertura: só o que está na lata vence nessa data; o resto do lote (pacotes fechados) pela data dele (VAL-RISCO-ABERTO-01)
+      for (const l of d.lotes) for (const p of partesDoLote(l)) {
+        if (p.dias == null || p.dias >= 90) continue;
+        const o = out.get(l.cod);
+        if (!o) out.set(l.cod, { dias: p.dias, faixa: p.faixa, kg: p.kg });
+        else { o.kg += p.kg; if (p.dias < o.dias) Object.assign(o, { dias: p.dias, faixa: p.faixa }); }
+      }
     } catch { /* sem permissão: sem aviso */ }
     return out;
   };

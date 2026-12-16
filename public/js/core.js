@@ -45,6 +45,7 @@ if (TS.demo && !window.__demoFetch) {
 // ---------- formatação ----------
 const nf = (d) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const NF0 = nf(0), NF1 = nf(1), NF2 = nf(2), NF3 = nf(3);
+const NFU = new Intl.NumberFormat('pt-BR', { maximumSignificantDigits: 2 });
 // um formatador por número de casas, criado uma vez (criar a cada número pesava em todas as telas)
 const NFS = new Map();
 const nfCache = (d) => { let f = NFS.get(d); if (!f) NFS.set(d, (f = nf(d))); return f; };
@@ -55,6 +56,8 @@ TS.fmt = {
   n1: (v) => (v == null || !isFinite(v) ? '—' : NF1.format(v)),
   n2: (v) => (v == null || !isFinite(v) ? '—' : NF2.format(v)),
   kg: (v) => (v == null || !isFinite(v) ? '—' : NF3.format(v)),
+  // quantidade em unidade: inteiro; abaixo de 1 e quebrado, com até 2 algarismos ("0,19 un/dia", nunca "0 un/dia"; PED-TXT-UN-01)
+  un: (v) => (v == null || !isFinite(v) ? '—' : v !== 0 && Math.abs(v) < 1 && !Number.isInteger(v) ? NFU.format(v) : NF0.format(v)),
   brl: (v) => (v == null || !isFinite(v) ? '—' : BRL.format(v)),
   brl0: (v) => (v == null || !isFinite(v) ? '—' : BRL0.format(v)),
   pct: (v, d = 1) => (v == null || !isFinite(v) ? '—' : nfCache(d).format(v * 100) + '%'),
