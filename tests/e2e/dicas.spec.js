@@ -78,7 +78,7 @@ test('Preços: preço de venda numa coluna; sistema e caixa lado a lado na aba "
   await expect(tab).toBeVisible();
   const titulos = () => tab.locator('thead th').evaluateAll((l) => l.map((th) => { const c = th.cloneNode(true); c.querySelectorAll('.dica-i, .arrow').forEach((x) => x.remove()); return c.textContent.trim(); }));
   const ths = await titulos();
-  expect(ths).toEqual(['Produto', 'Custo', 'Preço de venda', 'Margem bruta']);
+  expect(ths).toEqual(['Produto', 'Custo', 'Preço de venda', 'Margem bruta', 'Margem com fixos']);
   // a apresentação não tem códigos de produto: tudo "sem cadastro", margem pelo caixa; o que mudou vem como etiqueta no nome
   const linha = tab.locator('tbody tr').first();
   await expect(linha.locator('td').nth(2)).toContainText('sem cadastro · margem pelo caixa');
@@ -90,11 +90,38 @@ test('Preços: preço de venda numa coluna; sistema e caixa lado a lado na aba "
   await expect(gaveta.locator('.card-sub .prc-st')).toBeVisible();
   await expect(gaveta).toContainText('Composição do custo');
   await expect(gaveta).toContainText('Margem bruta');
+  await expect(gaveta).toContainText('Margem com fixos');
   await page.keyboard.press('Escape');
   await page.locator('.est-tools .seg button', { hasText: 'Caixa ≠ sistema' }).click();
   await expect(tab.locator('thead th').nth(1)).toContainText('No sistema');
   const cad = await titulos();
   expect(cad).toEqual(['Produto', 'No sistema', 'No caixa', 'Motivo provável']);
+});
+
+test('MARG-FIX-01: Preços → "Margem com fixos" = margem bruta − variáveis − fixos rateados (a conta da Rentabilidade)', async ({ page }, info) => {
+  test.skip(info.project.name.endsWith('celular'), 'a conta é a mesma no celular');
+  await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
+  await page.evaluate(() => { location.hash = '#precos'; });
+  const tab = page.locator('table.prc-t');
+  await expect(tab).toBeVisible();
+  const r = await page.evaluate(async () => {
+    const M = await TS.custosLoja();
+    const db = TS.db;
+    // a venda mais recente de um produto com custo: a mesma dedução da Rentabilidade (M.ded.deducoes)
+    let i = -1; for (let k = db.n - 1; k >= 0; k--) if (!M.taxa(k) && db.vt[k] > 0 && M.custo(k) != null) { i = k; break; }
+    const dd = M.ded.deducoes(i);
+    return { var: dd.var / db.vt[i], fix: dd.fix / db.vt[i] };
+  });
+  expect(r.var).toBeGreaterThan(0);
+  expect(r.fix).toBeGreaterThan(0);
+  // na tabela, a margem com fixos é menor que a bruta e embaixo vem a de contribuição (entre as duas)
+  const pct = (t) => parseFloat(String(t).replace(/[^0-9,-]/g, '').replace(',', '.'));
+  const linha = tab.locator('tbody tr').first();
+  const bruta = pct(await linha.locator('td').nth(3).locator('b').first().textContent());
+  const comFix = pct(await linha.locator('td').nth(4).locator('b').first().textContent());
+  const contrib = pct((await linha.locator('td').nth(4).locator('small').textContent()));
+  expect(comFix).toBeLessThan(contrib);
+  expect(contrib).toBeLessThan(bruta);
 });
 
 // Princípio do dono: tabela sem rolagem para o lado no computador (1280 e 1100 px), em todas as abas; no celular, cartões dentro da borda

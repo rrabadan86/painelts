@@ -231,6 +231,7 @@
       ['Perderam margem', 'Produtos cujo custo subiu mais que o preço.', C],
       ['Custo alterado e venda alterada', 'Produtos com reajuste no período dos filtros. Em Custo alterado, "Efeito no período" = cada venda × (custo do dia − custo de antes): quanto a loja pagou a mais (ou a menos) pelo que vendeu.', C],
       ['Caixa ≠ sistema', 'Produtos vendidos no caixa por um preço diferente do cadastro.'],
+      ['Margem com fixos', 'Margem bruta − despesas variáveis (Simples, comissão, royalties e marketing, maquininha, custos em %) − custos fixos rateados, no preço e no custo de agora. A mesma conta da Rentabilidade; embaixo, a margem de contribuição (sem os fixos).', C],
     ], []],
     ['site', 'Produtos', 'Site', 'Preços do e-commerce comparados com os da loja. Consulta todo dia às 10h.', 'Admin, franqueado e gerente com a tela', [
       ['Produtos no site', 'Produtos do e-commerce ligados aos da loja.'],

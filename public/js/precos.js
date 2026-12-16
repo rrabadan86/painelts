@@ -123,7 +123,11 @@
         antC = c.v;
       }
       if (!custoEv.length) { const c = custoNoDia(TS.todayDay()); if (c.v != null) custoEv.push({ dia: null, v: c.v, inicio: true, est: true }); }
-      lista.push({ porDia: p.porDia, ultDia: db.day[p.ult], semanas: p.semanas, nome: p.nome, cat: p.cat, grp: (db.D.grupo && db.D.grupo[db.grupo[p.ult]]) || '', cod: db.D.cod ? String(db.D.cod[db.cod[p.ult]] ?? '') : '', comp, custoNoDia, custoEm, origemEm, vendaEv, custoEv, vt: p.vt, qtd: p.qtd, kg: comp.some(([it]) => it.un === 'Kg') });
+      // deduções da venda mais recente do produto em % do valor (MARG-FIX-01, pedido do dono 16/12/2026): variáveis (Simples,
+      // comissão, royalties, maquininha, custos em %) e fixos rateados — a mesma conta da Rentabilidade (M.ded.deducoes)
+      const dd = M.ded && db.vt[p.ult] > 0 ? M.ded.deducoes(p.ult) : null;
+      const pVar = dd ? dd.var / db.vt[p.ult] : null, pFix = dd ? dd.fix / db.vt[p.ult] : null;
+      lista.push({ pVar, pFix, porDia: p.porDia, ultDia: db.day[p.ult], semanas: p.semanas, nome: p.nome, cat: p.cat, grp: (db.D.grupo && db.D.grupo[db.grupo[p.ult]]) || '', cod: db.D.cod ? String(db.D.cod[db.cod[p.ult]] ?? '') : '', comp, custoNoDia, custoEm, origemEm, vendaEv, custoEv, vt: p.vt, qtd: p.qtd, kg: comp.some(([it]) => it.un === 'Kg') });
     }
     return { lista, temCompras: !!(compras && Object.keys(compras.itens || {}).length), inicioCusto: Math.min(...[...hist.values()].map((l) => (l.length ? l[0][0] : Infinity))) };
   }
@@ -225,6 +229,8 @@
       r.status = r.nC && r.nV ? 'ambos' : r.nC ? 'custo' : r.nV ? 'venda' : 'nada';
       r.perdeu = r.mAnt != null && r.mAt != null && r.mAt < r.mAnt - 0.0005;
       r.difMargem = r.mAnt != null && r.mAt != null ? r.mAt - r.mAnt : null;
+      // margem com fixos = margem bruta − variáveis − fixos rateados, em % do preço de venda (MARG-FIX-01, a conta da Rentabilidade)
+      r.mFix = r.mAt != null && r.pVar != null ? r.mAt - r.pVar - r.pFix : null;
       // o que saiu no caixa × o cadastro
       r.tabDif = r.tab != null && r.vCx != null && Math.abs(r.tab - r.vCx) >= 0.01 ? r.vCx / r.tab - 1 : null;
       if (r.tabDif != null) r.tabPor = porQueDifere(r, ate);
@@ -308,6 +314,10 @@
         h('span', { class: 'prc-c1' }, h('b', { class: r.perdeu ? 'neg' : null }, fmt.pct(r.mAt)), mudou ? h('span', { class: 'prc-badge ' + (r.difMargem < 0 ? 'prc-ruim' : 'prc-bom') }, `${r.difMargem > 0 ? '+' : ''}${fmt.n1(r.difMargem * 100)} p.p.`) : null),
         mudou ? h('small', null, `antes ${fmt.pct(r.mAnt)}`) : null); },
       sortVal: (r) => r.difMargem ?? 0 };
+    const cMargemFix = { key: 'mFix', label: 'Margem com fixos', title: 'O que sobra de cada venda depois de tudo, no preço de venda e no custo de agora: margem bruta − despesas variáveis (Simples, comissão, royalties e marketing, maquininha e os custos em %) − custos fixos rateados (aluguel, salários… em % do faturamento médio dos últimos meses fechados). A mesma conta da coluna "com fixos" da Rentabilidade; embaixo, a margem de contribuição (sem os fixos). Vermelho = a venda não paga a parte dela dos custos.',
+      cls: (r) => (r.mFix != null && r.mFix < 0 ? 'neg' : ''),
+      render: (r) => (r.mFix == null ? '—' : h('div', { class: 'prc-c' }, h('span', { class: 'prc-c1' }, h('b', { class: r.mFix < 0 ? 'neg' : null }, fmt.pct(r.mFix))), h('small', null, `contribuição ${fmt.pct(r.mAt - r.pVar)}`))),
+      sortVal: (r) => r.mFix ?? -99 };
     // aba "Caixa ≠ sistema": o preço do cadastro, o que saiu nos cupons e o motivo provável, por extenso
     const cSistema = { key: 'vAt', label: 'No sistema', title: 'Preço de venda CADASTRADO no AppNext no fim do período (é ele que entra na margem). Etiqueta e "antes" aparecem quando o cadastro mudou no período.', render: (r) => variacao(r.vAnt, r.vAt, r.vVar, r.vDia, false) };
     const cCaixa = { key: 'cx', label: 'No caixa', title: 'Preço que saiu nos cupons (o mais vendido nas últimas semanas). A etiqueta mostra quanto o caixa ficou abaixo (−) ou acima (+) do sistema; cinza = o produto não vende mais e o preço é antigo. Desconto dado no caixa não entra (fica separado no cupom).',
@@ -317,9 +327,9 @@
     const cEfeito = { key: 'efeito', label: 'Efeito no período', title: 'Quanto o custo do que foi vendido no período mudou por causa do reajuste: cada venda × (custo do dia − custo de antes do período). Vermelho = a loja pagou mais pelo que vendeu (a margem caiu); verde = pagou menos.',
       cls: (r) => (r.efeito > 0 ? 'neg' : r.efeito < 0 ? 'pos' : ''), fmt: (v) => (v == null ? '—' : (v > 0 ? '+' : '') + fmt.brl(v)) };
     const ehCad = filtro === 'cad';
-    const tab = TS.table({ linhaMob: { nome: 'nome', val: 'difMargem', l2: filtro === 'custo' ? ['cVar', 'efeito'] : ['cVar', 'vVar'], l3: ['vAt', 'cx', 'tabPor'] }, // celular em linhas (LMOB-04)
+    const tab = TS.table({ linhaMob: { nome: 'nome', val: 'difMargem', l2: filtro === 'custo' ? ['cVar', 'efeito'] : ['cVar', 'vVar'], l3: ['mFix', 'vAt', 'cx', 'tabPor'] }, // celular em linhas (LMOB-04)
         
-      cols: ehCad ? [cNome, cSistema, cCaixa, cMotivo] : filtro === 'custo' ? [cNome, cCusto, cEfeito, cPreco, cMargem] : [cNome, cCusto, cPreco, cMargem],
+      cols: ehCad ? [cNome, cSistema, cCaixa, cMotivo] : filtro === 'custo' ? [cNome, cCusto, cEfeito, cPreco, cMargem, cMargemFix] : [cNome, cCusto, cPreco, cMargem, cMargemFix],
       rows, sortKey: ehCad ? 'cx' : filtro === 'margem' ? 'difMargem' : 'cVar', sortDir: filtro === 'margem' ? 'asc' : 'desc', maxHeight: '640px', search: 'Buscar produto…', searchKeys: ['nome', 'cat', 'grp'], produto: 'nome', cls: 'est-t prc-t', cartao: true,
       empty: 'Nenhum produto neste filtro no período.',
     });
@@ -463,7 +473,8 @@
       h('div', { class: 'prc-resumo' },
         h('div', null, h('small', null, 'Custo hoje'), h('b', null, fmt.brl(custo))),
         h('div', null, h('small', null, 'Venda hoje'), h('b', null, fmt.brl(venda))),
-        h('div', null, h('small', null, 'Margem bruta'), h('b', { class: r.perdeu ? 'neg' : null }, fmt.pct(r.mAt)))),
+        h('div', null, h('small', null, 'Margem bruta'), h('b', { class: r.perdeu ? 'neg' : null }, fmt.pct(r.mAt))),
+        r.mFix != null ? h('div', { title: 'Margem bruta − despesas variáveis − custos fixos rateados (a conta da Rentabilidade)' }, h('small', null, 'Margem com fixos'), h('b', { class: r.mFix < 0 ? 'neg' : null }, fmt.pct(r.mFix))) : null),
       h('div', { class: 'f-label mt' }, 'Evolução: custo × venda'),
       h('div', { class: 'prc-graf' }, graf),
       h('div', { class: 'muted prc-nota' }, r.custoEv.some((e) => e.est) || !r.custoEv.some((e) => !e.inicio) ? 'O histórico de custo começa na primeira nota de compra (ou importação de estoque) que o painel tem; antes disso a linha de custo é estimada.' : ''),

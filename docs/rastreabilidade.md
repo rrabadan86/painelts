@@ -498,6 +498,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | PROMO-SIMPLES-01 | Lucro da promoção = venda − Simples − custo, como no Resultado e na Rentabilidade (decisão do dono, 27/11/2026: "os números precisam bater"); o Simples não sai de novo na contribuição | `public/js/estoque.js` (`TS.cartaoLucroPromo`) | `margem-resultado.test` RES-08 | ✅ |
 | PREMIO-CMV-01 | Prêmio da fidelidade / brinde a R$ 0,01: fora do faturamento, mas o custo entra no CMV do Resultado e no total da Rentabilidade (decisão do dono, 27/11/2026: custo dividido com a franquia, que devolve a parte dela no desconto dos royalties ou do pedido); o ⓘ do custo dos produtos mostra quanto | `public/js/dre.js` (`somarLinha`, `premios`), `public/js/estoque.js` | `margem-resultado.test` PREMIO-CMV-01 e PRC-12 | ✅ |
 | PRC-EFEITO-01 | Preços → Custo alterado: coluna "Efeito no período" (cada venda do período × (custo do dia − custo de antes do período)) e o total no herói (decisão do dono, 27/11/2026; veio do quadro "Custos que mudaram") | `public/js/precos.js` | `compras-reajustes.spec` PRC-EFEITO-01 | ✅ |
+| MARG-FIX-01 | Preços → Produtos: coluna "Margem com fixos" = margem bruta − variáveis − fixos rateados (% da venda mais recente do produto por `M.ded.deducoes`, a conta da Rentabilidade), com a margem de contribuição embaixo; também no painel do produto (pedido do dono, 16/12/2026) | `precos.js` (`calcular`: `pVar`/`pFix`; `pintar`: `mFix`, `cMargemFix`) | `dicas.spec` MARG-FIX-01 | ✅ |
 | RES-09 | Custos que mudaram: o quadro parado (`cartaoCustos`, nunca chamado) saiu; o efeito em R$ da mudança de custo está em Preços → Custo alterado (PRC-EFEITO-01, decisão do dono 27/11/2026) | `public/js/precos.js` | `compras-reajustes.spec` PRC-EFEITO-01 | ✅ |
 | RES-10 | Ponto de equilíbrio inclui as despesas só deste mês (as mesmas do Resultado) | `contas.js` `pontoEquilibrio`; `estoque.js`; `dre.js` | `contas.test` EQ-01 | ✅ |
 | CXP-02…06 | A pagar, detalhes: vencimento da nota estimado (entrada + prazo, só compra concluída); entrada prevista (dinheiro e Pix no dia, cartão N dias depois sem a taxa; parte em cartão pelos fechamentos de caixa); saldo por semana com aviso; conta paga sai das somas (servidor grava por loja e recusa valor inválido); configuração dos prazos | `src/apagar.js`; `public/js/apagar.js` | `apagar.test` CXP-02…06 | ✅ |
@@ -1124,13 +1125,13 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Equipe, metas e comissão (EQP) | 23 | 23 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 122 | 116 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
-| Resultado e rentabilidade (RES) | 75 | 75 | 0 | 0 |
+| Resultado e rentabilidade (RES) | 76 | 76 | 0 | 0 |
 | Vendas e métricas (VEN) | 40 | 40 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 143 | 136 | 7 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 87 | 86 | 1 | 0 |
-| **Total** | **786** | **766 (97%)** | **20 (3%)** | **0 (0%)** |
+| **Total** | **787** | **767 (97%)** | **20 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
