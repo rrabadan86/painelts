@@ -292,3 +292,22 @@ test('CAMP-RET-EFE-01: efeito campanha por campanha, ponderado pelos de prazo fe
   assert.strictEqual(R.geral([X], (c) => cup[c] || [], E + 10).efeito, null);
   assert.strictEqual(R.geral([B], (c) => cup[c] || [], E + 200).efeito, null);
 });
+
+test('CAMP-RET-COL-01: a coluna "Voltaram" da lista de campanhas soma todas as listas (antes só a de hoje: a diária ficava sempre "ainda no prazo")', () => {
+  const H = E + 100, dia = (d) => new Date(d * 864e5 + 18 * 3600e3).toISOString();
+  // campanha diária: a lista de hoje (rodadas[0]) e uma de 60 dias atrás, em que 9 de 30 voltaram
+  const hoje = Array.from({ length: 30 }, (_, k) => ({ cpf: 'h' + k, st: 'e', em: dia(H) }));
+  const antiga = Array.from({ length: 30 }, (_, k) => ({ cpf: 'a' + k, st: 'e', em: dia(H - 60) }));
+  const cup = (c) => (c.startsWith('a') && +c.slice(1) < 9 ? [{ day: H - 50, vt: 80 }] : []);
+  const camp = { nome: 'Todo dia', janela: 30, recorrente: 'diaria', rodadas: [{ lista: hoje }, { lista: antiga }] };
+  assert.strictEqual(R.resumo(camp.rodadas[0].lista, cup, 30, H).rec.taxa, null, 'só a lista de hoje: nunca fecha');
+  const g = R.geral([camp], cup, H).rec;
+  perto(g.taxa, 0.3); assert.strictEqual(g.fechados, 30); assert.strictEqual(g.voltFech, 9);
+  // a tela usa essa conta (todas as listas da campanha, sem o filtro de período) e o ⓘ diz isso
+  const src = fs.readFileSync(path.join(__dirname, '../../public/js/campanhas.js'), 'utf8');
+  const pintar = src.slice(src.indexOf('function pintarLista('), src.indexOf('const tabC = '));
+  assert.match(pintar, /TS\.campRetorno\.geral\(\[c\], cuponsDe, dia\(\)\)/);
+  assert.doesNotMatch(pintar, /voltou: s\.rec\.taxa/);
+  const col = src.slice(src.indexOf("{ key: 'voltou', label: 'Voltaram'"), src.indexOf("rows: rowsC"));
+  assert.match(col, /todas as listas/);
+});

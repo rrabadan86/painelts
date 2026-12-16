@@ -614,7 +614,10 @@
     const rowsC = lista.map((c) => {
       const r = c.rodadas[0], s = resumoRodada(r, c.janela);
       const quem = s.total - s.comp;
-      return { c, r, s, nome: c.nome, total: s.total, env: s.env, pend: s.pend, naoenv: naoEnviadasDe(c).length, voltou: s.rec.taxa == null ? -1 : s.rec.taxa, prog: quem ? (s.env + s.opt) / quem : 0, em: r.em.slice(0, 10) };
+      // CAMP-RET-COL-01: "Voltaram" soma todas as listas da campanha (a conta do herói, só com esta campanha); antes era só a
+      // lista atual (rodadas[0]) e a campanha diária ficava sempre "ainda no prazo"
+      const gv = TS.campRetorno.geral([c], cuponsDe, dia()).rec;
+      return { c, r, s, gv, nome: c.nome, total: s.total, env: s.env, pend: s.pend, naoenv: naoEnviadasDe(c).length, voltou: gv.taxa == null ? -1 : gv.taxa, prog: quem ? (s.env + s.opt) / quem : 0, em: r.em.slice(0, 10) };
     });
     const tabC = rowsC.length ? TS.table({
       cols: [
@@ -626,8 +629,8 @@
         { key: 'pend', label: 'Pendentes', fmt: fmt.int, title: 'Clientes da lista que ainda não receberam (nem saíram da fila).' },
         { key: 'naoenv', label: 'Não enviadas', title: 'Clientes desta lista que saíram da fila sem receber: puladas (sem WhatsApp, já recebeu, sem celular…) e "não quer". Toque no número para ver quem e por quê.',
           render: (x) => (x.naoenv ? h('button', { type: 'button', class: 'link-btn cp-ne-link', title: 'Ver as não enviadas desta campanha', onclick: (e) => { e.stopPropagation(); state.cpNE = { mot: '', camp: x.nome }; state.cpVisao = 'naoenv'; pintarLista(corpo, lista, []); } }, fmt.int(x.naoenv)) : '0') },
-        { key: 'voltou', label: 'Voltaram', title: 'Voltaram ÷ enviadas cujo prazo de retorno já fechou (compraram com CPF depois do envio — no mesmo dia, se a venda tem hora — até o prazo da campanha). "ainda no prazo" = ninguém com o prazo fechado ainda.',
-          render: (x) => h('span', null, pctVoltou(x.s.rec), h('small', { class: 'muted cp-cel' }, x.s.rec.taxa == null && x.s.rec.abertos ? 'ainda no prazo' : `em ${x.c.janela} dias`)) },
+        { key: 'voltou', label: 'Voltaram', title: 'Soma todas as listas da campanha (numa campanha que se repete, as de todos os dias, semanas ou meses), cada cliente uma vez: voltou se comprou com CPF depois da primeira mensagem desta campanha que recebeu (no mesmo dia, se a venda tem hora) até o prazo da campanha. Voltaram ÷ clientes cujo prazo já fechou. "ainda no prazo" = ninguém com o prazo fechado ainda.',
+          render: (x) => h('span', null, pctVoltou(x.gv), h('small', { class: 'muted cp-cel' }, x.gv.taxa == null && x.gv.n ? 'ainda no prazo' : `em ${x.c.janela} dias`)) },
       ],
       rows: rowsC, sortKey: 'em', sortDir: 'desc', cartao: true,
       onRowClick: (x) => abrirCampanha(corpo, lista, x.c),
