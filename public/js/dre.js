@@ -171,8 +171,10 @@
     // As devoluções à franquia NÃO são descontadas (CMV-DEV-01, decisão do dono de 25/11/2026): o crédito delas já volta
     // uma vez nos royalties ou no desconto da nota de compra; descontar aqui contava a mesma devolução duas vezes.
     r.cmvEst = r.est ? r.est.ini.valor + r.est.compras - r.est.fim.valor : null;
-    r.acertos = r.cmvEst != null && r.cmv != null ? r.cmvEst - r.cmv : r.perdas || 0;
-    r.cmvTot = r.cmv == null ? null : r.cmv + r.acertos + r.difal + r.difalSt;
+    // mês sem nenhuma venda com custo (DRE-SEMCUSTO-01): o custo das vendas é desconhecido, mas a conta do estoque fecha
+    // sozinha — o CMV vem dela; as perdas e acertos ficam "—" (sem o custo das vendas não dá para separar)
+    r.acertos = r.cmvEst != null ? (r.cmv != null ? r.cmvEst - r.cmv : null) : r.perdas || 0;
+    r.cmvTot = r.cmvEst != null ? r.cmvEst + r.difal + r.difalSt : r.cmv == null ? null : r.cmv + r.acertos + r.difal + r.difalSt;
     r.lucroBruto = r.cmvTot == null ? null : r.recLiq - r.cmvTot;
     r.varTot = r.maq + r.roy + r.com + r.varPct;
     r.contrib = r.lucroBruto == null ? null : r.lucroBruto - r.varTot;
@@ -298,7 +300,9 @@
     ['= Receita líquida', (m) => m.recLiq, 'base', 'Receita bruta − descontos − Simples. Sem a taxa de serviço e a entrega e sem itens a R$ 0,01 (resgates e brindes): o faturamento do Resumo menos o Simples'],
     ['− CMV (custo das mercadorias vendidas)', (m) => m.cmvTot, 'menos', (m) => (m.cmvEst != null ? 'Pela conta do estoque: estoque inicial + compras − estoque final (+ DIFAL e DIFAL-ST). As linhas de baixo mostram a conta e a diferença para o custo do que saiu vendido.' : 'Custo dos produtos vendidos + perdas conhecidas (+ DIFAL e DIFAL-ST). Sem a foto do estoque deste mês (o painel guarda a foto na virada de cada mês).')],
     ['Custo dos produtos vendidos', (m) => m.cmv, 'filho', (m) => 'Custo dos produtos vendidos (chá pelo kg + saco e etiquetas). Mês passado: o custo que cada produto tinha na data da venda (notas de compra e histórico de custos do painel; antes do primeiro custo conhecido vale o mais antigo, estimado). Mês em andamento: o custo de hoje do AppNext. Vendas sem custo no estoque entram pelo mesmo % das outras (estimado)' + (m.premios ? ` Inclui ${fmt.brl(m.premios)} de prêmios da fidelidade e brindes que saíram a R$ 0,01 (custo dividido com a franquia: a parte dela volta no desconto dos royalties ou do pedido).` : '')],
-    ['Perdas e acertos de estoque', (m) => m.acertos, 'filho', (m) => (m.cmvEst != null
+    ['Perdas e acertos de estoque', (m) => m.acertos, 'filho', (m) => (m.cmvEst != null && m.acertos == null
+      ? 'Nenhuma venda deste mês tem custo no estoque: o CMV vem só da conta do estoque (estoque inicial + compras − estoque final) e não dá para separar o custo das vendas das perdas e acertos.'
+      : m.cmvEst != null
       ? `Pela conta do estoque: (estoque inicial + compras − estoque final) − custo das vendas = ${fmt.brl(m.acertos)}. Inclui as perdas que o painel conhece (${fmt.brl(m.perdas || 0)}: vencidos e faltas do inventário)${m.est && m.est.devolucoes ? `, as devoluções à franquia emitidas pelo painel (${fmt.brl(m.est.devolucoes)}: a mercadoria saiu do estoque; o crédito volta uma vez só, nos royalties ou no desconto da nota de compra)` : ''} e o que sumiu sem explicação (${fmt.brl(m.acertos - (m.perdas || 0) - ((m.est && m.est.devolucoes) || 0))}: erro de lançamento, nota com entrada errada, custo errado no AppNext, furto). Se crescer, é sinal para olhar.`
       : `Sem a foto do estoque deste mês: só as perdas que o painel conhece. ` + 'O que a loja pagou e não vai vender, a custo: (1) lote VENCIDO que ainda está no estoque (chá a granel, envasados e alimentação), no mês em que a validade venceu (saldo do lote × custo do kg ou da unidade, os lotes da tela Validade); (2) faltas do INVENTÁRIO: contagens aplicadas no AppNext no mês, pelo saldo dos ajustes (contado − sistema) × custo — sobra compensa falta, e só o saldo negativo do mês entra. Na projeção ficam as perdas de agora (não crescem com as vendas). "—" = o painel não conseguiu ler as perdas')],
     ['DIFAL não recuperável', (m) => m.difal, 'calc', 'DIFAL das compras de outro estado (pago em guia, não vem na nota): clique no valor de um mês para lançar', null, null, 'difal'],
@@ -438,7 +442,10 @@
     const avisos = [];
     if (!fixosNomes.length && !(M.ded.PONTUAIS || []).length) avisos.push('Cadastre os custos fixos (aluguel, salários, energia…) pelo link "+ Adicionar ou editar custos da loja", logo abaixo da tabela, para o resultado ficar completo.');
     if (!perdas) avisos.push('O painel não conseguiu ler as perdas (chá vencido e faltas do inventário): o resultado abaixo está SEM esse desconto.');
-    if (m.cobre < 0.95) avisos.push(`${fmt.pct(1 - m.cobre, 0)} das vendas de ${TS.ymLabel(sel)} não têm custo no estoque: o custo delas foi estimado pelo mesmo % das outras (${fmt.pct(m.cmvPct)}).`);
+    if (m.cmvPct == null) avisos.push(m.cmvEst != null
+      ? `Nenhuma venda de ${TS.ymLabel(sel)} tem custo no estoque: o CMV vem só da conta do estoque (estoque inicial + compras − estoque final), sem separar as perdas.`
+      : `Nenhuma venda de ${TS.ymLabel(sel)} tem custo no estoque: sem custo nenhum, o custo dos produtos vendidos, o lucro e o resultado do mês ficam sem valor. Confira o custo dos produtos no AppNext.`);
+    else if (m.cobre < 0.95) avisos.push(`${fmt.pct(1 - m.cobre, 0)} das vendas de ${TS.ymLabel(sel)} não têm custo no estoque: o custo delas foi estimado pelo mesmo % das outras (${fmt.pct(m.cmvPct)}).`);
     // mês em andamento: uma linha discreta depois dos quadros, com a explicação completa no ⓘ
     const andamento = !m.parcial ? null : `${TS.ymLabel(sel)} está em andamento (vendas até ${fmt.date(TS.dayToIso(m.ultimo))}, ${m.decorridos} de ${m.diasMes} dias). "Até hoje" usa as vendas até agora e os custos fixos inteiros: enquanto der negativo, é o que ainda falta cobrir. "Projeção do mês" leva as vendas no ritmo atual até o fim do mês (impostos, custo dos produtos, comissões e custos em % acompanham as vendas; os fixos ficam iguais).`;
 

@@ -557,3 +557,33 @@ test('COMP-PREMIO-01: "Custo do que vendeu" do Compras × vendas = CMV de custo 
   const R = TS.comprasVendas.resumo({ vendas: TS.comprasVendas.vendasPorMes(M), compras: { '2026-10': { valor: 100, notas: 1 } }, desde: '2026-10-01', hoje: '2026-11-20' });
   perto(R.meses.find((x) => x.ym === '2026-10').cmv, out.cmv, 'o mesmo CMV de custo do Resultado');
 });
+
+// ======================= DRE-SEMCUSTO-01: mês sem nenhuma venda com custo =======================
+test('DRE-SEMCUSTO-01: mês sem venda com custo mas com as fotos do estoque — o CMV vem da conta do estoque (não some) e o aviso diz que não há custo', async () => {
+  // out/26: só um livro fora do estoque (sem custo); o mês tem as duas fotos: 1.000 + 200 − 900 = 300
+  const livro = venda('2026-10-09', { vu: 800, cod: '999', descricao: 'Livro Raro', produto: 'Livro Raro', grupo: 'LIVROS', grupoC: 'LIVROS', cat: 'Livros, LOJA' });
+  const cmvEstoque = { '2026-10': { ini: { dia: '2026-10-01', valor: 1000 }, fim: { dia: '2026-11-01', valor: 900 }, compras: 200, comprasFranquia: 200, comprasOutros: 0, fornecedores: [], devolucoes: 0, notas: [], fora: [] } };
+  const cfg = { ...CFG, cmvEstoque, fixosMes: { '@difal': { '2026-10': { valor: 15 } } } };
+  const TS = painel([livro], { cfg });
+  const M = await TS.custosLoja();
+  const m = TS.dreCalcular(M, {}).find((x) => x.ym === '2026-10');
+  assert.strictEqual(m.cmv, null, 'sem venda com custo, o custo das vendas é desconhecido');
+  perto(m.cmvEst, 300);
+  perto(m.cmvTot, 315, 'CMV pelo estoque + DIFAL');
+  perto(m.lucroBruto, m.recLiq - 315);
+  assert.ok(m.resultado != null, 'o resultado do mês sai');
+  assert.strictEqual(m.acertos, null, 'sem o custo das vendas não dá para separar as perdas');
+  TS.state.dreMes = '2026-10';
+  const raiz = TS.h('div'); TS.pages.dre(raiz); await espera();
+  const av = achar(raiz, (n) => n.tag === 'div' && n.attrs.class === 'notice').map((n) => n.textContent).join('\n');
+  assert.ok(!/\(—\)/.test(av), 'nada de "estimado pelo mesmo % (—)": ' + av);
+  assert.match(av, /nenhuma venda de out\/26 tem custo/i);
+  assert.match(av, /conta do estoque/);
+  // sem as fotos: o aviso diz que não há custo e o resultado fica "—"
+  const T2 = painel([livro], { cfg: CFG });
+  T2.state.dreMes = '2026-10';
+  const r2 = T2.h('div'); T2.pages.dre(r2); await espera();
+  const av2 = achar(r2, (n) => n.tag === 'div' && n.attrs.class === 'notice').map((n) => n.textContent).join('\n');
+  assert.ok(!/\(—\)/.test(av2), av2);
+  assert.match(av2, /nenhuma venda de out\/26 tem custo/i);
+});
