@@ -31,7 +31,8 @@
   }
 
   /**
-   * vendas: { 'AAAA-MM': { fat, fatCusto, custo, ultimo: 'AAAA-MM-DD' } } (fatCusto = vendas que têm custo no estoque)
+   * vendas: { 'AAAA-MM': { fat, fatCusto, custo, premios?, ultimo: 'AAAA-MM-DD' } } (fatCusto = vendas que têm custo no estoque;
+   *   premios = custo dos prêmios da fidelidade a R$ 0,01, fora das vendas mas dentro do custo do que vendeu)
    * compras: resultado de comprasPorMes, ou null se o painel não tem as notas
    * desde: data em que as notas começam (antes disso as compras são desconhecidas: "—")
    * hoje: 'AAAA-MM-DD'; tetoPct: % das vendas; pedido: valor do pedido que está na tela (soma às compras do mês)
@@ -56,7 +57,8 @@
         const sabe = inicioCompras != null && ym >= inicioCompras;
         const c = sabe ? ((compras[ym] && compras[ym].valor) || 0) : null;
         const cmvPct = v.fatCusto > 0 ? v.custo / v.fatCusto : null;
-        const cmv = cmvPct == null ? null : v.custo + (fat - v.fatCusto) * cmvPct; // vendas sem custo entram pelo mesmo %
+        // vendas sem custo entram pelo mesmo %; + o custo dos prêmios a R$ 0,01 (o mesmo CMV de custo do Resultado, COMP-PREMIO-01)
+        const cmv = cmvPct == null ? null : v.custo + (fat - v.fatCusto) * cmvPct + (v.premios || 0);
         const decorridos = parcial && v.ultimo && v.ultimo.slice(0, 7) === ym ? Math.min(dm, Math.max(1, +v.ultimo.slice(8, 10))) : null;
         const temOficial = parcial && projOficial != null && Number.isFinite(+projOficial);
         const projecao = !parcial ? null : temOficial ? (Math.max(+projOficial, fat) > 0 ? Math.max(+projOficial, fat) : null) : decorridos && fat > 0 ? (fat * dm) / decorridos : null;
@@ -196,10 +198,18 @@
     const hit = memo.get(db);
     if (hit && hit.M === M) return hit.out;
     const out = {};
+    const I = TS.rules.ids;
     for (let i = 0; i < db.n; i++) {
-      if (M.taxa(i)) continue; // taxa de serviço, entrega e itens a R$ 0,01 (resgates da fidelidade)
+      if (M.taxa(i)) { // taxa de serviço, entrega e itens a R$ 0,01 (resgates da fidelidade): fora das vendas
+        // mas o custo do prêmio a R$ 0,01 entra no custo do que vendeu, como no CMV do Resultado (PREMIO-CMV-01, COMP-PREMIO-01)
+        if (TS.contas.ehCentavo(db.vu[i]) && !I.taxaServico.has(db.desc[i])) {
+          const c = M.custo(i);
+          if (c > 0) { const p = out[db.ym[i]] || (out[db.ym[i]] = { fat: 0, fatCusto: 0, custo: 0, premios: 0, ultimo: '' }); p.premios += c; }
+        }
+        continue;
+      }
       const ym = db.ym[i];
-      const m = out[ym] || (out[ym] = { fat: 0, fatCusto: 0, custo: 0, ultimo: '' });
+      const m = out[ym] || (out[ym] = { fat: 0, fatCusto: 0, custo: 0, premios: 0, ultimo: '' });
       const vt = db.vt[i] || 0;
       m.fat += vt;
       if (db.iso[i] > m.ultimo) m.ultimo = db.iso[i];
@@ -377,7 +387,7 @@
           render: (x) => (x.pct == null ? '—' : h('b', { class: x.acima ? 'neg' : 'pos' }, fmt.pct(x.pct))), sortVal: (x) => x.pct ?? -1 },
         { key: 'folga', label: 'Folga no teto', title: `Teto (${fmt.n1(R.tetoPct)}% das vendas) − compras. Positivo: ainda cabia comprar; negativo: comprou além do teto. No mês em andamento o teto é ${fmt.n1(R.tetoPct)}% da previsão de vendas do mês inteiro (a mesma projeção do Resumo e do Resultado: vendas até ontem + cada dia que falta pela média do mesmo dia da semana nas últimas 8 semanas).`,
           render: (x) => (x.folga == null ? '—' : h('div', null, h('span', { class: x.folga < 0 ? 'neg' : null }, fmt.brl0(x.folga)), h('small', { class: 'muted cv-det' }, `teto ${fmt.brl0(x.teto)}`))), sortVal: (x) => x.folga ?? -1e12 },
-        { key: 'cmv', label: 'Custo do que vendeu', title: 'CMV: custo dos produtos vendidos no mês, pelo custo que cada produto tinha na data da venda (no mês em andamento, o custo de hoje do estoque). É o mesmo do Resultado; vendas sem custo entram pelo mesmo % das outras. Antes do primeiro custo que o painel conhece do produto vale o mais antigo conhecido (estimado). É o que a loja precisaria comprar só para repor o que saiu.',
+        { key: 'cmv', label: 'Custo do que vendeu', title: 'CMV: custo dos produtos vendidos no mês, pelo custo que cada produto tinha na data da venda (no mês em andamento, o custo de hoje do estoque). É o mesmo do Resultado; vendas sem custo entram pelo mesmo % das outras e o custo dos prêmios da fidelidade a R$ 0,01 entra (como no Resultado). Antes do primeiro custo que o painel conhece do produto vale o mais antigo conhecido (estimado). É o que a loja precisaria comprar só para repor o que saiu.',
           render: (x) => (x.cmv == null ? '—' : h('div', null, fmt.brl0(x.cmv), h('small', { class: 'muted cv-det' }, `${fmt.pct(x.cmvPct)} das vendas`))), sortVal: (x) => x.cmv ?? -1 },
         { key: 'saldo', label: 'Compras − custo', title: 'Positivo: comprou mais do que saiu (o estoque cresceu, dinheiro parado). Negativo: vendeu estoque que já tinha. No mês em andamento ainda está incompleto.',
           render: (x) => (x.saldo == null ? '—' : h('span', { class: x.saldo > 0 ? 'warn-t' : null }, `${x.saldo > 0 ? '+' : ''}${fmt.brl0(x.saldo)}`)), sortVal: (x) => x.saldo ?? -1e12 },

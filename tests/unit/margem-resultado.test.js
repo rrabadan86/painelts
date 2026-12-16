@@ -544,3 +544,16 @@ test('COMP-PROJ-01: Compras × vendas (tela) pede a projeção oficial (TS.proje
   assert.strictEqual(R.mes.projecao, 1234, 'a projeção oficial, não vendido ÷ dias × dias do mês');
   perto(R.mes.teto, 1234 * 0.3);
 });
+
+// ======================= COMP-PREMIO-01: Compras × vendas soma o custo dos prêmios a R$ 0,01 =======================
+test('COMP-PREMIO-01: "Custo do que vendeu" do Compras × vendas = CMV de custo do Resultado (com os prêmios a R$ 0,01, PREMIO-CMV-01)', async () => {
+  const TS = painel(OUT, { mais: ['comprasvendas.js'] });
+  const M = await TS.custosLoja();
+  const out = TS.dreCalcular(M, {}).find((m) => m.ym === '2026-10');
+  perto(out.premios, 20);
+  const v = TS.comprasVendas.vendasPorMes(M)['2026-10'];
+  perto(v.fat, out.fat, 'o prêmio continua fora das vendas');
+  perto(v.premios, 20, 'custo do infusor que saiu a R$ 0,01');
+  const R = TS.comprasVendas.resumo({ vendas: TS.comprasVendas.vendasPorMes(M), compras: { '2026-10': { valor: 100, notas: 1 } }, desde: '2026-10-01', hoje: '2026-11-20' });
+  perto(R.meses.find((x) => x.ym === '2026-10').cmv, out.cmv, 'o mesmo CMV de custo do Resultado');
+});
