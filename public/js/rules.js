@@ -23,9 +23,8 @@
     ['Vermelho', ['CHÁ VERMELHO PURO', 'CHÁ VERMELHO AROMATIZADO']],
     ['Amarelo', ['CHÁ AMARELO PURO', 'CHÁ AMARELO']],
   ];
-  // categorias usadas no "mix" (% aromatizado / % puro) e nos gráficos de kg
-  const CAT_AROM_PCT = ['Chás aromatizados, Chás, Rooibos e Infusões Aromatizados, LOJA', 'Chás aromatizados, Chás Envasados Aromatizados, LOJA', 'Chás aromatizados, LOJA, SACHÊS PIRAMIDAIS'];
-  const CAT_PURO_PCT = ['Chás Envasados Puros, Chás Puros, LOJA', 'Chás Puros, Chás, Rooibos e Infusões Puros, LOJA'];
+  // categorias usadas nos gráficos de kg (o "mix" — % aromatizado / % puro / % acessórios — usa a classe da meta,
+  // TS.contas.classeMeta, a mesma da comissão: MIX-CLASSE-01)
   const CAT_CHA_KG = ['Chás aromatizados, Chás, Rooibos e Infusões Aromatizados, LOJA', 'Chás Puros, Chás, Rooibos e Infusões Puros, LOJA'];
 
   const R = (TS.rules = { LOJA_VILA, LOJA_GOIANIA, LOJA_TORRES, EG, TAXA_SERVICO, TIPOS_CHA, CAT_CHA_KG });
@@ -94,25 +93,37 @@
       taxas: new Set(D.descricao.map((t, i) => (TS.contas.ehTaxa(t) ? i : -1)).filter((i) => i >= 0)),
       tipos: TIPOS_CHA.map(([n, gs]) => [n, ids('grupo', gs)]),
       chaTotal: ids('grupo', TS.contas.CHA_TOTAL),
-      catAromPct: ids('cat', CAT_AROM_PCT),
-      catPuroPct: ids('cat', CAT_PURO_PCT),
-      grupoAcessPct: ids('grupo', ['ACESSÓRIOS', 'ALIMENTAÇÃO']),
       catChaKg: ids('cat', CAT_CHA_KG),
       grupoAcessQtd: ids('grupo', ['ACESSÓRIOS', 'ALIMENTAÇÃO']),
       lojaVila: ids('loja', [LOJA_VILA]), lojaGoiania: ids('loja', [LOJA_GOIANIA]), lojaTorres: ids('loja', [LOJA_TORRES]),
     };
+    R._classe = new Map();
   };
+
+  /** classe da linha para a meta, a comissão e o mix: 'arom' | 'puro' | 'acess' | null — SÓ TS.contas.classeMeta (grupo da
+   *  venda + categoria; MIX-CLASSE-01), guardada por par (grupoC, categoria) */
+  R.classe = function (i) {
+    const db = TS.db, D = db.D;
+    const k = db.grupoC[i] * (D.cat.length + 1) + db.cat[i];
+    const memo = R._classe || (R._classe = new Map());
+    let c = memo.get(k);
+    if (c === undefined) memo.set(k, (c = TS.contas.classeMeta(D.grupoC[db.grupoC[i]], D.cat[db.cat[i]])));
+    return c;
+  };
+  /** a linha entra nas "vendas da meta"? A definição única de contas.js (valorMeta): faturamento (TS.contaFat, sem taxa e sem
+   *  item a R$ 0,01) + classe da meta (sem Espaço Gourmet) — META-BASE-01 */
+  R.naMeta = (i) => TS.contaFat(i) && R.classe(i) != null;
 
   const lojaNome = (id) => (id == null ? null : TS.db.D.loja[id]);
 
   /** [ChaAromatizado], [ChaPuro], [Acessorio] e [Total] */
   R.mix = function (idx) {
-    const db = TS.db, I = R.ids;
+    const db = TS.db;
     let arom = 0, puro = 0, acess = 0, nA = 0, nP = 0, nC = 0;
     for (const i of idx) {
       if (!TS.contaFat(i)) continue; // linha de taxa e item a R$ 0,01 não são venda (definição única)
-      const g = db.grupoC[i], v = db.vt[i] || 0;
-      if (I.arom.has(g)) { arom += v; nA++; } else if (I.puro.has(g)) { puro += v; nP++; } else if (I.acess.has(g)) { acess += v; nC++; }
+      const c = R.classe(i), v = db.vt[i] || 0;
+      if (c === 'arom') { arom += v; nA++; } else if (c === 'puro') { puro += v; nP++; } else if (c === 'acess') { acess += v; nC++; }
     }
     const tem = nA + nP + nC > 0;
     return { arom, puro, acess, total: arom + puro + acess, tem };
@@ -209,7 +220,8 @@
     // (a venda dela contra a meta individual dos demais).
     const diasVenda = new Map();
     for (const i of bAll) {
-      if (!((db.vt[i] || 0) > 0) || semMeta(db.vend[i])) continue;
+      // dia com venda = linha que é venda (TS.contaFat): resgate a R$ 0,01 e taxa não contam (META-PISO-01)
+      if (!((db.vt[i] || 0) > 0) || !TS.contaFat(i) || semMeta(db.vend[i])) continue;
       let s = diasVenda.get(db.vend[i]);
       if (!s) diasVenda.set(db.vend[i], (s = new Set()));
       s.add(db.day[i]);
@@ -278,8 +290,8 @@
         if (lojaId !== null) {
           for (const i of bAll) {
             if (db.loja[i] !== lojaId) continue;
-            const g = db.grupoC[i], vt = (db.vt[i] || 0) * K;
-            if (I.arom.has(g) || I.puro.has(g) || I.acess.has(g)) metaLojaVend += vt;
+            const vt = (db.vt[i] || 0) * K;
+            if (R.naMeta(i)) metaLojaVend += vt; // vendas da meta pela definição única (META-BASE-01)
             if (I.taxaServico.has(db.desc[i])) continue;
             totLoja += vt;
             if (db.vend[i] === v) totVend += vt;
@@ -393,23 +405,19 @@
     return rows;
   };
 
-  /** % EG e mix de vendas */
+  /** % EG e mix de vendas. % EG = Espaço Gourmet ÷ faturamento, os dois só com linhas TS.contaFat (sem a Taxa de Serviço,
+   *  que é do grupo ESPAÇO GOURMET, sem taxas e sem itens a R$ 0,01) — a mesma conta do servidor (contas.js → resumo, eg ÷ fat;
+   *  PCTEG-01) */
   R.pctEG = function (idx) {
     const db = TS.db, I = R.ids;
     let eg = 0, tot = 0;
-    for (const i of idx) { tot += db.vt[i] || 0; if (I.egGrupoC.has(db.grupoC[i])) eg += db.vt[i] || 0; }
+    for (const i of idx) { if (!TS.contaFat(i)) continue; tot += db.vt[i] || 0; if (I.egGrupoC.has(db.grupoC[i])) eg += db.vt[i] || 0; }
     return tot > 0 ? eg / tot : null;
   };
+  /** mix de vendas (Comparativos, por vendedor): a parte de cada classe nas vendas da meta — a MESMA classe da comissão
+   *  (R.mix / TS.contas.classeMeta), então as três partes fecham 100% (MIX-CLASSE-01) */
   R.mixPct = function (idx) {
-    const db = TS.db, I = R.ids;
-    let a = 0, p = 0, c = 0;
-    for (const i of idx) {
-      const v = db.vt[i] || 0;
-      if (I.catAromPct.has(db.cat[i])) a += v;
-      if (I.catPuroPct.has(db.cat[i])) p += v;
-      if (I.grupoAcessPct.has(db.grupo[i])) c += v;
-    }
-    const t = R.mix(idx).total;
-    return t ? { arom: a / t, puro: p / t, acess: c / t } : { arom: null, puro: null, acess: null };
+    const m = R.mix(idx), t = m.total;
+    return t ? { arom: m.arom / t, puro: m.puro / t, acess: m.acess / t } : { arom: null, puro: null, acess: null };
   };
 })();

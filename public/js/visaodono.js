@@ -143,6 +143,7 @@
     const db = TS.db, M = TS.motorEstoque(x.estoque, x.cfg);
     const alvo = new Map(), ultima = new Map(), hojeD = TS.todayDay();
     let fimLoja = -Infinity; // o último dia com venda DESTA loja: o mesmo "hoje" da tela Estoque dela (com "Todas as lojas", db.maxDay é o de qualquer loja)
+    let iniLoja = Infinity; // e o primeiro (VD-PERDE-INI-01): a média do "Perdendo venda" não divide por dias antes de a loja vender
     const fl = (cod) => foraLinhaDe(x.foraDeLinha, cod, hojeD);
     const RSV = (x.reservas && x.reservas.porCod) || {};
     const livreDe = (it) => (RSV[String(it.cod)] ? Math.max(0, RSV[String(it.cod)].livre || 0) : Math.max(0, it.qtd || 0));
@@ -151,12 +152,13 @@
       if (soLoja && !soLoja.has(db.loja[i])) continue;
       const d = db.day[i];
       if (d > fimLoja) fimLoja = d;
+      if (d < iniLoja) iniLoja = d;
       for (const [it] of M.consumo(i)) { const k = String(it.cod); if (!ultima.has(k) || d > ultima.get(k)) ultima.set(k, d); }
       if (M.taxa(i)) continue;
       const c = M.casar(i), l = c && alvo.get(String(c.it.cod));
       if (l) { const q = db.qtd[i] || 0; l.push({ d, q: c.kg ? (q * c.g) / 1000 : q, v: db.vt[i] || 0 }); }
     }
-    return estoqueLoja({ itens: x.estoque.itens, vendas: alvo, ultima, hoje: Number.isFinite(fimLoja) ? fimLoja : db.maxDay, inicio: db.minDay, paradoDias: (x.cfg && x.cfg.paradoDias) || 60, foraLinha: fl, reservas: x.reservas, temCod: !!(db.D.cod && db.D.cod.some((c) => c)) });
+    return estoqueLoja({ itens: x.estoque.itens, vendas: alvo, ultima, hoje: Number.isFinite(fimLoja) ? fimLoja : db.maxDay, inicio: Number.isFinite(iniLoja) ? iniLoja : db.minDay, paradoDias: (x.cfg && x.cfg.paradoDias) || 60, foraLinha: fl, reservas: x.reservas, temCod: !!(db.D.cod && db.D.cod.some((c) => c)) });
   }
   /** validade de uma loja: valor em risco (< 60 dias, com os vencidos), vencidos e o que vence em 30 dias */
   async function validadeDe(lojaId) {
@@ -276,13 +278,10 @@
     const cfg = state.loja && state.loja !== 'todas' ? (db.metas || []).find((m) => m.id === state.loja) || null : null;
     const ultimo = TS.isoToDay(`${ym}-${String(TS.contas.diasNoMes(ym)).padStart(2, '0')}`);
     const u = db.maxDay >= hojeD ? hojeD - 1 : db.maxDay; // último dia completo
-    let abertos = 0, passados = 0, restam = 0;
-    for (let d = ini; d <= ultimo; d++) {
-      if (!TS.lojaAberta(cfg, TS.dayToIso(d))) continue;
-      abertos++;
-      if (d <= u) passados++;
-      if (d >= Math.max(hojeD, ini)) restam++; // com hoje, como no cartão "Meta de hoje"
-    }
+    // marca do esperado: a definição única (TS.contas.marcaEsperado, META-ESP-01) — dias de loja aberta completos ÷ do mês
+    const { abertos, passados } = TS.contas.marcaEsperado({ ym, ate: u >= ini ? TS.dayToIso(u) : null, aberto: (iso) => TS.lojaAberta(cfg, iso) });
+    let restam = 0;
+    for (let d = Math.max(hojeD, ini); d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) restam++; // com hoje, como no cartão "Meta de hoje"
     const falta = meta ? Math.max(0, meta - mes.meta) : 0;
     // META-DIA-01 (decisão do dono, 25/11/2026, opção A): o "por dia" é a Meta de hoje — o que faltava até ONTEM ÷ dias de loja
     // aberta com hoje. Antes descontava as vendas de hoje e ainda contava hoje como dia que falta (dava menos que a Meta de hoje).
@@ -295,6 +294,8 @@
     // "Meta de hoje"), o herói não fala em "hoje"
     const hojeV = db.maxDay >= hojeD && hojeD >= ini ? soma(hojeD, hojeD, null) : null;
     const abertaHoje = hojeD >= ini && hojeD <= ultimo && (TS.lojaAberta(cfg, TS.dayToIso(hojeD)) || !!(hojeV && (hojeV.cupons > 0 || hojeV.vt > 0)));
+    // dia marcado fechado em que a loja abriu (vendeu): hoje é dia de loja aberta que falta, como no cartão "Meta de hoje" (META-FECHADA-02)
+    if (abertaHoje && !TS.lojaAberta(cfg, TS.dayToIso(hojeD))) restam++;
     return { ym, mes, meta, P, Pm, abertos, passados, esperado: abertos ? passados / abertos : null, restam, falta, hojeMeta, abertaHoje, porDia: falta > 0 && restam > 0 ? faltaOntem / restam : 0,
       S, periodo, cur, ant, dv: ant && ant.vt > 0 && cur ? cur.vt / ant.vt - 1 : null };
   };

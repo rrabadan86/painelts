@@ -1042,7 +1042,7 @@ app.get('/api/demo/dados', async (req, res) => {
 app.get('/api/demo/rede', (req, res) => {
   const per = perRede(req.query);
   if (per === false) return res.status(400).json({ erro: 'Período inválido.' });
-  try { res.json(IND.rede(DEMO.partes(), String(req.query.ym || ''), String(req.query.loja || ''), 3, per)); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
+  try { res.json(IND.rede(DEMO.partes(), String(req.query.ym || ''), String(req.query.loja || ''), 3, per, hojeDemo())); } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 app.get('/api/demo/fechamento', (req, res) => {
   const p = DEMO.partes().find((x) => x.id === String(req.query.loja || ''));
@@ -1967,9 +1967,10 @@ app.get('/api/rede', async (req, res) => {
     const todas = C.get().lojas;
     const partes = [];
     for (const l of todas) { try { partes.push(await dadosParaIndicadores(l)); } catch { /* loja sem dados */ } }
-    const chave = ym + '|' + (per ? per.de + '~' + per.ate : '') + '|' + loja.id + '|' + partes.map((p) => p.id + ':' + p.sig + ':' + JSON.stringify(p.loja.metas || {}) + (p.loja.meta ?? '')).join(',');
+    const hojeRede = IND.hojeSP().iso; // o dia em andamento sai do corte (REDE-03): a conta muda com o dia
+    const chave = ym + '|' + (per ? per.de + '~' + per.ate : '') + '|' + loja.id + '|' + hojeRede + '|' + partes.map((p) => p.id + ':' + p.sig + ':' + JSON.stringify(p.loja.metas || {}) + (p.loja.meta ?? '')).join(',');
     let r = lruGet(redeCache, chave);
-    if (!r) { r = IND.rede(partes, ym, loja.id, undefined, per); lruSet(redeCache, chave, r, 40); }
+    if (!r) { r = IND.rede(partes, ym, loja.id, undefined, per, hojeRede); lruSet(redeCache, chave, r, 40); }
     res.set('Cache-Control', 'no-store');
     res.json(r);
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }

@@ -37,7 +37,7 @@
   const passoDe = (c, it) => (it.un === 'Kg' ? Math.max(1, Math.ceil(((c && c.mult) || 1) - 1e-9)) : (c && c.mult) || 1);
   // prioridade dos chás a granel: estoque abaixo de 500 g (sempre) e Estrela abaixo de 700 g
   const PISO = 0.5, PISO_ESTRELA = 0.7;
-  const qtdTxt = (v, it) => (v == null ? '—' : it.un === 'Kg' ? `${fmt.kg(v)} kg` : `${fmt.int(v)} ${unid(it)}`);
+  const qtdTxt = (v, it) => (v == null ? '—' : it.un === 'Kg' ? `${fmt.kg(v)} kg` : `${fmt.un(v)} ${unid(it)}`);
   const segundoDomingoMaio = (ano) => { const d = new Date(Date.UTC(ano, 4, 1)); const dom = (7 - d.getUTCDay()) % 7; return Math.floor(d.getTime() / DIA) + dom + 7; };
   const diaDe = (ano, mmdd) => TS.isoToDay(`${ano}-${mmdd}`);
 
@@ -207,13 +207,22 @@
       // já chegou em nota lançada depois da planilha (ainda fora do saldo do AppNext): conta como estoque
       const notasChegou = nd && nd.depoisDe ? nd.depoisDe(it.cod).filter((e) => e.qtd > 0) : [];
       const chegou = notasChegou.reduce((a, e) => a + e.qtd, 0);
-      const qtdEf = qtd + chega + chegou;
-      // o que a encomenda reservada pede além do saldo (o livre já é zero): entra como demanda, mesmo sem venda (RES-ENC-04)
-      const faltaRes = reserva ? Math.max(0, reserva.falta - chega - chegou) : 0;
+      // com encomenda reservada, o que chega (pedido obrigatório e nota lançada depois da planilha) se junta ao saldo e a
+      // encomenda sai do total uma vez só (PED-RES-NOTA-01): antes o que chegava descontava a falta da encomenda E somava
+      // no estoque. Sem reserva: estoque + o que chega, como sempre.
+      const resQ = reserva ? reserva.qtd : 0;
+      const total = (reserva ? reserva.saldo : qtd) + chega + chegou;
+      const livreEf = Math.max(0, total - resQ); // o que sobra para vender
+      // o que a encomenda reservada pede além do saldo e do que chega: entra como demanda, mesmo sem venda (RES-ENC-04)
+      const faltaEf = Math.max(0, resQ - total);
       const esp = espera[String(it.cod)] || null; // lista de espera (Clientes → Lista de espera)
-      const txtRes = reserva ? ` (saldo ${qtdTxt(reserva.saldo, it)} − 🔒 ${qtdTxt(reserva.qtd, it)} reservado para encomenda${reserva.orcs.length ? ` do orçamento nº ${reserva.orcs.map((o) => o.numero).join(', ')}` : ''})` : '';
-      const txtChega = (chega ? ` − ${qtdTxt(chega, it)} que vêm no pedido obrigatório` : '')
-        + (chegou ? ` − ${notasChegou.map((e) => `${qtdTxt(e.qtd, it)} que já chegaram na NF ${e.nf} de ${TS.notasDepois.ddmm(e.dia)}${e.motivo ? ` (${e.motivo})` : ''}`).join(' − ')}, ainda fora da planilha` : '');
+      const sinal = reserva ? ' + ' : ' − '; // com reserva, o que chega soma ao saldo dentro dos parênteses
+      const txtChega = (chega ? `${sinal}${qtdTxt(chega, it)} que vêm no pedido obrigatório` : '')
+        + (chegou ? `${sinal}${notasChegou.map((e) => `${qtdTxt(e.qtd, it)} que já chegaram na NF ${e.nf} de ${TS.notasDepois.ddmm(e.dia)}${e.motivo ? ` (${e.motivo})` : ''}`).join(sinal)}, ainda fora da planilha` : '');
+      // com reserva: "estoque livre L (saldo S + o que chega − 🔒 R reservado…)"; sem: "estoque S − o que chega"
+      const txtEst = reserva
+        ? `livre ${qtdTxt(livreEf, it)} (saldo ${qtdTxt(reserva.saldo, it)}${txtChega} − 🔒 ${qtdTxt(reserva.qtd, it)} reservado para encomenda${reserva.orcs.length ? ` do orçamento nº ${reserva.orcs.map((o) => o.numero).join(', ')}` : ''})`
+        : `${qtdTxt(qtd, it)}${txtChega}`;
       let precisa, conta, prior = 0;
       if (modo === 'evento') {
         const ly = lyEv.get(it.cod) || 0;
@@ -221,20 +230,20 @@
         // consumo normal até começar: no máximo entrega + intervalo de pedidos (o resto as reposições normais cobrem)
         const ate = Math.min(Math.max(0, ev0 - hoje), ent + N);
         const noEvento = ly * cresc, antes = prev * ate;
-        precisa = noEvento + antes - qtdEf + faltaRes;
-        conta = `No ${ev.nome} do ano passado: ${qtdTxt(ly, it)} × crescimento ${fmt.n2(cresc)} = ${qtdTxt(noEvento, it)}. Consumo normal até lá (${fmt.int(ate)} dias × ${qtdTxt(prev, it)}/dia) = ${qtdTxt(antes, it)}. Menos o estoque ${reserva ? 'livre ' : ''}de ${qtdTxt(qtd, it)}${txtRes}${txtChega}.${faltaRes > 0 ? ` Mais ${qtdTxt(faltaRes, it)} que o estoque não cobre da encomenda reservada.` : ''}`;
+        precisa = noEvento + antes - livreEf + faltaEf;
+        conta = `No ${ev.nome} do ano passado: ${qtdTxt(ly, it)} × crescimento ${fmt.n2(cresc)} = ${qtdTxt(noEvento, it)}. Consumo normal até lá (${fmt.int(ate)} dias × ${qtdTxt(prev, it)}/dia) = ${qtdTxt(antes, it)}. Menos o estoque ${reserva ? txtEst : `de ${txtEst}`}.${faltaEf > 0 ? ` Mais ${qtdTxt(faltaEf, it)} que o estoque não cobre da encomenda reservada.` : ''}`;
       } else {
         // chá a granel que vendeu nos últimos 90 dias e está abaixo do piso: entra sempre, na frente
         const cl = classe.get(it.cod);
         const ehCha = it.un === 'Kg' && (grupoDe(it.cod) || 'cha') === 'cha' && (prev > 0 || bruto.has(it.cod));
-        prior = ehCha && qtdEf < PISO ? 2 : ehCha && cl === 'estrela' && qtdEf < PISO_ESTRELA ? 1 : 0;
+        prior = ehCha && livreEf < PISO ? 2 : ehCha && cl === 'estrela' && livreEf < PISO_ESTRELA ? 1 : 0;
         // cliente na lista de espera com o estoque zerado: entra na frente de tudo
-        if (esp && qtdEf <= 0) prior = 3;
-        if (!(prev > 0) && !(it.min && qtdEf < it.min) && !prior && !(faltaRes > 0)) continue;
-        precisa = Math.max(prev * H - qtdEf, (it.min || 0) - qtdEf, prior ? 1e-6 : 0) + faltaRes;
-        conta = `Previsão ${qtdTxt(prev, it)}/dia × (${ent} dias de entrega + ${N} dias até o próximo pedido) = ${qtdTxt(prev * H, it)} − estoque ${reserva ? 'livre ' : ''}${qtdTxt(qtd, it)}${txtRes}${txtChega}${it.min && it.min - qtdEf > prev * H - qtdEf ? ` · o mínimo do AppNext pede ${qtdTxt(it.min - qtdEf, it)}` : ''}.`
+        if (esp && livreEf <= 0) prior = 3;
+        if (!(prev > 0) && !(it.min && livreEf < it.min) && !prior && !(faltaEf > 0)) continue;
+        precisa = Math.max(prev * H - livreEf, (it.min || 0) - livreEf, prior ? 1e-6 : 0) + faltaEf;
+        conta = `Previsão ${qtdTxt(prev, it)}/dia × (${ent} dias de entrega + ${N} dias até o próximo pedido) = ${qtdTxt(prev * H, it)} − estoque ${txtEst}${it.min && it.min - livreEf > prev * H - livreEf ? ` · o mínimo do AppNext pede ${qtdTxt(it.min - livreEf, it)}` : ''}.`
           + (prior === 3 ? ` Prioridade: ${esp.pedidos} ${esp.pedidos === 1 ? 'cliente esperando' : 'clientes esperando'} na lista de espera.` : prior === 2 ? ' Prioridade: estoque abaixo de 500 g.' : prior === 1 ? ' Prioridade: Estrela com estoque abaixo de 700 g.' : '')
-          + (faltaRes > 0 ? ` Mais ${qtdTxt(faltaRes, it)} que o estoque não cobre da encomenda reservada.` : '')
+          + (faltaEf > 0 ? ` Mais ${qtdTxt(faltaEf, it)} que o estoque não cobre da encomenda reservada.` : '')
           + (it.un === 'Kg' ? ' Chá a granel só em quilo inteiro.' : '')
           + (VAL.has(String(it.cod)) ? ` Atenção: ${qtdTxt(VAL.get(String(it.cod)).kg, it)} deste chá ${VAL.get(String(it.cod)).dias < 0 ? 'estão em lote já vencido' : `vencem em ${VAL.get(String(it.cod)).dias} dias`}: venda antes de comprar mais.` : '');
       }
@@ -242,8 +251,10 @@
       const c = catPorCod.get(String(it.cod));
       const g = grupoDe(it.cod) || (it.un === 'Kg' ? 'cha' : 'acess');
       const preco = c && c.disp ? c.preco : (it.custo || null);
-      const dias = prev > 0 ? (qtd + chegou) / prev : null;
-      const urgente = qtd + chegou <= 0 || (dias != null && dias < ent);
+      // já na loja (sem o obrigatório, que ainda vai chegar), depois de separar a encomenda (PED-RES-NOTA-01)
+      const naLoja = reserva ? Math.max(0, reserva.saldo + chegou - resQ) : qtd + chegou;
+      const dias = prev > 0 ? naLoja / prev : null;
+      const urgente = naLoja <= 0 || (dias != null && dias < ent);
       const lucroDia = (contrib.get(it.cod) || 0) / 30;
       const sugerido = arred(precisa, c, it);
       const site = !catalogo ? 'sem' : !c ? 'fora' : !c.disp ? 'indisp' : 'ok';

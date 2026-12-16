@@ -469,3 +469,38 @@ test('EST-40: "+ incluir itens" numa contagem aberta respeita o máximo de 2.000
   const r = INV.adicionar('l1', c.id, [cat[2000].cod], cat);
   assert.ok(r.erro, 'deveria recusar passar de 2.000 itens');
 });
+
+// ======================= EST-ARRED-01 / PED-TXT-UN-01: arredondamento e texto em unidade =======================
+test('EST-ARRED-01: "Pedir" em kg e mínimo sugerido arredondam para cima sem pegar o erro do ponto flutuante (0,1 × 21 − 0,5 = 1,6, não 1,7)', async () => {
+  const cha100 = (data) => venda(data, { qtd: 1, vu: 50, cod: '270102', soNumeros: 100, qtdCha: 0.1, descricao: 'Chá Preto 100G', produto: 'Chá Preto', grupo: 'CHÁ PRETO AROMATIZADO', grupoC: 'CHÁ AROMATIZADO', cat: CAT_AROM });
+  const verde = (data) => venda(data, { qtd: 1, vu: 25, cod: '270111', soNumeros: 50, qtdCha: 0.05, descricao: 'Chá Verde 50G', produto: 'Chá Verde', grupo: 'CHÁ VERDE', grupoC: 'CHÁ PURO', cat: 'Chás, LOJA' });
+  const linhas = [];
+  for (let k = 0; k < 30; k++) linhas.push(cha100(iso(FIM - 29 + k)));
+  linhas.push(verde(iso(FIM - 10)));
+  const estoque = { em: `${HOJE}T10:00:00Z`, itens: [
+    { cod: '27010', desc: 'Chá Preto', un: 'Kg', tipo: 'IN', custo: 200, qtd: 0.5 },
+    { cod: '27011', desc: 'Chá Verde', un: 'Kg', tipo: 'IN', custo: 200, qtd: 0.1, min: 0.4 },
+  ] };
+  const r = porCod((await telaEstoque(linhas, { cfg: { ...CFG, embalagens: {} }, estoque })).rows);
+  perto(r['27010'].prev, 0.1);
+  perto(r['27010'].pedir, 1.6, '0,1 × 21 − 0,5 = 1,6 kg (antes 1,7)');
+  perto(r['27011'].pedir, 0.3, 'mínimo 0,4 − 0,1 = 0,3 kg (antes 0,4)');
+  perto(r['27010'].sug, 1.1, '0,1 × 7 × 1,5 = 1,05 → 1,1');
+  // unidade: 3 vendas em 30 dias = 0,1 por dia; × (10 + 20) dias = 3,0000000000000004 na conta do computador
+  const linhasU = [0, 3, 6].map((k) => venda(iso(FIM - k), { qtd: 1, vu: 10, cod: '600', descricao: 'Pires', produto: 'Pires' }));
+  const ru = porCod((await telaEstoque(linhasU, { cfg: { ...CFG, embalagens: {}, entregaDias: 10, coberturaDias: 20, segurancaPct: 0 },
+    estoque: { em: `${HOJE}T10:00:00Z`, itens: [{ cod: '600', desc: 'Pires', un: 'UN', tipo: 'PN', custo: 5, qtd: 0 }] } })).rows);
+  perto(ru['600'].prev, 0.1);
+  assert.strictEqual(ru['600'].pedir, 3, '0,1 × 30 = 3,0000000000000004 → 3 (antes 4)');
+  assert.strictEqual(ru['600'].sug, 1, '0,1 × 10 = 1 → 1 (antes 2)');
+});
+
+test('PED-TXT-UN-01: Estoque — previsão em unidade abaixo de 1 por dia aparece com casas na conta ("0,1 un/dia", não "0 un/dia")', async () => {
+  const linhasU = [0, 3, 6].map((k) => venda(iso(FIM - k), { qtd: 1, vu: 10, cod: '600', descricao: 'Pires', produto: 'Pires' }));
+  const { card } = await telaEstoque(linhasU, { cfg: { ...CFG, embalagens: {} }, estoque: { em: `${HOJE}T10:00:00Z`, itens: [{ cod: '600', desc: 'Pires', un: 'UN', tipo: 'PN', custo: 5, qtd: 0 }] } });
+  const o = tabelaDe(card);
+  const row = o.rows.find((x) => String(x.cod) === '600');
+  const col = o.cols.find((c) => c.key === 'pedir');
+  const conta = col.render(row).attrs.title;
+  assert.match(conta, /^Previsão 0,1 un\/dia × \(7 dias de entrega \+ 14 dias de pedido\) = 2 un − estoque 0 un\. Arredondado para 3 un\.$/, conta);
+});

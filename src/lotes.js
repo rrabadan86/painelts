@@ -54,6 +54,14 @@ function somarMeses(d, n) {
   return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), Math.min(dd, ult))).toISOString().slice(0, 10);
 }
 const dias = (de, ate) => Math.round((ms(ate) - ms(de)) / 864e5);
+/** dia da planilha de estoque (AAAA-MM-DD) no calendário de Brasília: '2026-11-21T01:00:00Z' é 20/11 (LOT-DIA-SP-01; a mesma
+ *  conta de diaDaPlanilha em public/js/notasdepois.js). Data sem hora vale como está; texto que não é data volta como antes. */
+function diaEst(em) {
+  const t = String(em || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const d = new Date(t);
+  return Number.isNaN(d.getTime()) ? t.slice(0, 10) : d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+}
 function faixa(d) {
   if (d == null) return 'sem';
   return FAIXAS.find((f) => d < f.ate).id;
@@ -274,6 +282,12 @@ function comAbertura(lotes, entradasPorCod, dEst, reg, hoje) {
         const a = l.abertos.slice().sort((x, y) => (x.validade < y.validade ? -1 : 1))[0];
         Object.assign(l, { abertoEm: a.abertoEm, abertoEstimado: a.estimado, abertoPor: a.por, validadeAberto: a.validade, validadeAbertoPadrao: a.validadePadrao, validadeAbertoEditada: a.editada, venceEm: a.validade, motivo: 'aberto', kgVence: a.kg });
         l.dias = dias(hoje, l.venceEm); l.faixa = faixa(l.dias);
+        // o resto do lote (outros pacotes na lata e os fechados) vence pela data dele: entra na faixa e no risco por ela, não pela da
+        // lata (LOT-FAIXA-FECH-01). Os fechados seguem a validade do pacote.
+        l.partes = [
+          ...l.abertos.filter((x) => x !== a && x.kg > 0.0005).map((x) => ({ kg: x.kg, venceEm: x.validade, motivo: 'aberto' })),
+          ...(l.fechado > 0.0005 ? [{ kg: l.fechado, venceEm: l.validadePacote || null, motivo: 'pacote' }] : []),
+        ].map((x) => { const d = x.venceEm ? dias(hoje, x.venceEm) : null; return { ...x, dias: d, faixa: faixa(d) }; });
       }
       if (l.fechado > 0.0005) l.abrirOrdem = ++ordem;
     }
@@ -288,7 +302,7 @@ function comAbertura(lotes, entradasPorCod, dEst, reg, hoje) {
  */
 function calcular({ estoque, compras, tabela, edits, ajustes, hoje = hojeSP() }) {
   if (!estoque || !Array.isArray(estoque.itens)) return { em: null, lotes: [], outros: [] };
-  const dEst = String(estoque.em || '').slice(0, 10);
+  const dEst = diaEst(estoque.em);
   const ed = (edits && edits.lotes) || {};
   const ajs = ajustes || (edits && edits.ajustes) || {};
   const precos = precosKg(tabela, estoque);
@@ -346,12 +360,22 @@ function resumo(lotes) {
   const risco = { lotes: 0, kg: 0, un: 0, custo: 0, venda: 0, semCusto: 0, semPreco: 0 };
   const r2 = (v) => Math.round(v * 100) / 100;
   for (const l of lotes) {
-    const p = porFaixa[l.faixa];
-    // prazo puxado pela abertura: só o que está na lata corre esse risco (os pacotes fechados do mesmo lote seguem a validade deles)
-    const kg = l.kgVence ?? l.saldo, q = l.un === 'un' ? 'un' : 'kg';
-    p.lotes++; p[q] += kg; p.custo += kg * (l.custoKg || 0); p.venda += kg * (l.precoKg || 0);
-    if (l.dias != null && l.dias < RISCO_DIAS) {
-      risco.lotes++; risco[q] += kg; risco.custo += kg * (l.custoKg || 0); risco.venda += kg * (l.precoKg || 0);
+    // prazo puxado pela abertura: só o que está na lata corre esse risco; o resto do lote (os pacotes fechados, pela validade do
+    // pacote) entra na faixa e no risco pela data dele (LOT-FAIXA-FECH-01): a soma das faixas é o saldo do AppNext.
+    // O lote conta uma vez (na faixa da data dele e no risco se alguma parte vence antes de 60 dias).
+    const q = l.un === 'un' ? 'un' : 'kg';
+    const partes = [{ kg: l.kgVence ?? l.saldo, dias: l.dias, faixa: l.faixa }, ...(l.partes || [])];
+    porFaixa[l.faixa].lotes++;
+    let emRisco = false;
+    for (const pt of partes) {
+      const p = porFaixa[pt.faixa] || porFaixa.sem;
+      p[q] += pt.kg; p.custo += pt.kg * (l.custoKg || 0); p.venda += pt.kg * (l.precoKg || 0);
+      if (pt.dias != null && pt.dias < RISCO_DIAS) {
+        emRisco = true; risco[q] += pt.kg; risco.custo += pt.kg * (l.custoKg || 0); risco.venda += pt.kg * (l.precoKg || 0);
+      }
+    }
+    if (emRisco) {
+      risco.lotes++;
       if (!l.custoKg) risco.semCusto++;
       if (!l.precoKg) risco.semPreco++;
     }
@@ -474,7 +498,7 @@ function editarSaldo(id, b, por, ctx) {
   if (!Number.isFinite(v) || v < 0) return { erro: 'Saldo inválido.' };
   if (v > S + 1e-9) return { erro: `O estoque deste chá no AppNext é ${String(S).replace('.', ',')} kg: o lote não pode ter mais que isso. Se tem mais, ajuste o estoque pelo inventário.` };
   if (l.qtdEntrada != null && v > l.qtdEntrada + 1e-9) return { erro: `Neste lote chegaram ${String(l.qtdEntrada).replace('.', ',')} kg.` };
-  const dEst = String(estoque.em || '').slice(0, 10);
+  const dEst = diaEst(estoque.em);
   const todas = entradasDoCod(l.cod, (compras && compras.itens) || {}).filter((e) => !DIA.test(dEst) || e.entrada <= dEst);
   const cur = new Map(doCod.map((x) => [x.chave, x.saldo]));
   let dif = r3((cur.get(l.chave) || 0) - v);
@@ -515,7 +539,7 @@ function editarSaldos(id, b, por, ctx) {
   const doCod = lotes.filter((x) => x.cod === cod);
   if (!doCod.length) return { erro: 'Este chá não tem estoque no AppNext.' };
   const S = r3(doCod.reduce((x, y) => x + y.saldo, 0));
-  const dEst = String(estoque.em || '').slice(0, 10);
+  const dEst = diaEst(estoque.em);
   const todas = new Map(entradasDoCod(cod, (compras && compras.itens) || {}).filter((e) => !DIA.test(dEst) || e.entrada <= dEst).map((e) => [e.chave, e]));
   const fix = {};
   for (const [k, q] of Object.entries(b.lotes).slice(0, 30)) {
@@ -596,7 +620,7 @@ function daNota({ nota, estoque, compras, edits }) {
 }
 /** notas recentes (60 dias) com chá a granel, envasado ou alimentação ainda sem nº de lote: { id da nota: quantos faltam } */
 function pendentesNotas({ notas, estoque, compras, edits, abertos, hoje = hojeSP() }) {
-  const out = {}, corte = somarMeses(hoje, -2), dEst = String((estoque && estoque.em) || '').slice(0, 10);
+  const out = {}, corte = somarMeses(hoje, -2), dEst = diaEst(estoque && estoque.em);
   // lote que já acabou (o estoque exportado já tem a nota e o lote não tem saldo) não fica pendente
   const acabou = (x) => abertos && DIA.test(dEst) && x.entrada <= dEst && !abertos.has(x.chave); // abertos: a chave da linha da nota (chaveNota nas partes)
   for (const n of notas || []) {
@@ -609,7 +633,7 @@ function pendentesNotas({ notas, estoque, compras, edits, abertos, hoje = hojeSP
 
 /** chá a granel do estoque: [nome, kg no AppNext, chegou nota depois do estoque exportado] (para não oferecer o que não tem) */
 function granelEstoque({ estoque, compras }) {
-  const dEst = String((estoque && estoque.em) || '').slice(0, 10);
+  const dEst = diaEst(estoque && estoque.em);
   const ent = (compras && compras.itens) || {};
   return ((estoque && estoque.itens) || []).filter(ehGranel)
     .map((i) => [i.desc || '', Math.round((Number(i.qtd) || 0) * 1000) / 1000, (ent[String(i.cod)] || []).some(([dia]) => DIA.test(dEst) && dia > dEst) ? 1 : 0]);
@@ -620,7 +644,7 @@ const MINIMO_GRANEL_KG = 0.1;
 /** o que tem em estoque: [nome, unidade, 1 = tem (ou chegou nota depois do estoque exportado) / 0 = não tem] — sem quantidade nem custo.
  *  Chá a granel (Kg, não envasado) só "tem" com pelo menos 100 g; o resto, com qualquer quantidade. */
 function disponivel({ estoque, compras, reservas }) {
-  const dEst = String((estoque && estoque.em) || '').slice(0, 10);
+  const dEst = diaEst(estoque && estoque.em);
   const ent = (compras && compras.itens) || {};
   const minimo = (i) => (ehGranel(i) ? MINIMO_GRANEL_KG - 0.0005 : 0.0005);
   // produto reservado para encomenda (orçamento aprovado, src/reservas.js): conta só o livre = saldo − reservado, e a nota que

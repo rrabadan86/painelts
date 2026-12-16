@@ -328,12 +328,13 @@
         dica: `Clientes que receberam pelo menos uma mensagem e compraram dentro do prazo. Toque no número para ver quem voltou, a campanha que recebeu e cada compra.\n\n${unica}`,
         linhas: [`de ${fmt.int(r.n)} ${r.n === 1 ? 'cliente que recebeu' : 'clientes que receberam'}`, verQuem] },
       // CAMP-RET-PARC-01 (pedido do dono, 16/12/2026): com menos de MIN_GRUPO clientes de prazo fechado, a taxa parcial
-      // (voltaram até agora ÷ todos que receberam), marcada "parcial" — antes ficava "—" ou um 0% de poucos clientes
-      parcial ? { rot: 'Taxa de retorno', num: h('span', { class: 'cp-ret-parc' }, fmt.pct(r.volt / r.n, 1), h('small', { class: 'badge cinza' }, 'parcial')),
-        dica: `Parcial: ${fmt.int(r.volt)} dos ${fmt.int(r.n)} clientes que receberam já voltaram, e ${fmt.int(r.n - r.fechados)} ainda estão no prazo (podem voltar, então o número só sobe).\n\nA taxa definitiva conta só quem já teve o prazo inteiro da última mensagem que recebeu; ela aparece quando houver ${TS.campRetorno.MIN_GRUPO} clientes ou mais com o prazo fechado.`,
-        linhas: [`${fmt.int(r.volt)} de ${fmt.int(r.n)} já voltaram · ${fmt.int(r.n - r.fechados)} ainda no prazo`, r.fechados ? `prazo fechado: ${fmt.int(r.voltFech)} de ${fmt.int(r.fechados)}` : null] } :
+      // (voltaram até agora ÷ todos que receberam), marcada "parcial" — antes ficava "—" ou um 0% de poucos clientes.
+      // CAMP-RET-PRIM-01: "voltaram" aqui é no prazo da PRIMEIRA mensagem de cada cliente (r.volt1), a mesma régua da taxa
+      parcial ? { rot: 'Taxa de retorno', num: h('span', { class: 'cp-ret-parc' }, fmt.pct(r.volt1 / r.n, 1), h('small', { class: 'badge cinza' }, 'parcial')),
+        dica: `Parcial: ${fmt.int(r.volt1)} dos ${fmt.int(r.n)} clientes que receberam já voltaram no prazo da primeira mensagem que receberam, e ${fmt.int(r.n - r.fechados)} ainda estão nesse prazo (podem voltar, então o número só sobe).\n\nA taxa definitiva conta só quem já teve o prazo inteiro da primeira mensagem; ela aparece quando houver ${TS.campRetorno.MIN_GRUPO} clientes ou mais com o prazo fechado.`,
+        linhas: [`${fmt.int(r.volt1)} de ${fmt.int(r.n)} já voltaram · ${fmt.int(r.n - r.fechados)} ainda no prazo`, r.fechados ? `prazo fechado: ${fmt.int(r.voltFech)} de ${fmt.int(r.fechados)}` : null] } :
       { rot: 'Taxa de retorno', num: r.taxa == null ? '—' : fmt.pct(r.taxa, 1), estado: g.efeito != null && !g.poucos ? (g.efeito >= 0 ? 'bom' : 'ruim') : null,
-        dica: `Voltaram ÷ receberam, só com quem já teve o prazo inteiro da última mensagem que recebeu (o prazo de retorno de cada campanha). Quem ainda está no prazo fica de fora: ainda pode voltar.\n\nComparação: os ${TS.campRetorno.PCT}% das listas que ficam sem mensagem (listas com ${TS.campRetorno.MIN_LISTA} clientes ou mais). A diferença é o efeito das mensagens; com menos de ${TS.campRetorno.MIN_GRUPO} clientes de um lado ainda é sorte.`,
+        dica: `Cada cliente é medido no prazo da primeira mensagem que recebeu no período (o prazo de retorno daquela campanha): voltou se comprou dentro dele. Voltaram ÷ receberam, só com quem já teve esse prazo inteiro; quem ainda está nele fica de fora (ainda pode voltar). Compra no prazo de uma mensagem seguinte entra em "Voltaram" e no faturamento, não na taxa.\n\nComparação: os ${TS.campRetorno.PCT}% das listas que ficam sem mensagem (listas com ${TS.campRetorno.MIN_LISTA} clientes ou mais). O efeito é medido campanha por campanha (quem recebeu × quem ficou sem mensagem na mesma lista e no mesmo prazo) e junto pela média, com peso pelo número de clientes de prazo fechado de cada campanha; com menos de ${TS.campRetorno.MIN_GRUPO} clientes de um lado, somando as campanhas, ainda é sorte.`,
         linhas: [r.fechados ? `${fmt.int(r.voltFech)} de ${fmt.int(r.fechados)} com o prazo fechado` : `${fmt.int(r.n)} ainda no prazo`, efeito] },
     ], { titulo: 'Retorno das campanhas' });
     heroi.classList.add('cp-ret');
@@ -613,7 +614,10 @@
     const rowsC = lista.map((c) => {
       const r = c.rodadas[0], s = resumoRodada(r, c.janela);
       const quem = s.total - s.comp;
-      return { c, r, s, nome: c.nome, total: s.total, env: s.env, pend: s.pend, naoenv: naoEnviadasDe(c).length, voltou: s.rec.taxa == null ? -1 : s.rec.taxa, prog: quem ? (s.env + s.opt) / quem : 0, em: r.em.slice(0, 10) };
+      // CAMP-RET-COL-01: "Voltaram" soma todas as listas da campanha (a conta do herói, só com esta campanha); antes era só a
+      // lista atual (rodadas[0]) e a campanha diária ficava sempre "ainda no prazo"
+      const gv = TS.campRetorno.geral([c], cuponsDe, dia()).rec;
+      return { c, r, s, gv, nome: c.nome, total: s.total, env: s.env, pend: s.pend, naoenv: naoEnviadasDe(c).length, voltou: gv.taxa == null ? -1 : gv.taxa, prog: quem ? (s.env + s.opt) / quem : 0, em: r.em.slice(0, 10) };
     });
     const tabC = rowsC.length ? TS.table({
       cols: [
@@ -625,8 +629,8 @@
         { key: 'pend', label: 'Pendentes', fmt: fmt.int, title: 'Clientes da lista que ainda não receberam (nem saíram da fila).' },
         { key: 'naoenv', label: 'Não enviadas', title: 'Clientes desta lista que saíram da fila sem receber: puladas (sem WhatsApp, já recebeu, sem celular…) e "não quer". Toque no número para ver quem e por quê.',
           render: (x) => (x.naoenv ? h('button', { type: 'button', class: 'link-btn cp-ne-link', title: 'Ver as não enviadas desta campanha', onclick: (e) => { e.stopPropagation(); state.cpNE = { mot: '', camp: x.nome }; state.cpVisao = 'naoenv'; pintarLista(corpo, lista, []); } }, fmt.int(x.naoenv)) : '0') },
-        { key: 'voltou', label: 'Voltaram', title: 'Voltaram ÷ enviadas cujo prazo de retorno já fechou (compraram com CPF depois do envio — no mesmo dia, se a venda tem hora — até o prazo da campanha). "ainda no prazo" = ninguém com o prazo fechado ainda.',
-          render: (x) => h('span', null, pctVoltou(x.s.rec), h('small', { class: 'muted cp-cel' }, x.s.rec.taxa == null && x.s.rec.abertos ? 'ainda no prazo' : `em ${x.c.janela} dias`)) },
+        { key: 'voltou', label: 'Voltaram', title: 'Soma todas as listas da campanha (numa campanha que se repete, as de todos os dias, semanas ou meses), cada cliente uma vez: voltou se comprou com CPF depois da primeira mensagem desta campanha que recebeu (no mesmo dia, se a venda tem hora) até o prazo da campanha. Voltaram ÷ clientes cujo prazo já fechou. "ainda no prazo" = ninguém com o prazo fechado ainda.',
+          render: (x) => h('span', null, pctVoltou(x.gv), h('small', { class: 'muted cp-cel' }, x.gv.taxa == null && x.gv.n ? 'ainda no prazo' : `em ${x.c.janela} dias`)) },
       ],
       rows: rowsC, sortKey: 'em', sortDir: 'desc', cartao: true,
       onRowClick: (x) => abrirCampanha(corpo, lista, x.c),

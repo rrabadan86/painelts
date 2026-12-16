@@ -18,7 +18,8 @@ test('EVO-DIA-01: um dia por linha, o mais recente em cima, com os números do d
     const base = TS.filtrar(), porDia = TS.agrupar(base, (i) => TS.db.day[i]);
     const dias = [...porDia.keys()].sort((a, b) => b - a);
     const d = dias[0], a = TS.indicadores(porDia.get(d));
-    const ant = TS.filtrar({ ignorar: ['datas'] }).filter((i) => TS.db.day[i] === d - 364);
+    const corte = d === TS.todayDay() ? TS.corteHoje(porDia.get(d), d) : null; // CMP-HORA-01: hoje compara só até a hora da última venda
+    const ant = TS.ateCorte(TS.filtrar({ ignorar: ['datas'] }).filter((i) => TS.db.day[i] === d - 364), d - 364, corte);
     return { iso: TS.dayToIso(d), dia: d, vt: a.vt, total: TS.indicadores(base).vt, ini: Math.min(...dias), fim: d, vtAnt: ant.length ? TS.indicadores(ant).vt : null };
   });
   const cel = info.project.name.endsWith('celular');

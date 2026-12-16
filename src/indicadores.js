@@ -67,7 +67,7 @@ function projecaoMes({ loja, vendas, ym, ate, base = 'meta' }) {
     if (!v.data) continue;
     if (!inicio || v.data < inicio) inicio = v.data;
     if (v.data < de || v.data > ate || !CT.contaFat(v.descricao, v.vu)) continue;
-    const x = base === 'loja' ? v.vt || 0 : CT.classeMeta(v.grupoC, v.cat) ? v.vt || 0 : 0;
+    const x = base === 'loja' ? v.vt || 0 : CT.valorMeta(v);
     if (x) porDia.set(v.data, (porDia.get(v.data) || 0) + x);
   }
   if (!inicio) return null;
@@ -176,32 +176,47 @@ const MIN_LOJAS_REDE = 4; // com menos lojas, a média revelaria demais sobre ca
  */
 /** REDE-02 (pedido do dono, 25/11/2026: "não leva em conta os filtros"): per = { de, ate } (AAAA-MM-DD) compara o período
  *  do filtro; sem per, o mês ym inteiro. O crescimento é contra os mesmos dias do ano anterior; o ritmo da meta só existe
- *  quando o período fica dentro de um mês (a meta é mensal). */
-function rede(partes, ym, lojaId, minimo = MIN_LOJAS_REDE, per = null) {
+ *  quando o período fica dentro de um mês (a meta é mensal).
+ *  REDE-03: o dia de hoje (ainda acontecendo) não conta como dia completo — sai do corte, como nos alertas (a não ser que o
+ *  período seja só hoje); o ritmo da meta é do MÊS do período: vendas da meta do dia 1 até o corte e, enquanto o mês não acabou
+ *  (corte < fim do mês), a projeção do mês ÷ meta — com qualquer período ("Semana anterior", "Hoje"…), não só o mês inteiro.
+ *  hoje: AAAA-MM-DD (padrão: hoje em São Paulo; os testes passam). */
+function rede(partes, ym, lojaId, minimo = MIN_LOJAS_REDE, per = null, hoje = null) {
   if (per && per.de && per.ate) ym = per.ate.slice(0, 7);
   const de = per && per.de ? per.de : ym + '-01', ate = per && per.ate ? per.ate : `${ym}-${String(diasNoMes(ym)).padStart(2, '0')}`;
   const umMes = de.slice(0, 7) === ate.slice(0, 7);
   const anoAnt = (iso) => `${+iso.slice(0, 4) - 1}${iso.slice(4)}`;
+  const hj = hoje || hojeSP().iso;
+  const ontem = isoDia(diaIso(hj) - 1);
+  // o dia de hoje está acontecendo: sai do corte quando o período começa antes dele (REDE-03, como nos alertas)
+  const cortaHoje = de < hj;
   const linhas = [];
   let fimDados = null;
   for (const p of partes) {
     const mes = entre(p.vendas, de, ate);
     if (!mes.length) continue;
-    const ult = mes.reduce((m, v) => (v.data > m ? v.data : m), '');
+    let ult = mes.reduce((m, v) => (v.data > m ? v.data : m), '');
+    if (cortaHoje && ult >= hj) ult = ontem;
     fimDados = !fimDados || ult < fimDados ? ult : fimDados;
     linhas.push({ p, mes, ult });
   }
-  // mês em andamento: compara todas as lojas até o mesmo dia (o menor "último dia" entre elas)
+  // mês em andamento: compara todas as lojas até o mesmo dia (o menor "último dia COMPLETO" entre elas)
   const corte = linhas.length && fimDados < ate ? fimDados : ate;
+  const fimMesCorte = `${corte.slice(0, 7)}-${String(diasNoMes(corte.slice(0, 7))).padStart(2, '0')}`;
   const vals = linhas.map(({ p, mes }) => {
     const m = metricas(mes.filter((v) => v.data <= corte));
     const ant = metricas(entre(p.vendas, anoAnt(de), anoAnt(corte)));
     m.cresc = ant.vt ? m.vt / ant.vt - 1 : null;
     const meta = umMes ? metaMes(p.loja, ym, p.metaPlanilha, p.vendas) : null;
-    // ritmo da meta: mês fechado = vendas da meta ÷ meta; mês em andamento = projeção das vendas da meta ÷ meta
-    // (a mesma projeção das telas, com todas as lojas cortadas no mesmo dia)
-    const pj = corte < ate ? projecaoMes({ loja: p.loja, vendas: p.vendas, ym, ate: corte, base: 'meta' }) : null;
-    m.pctMeta = !meta ? null : pj && pj.proj != null ? pj.proj / meta : m.metaLoja / meta;
+    // ritmo da meta (REDE-03): é do MÊS do período — mês que acabou = vendas da meta do mês ÷ meta; mês em andamento (corte antes
+    // do fim do mês) = projeção das vendas da meta ÷ meta (a mesma projeção das telas, com todas as lojas cortadas no mesmo dia)
+    let pctMeta = null;
+    if (meta) {
+      const pj = corte < fimMesCorte ? projecaoMes({ loja: p.loja, vendas: p.vendas, ym, ate: corte < hj ? corte : ontem, base: 'meta' }) : null;
+      const doMes = metricas(entre(p.vendas, ym + '-01', corte)).metaLoja;
+      pctMeta = (pj && pj.proj != null ? Math.max(pj.proj, doMes) : doMes) / meta;
+    }
+    m.pctMeta = pctMeta;
     m.ret90 = retencao90(p.vendas, p.xml, corte);
     return { id: p.id, m };
   });
@@ -287,15 +302,20 @@ function alertas({ loja, vendas, metaPlanilha, hoje }) {
     const porV = new Map(), diasV = new Map();
     for (const v of mv) {
       // dias com venda (qualquer produto da loja, sem Espaço Gourmet): o piso de quem divide a meta, como no Comissionamento
-      if ((v.vt || 0) > 0) (diasV.get(v.vendedor) || diasV.set(v.vendedor, new Set()).get(v.vendedor)).add(v.data);
-      if (!CT.classeMeta(v.grupoC, v.cat)) continue;
-      porV.set(v.vendedor, (porV.get(v.vendedor) || 0) + (v.vt || 0));
+      // dia com venda = linha que é venda (CT.contaFat): resgate a R$ 0,01 e taxa não contam (META-PISO-01)
+      if ((v.vt || 0) > 0 && CT.contaFat(v.descricao, v.vu)) (diasV.get(v.vendedor) || diasV.set(v.vendedor, new Set()).get(v.vendedor)).add(v.data);
+      const x = CT.valorMeta(v); // vendas da meta pela definição única (META-BASE-01)
+      if (!x) continue;
+      porV.set(v.vendedor, (porV.get(v.vendedor) || 0) + x);
     }
     const comMeta = (n) => !semMeta.has(String(n).trim().toLowerCase());
     const eleg = [...porV].filter(([n, x]) => x > 0 && comMeta(n));
     if (!eleg.length) { abaixo.clear(); break; }
-    // quem divide a meta: a mesma regra das telas (piso de dias com venda; mês fechado = piso inteiro)
-    const div = CT.divisoresMeta({ dias: [...diasV].filter(([n]) => comMeta(n)).map(([n, d]) => [n, d.size]), piso: loja.regras && loja.regras.pisoDiasMeta, ym: fm, ultimoDia: fimFm });
+    // quem divide a meta: a mesma regra das telas (piso de dias com venda; mês fechado = piso inteiro); quem tem férias lançadas
+    // no mês divide mesmo abaixo do piso (META-04, como R.comissionamento: `sempre`) — META-FERIAS-02
+    const comFerias = new Set((loja.ferias || []).filter((f) => f.de <= fimFm && f.ate >= fm + '-01').map((f) => String(f.vendedor).trim().toUpperCase()));
+    const sempre = [...diasV.keys()].filter((n) => comFerias.has(String(n).trim().toUpperCase()));
+    const div = CT.divisoresMeta({ dias: [...diasV].filter(([n]) => comMeta(n)).map(([n, d]) => [n, d.size]), piso: loja.regras && loja.regras.pisoDiasMeta, ym: fm, ultimoDia: fimFm, sempre });
     const mis = metasIndividuais(mt, fm, div.dentro, loja.ferias || []);
     const metaDosDemais = div.dentro.length ? mt / div.dentro.length : 0;
     for (const [nome, x] of eleg) if (x < (mis.get(String(nome).trim().toUpperCase()) ?? metaDosDemais)) abaixo.set(nome, (abaixo.get(nome) || 0) + 1);

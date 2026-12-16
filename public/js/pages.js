@@ -279,7 +279,9 @@
       const ult = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
       return Math.floor(Date.UTC(y, m, Math.min(d.getUTCDate(), ult)) / 86400000);
     };
-    if (f.preset === 'mes' || f.preset === 'mesAnt') return { de: shift(f.de, -1), ate: f.preset === 'mesAnt' ? f.de - 1 : shift(fim, -1), txt: 'vs. mesmo período do mês anterior' };
+    // mês atual: o mesmo número de dias, terminando no mesmo dia do mês anterior (CMP-DIAS-01, TS.mesAnteriorMesmosDias)
+    if (f.preset === 'mes') return { ...TS.mesAnteriorMesmosDias(f.de, fim), txt: 'vs. mesmo período do mês anterior' };
+    if (f.preset === 'mesAnt') return { de: shift(f.de, -1), ate: f.de - 1, txt: 'vs. mesmo período do mês anterior' };
     if (f.preset === 'hoje' || f.preset === 'ontem') return { de: f.de - 7, ate: f.de - 7, txt: 'vs. mesmo dia da semana passada' };
     if (f.preset === 'semana') { const ateReal = Math.min(f.ate, Math.max(TS.db.maxDay, f.de)); return { de: f.de - 7, ate: ateReal - 7, txt: 'vs. mesmos dias da semana passada' }; }
     if (f.preset === 'semanaAnt') return { de: f.de - 7, ate: f.ate - 7, txt: 'vs. a semana anterior a ela' };
@@ -311,7 +313,7 @@
     return { tipo, chave, chaves, rotulo, nome, porX };
   };
 
-  /** os mesmos dias da semana um ano antes (364 dias) e as mesmas datas no mês anterior (até o último dia com vendas): Resumo e Comparativos */
+  /** os mesmos dias da semana um ano antes (364 dias) e o mesmo número de dias no mês anterior (até o último dia com vendas): Resumo e Comparativos */
   TS.DICA_ANO = 'vs. ano anterior: o mesmo período 364 dias antes (52 semanas), para comparar os mesmos dias da semana — segunda com segunda, sábado com sábado';
   /** mês inteiro no filtro (do dia 1 ao último dia, já todo nas vendas)? → 'AAAA-MM' ou null */
   const ymTxt = (ym) => `${TS.MESES_CURTOS ? TS.MESES_CURTOS[+ym.slice(5) - 1] : ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+ym.slice(5) - 1]}/${ym.slice(2, 4)}`;
@@ -325,7 +327,8 @@
    * Com quem o período é comparado (Resumo e Comparativos; CMP-MES-01, pedido do dono de 25/11/2026):
    * - mês inteiro no filtro: o mês anterior inteiro e o mesmo mês do ano anterior inteiro ("vs. set/26", "vs. out/25") —
    *   a mesma base do Resultado;
-   * - outros períodos: os mesmos dias da semana 364 dias antes e as mesmas datas no mês anterior (até o último dia com vendas).
+   * - outros períodos: os mesmos dias da semana 364 dias antes e o mesmo número de dias no mês anterior, terminando no mesmo
+   *   dia (até o último dia com vendas; CMP-DIAS-01, TS.mesAnteriorMesmosDias).
    * Cada um leva `txt` (o rótulo) e `dica` (as datas exatas da comparação).
    */
   /** as datas da comparação no texto curto da linha (CMP-DATA-01, pedido do dono de 02/12/2026: "+158% · ano" não dizia
@@ -355,9 +358,47 @@
     }
     // ano anterior = 364 dias antes (52 semanas): segunda compara com segunda, sábado com sábado
     const anoAntes = (d) => d - 364;
-    const mesAntes = (day) => { const d = new Date(day * 86400000), y = d.getUTCFullYear(), m = d.getUTCMonth() - 1; const ult = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return Math.floor(Date.UTC(y, m, Math.min(d.getUTCDate(), ult)) / 86400000); };
-    return { mesInteiro: null, ano: com({ de: anoAntes(de), ate: anoAntes(fim) }, 'vs. ano anterior', true), mes: com({ de: mesAntes(de), ate: mesAntes(fim) }, 'vs. mês anterior', true) };
+    return { mesInteiro: null, ano: com({ de: anoAntes(de), ate: anoAntes(fim) }, 'vs. ano anterior', true), mes: com(TS.mesAnteriorMesmosDias(de, fim), 'vs. mês anterior', true) };
   };
+  /**
+   * "vs. mês anterior" fora do mês inteiro (CMP-DIAS-01, decisão do dono B3 de 16/12/2026): o MESMO NÚMERO DE DIAS do período
+   * escolhido, terminando no mesmo dia do mês anterior (ou no último dia dele, se o mês anterior for menor). Antes eram as
+   * mesmas datas, e 29 a 31/03 virava só 28/02 (3 dias contra 1). Ex.: 29 a 31/03/2027 → 26 a 28/02/2027; 29/03 a 04/04 →
+   * 26/02 a 04/03; "28 dias" → 28 dias. de/fim = dias (fim já cortado no último dia com venda).
+   */
+  TS.mesAnteriorMesmosDias = function (de, fim) {
+    const d = new Date(fim * 864e5), y = d.getUTCFullYear(), m = d.getUTCMonth() - 1;
+    const ult = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const ate = Math.floor(Date.UTC(y, m, Math.min(d.getUTCDate(), ult)) / 864e5);
+    return { de: ate - (fim - de), ate };
+  };
+  /**
+   * O dia de hoje em andamento nas comparações (CMP-HORA-01, decisão do dono B4 de 16/12/2026): quando o período tem vendas
+   * de hoje (TS.todayDay), o dia que corresponde a hoje nos períodos comparados (semana passada, ano anterior, mês anterior,
+   * o mesmo dia do ano anterior no "Dia a dia") só conta as vendas até o minuto da última venda de hoje (db.min, minutos do
+   * dia em Brasília). Dias já fechados não mudam.
+   * TS.corteHoje(idx) → { dia, min, hhmm } ou null (sem venda de hoje com hora em idx);
+   * TS.ateCorte(idx, diaComparado, corte) → os índices sem as vendas do dia comparado depois do minuto do corte (linha sem
+   * hora fica: não dá para saber); TS.dicaCorte(corte) → a frase do balão ("… até 12:00").
+   */
+  TS.corteHoje = function (idx, hoje = TS.todayDay()) {
+    const db = TS.db;
+    let min = null;
+    for (const i of idx || []) {
+      if (db.day[i] !== hoje) continue;
+      const x = db.min && db.min[i];
+      if (x != null && Number.isFinite(x) && (min == null || x > min)) min = x;
+    }
+    if (min == null) return null;
+    const p2 = (n) => String(n).padStart(2, '0');
+    return { dia: hoje, min, hhmm: `${p2(Math.floor(min / 60) % 24)}:${p2(min % 60)}` };
+  };
+  TS.ateCorte = function (idx, diaComparado, corte) {
+    if (!corte || !idx) return idx;
+    const db = TS.db;
+    return idx.filter((i) => db.day[i] !== diaComparado || db.min[i] == null || !(db.min[i] > corte.min));
+  };
+  TS.dicaCorte = (corte) => (corte ? `hoje ainda está em andamento: o dia comparado com hoje conta só as vendas até ${corte.hhmm} (a hora da última venda de hoje)` : null);
   /** a conta do faturamento embaixo do número (FAT-DESC-01, pedido do dono de 25/11/2026): preço cheio − descontos = faturamento.
    *  idx = as linhas do período; a mesma conta do Resultado (receita bruta − descontos concedidos). */
   TS.contaDescontos = function (idx) {
@@ -606,9 +647,12 @@
         ok.focus();
       }
       /** variação do faturamento contra o mesmo dia da semana do ano anterior: { d, pv, txt } */
+      // hoje em andamento: o mesmo dia do ano anterior só até a hora da última venda de hoje (CMP-HORA-01)
+      const corteD = porDia.has(hojeD) ? TS.corteHoje(porDia.get(hojeD), hojeD) : null;
       const varFat = (d, a) => {
-        const ia = idxAntDe(d), p = ia ? ind(ia) : null;
-        return p && p.vt ? { dv: a.vt / p.vt - 1, pv: p.vt, quando: rotAnt(d - 364) } : null;
+        const cd = corteD && d === corteD.dia ? corteD : null;
+        const ia0 = idxAntDe(d), ia = cd ? TS.ateCorte(ia0, d - 364, cd) : ia0, p = ia && ia.length ? ind(ia) : null;
+        return p && p.vt ? { dv: a.vt / p.vt - 1, pv: p.vt, quando: rotAnt(d - 364) + (cd ? ` até ${cd.hhmm}` : '') } : null;
       };
       const grupo1 = multiLoja ? (i) => db.loja[i] : (i) => db.vend[i];
       const nome1 = multiLoja ? (g) => db.D.loja[g] : (g) => TS.msgWpp.nomeProprio(db.D.vendedor[g]) || db.D.vendedor[g];
@@ -910,16 +954,20 @@
     if (pa && !pa.dica) pa.dica = `comparado com ${fmt.date(TS.dayToIso(pa.de))} a ${fmt.date(TS.dayToIso(pa.ate))}`;
     // as datas no texto da linha (CMP-DATA-01); mês inteiro continua "vs. out/26"
     if (pa && !pa.curto && !(pi && pi.mesInteiro)) pa.curto = 'vs. ' + TS.datasCurtas(pa.de, pa.ate, TS.dayToIso(Math.max(state.f.de, Math.min(state.f.ate ?? TS.db.maxDay, TS.db.maxDay))).slice(0, 4));
+    // hoje em andamento: o dia comparado com hoje só até a hora da última venda de hoje (CMP-HORA-01)
+    const corte = TS.corteHoje(base), dCorte = TS.dicaCorte(corte);
     let prev = null;
     if (pa) {
-      const pidx = TS.filtrar({ de: pa.de, ate: pa.ate });
+      const pidx = TS.ateCorte(TS.filtrar({ de: pa.de, ate: pa.ate }), pa.ate, corte);
       if (pidx.length) prev = { ...TS.indicadores(pidx), kg: pidx.reduce((s, i) => s + kgCha(i), 0) };
+      if (dCorte) pa.dica = [pa.dica, dCorte].filter(Boolean).join(' · ');
     }
     // segunda linha: mesmo período do ano anterior (quando a primeira já não é ela)
     let prevAno = null;
     if (pi && !/ano anterior/.test(pa?.txt || '')) {
-      const ia = TS.filtrar({ de: pi.ano.de, ate: pi.ano.ate });
+      const ia = TS.ateCorte(TS.filtrar({ de: pi.ano.de, ate: pi.ano.ate }), pi.ano.ate, corte);
       if (ia.length) prevAno = { ...TS.indicadores(ia), kg: ia.reduce((s, i) => s + kgCha(i), 0) };
+      if (dCorte) pi.ano.dica = [pi.ano.dica, dCorte].filter(Boolean).join(' · ');
     }
     const FV = { vt: fmt.brl0, cupons: fmt.int, tkm: fmt.brl, pma: fmt.brl, ipa: fmt.n2, kg: (v) => fmt.kg(v) + ' kg' }; // CMP-VAL-01
     const d = (a, b, k) => TS.linhasVar(prev && b ? [a, b, pa.txt.replace('mesmo período do ', ''), pa.dica, pa.curto, FV[k]] : null, prevAno && k ? [a, prevAno[k], pi.ano.txt, pi.ano.dica, pi.ano.curto, FV[k]] : null);
@@ -931,7 +979,7 @@
     // à parte da tela que detalha o número (TKM, PMA e IPA → por vendedor; chá → por tipo de chá)
     const irPara = (id) => () => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     root.append(TS.heroi([
-      { rot: 'Faturamento', num: fmt.brl0(ind.vt), linhas: [d(ind.vt, prev?.vt, 'vt'), TS.contaDescontos(base)], dica: 'Faturamento da loja no período: o que os clientes pagaram (preço cheio − descontos), com o Espaço Gourmet e as vendas sem vendedor, sem taxas e sem itens a R$ 0,01 (a mesma conta do Início e do Resultado). Com um mês inteiro no filtro, compara com o mês anterior inteiro e o mesmo mês do ano anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.' },
+      { rot: 'Faturamento', num: fmt.brl0(ind.vt), linhas: [d(ind.vt, prev?.vt, 'vt'), TS.contaDescontos(base)], dica: 'Faturamento da loja no período: o que os clientes pagaram (preço cheio − descontos), com o Espaço Gourmet e as vendas sem vendedor, sem taxas e sem itens a R$ 0,01 (a mesma conta do Início e do Resultado). Com um mês inteiro no filtro, compara com o mês anterior inteiro e o mesmo mês do ano anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior. Com o dia de hoje no período, o dia comparado conta só as vendas até a hora da última venda de hoje. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.' },
       { rot: 'Atendimentos (cupons)', num: fmt.int(ind.cupons), linhas: [d(ind.cupons, prev?.cupons, 'cupons')], dica: 'Cupons únicos no período: cada venda conta uma vez, mesmo com vários itens.' },
       // projeção: só quando o período começa no dia 1 e fica dentro de UM mês (o mês em andamento); período
       // personalizado que termina antes de hoje projeta a partir do fim do período, não do dia de hoje
@@ -1120,15 +1168,20 @@
     const prevIdx = pi ? TS.filtrar({ usarTamanho: true, de: pi.ano.de, ate: pi.ano.ate }) : [];
     const pctEG = R().pctEG(base);
     const indAll = TS.indicadores(base);
-    const indPrev = prevIdx.length ? TS.indicadores(prevIdx) : null;
-    // mês anterior: as mesmas datas um mês antes (a mesma conta do Resumo com "Mês atual")
-    const mesIdx = pi ? TS.filtrar({ usarTamanho: true, de: pi.mes.de, ate: pi.mes.ate }) : [];
+    // hoje em andamento: o dia comparado com hoje só até a hora da última venda de hoje (CMP-HORA-01); o Histórico
+    // (média do ano anterior) continua com prevIdx inteiro
+    const corte = pi ? TS.corteHoje(base) : null, dCorte = TS.dicaCorte(corte);
+    if (dCorte) for (const x of [pi.ano, pi.mes]) x.dica = [x.dica, dCorte].filter(Boolean).join(' · ');
+    const prevCmp = pi ? TS.ateCorte(prevIdx, pi.ano.ate, corte) : prevIdx;
+    const indPrev = prevCmp.length ? TS.indicadores(prevCmp) : null;
+    // mês anterior: o mesmo número de dias, terminando no mesmo dia do mês anterior (CMP-DIAS-01; a mesma conta do Resumo com "Mês atual")
+    const mesIdx = pi ? TS.ateCorte(TS.filtrar({ usarTamanho: true, de: pi.mes.de, ate: pi.mes.ate }), pi.mes.ate, corte) : [];
     const indMes = mesIdx.length ? TS.indicadores(mesIdx) : null;
     const FVc = { vt: fmt.brl0, cupons: fmt.int, tkm: fmt.brl, pma: fmt.brl, ipa: fmt.n2 }; // CMP-VAL-01
     const vars = (k) => TS.linhasVar(indPrev ? [indAll[k], indPrev[k], pi.ano.txt, pi.ano.dica, pi.ano.curto, FVc[k]] : null, indMes ? [indAll[k], indMes[k], pi.mes.txt, pi.mes.dica, pi.mes.curto, FVc[k]] : null) || 'sem dados para comparar';
     // redesenho: herói com faturamento, atendimentos e a divisão Espaço Gourmet × loja; os indicadores de venda abaixo
     root.append(TS.heroi([
-      { rot: 'Faturamento', num: fmt.brl0(indAll.vt), linhas: [vars('vt')], dica: 'Faturamento do período. Com um mês inteiro no filtro, comparado com o mesmo mês do ano anterior inteiro e com o mês anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior (364 dias antes) e com as mesmas datas do mês anterior. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.' },
+      { rot: 'Faturamento', num: fmt.brl0(indAll.vt), linhas: [vars('vt')], dica: 'Faturamento do período. Com um mês inteiro no filtro, comparado com o mesmo mês do ano anterior inteiro e com o mês anterior inteiro (a base do Resultado); nos outros períodos, com os mesmos dias da semana do ano anterior (364 dias antes) e com o mesmo número de dias do mês anterior, terminando no mesmo dia (ou no último dia do mês anterior, se ele for menor). Com o dia de hoje no período, o dia comparado conta só as vendas até a hora da última venda de hoje. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.' },
       { rot: 'Cupons', num: fmt.int(indAll.cupons), linhas: [vars('cupons')], dica: 'Atendimentos (cupons únicos) no período, com as mesmas comparações do faturamento.' },
       { rot: 'Espaço Gourmet', num: fmt.pct(pctEG), linhas: ['do faturamento', `Loja (sem EG): ${fmt.pct(pctEG == null ? null : 1 - pctEG)}`], dica: 'Quanto do faturamento veio do Espaço Gourmet e quanto da loja (chás, acessórios e o resto).' },
     ], { titulo: 'Período escolhido', cards: true, extra: apoioHeroi([ // 2ª passada: TKM, PMA e IPA como linhas do herói (levam à evolução mensal)
@@ -1199,8 +1252,10 @@
     const B = TS.baldes(f.de, f.ate);
     const meses = B.chaves;
     const porLoja = TS.agrupar(base.filter((i) => db.D.grupoC[db.grupoC[i]] !== ''), (i) => db.loja[i]);
+    // a linha de cada loja é o faturamento oficial (só linhas TS.contaFat: sem taxas e sem itens a R$ 0,01), o mesmo do herói
+    // e da "Média da franquia" (HIST-FAT-01)
     const dsLoja = [...porLoja].map(([l, idx], k) => {
-      const m = new Map(); for (const i of idx) { const kk = B.chave(db.day[i]); m.set(kk, (m.get(kk) || 0) + (db.vt[i] || 0)); }
+      const m = new Map(); for (const i of idx) { if (!TS.contaFat(i)) continue; const kk = B.chave(db.day[i]); m.set(kk, (m.get(kk) || 0) + (db.vt[i] || 0)); }
       return { label: db.D.loja[l], data: meses.map((x) => m.get(x) ?? null), borderColor: TS.color(k), backgroundColor: TS.alpha(TS.color(k), .12), fill: porLoja.size === 1, tension: .3, pointRadius: 3 };
     });
     if (dsLoja.length > 1) dsLoja.push(TS.dsMedia('Média das lojas', TS.mediaSeries(dsLoja.map((d) => d.data))));
@@ -1215,7 +1270,7 @@
     [...porLoja.keys()].forEach((l, k) => {
       const idx = porLojaAnt.get(l);
       if (!idx) return;
-      const m = new Map(); for (const i of idx) { const kk = B.chave(db.day[i]); m.set(kk, (m.get(kk) || 0) + (db.vt[i] || 0)); }
+      const m = new Map(); for (const i of idx) { if (!TS.contaFat(i)) continue; const kk = B.chave(db.day[i]); m.set(kk, (m.get(kk) || 0) + (db.vt[i] || 0)); }
       const med = TS.mediaPontos([...m.values()]);
       if (med == null) return;
       antLoja++;
@@ -1573,9 +1628,9 @@
     // redesenho: herói com as vendas da meta (barra até a meta), a projeção do mês e o total a pagar; meta da loja e a divisão
     // ficam na linha da 1ª coluna (o ⓘ tem a regra do piso); premiações e quem bateu a meta individual numa grade de apoio
     const pctMeta = meta ? vendido / meta : null;
-    // marca do esperado na barra: a parte do mês já passada (dias completos ÷ dias do mês, a mesma base da projeção)
+    // marca do esperado na barra (META-ESP-01, a do Início): dias de loja aberta completos ÷ dias de loja aberta do mês
     const pEsp = mensal && meta ? TS.projecao(vendido, meta, ymMeta, { base: 'meta', ate: state.f.ate }) : null;
-    const esperado = pEsp && pEsp.n ? (pEsp.d / pEsp.n) * 100 : null;
+    const esperado = pEsp && pEsp.esperado != null ? pEsp.esperado * 100 : null;
     const projCom = mensal ? TS.heroiProjecao(vendido, meta || null, ymMeta, 'Projeção do mês', { base: 'meta', ate: state.f.ate }) : null;
     // o nome segue o filtro (pedido do dono, 24/11/2026: "com Hoje, seria a meta do dia"): Hoje → meta de hoje; Ontem; semana
     const NOME_PER = { hoje: ['hoje', 'Meta de hoje'], ontem: ['ontem', 'Meta de ontem'], semana: ['na semana', 'Meta da semana'], semanaAnt: ['na semana anterior', 'Meta da semana anterior'] }[state.f.preset] || ['no período', 'Meta do período'];

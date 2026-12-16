@@ -205,7 +205,13 @@
     const gastos = lista.map((c) => c.gasto12).filter((v) => v > 0).sort((a, b) => b - a);
     const corteVip = gastos.length >= 10 ? gastos[Math.floor(gastos.length * 0.1) - 1] : Infinity;
     const hojeIso = TS.dayToIso(hoje), anoHoje = +hojeIso.slice(0, 4), mesHoje = +hojeIso.slice(5, 7) - 1;
-    const proximos7 = new Set(Array.from({ length: 8 }, (_, k) => TS.dayToIso(hoje + k).slice(5, 10)));
+    // CLI-ANIV-29F-01: quem nasceu em 29/02 faz aniversário no 28/02 dos anos comuns (como o anoAntes de src/fechamento.js)
+    const proximos7 = new Set();
+    for (let k = 0; k < 8; k++) {
+      const d = TS.dayToIso(hoje + k), ano = +d.slice(0, 4);
+      proximos7.add(d.slice(5, 10));
+      if (d.slice(5, 10) === '02-28' && !(ano % 4 === 0 && (ano % 100 !== 0 || ano % 400 === 0))) proximos7.add('02-29');
+    }
     for (const c of lista) {
       const t = new Set();
       const p = new Date(c.primeira * 864e5);
@@ -256,8 +262,8 @@
   TS.cidadesDe = cidadesDe;
   // ---------- RFM (recência, frequência e valor): o comportamento de cada cliente em grupos ----------
   const GRUPOS_RFM = [
-    ['campeao', '🏆 Campeões', 'Compram muito, sempre, e vieram há pouco.', 'Lançamentos e atenção VIP; peça indicação.'],
-    ['leal', '💚 Leais', 'Compram com frequência e voltam.', 'Programa de pontos, novidades do tipo de chá favorito.'],
+    ['campeao', '🏆 Campeões', 'Compram muito, sempre (3 compras ou mais no ano), e vieram há pouco.', 'Lançamentos e atenção VIP; peça indicação.'],
+    ['leal', '💚 Leais', 'Compram com frequência (2 compras ou mais no ano) e voltam.', 'Programa de pontos, novidades do tipo de chá favorito.'],
     ['novo', '✨ Novos', 'Primeira compra nos últimos 60 dias.', 'A 2ª compra é a mais importante: convide a voltar.'],
     ['promissor', '🌱 Promissores', 'Vieram há pouco, ainda compram pouco.', 'Apresente outros chás e o programa de pontos.'],
     ['atencao', '👀 Precisam de atenção', 'Bons clientes que estão espaçando as visitas.', 'Lembre do chá favorito antes que sumam.'],
@@ -296,7 +302,10 @@
     const nR = (d) => (d <= 30 ? 5 : d <= 60 ? 4 : d <= 120 ? 3 : d <= 240 ? 2 : 1), nF = nota('freq', false), nM = nota('val', false);
     for (const x of xs) {
       const r = nR(x.rec), f = x.freq ? nF(x.freq) : 1, m = x.val ? nM(x.val) : 1, fm = Math.round((f + m) / 2);
-      const g = x.visitas === 1 && x.rec <= 60 ? 'novo' : r >= 4 && fm >= 4 ? 'campeao' : r >= 3 && fm >= 3 ? 'leal' : r >= 4 ? 'promissor'
+      // CLI-RFM-MIN-01 (decisão do dono, 16/12/2026): 🏆 Campeão só com 3 compras (dias) ou mais nos 12 meses e 💚 Leal com 2 ou
+      // mais — uma compra grande não faz ninguém campeão nem leal; quem não cumpre segue para as classes de baixo
+      // (recência 4–5 → Promissor; 3 → Precisa de atenção; 2 ou menos → Hibernando/Perdido)
+      const g = x.visitas === 1 && x.rec <= 60 ? 'novo' : r >= 4 && fm >= 4 && x.freq >= 3 ? 'campeao' : r >= 3 && fm >= 3 && x.freq >= 2 ? 'leal' : r >= 4 ? 'promissor'
         : r <= 2 && fm >= 4 && x.freq >= 2 ? 'naoperder' : r <= 2 && x.freq >= 2 ? 'risco' : r === 3 ? 'atencao' : r === 2 ? 'hibernando' : 'perdido';
       out.set(x.cpf, { r, f, m, g });
     }
@@ -826,19 +835,20 @@
     const meta = TS.metaCalc(ym).valor;
     if (!meta) return null;
     const ini = TS.isoToDay(ym + '-01');
-    const I = TS.rules.ids;
-    const naMeta = (i) => { const g = db.grupoC[i]; return !I.eg.has(db.cat[i]) && (I.arom.has(g) || I.puro.has(g) || I.acess.has(g)); };
-    const idx = (de, ate) => TS.filtrar({ de, ate, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).filter(naMeta);
+    // vendas da meta pela definição única (TS.rules.naMeta = TS.contas.valorMeta: sem taxa e sem item a R$ 0,01; META-BASE-01)
+    const idx = (de, ate) => TS.filtrar({ de, ate, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).filter(TS.rules.naMeta);
     const soma = (ii) => ii.reduce((s, i) => s + (db.vt[i] || 0), 0);
     const ateOntem = hojeD > ini ? soma(idx(ini, hojeD - 1)) : 0;
     const idxDia = db.maxDay >= hojeD ? idx(hojeD, hojeD) : [];
     // dias de loja aberta que faltam no mês (com o dia): horário de funcionamento da loja e feriados fechados
     const cfg = (db.metas || []).find((m) => m.id === state.loja) || null;
     const ultimo = TS.isoToDay(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10));
+    // dia marcado fechado em que a loja vendeu: ela abriu, vale a meta de sempre e o dia entra nos que faltam (META-FECHADA-02)
+    const vendeu = db.maxDay >= hojeD && TS.filtrar({ de: hojeD, ate: hojeD, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).length > 0;
     let restam = 0;
-    for (let d = hojeD; d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) restam++; // o mesmo "dia de loja aberta" da projeção
+    for (let d = hojeD; d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d)) || (d === hojeD && vendeu)) restam++; // o mesmo "dia de loja aberta" da projeção
     const falta = Math.max(0, meta - ateOntem);
-    return { iso: hojeIso, ym, meta, ateOntem, restam, falta, metaHoje: restam ? falta / restam : falta, aberta: TS.lojaAberta(cfg, hojeIso), cfg, ultimo, idxDia, vendHoje: soma(idxDia), idx, soma };
+    return { iso: hojeIso, ym, meta, ateOntem, restam, falta, metaHoje: restam ? falta / restam : falta, aberta: TS.lojaAberta(cfg, hojeIso), vendeu, cfg, ultimo, idxDia, vendHoje: soma(idxDia), idx, soma };
   }
   /** a divisão da meta de um dia entre as vendedoras (a mesma do cartão do Início): quem teve 3% das vendas da meta nos 30 dias
    *  anteriores, pelas horas da escala daquele dia (sem escala, partes iguais) → { DV, part, semNome } */

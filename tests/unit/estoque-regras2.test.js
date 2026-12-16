@@ -107,7 +107,7 @@ test('PRC-20: compras = só notas de motivo "Compra" e status concluído, por c�
     { nf: 7, entrada: 'ontem', status: 'Concluída', motivo: 'Compra', itens: [{ cod: 'E', custo: 3, qtd: 1 }] },                                         // data ilegível
   ] }));
   const c = ES.compras(id);
-  assert.deepStrictEqual(c.itens, { A: [['2026-09-01', 9, 1, 1, 'OUTRO'], ['2026-11-10', 10.46, 3, 2, 'TSB FRANQUIAS']] });
+  assert.deepStrictEqual(c.itens, { A: [['2026-09-01', 9, 1, 1, 'OUTRO'], ['2026-11-10', 10.456, 3, 2, 'TSB FRANQUIAS']] }); // custo com 4 casas (COMP-CUSTO-4C-01), não a centavos
   assert.deepStrictEqual([c.atualizado, c.desde, c.notas], ['2026-11-20T12:00:00Z', '2025-11-01', 6]);
   // a lista inteira de notas (tela Notas fiscais) continua com todas
   assert.strictEqual(ES.notas(id).notas.length, 6);

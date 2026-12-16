@@ -32,18 +32,18 @@
       ['Preço médio (PMA)', 'Faturamento ÷ itens vendidos.'],
       ['Itens por atendimento (IPA)', 'Itens ÷ atendimentos.'],
       ['Chá vendido', 'Quilos dos grupos de chá; brinde e resgate não contam.'],
-      ['Espaço Gourmet', 'Parte do faturamento que veio do Espaço Gourmet.'],
+      ['Espaço Gourmet', 'Parte do faturamento que veio do Espaço Gourmet (sem a taxa de serviço).'],
       ['Projeção do faturamento', 'Só no mês em andamento: quanto o mês fecha no ritmo de agora, comparado com o mês anterior inteiro e o mesmo mês do ano passado.'],
-      ['Comparações', 'Com um mês inteiro no filtro: o mês anterior inteiro e o mesmo mês do ano passado ("vs. out/25"). Em outros períodos: os mesmos dias da semana do ano passado e as mesmas datas do mês anterior. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.'],
+      ['Comparações', 'Com um mês inteiro no filtro: o mês anterior inteiro e o mesmo mês do ano passado ("vs. out/25"). Em outros períodos: os mesmos dias da semana do ano passado e o mesmo número de dias do mês anterior, terminando no mesmo dia (29 a 31/03 → 26 a 28/02). Com o dia de hoje no período, o dia comparado conta só as vendas até a hora da última venda de hoje. Passe o mouse ou toque na comparação para ver o valor de antes, a diferença e as datas.'],
     ], [
       ['O ticket subiu e o faturamento caiu. Como?', 'Menos clientes compraram, mas cada um gastou mais. Olhe os atendimentos.'],
       ['Por que a projeção só aparece às vezes?', 'Ela só existe no mês em andamento, com o período começando no dia 1.'],
     ]],
     ['comparativos', 'Vendas', 'Comparativos', 'Evolução mês a mês, ano contra ano e por vendedora.', 'Admin, franqueado e gerente com a tela', [
       ['Faturamento e cupons', 'Do período, com as mesmas comparações do Resumo.'],
-      ['Espaço Gourmet', 'A divisão entre o Espaço Gourmet e a loja.'],
+      ['Espaço Gourmet', 'A divisão entre o Espaço Gourmet e a loja (sem a taxa de serviço).'],
       ['TKM, PMA e IPA', 'As mesmas contas do Resumo.'],
-      ['Evolução mensal', 'Cada mês com a variação contra o mesmo mês do ano anterior e o % da meta (no celular, a barrinha embaixo do mês: verde bateu, amarela em andamento, vermelha não bateu; o risco no fim é a meta). Toque no mês para ver os indicadores e as vendedoras; no celular, Faturamento / Cupons / TKM troca o número principal. "Dia a dia" mostra um dia por linha (o mais recente em cima), com a variação contra o mesmo dia da semana do ano anterior (364 dias antes, a data aparece escrita) e o 🎯 % da meta do dia: (meta do mês − vendas da meta até a véspera) ÷ dias de loja aberta que faltavam, a mesma conta da Meta de hoje do Início; na vendedora, o % da parte dela. O Total é o mesmo do Acumulado.'],
+      ['Evolução mensal', 'Cada mês com a variação contra o mesmo mês do ano anterior e o % da meta (no celular, a barrinha embaixo do mês: verde bateu, amarela em andamento, vermelha não bateu; o risco no fim é a meta). Toque no mês para ver os indicadores e as vendedoras; no celular, Faturamento / Cupons / TKM troca o número principal. "Dia a dia" mostra um dia por linha (o mais recente em cima), com a variação contra o mesmo dia da semana do ano anterior (364 dias antes, a data aparece escrita) e o 🎯 % da meta do dia: (meta do mês − vendas da meta até a véspera) ÷ dias de loja aberta que faltavam, a mesma conta da Meta de hoje do Início; na vendedora, o % da parte dela. Na linha de hoje, o dia do ano anterior conta só até a hora da última venda de hoje. O Total é o mesmo do Acumulado.'],
       ['Histórico do CMV e markup', 'Botão Faturamento | CMV | Os dois no Histórico (só para quem vê custo, com uma loja escolhida). CMV (custo das mercadorias vendidas) = o que saiu do estoque nas vendas, a preço de custo: nos meses passados, o custo do dia da venda; no mês em andamento, o de hoje do AppNext. Prêmios a R$ 0,01 entram. Produto com custo R$ 0,00 entra pelo mesmo % das outras vendas (estimado, em vermelho claro) e aparece na lista do aviso. Markup = faturamento ÷ CMV (2,50× = cada R$ 1,00 de custo virou R$ 2,50 de venda). Os dois: barra clara = faturamento, escura = CMV, o % em cima é CMV ÷ faturamento. No Resultado, o mês fechado com as fotos do estoque usa o CMV pelo estoque (com as perdas), por isso pode diferir.', C],
       ['Média do ano anterior', 'Traço longo dourado no Histórico de faturamento e no gráfico por vendedor: a média do mesmo período do ano passado (364 dias antes, para comparar os mesmos dias da semana; com um mês inteiro no filtro, o mesmo mês do ano passado). No gráfico por vendedor é a média da loja, porque a equipe muda de um ano para o outro. As datas estão no subtítulo.'],
       ['% da meta', 'Embaixo do faturamento de cada mês: vendas da meta (chá aromatizado, chá puro e acessórios, sem Espaço Gourmet) ÷ meta do mês, a mesma conta do Início. Verde bateu, vermelho não bateu, amarelo mês em andamento. No vendedor, contra a meta individual da comissão. Toque no % para ver a conta.'],
@@ -97,7 +97,7 @@
       ['Segmento', 'Caixa de escolha com quantos clientes cada opção mostra (Contatar hoje, VIP, Fiéis…); a explicação do escolhido aparece embaixo, com "✕ limpar".'],
       ['Total e por visita', 'Total = o que o cliente gastou no período e nos filtros; por visita = total ÷ visitas.'],
       ['Sem cadastro no FIXE', 'Deu o CPF na nota mas não está no FIXE. "Só com cadastro no FIXE" esconde essas linhas.'],
-      ['Grupos (RFM)', 'Nota de 1 a 5 em recência (há quanto tempo veio), frequência e valor nos últimos 12 meses, comparados com os outros clientes da loja.'],
+      ['Grupos (RFM)', 'Nota de 1 a 5 em recência (há quanto tempo veio), frequência e valor nos últimos 12 meses, comparados com os outros clientes da loja. Campeão precisa de 3 compras ou mais no ano e Leal de 2 ou mais: uma compra grande sozinha não basta.'],
       ['Ficha do cliente', 'Compras, cupons, itens, celular e o histórico de mensagens.'],
     ], [
       ['Como a compra é ligada ao cliente?', 'Pelo CPF na nota. Sem CPF na nota, pela compra lançada no programa de fidelidade naquele dia.'],
@@ -118,7 +118,8 @@
     ['campanhas', 'Clientes', 'Campanhas', 'Monte uma lista de clientes, escreva a mensagem, envie e veja quem voltou a comprar.', 'Admin, franqueado e gerente com a tela Clientes', [
       ['Faturamento do retorno', 'Compras de quem recebeu a mensagem, depois da hora do envio (no mesmo dia, se a venda tem hora) até o fim do prazo da campanha. Cada compra conta uma vez, mesmo se a pessoa recebeu duas campanhas.'],
       ['Voltaram', 'Clientes que receberam e compraram dentro do prazo. Toque no número (ou no faturamento) para ver quem voltou: uma linha por cliente, com CPF, campanha recebida, quantos dias depois da mensagem comprou (🛒, verde até 3 dias, amarelo de 4 a 7, azul 8 ou mais), há quantos dias estava sem comprar quando voltou (contando também as compras antigas que só estão no FIXE; "primeira compra" só quando não há nenhuma), total e as compras em linha do tempo (mensagem com dia e hora → dias depois → compra com dia, hora, cupom e valor); no topo, em até quantos dias a metade dos clientes comprou e quantos em cada faixa. Tocando no cliente, abre a ficha.'],
-      ['Taxa de retorno', 'Voltaram ÷ receberam, só com quem já teve o prazo inteiro da última mensagem que recebeu. Comparada com quem ficou sem mensagem. Com menos de 20 prazos fechados, aparece a parcial (voltaram ÷ receberam até agora), marcada "parcial".'],
+      ['Taxa de retorno', 'Cada cliente é medido no prazo da primeira mensagem que recebeu no período: voltou se comprou dentro dele. Voltaram ÷ receberam, só com quem já teve esse prazo inteiro. O efeito é comparado campanha por campanha com quem ficou sem mensagem na mesma lista, e junto pela média. Com menos de 20 prazos fechados, aparece a parcial (voltaram no prazo da primeira mensagem ÷ receberam), marcada "parcial".'],
+      ['Voltaram (lista de campanhas)', 'Na lista das campanhas, soma todas as listas da campanha (todo dia, semana ou mês), cada cliente uma vez.'],
       ['Grupo de comparação', 'Nas listas com 50 clientes ou mais, 10% ficam sem mensagem: mostra quanto a mensagem fez diferença.'],
       ['Não enviadas', 'Quem saiu da fila sem receber, da lista atual de cada campanha (não só de hoje), com o motivo. No quadro do robô, o número grande são só as que pedem ação (sem WhatsApp, sem celular, outros); em cinza, as que ficaram de fora de propósito (já recebeu, esperando estoque, não quer). O total é o mesmo da aba.'],
       ['Ontem (robô)', 'Quantas mensagens o robô mandou no dia anterior, quantos clientes pulou e por quê, e quando parou dentro do horário de envio (sem clientes para enviar, pausado, máximo do dia…).'],
@@ -176,7 +177,7 @@
       ['Por que o prêmio do chá aparece como 50G?', 'No sistema da franquia o prêmio do chá é o pacote de 50 g (o código do chá mais 1). O painel olha o estoque do chá a granel e confere se dá um pacote.'],
     ]],
     ['comissionamento', 'Equipe', 'Comissionamento', 'Metas, comissões, premiações e royalties do mês.', 'Admin, franqueado e gerente com a tela', [
-      ['Vendas da meta', 'Chás e acessórios do mês, sem o Espaço Gourmet, com a barra até a meta e a marca de onde deveria estar hoje.'],
+      ['Vendas da meta', 'Chás e acessórios do mês, sem o Espaço Gourmet, com a barra até a meta e a marca de onde deveria estar: dias de loja aberta já completos ÷ dias de loja aberta do mês.'],
       ['Projeção do mês', 'Onde as vendas da meta fecham no ritmo de agora.'],
       ['Total a pagar', 'Comissões + premiações + quem bateu a meta individual.'],
       ['Comissão por vendedora', 'Cada categoria com o vendido, a meta e a comissão.'],
@@ -189,7 +190,7 @@
     ['minha', 'Equipe', 'Minha comissão', 'A meta e a comissão de cada vendedora (a vendedora vê só a dela).', 'Toda a equipe', [
       ['Sua meta de hoje', 'A sua parte da meta de hoje.'],
       ['A receber', 'A comissão estimada até agora.'],
-      ['Você vendeu', 'Suas vendas da meta, com a barra até a sua meta individual.'],
+      ['Você vendeu', 'Suas vendas da meta, com a barra até a sua meta individual e a marca do esperado (dias de loja aberta completos ÷ dias de loja aberta do mês).'],
       ['Se continuar neste ritmo', 'Onde você fecha o mês no ritmo de agora.'],
     ], []],
     ['mapa', 'Equipe', 'Movimento e escala', 'A escala do mês, o movimento da loja por hora e as regras que montam a escala.', 'Admin, franqueado e gerente com a tela', [
@@ -319,10 +320,11 @@
       ['Receita bruta', 'Vendas pelo preço cheio (Loja e Espaço Gourmet). A taxa de serviço aparece à parte e fica fora.'],
       ['Receita líquida', 'Receita bruta − descontos − Simples. Os % das linhas são sobre ela.'],
       ['CMV', 'Com as fotos do estoque: estoque inicial + compras − estoque final. Sem elas: custo do que foi vendido + perdas conhecidas. O custo dos prêmios a R$ 0,01 entra aqui; a parte da franquia volta no desconto dos royalties. O DIFAL e o DIFAL-ST (guias das compras de outro estado) também entram: clique no valor do mês para lançar.', C],
-      ['Perdas e acertos', 'A diferença entre o CMV pelo estoque e o custo do que foi vendido.', C],
+      ['Perdas e acertos', 'A diferença entre o CMV pelo estoque e o custo do que foi vendido. Mês sem nenhuma venda com custo: fica "—" e o CMV vem só da conta do estoque.', C],
       ['Compras', 'Notas de compra concluídas no AppNext com entrada no mês (não a emissão), a custo, abertas em "Da franquia (TSB)" e "Outros fornecedores". O ⓘ lista cada nota que entrou e as que ficaram fora, com o porquê. Só aparece com o mês fechado.', C],
       ['Margem de contribuição', 'Lucro bruto − despesas variáveis.', C],
       ['Resultado líquido', 'Margem de contribuição − despesas fixas ± resultado financeiro.', C],
+      ['Variação', '(este mês − o mesmo mês do ano passado) ÷ o valor do ano passado, sem o sinal. Verde = melhorou: receita e resultado subindo, despesa caindo (no resultado financeiro, subir é bom).'],
       ['✎ Valor real do mês', 'Toque no valor de uma despesa para lançar o valor real daquele mês.', C],
     ], [
       ['A receita bruta é maior que o faturamento do Resumo. Por quê?', 'A receita bruta é o preço cheio; tirando os descontos, chega ao faturamento do Resumo.'],
@@ -343,7 +345,7 @@
   const FAQ = [
     { p: 'O faturamento do Resumo e a receita bruta do Resultado são diferentes. Por quê?', r: 'São o mesmo dinheiro. A receita bruta é o preço cheio; tirando os descontos dados no caixa, chega ao faturamento do Resumo. A conta aparece embaixo do faturamento.', pags: ['resumo', 'dre'] },
     { p: 'Por que a comparação com o ano passado muda de uma tela para outra?', r: 'Com um mês inteiro no filtro, as telas comparam com o mesmo mês do ano passado inteiro. Em outros períodos, com os mesmos dias da semana do ano passado (terça com terça: hoje, 01/12/2026, terça-feira, compara com terça, 02/12/2025). A data comparada aparece ao lado do %, como "vs. ter 02/12/25".', pags: ['resumo', 'comparativos', 'dre'] },
-    { p: 'O que entra na meta e o que entra no faturamento?', r: 'Vendas da meta: chás e acessórios, sem o Espaço Gourmet. Faturamento: tudo o que a loja vendeu, com o Espaço Gourmet, sem a taxa de serviço e sem itens a R$ 0,01.', pags: ['inicio', 'resumo', 'comissionamento', 'minha'] },
+    { p: 'O que entra na meta e o que entra no faturamento?', r: 'Vendas da meta: chás e acessórios, sem o Espaço Gourmet e sem itens a R$ 0,01 (envasado puro, como o Matcha, conta como chá puro). Faturamento: tudo o que a loja vendeu, com o Espaço Gourmet, sem a taxa de serviço e sem itens a R$ 0,01.', pags: ['inicio', 'resumo', 'comissionamento', 'minha'] },
     { p: 'Os números estão atualizados?', r: 'A pílula ao lado do título do Início diz até quando chegaram as vendas. Amarela ou vermelha: os números podem estar velhos; toque nela para ver o motivo.', pags: ['inicio'] },
     { p: 'O que é o ⓘ ao lado dos números?', r: 'A explicação daquele número: o que é, de onde vem e a conta. O ⓘ ao lado do título da tela abre a ajuda da tela.', pags: [] },
     { p: 'Onde fica o menu e como troco o período?', r: 'No computador, o menu fica na esquerda: toque no assunto e as telas dele aparecem embaixo. O botão ‹ recolhe o menu e deixa só os ícones (em tela menor que 1440 px ele já vem recolhido e, em janela estreita, abre pelo botão ☰). No alto da página ficam o caminho ("Estoque › Pedido") e os filtros: toque no botão do período (📅): à esquerda ficam os atalhos por tipo (Dias, Semanas, Meses, Mais), cada um com as datas que dá; à direita, o período escolhido com quantos dias tem, os campos De e Até e um calendário (toque no primeiro dia e depois no último); e em "Mais filtros" para vendedor, grupo e o resto. No celular o menu fica na barra de baixo (Início, Vendas, Clientes, Estoque e "Mais" para as outras telas, Configurações e Ajuda) e os filtros no botão da esquerda, no topo.', pags: [] },

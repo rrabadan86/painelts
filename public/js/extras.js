@@ -53,25 +53,47 @@
     const chave = `${ym}|${base}|${limite}|${hojeD}|${soLoja ? '#' + opts.lojaId : opts.todas ? '*' : [...state.f.lojas].sort().join(',')}|${state.loja || ''}`;
     const cache = db._projMes || (db._projMes = new Map());
     if (cache.has(chave)) return cache.get(chave);
-    const I = R().ids, porDia = new Map();
+    const porDia = new Map();
     for (const i of TS.filtrar({ de: completo - 62, ate: Math.min(limite, fimMes), ignorar: ign, mesLivre: true, extra: soLoja ? (k) => soLoja.has(db.loja[k]) : null })) {
-      let v = 0;
-      if (base === 'loja') v = TS.contaFat(i) ? db.vt[i] || 0 : 0;
-      else { const g = db.grupoC[i]; v = !I.eg.has(db.cat[i]) && (I.arom.has(g) || I.puro.has(g) || I.acess.has(g)) ? db.vt[i] || 0 : 0; }
+      // vendas da meta pela definição única (R.naMeta = TS.contas.valorMeta: sem taxa, sem item a R$ 0,01; META-BASE-01)
+      const v = (base === 'loja' ? TS.contaFat(i) : R().naMeta(i)) ? db.vt[i] || 0 : 0;
       if (v) porDia.set(db.day[i], (porDia.get(db.day[i]) || 0) + v);
     }
     const cfg = metaLoja || (state.loja && state.loja !== 'todas' ? (db.metas || []).find((m) => m.id === state.loja) || null : null);
-    const P = TS.contas.projecaoMes({ ym, ate: TS.dayToIso(completo), valorDia: (iso) => porDia.get(dia(iso)) || 0, aberto: (iso) => TS.lojaAberta(cfg, iso), inicio: TS.dayToIso(db.minDay) });
+    const aberto = (iso) => TS.lojaAberta(cfg, iso);
+    // histórico = desde a 1ª venda das lojas do recorte (PROJ-INI-01): com "Todas as lojas", a loja nova não herda o começo do
+    // pacote inteiro (db.minDay), senão entrava no método "semana" com semanas de zero
+    const lojasRec = soLoja || (opts.todas || !state.f.lojas.size ? null : state.f.lojas);
+    const P = TS.contas.projecaoMes({ ym, ate: TS.dayToIso(completo), valorDia: (iso) => porDia.get(dia(iso)) || 0, aberto, inicio: TS.dayToIso(TS.primeiraVenda(lojasRec)) });
     let out = null;
     if (P && !P.fechado && P.proj != null) {
       // o dia em andamento (se o período da tela chega até ele) é mostrado à parte
       const temHoje = limite >= hojeD && hojeD >= iniMes && hojeD <= fimMes;
       const hoje = temHoje ? porDia.get(hojeD) || 0 : null;
       const acumulado = P.realizado + (hoje || 0);
-      out = { ...P, base, hoje, acumulado, projPura: P.proj, proj: Math.max(P.proj, acumulado) };
+      // dias de loja aberta que faltam a partir de HOJE (ou do dia seguinte ao último completo, se for depois): com a atualização
+      // atrasada, os dias que já passaram não contam no "faltam R$ X/dia" — a mesma conta da Meta de hoje (META-DIA-01, META-DIA-02)
+      let restamHoje = 0;
+      for (let d = Math.max(completo + 1, hojeD, iniMes); d <= fimMes; d++) if (aberto(TS.dayToIso(d))) restamHoje++;
+      // marca do esperado (META-ESP-01): dias de loja aberta completos ÷ dias de loja aberta do mês (TS.contas.marcaEsperado)
+      const esp = TS.contas.marcaEsperado({ ym, ate: P.ate, aberto });
+      out = { ...P, base, hoje, acumulado, projPura: P.proj, proj: Math.max(P.proj, acumulado), restamHoje, esperado: esp.esperado, abertos: esp.abertos, passados: esp.passados };
     }
     cache.set(chave, out);
     return out;
+  };
+
+  /** 1º dia com venda das lojas dadas (Set de ids de loja das vendas); sem lojas, o do pacote inteiro (db.minDay) — PROJ-INI-01 */
+  TS.primeiraVenda = function (lojas) {
+    const db = TS.db;
+    if (!lojas || !lojas.size) return db.minDay;
+    if (!db._minDiaLoja) {
+      const m = db._minDiaLoja = new Map();
+      for (let i = 0; i < db.n; i++) { const l = db.loja[i], d = db.day[i]; if (!(m.get(l) <= d)) m.set(l, d); }
+    }
+    let min = Infinity;
+    for (const l of lojas) { const d = db._minDiaLoja.get(l); if (d != null && d < min) min = d; }
+    return Number.isFinite(min) ? min : db.minDay;
   };
 
   /** a conta da projeção, passo a passo, com os números da loja (vai no ⓘ) */
@@ -97,12 +119,12 @@
     if (!P) return null;
     const parte = P.acumulado > 0 ? Math.min(1, Math.max(0, valor / P.acumulado)) : null;
     const proj = parte == null ? null : P.proj * parte;
-    const restantes = P.restantes; // dias de loja aberta que faltam (com hoje)
+    const restantes = P.restamHoje; // dias de loja aberta que faltam, contando de hoje (META-DIA-02)
     const falta = meta != null ? Math.max(0, meta - valor) : null;
     // META-DIA-01: os dias que faltam contam hoje, então o "por dia" parte do que faltava até ONTEM (a mesma conta da Meta de hoje)
     const hojeParte = (P.hoje || 0) * (parte == null ? 1 : parte);
     const faltaOntem = meta != null ? Math.max(0, meta - (valor - hojeParte)) : null;
-    return { proj, d: P.feitos, n: P.n, restantes, falta, porDia: falta != null && falta > 0 && restantes ? faltaOntem / restantes : null, pctProj: meta && proj != null ? proj / meta : null, P, parte };
+    return { proj, d: P.feitos, n: P.n, restantes, falta, porDia: falta != null && falta > 0 && restantes ? faltaOntem / restantes : null, pctProj: meta && proj != null ? proj / meta : null, P, parte, esperado: P.esperado };
   };
 
   /** cartão de projeção (usado no Resumo, Comissionamento e Minha comissão) */
@@ -131,11 +153,9 @@
     const chave = `${ym}|${base}|${opts.todas ? '*' : [...state.f.lojas].sort().join(',')}|${state.loja || ''}`;
     const cache = db._fatMes || (db._fatMes = new Map());
     if (cache.has(chave)) return cache.get(chave);
-    const I = R().ids;
     let t = 0;
     for (const i of TS.filtrar({ de: ini, ate: fim, ignorar: ['vendedores', 'grupos', 'cats', 'produto', ...(opts.todas ? ['lojas'] : [])], mesLivre: true })) {
-      if (base === 'loja') t += TS.contaFat(i) ? db.vt[i] || 0 : 0;
-      else { const g = db.grupoC[i]; t += !I.eg.has(db.cat[i]) && (I.arom.has(g) || I.puro.has(g) || I.acess.has(g)) ? db.vt[i] || 0 : 0; }
+      if (base === 'loja' ? TS.contaFat(i) : R().naMeta(i)) t += db.vt[i] || 0; // META-BASE-01
     }
     cache.set(chave, t);
     return t;
@@ -181,7 +201,7 @@
     let esperado = null, pctProj = null, porDia = null, restantes = null;
     if (!fechado) {
       const p = TS.projecao(vendas, meta, ym, { base: 'meta' });
-      if (p) { esperado = p.n ? p.d / p.n : null; pctProj = p.pctProj; porDia = p.porDia; restantes = p.restantes; }
+      if (p) { esperado = p.esperado; pctProj = p.pctProj; porDia = p.porDia; restantes = p.restantes; } // META-ESP-01
     }
     const vs = [...vend.values()];
     const out = { ym, meta, vendas, fat, pct: vendas / meta, fechado, esperado, pctProj, porDia, restantes, lojas, vend, naMeta: vs.filter((x) => x.pct >= 1).length, comMeta: vs.length };
@@ -325,7 +345,7 @@
     const dicaMeta = `A meta da loja é dividida entre quem tem pelo menos ${res.piso.dias} dias com venda no mês${res.piso.fechado ? '' : ` (mês em andamento: por enquanto ${res.piso.aplicado})`}. Quem está de férias não divide a meta dos dias de férias.`;
     const pctInd = row.metaInd ? row.total / row.metaInd : null;
     const pEsp = row.metaInd ? TS.projecao(row.total, row.metaInd, ym, { base: 'meta' }) : null;
-    const esperado = pEsp && pEsp.n ? (pEsp.d / pEsp.n) * 100 : null; // marca: a parte do mês já passada
+    const esperado = pEsp && pEsp.esperado != null ? pEsp.esperado * 100 : null; // marca: dias de loja aberta completos ÷ do mês (META-ESP-01)
     root.append(TS.heroi([
       { rot: 'A receber (estimado)', num: fmt.brl(totalReceber), linhas: [h('span', null, `comissão ${fmt.brl(row.aPagar)}`, premio ? ` + premiação ${fmt.brl0(premio)}` : '', gorjeta ? ` + gorjeta ${fmt.brl(gorjeta)}` : '')],
         dica: 'Comissão das três categorias (abaixo) + premiação dos indicadores + gorjeta do Espaço Gourmet, com as vendas até agora. O valor final é fechado pela loja no fim do mês.' },
@@ -376,11 +396,9 @@
   function graficoAcumulado(base, nome, ym, meta) {
     const db = TS.db, n = diasNoMes(ym);
     const porDia = new Array(n).fill(0);
-    const I = R().ids;
     for (const i of base) {
       if (db.D.vendedor[db.vend[i]].trim().toUpperCase() !== nome) continue;
-      const g = db.grupoC[i];
-      if (I.eg.has(db.cat[i]) || !(I.arom.has(g) || I.puro.has(g) || I.acess.has(g))) continue;
+      if (!R().naMeta(i)) continue; // vendas da meta pela definição única (META-BASE-01)
       porDia[+db.iso[i].slice(8, 10) - 1] += db.vt[i] || 0;
     }
     const ultimo = ym === ymDe(db.maxDay) ? +TS.dayToIso(db.maxDay).slice(8, 10) : n;

@@ -324,7 +324,7 @@ test('VEN-12: mês inteiro no filtro compara com o mês anterior inteiro e o mes
   assert.deepStrictEqual([TS.dayToIso(f.ano.de), TS.dayToIso(f.ano.ate)], ['2025-02-01', '2025-02-28']);
 });
 
-test('VEN-12: outros períodos comparam os mesmos dias da semana 364 dias antes e as mesmas datas do mês anterior', () => {
+test('VEN-12: outros períodos comparam os mesmos dias da semana 364 dias antes e o mesmo número de dias do mês anterior (CMP-DIAS-01)', () => {
   const TS = painel([venda('2025-10-01'), venda('2026-11-20')]);
   // 10 a 16/11/2026 (terça a segunda)
   const p = TS.periodosIguais(dia('2026-11-10'), dia('2026-11-16'));

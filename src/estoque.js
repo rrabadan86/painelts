@@ -131,7 +131,8 @@ function montarCompras(j) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) continue;
     for (const it of n.itens || []) {
       if (!it.cod || !(it.custo > 0) || !(it.qtd > 0)) continue;
-      (out[it.cod] || (out[it.cod] = [])).push([dia, Math.round(it.custo * 100) / 100, n.nf, it.qtd, n.fornecedor || '']);
+      // custo com 4 casas (COMP-CUSTO-4C-01): embalagem e etiqueta custam menos de um centavo; a centavos 0,004 virava zero
+      (out[it.cod] || (out[it.cod] = [])).push([dia, Math.round(it.custo * 10000) / 10000, n.nf, it.qtd, n.fornecedor || '']);
     }
   }
   for (const l of Object.values(out)) l.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
