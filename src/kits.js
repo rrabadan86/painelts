@@ -46,14 +46,10 @@ function validarVersao(v) {
   if (!v || typeof v !== 'object') throw new Error('Montagem inválida.');
   const itensIn = Array.isArray(v.itens) ? v.itens : [];
   if (itensIn.length > MAX_ITENS) throw new Error(`No máximo ${MAX_ITENS} itens por kit.`);
-  const vistos = new Set();
   const itens = itensIn.map((x, i) => {
     const cod = txt(x && x.cod, 30), nome = txt(x && x.nome, 120);
     if (!cod) throw new Error(`Item ${i + 1}: escolha o produto.`);
     if (!numOk(x.qtd, 0.0001, 1000)) throw new Error(`${nome || cod}: a quantidade tem de ser maior que zero (no chá a granel, em kg: 20 g = 0,020).`);
-    const k = cod + (x.escolha ? '*' : '');
-    if (vistos.has(k)) throw new Error(`${nome || cod} está duas vezes na montagem.`);
-    vistos.add(k);
     return { cod, nome, un: txt(x.un, 20), qtd: Math.round(+x.qtd * 10000) / 10000, escolha: !!x.escolha };
   });
   let cha = null;

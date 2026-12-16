@@ -37,28 +37,49 @@ test('KIT-07: o editor muda a receita (chá à escolha) e o custo do kit acompan
   await ed.getByLabel('Quantos minitins à escolha').fill('2');
   await ed.getByLabel('Quantos minitins à escolha').blur();
   await expect(ed.locator('.kit-custo')).not.toHaveText(antes);
+  const desde = await page.evaluate(() => TS.hojeSP().slice(0, 4) + '-01-01');
+  await ed.locator('input[type="date"]').fill(desde);
   await ed.getByRole('button', { name: 'Salvar a montagem' }).click();
   await expect(ed).toHaveCount(0);
   await expect(page.locator('#content')).toContainText('4 chás à escolha de 50 g · 2 minitins à escolha');
+  // reabrindo, a data da montagem salva continua no campo (não volta para hoje)
+  const aviso = page.getByRole('button', { name: 'Entendi' });
+  if (await aviso.isVisible().catch(() => false)) await aviso.click();
+  await page.getByRole('button', { name: 'Ver montagem' }).first().click();
+  await expect(page.locator('.kit-ed input[type="date"]')).toHaveValue(desde);
 });
 
-test('KIT-07: cada item mostra o custo ao lado e item repetido não salva', async ({ page }) => {
+test('KIT-07: cada item mostra o custo ao lado e o mesmo item pode entrar mais de uma vez', async ({ page }) => {
   await abrir(page);
   await page.getByRole('button', { name: 'Ver montagem' }).first().click();
   const ed = page.locator('.kit-ed');
   await expect(ed.locator('.kit-bloco').first()).toBeVisible();
   await expect(ed.locator('.kit-item .kit-c').first()).toContainText('R$');
   await expect(ed).toContainText('O saldo do estoque não muda');
-  // repete o primeiro item: aviso na linha e o salvar recusa
-  const nome = await ed.locator('.kit-item .f-input').first().inputValue();
+  const nome = await ed.locator('.kit-item input[aria-label="Item"]').first().inputValue();
+  const n = await ed.locator('.kit-item').count();
   await ed.getByRole('button', { name: '+ Item' }).click();
   const vazio = ed.locator('.kit-item input[aria-label="Item"]').last();
   await vazio.fill(nome);
   await vazio.dispatchEvent('change');
-  await expect(ed.locator('.kit-rep-msg').first()).toBeVisible();
-  await ed.locator('.kit-item input[aria-label="Quantidade"], .kit-item input[aria-label="Gramas"]').last().fill('1');
+  await expect(ed.locator('.kit-item')).toHaveCount(n + 1);
+  for (const q of await ed.locator('.kit-item input[aria-label="Quantidade"], .kit-item input[aria-label="Gramas"]').all()) if (!(await q.inputValue())) { await q.fill('1'); await q.dispatchEvent('change'); }
   await ed.getByRole('button', { name: 'Salvar a montagem' }).click();
-  await expect(ed.getByRole('alert')).toContainText('repetido');
+  await expect(ed).toHaveCount(0);
+});
+
+test('KIT-07: "Tirar das contas" direto na linha e "Voltar às contas" na aba dos tirados', async ({ page }) => {
+  await abrir(page);
+  const nome = (await page.locator('#content').getByRole('button', { name: 'Ver montagem' }).count()) > 0;
+  expect(nome).toBeTruthy();
+  await page.locator('#content .kit-acoes .link-btn', { hasText: 'Tirar das contas' }).first().click();
+  const aviso = page.getByRole('button', { name: 'Entendi' });
+  if (await aviso.isVisible().catch(() => false)) await aviso.click();
+  await expect(page.locator('#content')).toContainText('Tirados das contas (1)');
+  await page.locator('#content').getByText('Tirados das contas (1)').click();
+  await page.locator('#content .kit-acoes .link-btn', { hasText: 'Voltar às contas' }).first().click();
+  if (await aviso.isVisible().catch(() => false)) await aviso.click();
+  await expect(page.locator('#content')).toContainText('Tirados das contas (0)');
 });
 
 test('KIT-01: venda de kit custa pela receita no motor (Rentabilidade) e o consumo sai dos itens de dentro', async ({ page }) => {

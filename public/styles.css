@@ -5262,6 +5262,8 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 
 /* Produtos → Kits e Sets (KIT-06) */
 .kit-mg { display: block; }
+.kit-acoes { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.kit-acoes .link-btn { font-size: 13px; white-space: nowrap; }
 .kit-leitura { margin: 8px 0 14px; font-size: 14px; }
 .kit-topo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .kit-topo .seg { min-width: 0; }
@@ -5275,8 +5277,6 @@ mark.cv-est-m { background: var(--gold-l); color: inherit; border-radius: 3px; p
 .kit-cab { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
 .kit-c { text-align: right; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .kit-c small { display: block; font-size: 11px; }
-.kit-rep > .f-input:first-child { border-color: var(--gold-t); }
-.kit-rep-msg { grid-column: 1 / -1; }
 .kit-nota { display: block; margin: 2px 0 6px; }
 .kit-item .f-input { min-width: 0; }
 .kit-q { display: inline-flex; gap: 4px; align-items: center; }

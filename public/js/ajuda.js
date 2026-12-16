@@ -246,7 +246,7 @@
       ['A equipe escolhe os minitins na hora. Como faço?', 'Em "Minitins à escolha da loja" diga quantos minitins vão no kit. O valor usa a média dos minitins que a loja mais vende (sem venda, os que têm saldo), e, no Pedido, a venda conta para esses minitins na mesma proporção.'],
       ['A montagem tira do estoque?', 'Não. O saldo do estoque é sempre o do AppNext. A montagem só conta, no Pedido e no ritmo de venda, quanto de cada item saiu com os kits vendidos (para sugerir a compra certa).'],
       ['O próprio produto do kit (a caixa) está no estoque. Entra?', 'Coloque a caixa como item da montagem (1 unidade): com montagem, o custo do kit é só o da montagem.'],
-      ['Um composto do AppNext não é kit para a loja.', 'Abra a montagem e use "Tirar das contas": o custo volta a ser o do próprio produto.'],
+      ['Um composto do AppNext não é kit para a loja.', 'Na linha do kit (ou dentro da montagem), use "Tirar das contas": o custo volta a ser o do próprio produto.'],
     ]],
     ['site', 'Produtos', 'Site', 'Preços do e-commerce comparados com os da loja. Consulta todo dia às 10h.', 'Admin, franqueado e gerente com a tela', [
       ['Produtos no site', 'Produtos do e-commerce ligados aos da loja.'],

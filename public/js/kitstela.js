@@ -146,9 +146,14 @@
       { key: 'margem', label: 'Preço e margem', title: 'Preço de venda: o do cadastro do AppNext (Produtos Compostos); sem cadastro, o preço médio das vendas dos últimos 90 dias. Embaixo, a margem bruta: preço menos o custo do kit, sobre o preço (a mesma conta da tela Preços).',
         render: (r) => (r.preco ? h('div', null, fmt.brl(r.preco), h('small', { class: 'muted kit-mg' }, r.margem != null ? h('span', { class: r.margem < 0.4 ? 'neg' : '' }, `margem ${fmt.pct(r.margem)}`) : 'margem —')) : '—') },
       { key: 'qtd', label: 'Vendidos em 90 dias', title: 'Quantos kits saíram nos últimos 90 dias.', render: (r) => fmt.int(r.qtd) },
-      { key: 'acao', label: 'Ação', labelMob: '', title: 'Ver a montagem, mudar ou tirar das contas.', sortVal: () => 0,
-        render: (r) => h('button', { type: 'button', class: 'btn', onclick: () => editor(loja, d, r.k, porCod, preco, M, repintar) }, 'Ver montagem') },
+      { key: 'acao', label: 'Ação', labelMob: '', title: 'Ver a montagem e mudar; "Tirar das contas" faz o custo voltar a ser o do próprio produto (dá para voltar na aba "Tirados das contas").', sortVal: () => 0,
+        render: (r) => h('div', { class: 'kit-acoes' }, h('button', { type: 'button', class: 'btn', onclick: () => editor(loja, d, r.k, porCod, preco, M, repintar) }, 'Ver montagem'),
+          h('button', { type: 'button', class: 'link-btn', title: r.fora ? 'O kit volta a contar pela montagem.' : 'O custo volta a ser o do próprio produto no AppNext.', onclick: () => foraDasContas(r) }, r.fora ? 'Voltar às contas' : 'Tirar das contas')) },
     ];
+    /** "Tirar das contas" / "Voltar às contas" direto da linha (o mesmo da janela da montagem) */
+    async function foraDasContas(r) {
+      try { await alterar(loja, d, { cod: r.cod, fora: !r.fora }); repintar(); } catch (e) { TS.avisar(e.message); }
+    }
     const novo = h('button', { type: 'button', class: 'btn primary', onclick: () => escolherProduto(loja, d, x, porCod, preco, M, repintar) }, '+ Novo kit');
     corpo.replaceChildren(heroi, info,
       TS.card('Kits e Sets', null, h('div', { class: 'kit-topo' }, TS.seg(abas, aba, (v) => { state.kitAba = v; repintar(); }), novo),
@@ -199,7 +204,7 @@
     const inMi = h('input', { class: 'f-input kit-num', type: 'number', min: 0, max: 20, value: base.mini ? base.mini.n : '', placeholder: '0', 'aria-label': 'Quantos minitins à escolha' });
     const inMin = h('input', { class: 'f-input kit-num', type: 'number', min: 0, max: 99, value: base.min || '', placeholder: '0', 'aria-label': 'Mínimo de escolhas' });
     const inMax = h('input', { class: 'f-input kit-num', type: 'number', min: 0, max: 99, value: base.max || '', placeholder: '0', 'aria-label': 'Máximo de escolhas' });
-    const inDesde = h('input', { class: 'f-input', type: 'date', value: k.versoes.length ? hoje : '', max: hoje, 'aria-label': 'A partir de' });
+    const inDesde = h('input', { class: 'f-input', type: 'date', value: atual && atual.origem === 'painel' ? (atual.desde || '') : k.versoes.length ? hoje : '', max: hoje, 'aria-label': 'A partir de' });
     const custoEl = h('div', { class: 'kit-custo' });
     const erro = h('small', { class: 'neg', role: 'alert', hidden: true });
     const versao = () => ({ itens: itens.filter((i) => i.cod), cha: +inN.value > 0 ? { n: +inN.value, g: +inG.value || 0 } : null, ...(+inMi.value > 0 ? { mini: { n: +inMi.value } } : {}), min: +inMin.value || 0, max: +inMax.value || 0, desde: inDesde.value || null });
@@ -226,7 +231,6 @@
       const unEl = h('span', { class: 'muted' }, kg ? 'g' : 'un');
       const cb = h('input', { type: 'checkbox', checked: it.escolha || null });
       const cEl = h('span', { class: 'kit-c' }, custoLinha(it));
-      const rep = it.cod && itens.filter((x) => x.cod === it.cod).length > 1;
       inp.addEventListener('change', () => {
         const m = /· (\S+)$/.exec(inp.value.trim()), e = m && porCod.get(m[1]);
         if (!e) return;
@@ -234,11 +238,10 @@
         desenharItens();
       });
       inQ.addEventListener('change', () => { const n = Number(inQ.value); it.qtd = n > 0 ? (kg ? n / 1000 : n) : 0; cEl.replaceChildren(custoLinha(it)); atualizarCusto(); });
-      cb.addEventListener('change', () => { it.escolha = cb.checked; atualizarCusto(); });
-      return h('div', { class: 'kit-item' + (rep ? ' kit-rep' : '') }, inp, h('span', { class: 'kit-q' }, inQ, unEl), cEl,
+      cb.addEventListener('change', () => { it.escolha = cb.checked; desenharItens(); });
+      return h('div', { class: 'kit-item' }, inp, h('span', { class: 'kit-q' }, inQ, unEl), cEl,
         h('label', { class: 'kit-esc', title: 'Marque quando a cliente escolhe entre algumas opções (ex.: 2 chás entre 5 sabores): marque os 5 e diga embaixo quantos ela leva. Item sem a marca vai sempre no kit.' }, cb, ' é opção'),
-        h('button', { type: 'button', class: 'btn ghost-danger', 'aria-label': 'Tirar o item', onclick: () => { itens.splice(itens.indexOf(it), 1); desenharItens(); } }, '✕'),
-        rep ? h('small', { class: 'warn-t kit-rep-msg' }, 'Este item aparece mais de uma vez: some as quantidades numa linha só.') : null);
+        h('button', { type: 'button', class: 'btn ghost-danger', 'aria-label': 'Tirar o item', onclick: () => { itens.splice(itens.indexOf(it), 1); desenharItens(); } }, '✕'));
     };
     /** os itens em dois blocos: chás a granel e o resto (embalagens, latas, acessórios), cada um com o subtotal */
     const bloco = (titulo, arr) => {
@@ -264,8 +267,6 @@
     };
     const ok = () => {
       const v = versao();
-      const cods = v.itens.map((i) => i.cod);
-      if (cods.some((c, i) => cods.indexOf(c) !== i)) { erro.textContent = 'Há item repetido na montagem: some as quantidades numa linha só.'; erro.hidden = false; return; }
       if (v.itens.some((i) => !(i.qtd > 0))) { erro.textContent = 'Diga a quantidade de cada item (no chá a granel, em gramas).'; erro.hidden = false; return; }
       if (!v.itens.length && !v.cha && !v.mini) { erro.textContent = 'Coloque pelo menos um item, os chás ou os minitins à escolha.'; erro.hidden = false; return; }
       if (v.cha && !(v.cha.g > 0)) { erro.textContent = 'Chá à escolha: diga quantos gramas de cada chá.'; erro.hidden = false; return; }
@@ -286,7 +287,7 @@
       h('div', { class: 'kit-linha' }, h('span', { class: 'f-label' }, 'Das opções marcadas, leva ', TS.dica('Só para os itens marcados "é opção": quantos a cliente leva entre eles (as Opções de Escolha do AppNext). O valor usa a média das opções × quantos ela leva. Em branco = todas.')), inMin, h('span', { class: 'muted' }, 'a'), inMax),
       h('div', { class: 'kit-linha' }, h('span', { class: 'f-label' }, 'Chás à escolha da loja ', TS.dica('Para o kit em que a equipe escolhe os chás na hora (ex.: 3 chás de 20 g). Custo: o quilo médio dos chás a granel que a loja mais vende (90 dias); no Pedido, a venda conta para esses chás, na mesma proporção.')), inN, h('span', { class: 'muted' }, 'chás de'), inG, h('span', { class: 'muted' }, 'g')),
       h('div', { class: 'kit-linha' }, h('span', { class: 'f-label' }, 'Minitins à escolha da loja ', TS.dica('Para o kit em que a equipe escolhe os minitins na hora (ex.: 2 minitins). Custo: o custo médio dos minitins que a loja mais vende (90 dias; sem venda, os minitins com saldo, por igual); no Pedido, a venda conta para esses minitins, na mesma proporção.')), inMi, h('span', { class: 'muted' }, 'minitins')),
-      h('label', { class: 'ts-perg-campo' }, h('span', { class: 'f-label' }, 'Vale a partir de ', TS.dica('As vendas de antes desta data continuam com a montagem de antes. Em branco = vale para todas as vendas.')), inDesde),
+      h('label', { class: 'ts-perg-campo' }, h('span', { class: 'f-label' }, 'Vale a partir de ', TS.dica('As vendas de antes desta data continuam com a montagem de antes. Em branco = vale para todas as vendas. Salvar com a mesma data troca a montagem dessa data; com outra data, cria uma montagem nova a partir dela.')), inDesde),
       custoEl, h('small', { class: 'muted kit-nota' }, 'O saldo do estoque não muda: é sempre o do AppNext. A montagem serve para o custo do kit e para o Pedido saber quanto de cada item sai com as vendas do kit.'), erro,
       h('div', { class: 'ts-perg-acoes' }, foraBtn, h('button', { type: 'button', class: 'btn', onclick: sair }, 'Cancelar'), h('button', { type: 'button', class: 'btn primary', onclick: ok }, 'Salvar a montagem'))));
     document.body.append(fundo);

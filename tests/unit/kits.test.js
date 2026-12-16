@@ -111,4 +111,9 @@ test('KIT-10: minitins à escolha da loja — custo pelo minitin médio, consumo
   assert.deepStrictEqual(KS.validarVersao({ itens: [], mini: { n: 3 } }).mini, { n: 3 });
   assert.throws(() => KS.validarVersao({ itens: [], mini: { n: 50 } }), /Minitins à escolha/);
   assert.strictEqual(KS.validarVersao({ itens: [{ cod: 'A', qtd: 1 }] }).mini, undefined);
+  // o mesmo item pode entrar mais de uma vez (decisão do dono): as quantidades se somam no valor e no consumo
+  const rep = KS.validarVersao({ itens: [{ cod: 'A', qtd: 1 }, { cod: 'A', qtd: 2 }] });
+  assert.strictEqual(rep.itens.length, 2);
+  assert.strictEqual(K.custo(rep, de).v, 30);
+  assert.deepStrictEqual(K.consumo(rep, 1), [['A', 3]]);
 });
