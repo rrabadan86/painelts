@@ -393,11 +393,13 @@
     return rows;
   };
 
-  /** % EG e mix de vendas */
+  /** % EG e mix de vendas. % EG = Espaço Gourmet ÷ faturamento, os dois só com linhas TS.contaFat (sem a Taxa de Serviço,
+   *  que é do grupo ESPAÇO GOURMET, sem taxas e sem itens a R$ 0,01) — a mesma conta do servidor (contas.js → resumo, eg ÷ fat;
+   *  PCTEG-01) */
   R.pctEG = function (idx) {
     const db = TS.db, I = R.ids;
     let eg = 0, tot = 0;
-    for (const i of idx) { tot += db.vt[i] || 0; if (I.egGrupoC.has(db.grupoC[i])) eg += db.vt[i] || 0; }
+    for (const i of idx) { if (!TS.contaFat(i)) continue; tot += db.vt[i] || 0; if (I.egGrupoC.has(db.grupoC[i])) eg += db.vt[i] || 0; }
     return tot > 0 ? eg / tot : null;
   };
   R.mixPct = function (idx) {
