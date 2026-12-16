@@ -55,6 +55,10 @@ SCRIPT_FIXE = Path(os.getenv("COLETOR_SCRIPT_FIXE", Path(__file__).with_name("fi
 # Extrato de estoque do AppNext (só leitura): diagnóstico da tela + movimentos desde uma data, para reconstruir o estoque do
 # começo de cada mês (CMV pelo estoque, EXTRATO-01). Roda sozinho, pedido pelo painel.
 SCRIPT_EXTRATO = Path(os.getenv("COLETOR_SCRIPT_EXTRATO", Path(__file__).with_name("nextsoft_extrato.py")))
+# Composição dos Produtos Compostos (só leitura): diagnóstico + itens de cada kit. Pedido pelo painel (tipo "compostos") e
+# sozinho junto do preço de tabela, no máximo uma vez a cada COMPOSTOS_DIAS dias.
+SCRIPT_COMPOSTOS = Path(os.getenv("COLETOR_SCRIPT_COMPOSTOS", Path(__file__).with_name("nextsoft_compostos.py")))
+COMPOSTOS_DIAS = 7
 # saldo oficial de pontos de cada cliente (só pelo botão "Sincronizar saldos com o FIXE")
 SCRIPT_NFE = Path(os.getenv("COLETOR_SCRIPT_NFE", Path(__file__).with_name("nextsoft_nfe.py")))
 SCRIPT_INVENTARIO = Path(os.getenv("COLETOR_SCRIPT_INVENTARIO", Path(__file__).with_name("nextsoft_inventario.py")))
@@ -235,7 +239,7 @@ def ao_vivo(loja):
             etapa = m.group(1)
         if not uteis or uteis[-1] != t:
             uteis.append(t)
-    nomes = {"nextsoft_extrato.py": "extrato de estoque", "nextsoft_export_to_drive.py": "vendas", "nextsoft_xml.py": "XML das notas", "nextsoft_estoque.py": "estoque", "nextsoft_compras.py": "notas de compra", "nextsoft_caixa.py": "fechamento de caixa", "nextsoft_produtos.py": "preço de tabela (produtos)"}
+    nomes = {"nextsoft_extrato.py": "extrato de estoque", "nextsoft_compostos.py": "composição dos produtos compostos", "nextsoft_export_to_drive.py": "vendas", "nextsoft_xml.py": "XML das notas", "nextsoft_estoque.py": "estoque", "nextsoft_compras.py": "notas de compra", "nextsoft_caixa.py": "fechamento de caixa", "nextsoft_produtos.py": "preço de tabela (produtos)"}
     return {"linhas": uteis[-12:], "etapa": etapa, "parte": nomes.get(script, script),
             "atividade": datetime.fromtimestamp(st.st_mtime, TZ).isoformat()}
 
@@ -262,7 +266,7 @@ def pendentes(loja):
 ITENS = ("vendas", "xml", "estoque", "fixe")
 
 
-def enfileirar(loja, gatilho, por=None, de=None, ate=None, fixe=False, tipo=None, itens=None, ultima_do_dia=False, data_ref=None):
+def enfileirar(loja, gatilho, por=None, de=None, ate=None, fixe=False, tipo=None, itens=None, ultima_do_dia=False, data_ref=None, cod=None):
     """Rotina/manual: recusa se a loja já tem algo na fila ou rodando.
     fixe=True: pede também a exportação do cadastro de clientes ao FIXE (coleta da noite)."""
     hoje_str = data_ref or datetime.now(TZ).strftime("%Y-%m-%d")
@@ -295,6 +299,8 @@ def enfileirar(loja, gatilho, por=None, de=None, ate=None, fixe=False, tipo=None
             job["tipo"] = tipo
         if itens:
             job["itens"] = list(itens)  # "Rodar agora" com o que foi marcado
+        if cod:
+            job["cod"] = cod  # compostos: o código que o diagnóstico abre
         e["estado"] = "na_fila"
         e["atual"] = job
         fila.append(job)
@@ -808,7 +814,7 @@ def rodar(job):
         job["inicio"] = datetime.now(TZ).isoformat()
         e["atual"] = job
     tipo = job.get("tipo") or ("ambos" if XML_ROTINA else "vendas")
-    if tipo not in TIPOS and tipo not in ("fixe", "saldos", "extrato"):
+    if tipo not in TIPOS and tipo not in ("fixe", "saldos", "extrato", "compostos"):
         tipo = "vendas"
     itens = job.get("itens")
     if itens:  # escolha do "Rodar agora": cada parte só se marcada
@@ -847,11 +853,16 @@ def rodar(job):
         except Exception as e:  # noqa: BLE001
             return str(e)
 
-    quer_estoque = ("estoque" in quer) if quer is not None else (tipo not in ("fixe", "saldos", "extrato") and job["gatilho"] != "historico" and ESTOQUE_ROTINA)
+    quer_estoque = ("estoque" in quer) if quer is not None else (tipo not in ("fixe", "saldos", "extrato", "compostos") and job["gatilho"] != "historico" and ESTOQUE_ROTINA)
     if "estoque" in (job.get("extras") or []):
         quer_estoque = True
     tab = DATA_DIR / loja / "cadastro" / "tabela.json"
     velha = not tab.exists() or (datetime.now().timestamp() - tab.stat().st_mtime) > 20 * 3600
+    # composição dos compostos: vale a leitura mais nova (a saída ou o diagnóstico, que é gravado mesmo quando não reconhece)
+    saida_compostos = DATA_DIR / loja / "cadastro" / "compostos.json"
+    saida_compostos_diag = DATA_DIR / loja / "cadastro" / "compostos-diag.json"
+    ult_comp = max([f.stat().st_mtime for f in (saida_compostos, saida_compostos_diag) if f.exists()] or [0])
+    compostos_velha = (datetime.now().timestamp() - ult_comp) > COMPOSTOS_DIAS * 86400
 
     saida_xml = str(DATA_DIR / loja / "entrada" / f"{carimbo}_{de}_{ate}_xml.json")
     saida_caixa = str(DATA_DIR / loja / "caixa" / "fechamentos.json")
@@ -862,6 +873,8 @@ def rodar(job):
     etapas_appnext = []
     if tipo == "extrato" and SCRIPT_EXTRATO.exists():
         etapas_appnext.append("extrato")
+    if tipo == "compostos" and SCRIPT_COMPOSTOS.exists():
+        etapas_appnext.append("compostos")
     if tipo in ("ambos", "vendas"):
         etapas_appnext.append("vendas")
     if tipo in ("ambos", "xml") and SCRIPT_XML.exists():
@@ -874,6 +887,8 @@ def rodar(job):
             etapas_appnext.append("compras")
         if SCRIPT_PRODUTOS.exists() and (velha or "estoque" in (job.get("extras") or []) or (quer is not None and "estoque" in quer)):
             etapas_appnext.append("produtos")
+            if SCRIPT_COMPOSTOS.exists() and compostos_velha:
+                etapas_appnext.append("compostos")  # junto do preço de tabela, no máximo uma vez a cada 7 dias
 
     ok, codigo, xml, caixa, estoque, fixe = True, 0, None, None, None, None
     principal = None  # o resultado da coleta é o do primeiro script que rodou
@@ -889,13 +904,15 @@ def rodar(job):
 
     try:
         if precisa_appnext and adquiriu_appnext:
-            usar_sessao_unica = (script == SCRIPT and SCRIPT_SESSAO.exists() and len(etapas_appnext) >= 2)
+            # a composição dos compostos roda à parte (navegador próprio, tempo próprio), depois das outras etapas
+            etapas_sessao = [x for x in etapas_appnext if x != "compostos"]
+            usar_sessao_unica = (script == SCRIPT and SCRIPT_SESSAO.exists() and len(etapas_sessao) >= 2)
             if usar_sessao_unica:
                 arq_sessao = pasta / "sessao.json"
                 arq_res_sessao = pasta / "sessao_resultado.json"
                 arq_res_sessao.unlink(missing_ok=True)
                 arq_sessao.write_text(json.dumps({
-                    "etapas": etapas_appnext,
+                    "etapas": etapas_sessao,
                     "saida_vendas": env["SAIDA_ARQUIVO"],
                     "saida_xml": saida_xml,
                     "saida_caixa": saida_caixa,
@@ -999,6 +1016,14 @@ def rodar(job):
                     if "produtos" in etapas_appnext:
                         cp = executar(SCRIPT_PRODUTOS, {"SAIDA_PRODUTOS": saida_produtos, "SAIDA_ARQUIVO": str(pasta / "_nao_usado.xlsx")})
                         estoque["produtos"] = cp == 0
+            if "compostos" in etapas_appnext:
+                cco = executar(SCRIPT_COMPOSTOS, {"SAIDA_COMPOSTOS": str(saida_compostos), "SAIDA_COMPOSTOS_DIAG": str(saida_compostos_diag),
+                                                  "COMPOSTOS_DIAG_COD": job.get("cod") or "", "SAIDA_ARQUIVO": str(pasta / "_nao_usado.xlsx"),
+                                                  "MAX_RUNTIME_SECONDS": "2300"}, 2400)  # até 400 compostos, um pedido por vez
+                if principal is None:
+                    ok, codigo, principal = cco == 0, cco, "compostos"
+                elif isinstance(estoque, dict):
+                    estoque["compostos"] = cco == 0
     finally:
         if adquiriu_appnext:
             liberar_loja_appnext(loja)
@@ -1357,6 +1382,21 @@ class API(BaseHTTPRequestHandler):
             if not DATA_OK.match(desde):
                 return self._json(400, {"erro": "data inválida"})
             if not enfileirar(loja, "manual", por, de=desde, tipo="extrato"):
+                return self._json(409, {"erro": "Esta loja já tem uma coleta na fila ou rodando."})
+            return self._json(200, {"ok": True})
+        if self.path.startswith("/compostos/"):
+            loja = self._loja("/compostos/")
+            if not loja or loja not in lojas_configuradas():
+                return self._json(404, {"erro": "Loja sem acesso configurado."})
+            if not SCRIPT_COMPOSTOS.exists():
+                return self._json(400, {"erro": "O coletor desta VPS ainda não tem o robô dos produtos compostos (atualize o coletor)."})
+            try:
+                n = int(self.headers.get("Content-Length", "0") or 0)
+                corpo = json.loads(self.rfile.read(min(n, 10000)) or b"{}") if n else {}
+                cod = re.sub(r"\D", "", str(corpo.get("cod") or ""))[:20] or None
+            except Exception:  # noqa: BLE001
+                return self._json(400, {"erro": "pedido inválido"})
+            if not enfileirar(loja, "manual", por, tipo="compostos", cod=cod):
                 return self._json(409, {"erro": "Esta loja já tem uma coleta na fila ou rodando."})
             return self._json(200, {"ok": True})
         if self.path.startswith("/fixe/"):

@@ -20,7 +20,7 @@ test('EXTRATO-01: rota só para admin/franqueado da loja (soGestor + lojaPermiti
   assert.match(src, /aud\(req, 'pediu a leitura do extrato de estoque'/);
   const col = fs.readFileSync(path.join(__dirname, '../../coletor/coletor.py'), 'utf8');
   assert.match(col, /if self\.path\.startswith\("\/extrato\/"\)/);
-  assert.match(col, /tipo not in \("fixe", "saldos", "extrato"\) and job\["gatilho"\]/, 'o extrato não baixa estoque nem vendas junto');
+  assert.match(col, /tipo not in \("fixe", "saldos", "extrato"(, "compostos")?\) and job\["gatilho"\]/, 'o extrato não baixa estoque nem vendas junto');
 });
 
 // COLETOR-IMG-01 (achado de 25/11/2026: o robô do extrato não entrou na imagem do coletor e a VPS respondeu "atualize o
