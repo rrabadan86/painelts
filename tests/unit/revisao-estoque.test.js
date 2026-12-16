@@ -122,3 +122,104 @@ test('PED-TXT-UN-01: Pedido — previsão em unidade abaixo de 1 por dia aparece
   assert.strictEqual(TS.fmt.un(0), '0');
   assert.strictEqual(TS.fmt.un(null), '—');
 });
+
+// ======================================= Lotes do chá a granel (src/lotes.js) =======================================
+const LOT = require('../../src/lotes');
+const HOJE_L = '2026-12-16';
+/** 1001: aberto em 15/07 (lata vence 15/01/2027, 30 dias) + 3 kg fechados com a validade do pacote 01/10/2027;
+ *  1002: aberto em 01/05 (lata vencida em 01/11) + 2 kg fechados com o pacote de 10/01/2027 (25 dias) */
+function lotesAbertos() {
+  const estoque = { em: '2026-12-15T10:00:00-03:00', itens: [
+    { cod: '1001', desc: 'CHA VERDE X', un: 'Kg', qtd: 3.4, custo: 100, tipoProd: 'granel' },
+    { cod: '1002', desc: 'CHA PRETO Y', un: 'Kg', qtd: 2.3, custo: 100, tipoProd: 'granel' }] };
+  const compras = { itens: { 1001: [['2026-07-01', null, '55', 10]], 1002: [['2026-01-10', null, '60', 5]] } };
+  const edits = { lotes: { '55|1001|2026-07-01': { validade: '2027-10-01' } },
+    aberturas: { '55|1001|2026-07-01#7': { dia: '2026-07-15', por: 'x' }, '60|1002|2026-01-10#3': { dia: '2026-05-01', por: 'x' } } };
+  return LOT.calcular({ estoque, compras, tabela: null, edits, ajustes: {}, hoje: HOJE_L }).lotes;
+}
+
+test('LOT-FAIXA-FECH-01: os pacotes fechados de um lote aberto entram na faixa pela validade do pacote (soma das faixas = saldo do AppNext)', () => {
+  const lotes = lotesAbertos();
+  const l1 = lotes.find((l) => l.cod === '1001'), l2 = lotes.find((l) => l.cod === '1002');
+  assert.deepStrictEqual([l1.kgVence, l1.fechado, l1.dias, l1.faixa], [0.4, 3, 30, 'acao'], 'o lote continua com a data da lata');
+  assert.deepStrictEqual(l1.partes, [{ kg: 3, venceEm: '2027-10-01', motivo: 'pacote', dias: 289, faixa: 'ok' }]);
+  assert.deepStrictEqual(l2.partes, [{ kg: 2, venceEm: '2027-01-10', motivo: 'pacote', dias: 25, faixa: 'critica' }]);
+  const s = LOT.resumo(lotes);
+  const kg = (f) => s.porFaixa[f].kg;
+  assert.deepStrictEqual([kg('vencido'), kg('critica'), kg('acao'), kg('atencao'), kg('ok'), kg('sem')], [0.3, 2, 0.4, 0, 3, 0]);
+  const soma = Object.values(s.porFaixa).reduce((a, p) => a + p.kg, 0);
+  assert.strictEqual(Math.round(soma * 1000) / 1000, 5.7, 'soma das faixas = 3,4 + 2,3 kg do AppNext (antes 0,7)');
+  assert.strictEqual(Object.values(s.porFaixa).reduce((a, p) => a + p.custo, 0), 570, 'a custo: 5,7 kg × R$ 100');
+  assert.deepStrictEqual(Object.values(s.porFaixa).map((p) => p.lotes), [1, 0, 1, 0, 0, 0], 'cada lote conta uma vez, na faixa da data dele');
+  // valor em risco (< 60 dias): a lata vencida (0,3), a lata de 30 dias (0,4) e os 2 kg fechados que vencem em 25 dias
+  assert.deepStrictEqual([s.risco.lotes, s.risco.kg, s.risco.custo], [2, 2.7, 270]);
+});
+
+test('LOT-FAIXA-FECH-01: valor em risco inclui os pacotes fechados cuja validade do pacote vence antes da lata', () => {
+  const estoque = { em: '2026-12-15T10:00:00-03:00', itens: [{ cod: '1001', desc: 'CHA VERDE X', un: 'Kg', qtd: 3.9, custo: 100, tipoProd: 'granel' }] };
+  const lotes = LOT.calcular({ estoque, compras: { itens: { 1001: [['2026-01-01', null, '55', 10]] } }, tabela: null, edits: { lotes: {}, aberturas: {} }, ajustes: {}, hoje: HOJE_L }).lotes;
+  assert.strictEqual(lotes[0].faixa, 'ok', 'a lata (aberta há poucos dias) vence daqui a 6 meses');
+  const s = LOT.resumo(lotes);
+  assert.deepStrictEqual([s.risco.lotes, s.risco.kg, s.risco.custo], [1, 3, 300], 'os 3 kg fechados vencem em 16 dias (pacote de 01/01/2027)');
+  assert.deepStrictEqual([s.porFaixa.ok.kg, s.porFaixa.critica.kg], [0.9, 3]);
+});
+
+test('LOT-DIA-SP-01: o dia da planilha é o de Brasília — planilha de 20/11 22h (21/11 01h UTC) não leva a nota de 21/11', () => {
+  const est = { em: '2026-11-21T01:00:00.000Z', itens: [{ cod: '1001', desc: 'CHA VERDE X', un: 'Kg', qtd: 1, custo: 100, tipoProd: 'granel' }] };
+  const comp = { itens: { 1001: [['2026-11-21', null, '99', 2], ['2026-03-01', null, '10', 3]] } };
+  const r = LOT.calcular({ estoque: est, compras: comp, tabela: null, edits: { lotes: {}, aberturas: {} }, ajustes: {}, hoje: '2026-11-21' });
+  assert.deepStrictEqual(r.lotes.map((x) => [x.nf, x.entrada, x.saldo]), [['10', '2026-03-01', 1]], 'o 1 kg da planilha é da nota antiga; a de 21/11 chegou depois');
+  // granelEstoque / disponivel: a nota de 21/11 é "chegou depois da planilha"
+  assert.deepStrictEqual(LOT.granelEstoque({ estoque: est, compras: comp }), [['CHA VERDE X', 1, 1]]);
+  const dispAntes = LOT.disponivel({ estoque: { ...est, itens: [{ ...est.itens[0], qtd: 0 }] }, compras: comp });
+  assert.strictEqual(dispAntes.itens[0][2], 1, 'saldo zero, mas chegou nota depois da planilha: tem');
+  // a hora local de Brasília e a data sem hora continuam iguais
+  const r2 = LOT.calcular({ estoque: { ...est, em: '2026-11-21T10:00:00-03:00' }, compras: comp, tabela: null, edits: { lotes: {}, aberturas: {} }, ajustes: {}, hoje: '2026-11-21' });
+  assert.strictEqual(r2.lotes[0].nf, '99', 'planilha de 21/11 já tem a nota de 21/11');
+  const r3 = LOT.calcular({ estoque: { ...est, em: '2026-11-21' }, compras: comp, tabela: null, edits: { lotes: {}, aberturas: {} }, ajustes: {}, hoje: '2026-11-21' });
+  assert.strictEqual(r3.lotes[0].nf, '99');
+});
+
+// ======================================= Validade (public/js/validade.js) =======================================
+class No {
+  constructor(tag, attrs, kids) { this.tag = tag; this.attrs = attrs || {}; this.kids = []; this.isConnected = true; this.append(...kids); }
+  append(...k) { for (const x of k.flat(Infinity)) if (x != null && x !== false) this.kids.push(x); }
+  replaceChildren(...k) { this.kids = []; this.append(...k); }
+  get textContent() { return this.kids.map((k) => (k && typeof k === 'object' && 'kids' in k ? k.textContent : String(k))).join(''); }
+}
+/** core.js + validade.js num contexto novo; /api/validade responde `lotes` */
+function validade(lotes) {
+  const ctx = vm.createContext({ console, setTimeout, clearTimeout });
+  vm.runInContext("var window = globalThis; var location = { pathname: '/', hash: '' }; var document = { addEventListener() {}, title: 'Painel', hidden: false };", ctx);
+  vm.runInContext(fs.readFileSync(path.join(JS, 'core.js'), 'utf8'), ctx, { filename: 'core.js' });
+  ctx.__lotes = JSON.stringify(lotes);
+  ctx.No = No;
+  vm.runInContext(`TS.h = (tag, attrs, ...kids) => new No(tag, attrs, kids); TS.card = (t, sub, ...k) => new No('card', { t, sub }, k);
+    TS.pages = TS.pages || {}; TS.custosLoja = async () => null; TS.paginas = () => []; TS.db = null;
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ lotes: JSON.parse(__lotes), outros: [] }) });`, ctx);
+  vm.runInContext(fs.readFileSync(path.join(JS, 'validade.js'), 'utf8'), ctx, { filename: 'validade.js' });
+  return vm.runInContext('TS', ctx);
+}
+
+test('VAL-RISCO-ABERTO-01: aviso do Pedido (riscoPorCod) conta só o que está na lata quando o prazo é o da abertura, e os fechados pela validade do pacote', async () => {
+  const lotes = lotesAbertos();
+  const m = await validade(lotes).validade.riscoPorCod('l1');
+  const v = Object.fromEntries([...m].map(([k, x]) => [k, { ...x, kg: Math.round(x.kg * 1000) / 1000 }]));
+  // 1001: só os 0,4 kg da lata vencem em 30 dias (os 3 kg fechados vão até 01/10/2027); antes dizia 3,4 kg
+  assert.deepStrictEqual(v['1001'], { dias: 30, faixa: 'acao', kg: 0.4 });
+  // 1002: a lata vencida (0,3) + os 2 kg fechados que vencem em 25 dias; o mais urgente é a lata
+  assert.deepStrictEqual(v['1002'], { dias: -45, faixa: 'vencido', kg: 2.3 });
+});
+
+test('VAL-RISCO-ABERTO-01: Vendas → Promoção ("Vender primeiro") conta em kg e em R$ só o que está na lata', async () => {
+  const lotes = lotesAbertos().map((l) => ({ ...l, precoKg: 200 }));
+  const TSv = validade(lotes);
+  const box = TSv.validade.secaoPromocao('l1');
+  await new Promise((ok) => setTimeout(ok, 30));
+  const txt = box.textContent;
+  const cards = []; const juntar = (n) => { if (n && n.kids) { if (n.tag === 'card') cards.push(n.attrs); n.kids.forEach(juntar); } }; juntar(box);
+  const sub = cards.find((c) => c.t === '🍃 Vender primeiro').sub;
+  assert.match(sub, /^1 lote vencem em menos de 60 dias · R\$\s?80 a preço de venda$/, sub); // 0,4 kg × R$ 200 (antes R$ 680)
+  assert.match(txt, /400 g · 30 d/);
+  assert.match(txt, /1 lote vencido \(300 g\) não entram aqui/);
+});
