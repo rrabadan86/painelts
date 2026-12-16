@@ -1,0 +1,96 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const K = require('../../public/js/kits.js');
+
+const custos = { A: 10, B: 2, C: 100, D: 200, X: 5, Y: 7 };
+const de = (cod) => (custos[cod] ? { v: custos[cod], est: false } : null);
+
+test('KIT-01: custo de 1 kit pelos itens fixos (unidade e chá em kg)', () => {
+  const v = { itens: [{ cod: 'A', qtd: 1 }, { cod: 'B', qtd: 5 }, { cod: 'C', qtd: 0.02 }] };
+  const c = K.custo(v, de, null);
+  assert.strictEqual(c.v, 10 + 10 + 2);
+  assert.deepStrictEqual(c.falta, []);
+});
+
+test('KIT-02: item sem custo deixa o kit sem custo e diz qual falta', () => {
+  const c = K.custo({ itens: [{ cod: 'A', qtd: 1 }, { cod: 'Z', qtd: 1 }] }, de, null);
+  assert.strictEqual(c.v, null);
+  assert.deepStrictEqual(c.falta, ['Z']);
+});
+
+test('KIT-03: itens com escolha — n = MAX (senão MIN, senão todos), custo pela média e consumo dividido', () => {
+  const v = { max: 1, itens: [{ cod: 'A', qtd: 1 }, { cod: 'X', qtd: 1, escolha: true }, { cod: 'Y', qtd: 1, escolha: true }] };
+  assert.strictEqual(K.nEscolhas(v), 1);
+  assert.strictEqual(K.custo(v, de, null).v, 10 + 6);
+  const cs = new Map(K.consumo(v, 2, null));
+  assert.strictEqual(cs.get('A'), 2);
+  assert.strictEqual(cs.get('X'), 1);
+  assert.strictEqual(cs.get('Y'), 1);
+  assert.strictEqual(K.nEscolhas({ min: 2, itens: v.itens }), 2);
+  assert.strictEqual(K.nEscolhas({ itens: v.itens }), 2);
+});
+
+test('KIT-04: chá à escolha da loja pelo custo médio pesado e consumo pelos pesos', () => {
+  const pesos = [['C', 3], ['D', 1]];
+  const kg = K.chaMedio(pesos, de);
+  assert.strictEqual(kg.v, (100 * 3 + 200 * 1) / 4);
+  const v = { itens: [{ cod: 'A', qtd: 1 }], cha: { n: 3, g: 20 } };
+  assert.strictEqual(K.custo(v, de, kg).v, 10 + 3 * 0.02 * 125);
+  const cs = new Map(K.consumo(v, 1, pesos));
+  assert.ok(Math.abs(cs.get('C') - 0.045) < 1e-9);
+  assert.ok(Math.abs(cs.get('D') - 0.015) < 1e-9);
+  assert.deepStrictEqual(K.custo(v, de, null).falta, ['chá']);
+});
+
+test('KIT-05: a versão que vale é a de "desde" mais recente até o dia; antes da primeira, a primeira', () => {
+  const kit = { cod: '1', versoes: [{ desde: '2026-11-01', itens: [{ cod: 'B', qtd: 1 }] }, { desde: '2026-06-01', itens: [{ cod: 'A', qtd: 1 }] }] };
+  assert.strictEqual(K.versaoNoDia(kit, '2026-12-10').desde, '2026-11-01');
+  assert.strictEqual(K.versaoNoDia(kit, '2026-07-10').desde, '2026-06-01');
+  assert.strictEqual(K.versaoNoDia(kit, '2025-01-01').desde, '2026-06-01');
+  assert.strictEqual(K.indice({ kits: { 1: kit, 2: { cod: '2', versoes: [{ itens: [] }] } } }).size, 1);
+});
+
+// ---------- servidor: dados/<loja>/kits.json (src/kits.js) ----------
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kits-'));
+process.env.DATA_DIR = tmp;
+test.after(() => fs.rmSync(tmp, { recursive: true, force: true })); // dados temporários do teste: apaga
+const KS = require('../../src/kits');
+
+const gravarComp = (em, kits) => {
+  fs.mkdirSync(path.dirname(KS.arqCompostos('lj')), { recursive: true });
+  fs.writeFileSync(KS.arqCompostos('lj'), JSON.stringify({ em, ok: true, lidos: kits.length, falhas: [], kits }));
+};
+const vit = (qtdCaixa) => ({ cod: '75070', nome: 'Set Vitamins', grupo: 'CHÁS ENVASADOS', min: 0, max: 0,
+  itens: [{ cod: '82444', nome: 'Caixa Set Vitamins', un: 'Unidade', qtd: qtdCaixa }, { cod: '28002', nome: 'Cocktail De Frutas', un: 'Quilograma', qtd: 0.02 }] });
+
+test('KIT-06: a leitura do AppNext vira receita; pacote de chá fica fora das contas; composição nova = versão nova', () => {
+  gravarComp('2026-12-01T12:00:00Z', [vit(1), { cod: '270101', nome: 'Valeriana Garden 50G', itens: [{ cod: '27010', qtd: 0.05 }] }]);
+  const m = KS.paraMotor('lj');
+  assert.ok(m.kits['75070']);
+  assert.ok(!m.kits['270101']);
+  assert.strictEqual(m.kits['75070'].versoes[0].desde, null);
+  gravarComp('2026-12-10T12:00:00Z', [vit(2)]);
+  const v = KS.paraMotor('lj').kits['75070'].versoes;
+  assert.strictEqual(v.length, 2);
+  assert.strictEqual(v[1].desde, '2026-12-10');
+  gravarComp('2026-12-12T12:00:00Z', [vit(2)]);
+  assert.strictEqual(KS.paraMotor('lj').kits['75070'].versoes.length, 2);
+});
+
+test('KIT-07: receita do painel (com chá à escolha), validação, tirar das contas e tirar a receita', () => {
+  assert.throws(() => KS.alterar('lj', { cod: '1', versao: { itens: [] } }), /pelo menos um item/);
+  assert.throws(() => KS.alterar('lj', { cod: '1', versao: { itens: [{ cod: 'A', qtd: 0 }] } }), /maior que zero/);
+  assert.throws(() => KS.alterar('lj', { cod: '1', versao: { cha: { n: 3, g: 0 } } }), /gramas/);
+  KS.alterar('lj', { cod: '84010', nome: 'Set Noite Feliz', versao: { itens: [{ cod: '84010', nome: 'Caixa', qtd: 1 }], cha: { n: 3, g: 20 } } });
+  assert.deepStrictEqual(KS.paraMotor('lj').kits['84010'].versoes[0].cha, { n: 3, g: 20 });
+  KS.alterar('lj', { cod: '84010', fora: true });
+  assert.ok(!KS.paraMotor('lj').kits['84010']);
+  assert.ok(KS.paraTela('lj').kits.find((k) => k.cod === '84010').fora);
+  assert.throws(() => KS.alterar('lj', { cod: '75070', removerDesde: null }), /feita no painel/);
+  KS.alterar('lj', { cod: '84010', removerDesde: null });
+  assert.ok(!KS.paraTela('lj').kits.find((k) => k.cod === '84010'));
+});

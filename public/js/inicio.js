@@ -187,6 +187,7 @@
       fonte('os créditos com a franquia', () => avisosCreditos(de('franquia'))),
       fonte('os custos das notas', () => avisosCusto(de('estoque'))),
       fonte('os lotes das notas', () => (TS.lotesPend ? TS.lotesPend.avisos(de('estoque')) : null)), // LOTE-PEND-01
+      fonte('os kits', () => (TS.kitsAvisos ? TS.kitsAvisos(de('estoque')) : null)), // KIT-09
       fonte('os descontos', () => avisosPadrao(de('vendas'), analise)),
       fonte('o banco de horas', () => (TS.bancoHoras ? TS.bancoHoras.avisos(de('outros')) : null)),
     ].map(([nomeF, fn]) => Promise.resolve().then(fn).catch((e) => { console.error(`[início] ${nomeF}:`, e); falhas.push(nomeF); }).then(() => { if (avisos.isConnected) pintar(); }));

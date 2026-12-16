@@ -1,5 +1,5 @@
 'use strict';
-/* COMPOSTOS-COL-01 (16/12/2026): robô que LÊ a Composição dos Produtos Compostos do AppNext (coletor/nextsoft_compostos.py,
+/* KIT-08 (16/12/2026): robô que LÊ a Composição dos Produtos Compostos do AppNext (coletor/nextsoft_compostos.py,
    tipo "compostos" no coletor). Só leitura: o único clique abre o detalhe (ou troca a página da tabela da Composição) e passa
    por clicar_seguro, que recusa Salvar/Concluir/Homologar/Excluir…; nada é digitado além do login; diagnóstico sem campos
    pessoais; roda sozinho junto do preço de tabela no máximo uma vez a cada 7 dias. */
@@ -12,7 +12,7 @@ const { spawnSync } = require('child_process');
 const RAIZ = path.join(__dirname, '../..');
 const ler = (f) => fs.readFileSync(path.join(RAIZ, f), 'utf8');
 
-test('COMPOSTOS-COL-01: o Dockerfile copia o robô e src/coletor.js exporta compostos (rota /compostos/)', () => {
+test('KIT-08: o Dockerfile copia o robô e src/coletor.js exporta compostos (rota /compostos/)', () => {
   const doc = ler('coletor/Dockerfile');
   const copiados = (doc.match(/^COPY (.+) \.\/$/m) || [, ''])[1].split(/\s+/);
   assert.ok(copiados.includes('nextsoft_compostos.py'), 'nextsoft_compostos.py fora do COPY do Dockerfile');
@@ -29,7 +29,7 @@ test('COMPOSTOS-COL-01: o Dockerfile copia o robô e src/coletor.js exporta comp
   assert.match(py, /if SCRIPT_COMPOSTOS\.exists\(\) and compostos_velha:/, 'roda junto do preço de tabela só quando a leitura tem mais de 7 dias');
 });
 
-test('COMPOSTOS-COL-01: o robô só lê — todo clique passa por clicar_seguro, nada é digitado e o diagnóstico tira os campos pessoais', () => {
+test('KIT-08: o robô só lê — todo clique passa por clicar_seguro, nada é digitado e o diagnóstico tira os campos pessoais', () => {
   const py = ler('coletor/nextsoft_compostos.py');
   const codigo = py.split('\n').filter((l) => !l.trim().startsWith('#')).join('\n');
   assert.doesNotMatch(codigo, /\.fill\(|\.press\(|\.type\(|keyboard\./, 'o robô dos compostos não digita nada (o login é o do robô do caixa)');
@@ -46,7 +46,7 @@ test('COMPOSTOS-COL-01: o robô só lê — todo clique passa por clicar_seguro,
   assert.match(py, /diag\["moldes"\] = \[\{"caminho": urlsplit\(m\["url"\]\)\.path, "chave": m\["chave"\], "metodo": m\["metodo"\], "tem_itens": m\["tem_itens"\]\}/);
 });
 
-test('COMPOSTOS-COL-01: linha da tabela e registro da API viram item ("0,020" → 0.02, "Sim" → true), filtro do granel e moldes', (t) => {
+test('KIT-08: linha da tabela e registro da API viram item ("0,020" → 0.02, "Sim" → true), filtro do granel e moldes', (t) => {
   if (spawnSync('python3', ['--version']).status !== 0) { t.skip('sem python3'); return; }
   // as funções puras não precisam do Playwright (o módulo só importa o navegador dentro do main)
   const prog = `

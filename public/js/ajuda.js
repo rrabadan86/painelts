@@ -233,6 +233,18 @@
       ['Caixa ≠ sistema', 'Produtos vendidos no caixa por um preço diferente do cadastro.'],
       ['Margem com fixos', 'Margem bruta − despesas variáveis (Simples, comissão, royalties e marketing, maquininha, custos em %) − custos fixos rateados, no preço e no custo de agora. A mesma conta da Rentabilidade; embaixo, a margem de contribuição (sem os fixos).', C],
     ], []],
+    ['kits', 'Produtos', 'Kits e Sets', 'O que vai dentro de cada kit, set ou pack: os itens e os chás de dentro entram no custo da Rentabilidade, dos Preços e do Resultado e saem do estoque no Pedido.', 'Admin, franqueado e gerente com a tela', [
+      ['Kits com receita', 'Os do AppNext (a Composição dos Produtos Compostos, lida pelo robô uma vez por semana) e os feitos aqui. Pacote de chá a granel (50 g, 100 g…) não entra: o painel já calcula pela matéria-prima e a embalagem.'],
+      ['Custo', 'Custo de 1 kit hoje = soma de cada item × o custo dele no estoque. Itens "à escolha": a média das opções × quantos a cliente escolhe. Chás à escolha da loja: gramas × o custo médio do quilo dos chás a granel que a loja mais vendeu em 90 dias. Nos meses passados, o custo de cada item naquela data.', C],
+      ['Margem bruta', '(Preço de venda − custo do kit) ÷ preço. Preço do cadastro do AppNext; sem cadastro, o preço médio vendido em 90 dias.', C],
+      ['Sem custo completo', 'Algum item da receita está sem custo no estoque: o kit fica sem custo e aparece em "Sem custo" da Rentabilidade.'],
+      ['Parecem kit, sem receita', 'Vendidos em 90 dias com set, kit, pack, box, caixa, combo ou presente no nome e sem receita.'],
+    ], [
+      ['O kit muda de campanha para campanha. E o passado?', 'Toda receita tem "vale a partir de": as vendas de antes continuam com a receita de antes. Quando a composição muda no AppNext, o robô guarda a nova a partir do dia da leitura.'],
+      ['O set é montado na loja com os chás que a equipe escolhe. Como faço?', 'Em "Chás à escolha da loja" diga quantos chás e quantos gramas de cada (ex.: 3 de 20 g). O custo usa o quilo médio dos chás que a loja mais vende, e o estoque sai desses chás na mesma proporção.'],
+      ['O próprio produto do kit (a caixa) está no estoque. Entra?', 'Coloque a caixa como item da receita (1 unidade): com receita, o custo do kit é só o da receita.'],
+      ['Um composto do AppNext não é kit para a loja.', 'Abra a receita e use "Tirar das contas": o custo volta a ser o do próprio produto.'],
+    ]],
     ['site', 'Produtos', 'Site', 'Preços do e-commerce comparados com os da loja. Consulta todo dia às 10h.', 'Admin, franqueado e gerente com a tela', [
       ['Produtos no site', 'Produtos do e-commerce ligados aos da loja.'],
       ['Em promoção no site', 'Com preço promocional hoje.'],

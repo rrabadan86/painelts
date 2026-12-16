@@ -13,7 +13,7 @@
     const r = await fetch(TS.api(`estoque?loja=${encodeURIComponent(loja)}`), { credentials: 'same-origin' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || 'Falha ao ler o estoque.');
-    const x = { at: Date.now(), estoque: j.estoque, cfg: j.cfg, tabela: j.tabela || null, classe: j.classe || { meses: 6, fixas: {} }, historico: j.historico || {}, compras: j.compras || null, foraDeLinha: j.foraDeLinha || null, espera: j.espera || {}, reservas: j.reservas || { porCod: {}, orcs: [] } };
+    const x = { at: Date.now(), estoque: j.estoque, cfg: j.cfg, tabela: j.tabela || null, classe: j.classe || { meses: 6, fixas: {} }, historico: j.historico || {}, compras: j.compras || null, foraDeLinha: j.foraDeLinha || null, espera: j.espera || {}, reservas: j.reservas || { porCod: {}, orcs: [] }, kits: j.kits || null };
     cache.set(loja, x);
     return x;
   }
@@ -37,9 +37,49 @@
     for (const [g, lista] of Object.entries(cfg.embalagens || {})) emb[g] = lista.map((x) => ({ it: porCod.get(String(x.cod)), qtd: x.qtd })).filter((x) => x.it);
     const custoEmb = (g) => (emb[g] || []).reduce((s, x) => s + (x.it.custo || 0) * x.qtd, 0);
     const memo = new Map();
+    // kits e sets (KIT-01, public/js/kits.js): a receita de cada kit vira o custo e o consumo dos itens de dentro
+    const KT = TS.kits, KX = KT && hist && hist.kits ? KT.indice(hist.kits) : new Map();
+    // venda sem código (planilhas antigas e a apresentação): o kit pelo nome
+    const KN = new Map([...KX.values()].map((k) => [ESQ(k.nome), k]));
+    const kitPseudo = new Map();
+    let pesosCha = null;
+    /** chás a granel da loja pesados pelos kg vendidos nos últimos 90 dias (para o "chá à escolha" do kit) */
+    const pesos = () => {
+      if (pesosCha) return pesosCha;
+      const m = new Map(), ini = db.maxDay - 89;
+      for (let i = 0; i < db.n; i++) {
+        if (db.day[i] < ini) continue;
+        const c = casarBase(i);
+        if (c && c.kg && c.it.custo > 0) m.set(String(c.it.cod), (m.get(String(c.it.cod)) || 0) + ((db.qtd[i] || 0) * c.g) / 1000);
+      }
+      pesosCha = [...m].filter(([, p]) => p > 0);
+      return pesosCha;
+    };
+    const custoDeHoje = (cod) => { const it = porCod.get(cod); return it && it.custo > 0 ? { v: it.custo, est: false } : null; };
+    /** custo de 1 kit no dia (iso) — hoje: custo do estoque; dia passado com histórico: custo de cada item naquela data */
+    function custoKit(kit, iso, dia) {
+      const v = KT.versaoNoDia(kit, iso);
+      const de = dia != null && CD ? (cod) => { const it = porCod.get(cod); if (!it) return null; const a = CD.custoEm(it, dia); return a.v > 0 ? a : null; } : custoDeHoje;
+      const ch = v && v.cha ? KT.chaMedio(pesos(), de) : null;
+      return KT.custo(v, de, ch);
+    }
     const gramasDoCod = (cod) => { const m = /\.(\d+)\s*g$/i.exec(cod || ''); return m ? +m[1] : null; };
     /** { it, kg:boolean, g, via } ou null */
     function casar(i) {
+      if (KX.size) {
+        const cod = db.D.cod ? String(db.D.cod[db.cod[i]] ?? '') : '';
+        const kit = cod ? KX.get(cod) : KN.get(ESQ(db.D.descricao[db.desc[i]]));
+        if (kit) return { it: pseudoKit(kit), kg: false, g: null, via: 'kit', kit };
+      }
+      return casarBase(i);
+    }
+    /** item "de mentira" que representa o kit nas listas por produto (Rentabilidade, classe): custo de hoje pela receita */
+    function pseudoKit(kit) {
+      let p = kitPseudo.get(kit.cod);
+      if (!p) { const c = custoKit(kit, TS.hojeSP(), null); p = { cod: String(kit.cod), desc: kit.nome || String(kit.cod), un: 'Un', custo: c.v || 0, kit: true, falta: c.falta }; kitPseudo.set(kit.cod, p); }
+      return p;
+    }
+    function casarBase(i) {
       const k = db.cod[i] + '|' + db.desc[i];
       if (memo.has(k)) return memo.get(k);
       const cod = db.D.cod ? String(db.D.cod[db.cod[i]] ?? '') : '';
@@ -64,6 +104,7 @@
     /** custo da linha pelo custo de HOJE do estoque (R$) ou null */
     function custoHoje(i) {
       const c = casar(i);
+      if (c && c.kit) { const k = custoKit(c.kit, TS.dayToIso(db.day[i]), null); return k.v == null ? null : (db.qtd[i] || 0) * k.v; }
       if (!c || !c.it.custo) return null;
       const q = db.qtd[i] || 0;
       return c.kg ? q * ((c.g / 1000) * c.it.custo + custoEmb(c.g)) : q * c.it.custo;
@@ -71,6 +112,12 @@
     /** custo da linha com a origem: { v (R$), est (parte dele é estimada), naData (usou o custo da data da venda) } ou null.
      *  Mês passado: custo de cada item na data da venda; mês em andamento (ou sem histórico carregado): custo de hoje. */
     function custoDet(i) {
+      const ck = casar(i);
+      if (ck && ck.kit) {
+        const passado = CD && db.ym[i] < ymHoje, dia = db.day[i];
+        const c = custoKit(ck.kit, TS.dayToIso(dia), passado ? dia : null);
+        return c.v == null ? null : { v: (db.qtd[i] || 0) * c.v, est: c.est, naData: !!passado };
+      }
       if (!CD || !(db.ym[i] < ymHoje)) { const v = custoHoje(i); return v == null ? null : { v, est: false, naData: false }; }
       const c = casar(i);
       if (!c) return null;
@@ -89,6 +136,10 @@
       const c = casar(i);
       if (!c) return [];
       const q = db.qtd[i] || 0;
+      if (c.kit) {
+        const v = KT.versaoNoDia(c.kit, TS.dayToIso(db.day[i]));
+        return KT.consumo(v, q, v && v.cha ? pesos() : null).map(([cod, x]) => [porCod.get(cod), x]).filter(([it]) => it);
+      }
       if (!c.kg) return [[c.it, q]];
       return [[c.it, (q * c.g) / 1000], ...(emb[c.g] || []).map((x) => [x.it, q * x.qtd])];
     }
@@ -107,6 +158,8 @@
      *  senão pelo nome. { custo, kg, g, it } ou null */
     function custoCadastro(cod, desc) {
       cod = String(cod || '');
+      const kit = KX.get(cod);
+      if (kit) { const p = pseudoKit(kit); return p.custo > 0 ? { custo: p.custo, kg: false, it: p, kit: true } : null; }
       let it = porCod.get(cod);
       if (it && it.un !== 'Kg') return it.custo ? { custo: it.custo, kg: false, it } : null;
       const gNome = (() => { const m = /(\d+(?:[.,]\d+)?)\s*(kg|g)\b/i.exec(desc || ''); return m ? Math.round(parseFloat(m[1].replace(',', '.')) * (/kg/i.test(m[2]) ? 1000 : 1)) : null; })();
@@ -118,7 +171,9 @@
       it = porNome.get(ESQ(desc));
       return it && it.custo ? { custo: it.custo, kg: false, it } : null;
     }
-    return { casar, custo, custoDet, custoHoje, custoNaData: CD ? CD.custoNaData : null, custoInicio: CD ? CD.inicio : null, consumo, taxa, porCod, materiaPrima, custoEmbLinha, custoCadastro, cfg };
+    /** custo de 1 kit hoje pela receita (tela Kits e Sets): { v, est, falta } */
+    const kitHoje = (cod) => { const k = KX.get(String(cod)); return k ? custoKit(k, TS.hojeSP(), null) : null; };
+    return { casar, kits: KX, kitHoje, pesosCha: pesos, custo, custoDet, custoHoje, custoNaData: CD ? CD.custoNaData : null, custoInicio: CD ? CD.inicio : null, consumo, taxa, porCod, materiaPrima, custoEmbLinha, custoCadastro, cfg };
   }
 
   /** motor de custos da loja escolhida (ou null se não houver estoque / permissão) */
@@ -363,7 +418,7 @@
     const x = await buscar(state.loja);
     if (!x.estoque || !x.estoque.itens || !x.estoque.itens.length) return null;
     let m = motores.get(TS.db);
-    if (!m || m.est !== x.estoque || m.cfg !== x.cfg || m.hist !== x.historico || m.comp !== x.compras) { m = { est: x.estoque, cfg: x.cfg, hist: x.historico, comp: x.compras, M: motor(x.estoque, x.cfg, { historico: x.historico, compras: x.compras }) }; m.M.ded = criarDeducoes(m.M, x.cfg); motores.set(TS.db, m); }
+    if (!m || m.est !== x.estoque || m.cfg !== x.cfg || m.hist !== x.historico || m.comp !== x.compras || m.kits !== x.kits) { m = { est: x.estoque, cfg: x.cfg, hist: x.historico, comp: x.compras, kits: x.kits, M: motor(x.estoque, x.cfg, { historico: x.historico, compras: x.compras, kits: x.kits }) }; m.M.ded = criarDeducoes(m.M, x.cfg); motores.set(TS.db, m); }
     return m.M;
   };
 
@@ -487,7 +542,7 @@
     const db = TS.db;
     if (!db || !db.n || !x || !x.estoque || !x.estoque.itens || !x.estoque.itens.length) return null;
     const cfg = x.cfg || {};
-    const M = motor(x.estoque, cfg, { historico: x.historico, compras: x.compras });
+    const M = motor(x.estoque, cfg, { historico: x.historico, compras: x.compras, kits: x.kits });
     const H = (cfg.entregaDias || 0) + (cfg.coberturaDias || 0), fim = db.maxDay;
     const { temAnoPassado, cons, sazonal } = sazonalDe(M, H, fim);
     const repo = x.estoque.itens.map((it) => { const vel = (cons.get(it.cod) || 0) / 30, sz = sazonal(it); return { produto: it.desc, it, vel, fator: sz.f, origem: sz.origem, prev: vel * sz.f }; }).filter((r) => r.vel > 0);
@@ -590,7 +645,7 @@
 
   // situação do item: o mesmo texto na tabela e no CSV do pedido (EST-04, EST-10)
   const SIT = { acabou: ['Acabou', 'erro', 0], falta: ['Falta antes da entrega', 'erro', 1], minimo: ['Abaixo do mínimo', 'erro', 2], pedir: ['Pedir', 'warn', 3], ok: ['OK', 'ok', 4] };
-  function pintar(corpo, { estoque, cfg, historico, classe: ccfg, tabela, foraDeLinha, espera, compras, reservas }, modo = 'estoque') {
+  function pintar(corpo, { estoque, cfg, historico, classe: ccfg, tabela, foraDeLinha, espera, compras, reservas, kits }, modo = 'estoque') {
     corpo.replaceChildren();
     // cada tela põe só a sua parte (a conta é a mesma)
     const R = modo === 'rentab', E = modo === 'estoque', EQ = modo === 'equilibrio';
@@ -601,7 +656,7 @@
       return;
     }
     const db = TS.db;
-    const M = motor(estoque, cfg, { historico, compras });
+    const M = motor(estoque, cfg, { historico, compras, kits });
     const temCod = db.D.cod && db.D.cod.some((c) => c);
     put(!EQ, h('div', { class: 'muted est-origem' }, `Estoque e custos do AppNext de ${new Date(estoque.em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} · ${fmt.int(estoque.itens.length)} produtos`,
       temCod ? null : ' · ', temCod ? null : h('details', { class: 'est-como' }, h('summary', null, 'As vendas estão sem o código do produto. Como funciona ▸'),
@@ -640,7 +695,7 @@
         const chave = mp ? 'mp:' + (mp.cod || mp.nome) : d;
         const s = semCusto.get(chave) || (mp
           ? { produto: mp.nome, granel: true, tam: new Map(), cod: mp.cod || '—', vt: 0, qtd: 0, motivo: cs0 ? 'matéria-prima com custo zero no AppNext' : `matéria-prima${mp.cod ? ` (cód. ${mp.cod})` : ''} não está na planilha de estoque` }
-          : { produto: d, cod: db.D.cod ? db.D.cod[db.cod[i]] : '', vt: 0, qtd: 0, motivo: cs0 ? 'custo zero no AppNext' : 'não achado no estoque' });
+          : { produto: d, cod: db.D.cod ? db.D.cod[db.cod[i]] : '', vt: 0, qtd: 0, motivo: cs0 && cs0.kit ? 'kit: falta o custo de algum item da receita (Produtos → Kits e Sets)' : cs0 ? 'custo zero no AppNext' : 'não achado no estoque' });
         s.vt += vt; s.qtd += db.qtd[i] || 0;
         if (mp) s.tam.set(mp.g, (s.tam.get(mp.g) || 0) + (db.qtd[i] || 0));
         semCusto.set(chave, s);

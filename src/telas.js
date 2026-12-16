@@ -41,6 +41,8 @@ const GRUPOS = [
   ['Produtos', [
     { id: 'rentab', nome: 'Rentabilidade', ...ADM, gerente: E, padrao: false, vendedor: N, custo: true },
     { id: 'precos', nome: 'Preços', ...ADM, gerente: E, padrao: false, vendedor: N, custo: true },
+    { id: 'kits', nome: 'Kits e Sets (receita dos produtos montados)', ...ADM, gerente: E, padrao: false, vendedor: N, custo: true,
+      dica: 'A receita de cada kit (os itens e os chás de dentro), que entra no custo da Rentabilidade, dos Preços e do Resultado. Mostra custo e margem: a vendedora nunca vê.' },
     { id: 'site', nome: 'Site (preços do e-commerce)', ...ADM, gerente: E, padrao: false, vendedor: N, dica: 'Só os preços do e-commerce comparados com os da loja (sem custos).' },
   ]],
   ['Estoque', [

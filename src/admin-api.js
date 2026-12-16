@@ -558,6 +558,26 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     rec = require('./cmvestoque').lerReconstrucao(req.loja.id); // só lê: quem reconstrói é a rotina de 15 min (avaliarEspera)
     res.json({ diag, movimentos, leitura, reconstrucao: movimentos == null ? null : rec ? { meses: rec.meses.length, de: rec.meses[0] || null, ate: rec.meses[rec.meses.length - 1] || null, motivo: rec.motivo } : { meses: 0, motivo: 'em até 15 minutos depois da leitura' } });
   });
+  // Composição dos Produtos Compostos (KIT-08): o robô só lê; admin e o franqueado da loja pedem e veem o diagnóstico
+  r.post('/lojas/:id/compostos', soGestor, lojaPermitida, json, async (req, res) => {
+    if (!COL.ativo()) return res.status(400).json({ erro: 'O coletor não está ligado nesta VPS.' });
+    if (!lerEnv(req.loja.id)) return res.status(400).json({ erro: 'Cadastre primeiro o acesso ao AppNext desta loja.' });
+    const cod = String((req.body && req.body.cod) || '').trim();
+    if (cod && !/^[0-9A-Za-z.-]{1,20}$/.test(cod)) return res.status(400).json({ erro: 'Código inválido.' });
+    try {
+      const x = await COL.compostos(req.loja.id, req.user, cod || undefined);
+      if (x.status !== 200) return res.status(x.status).json({ erro: x.json.erro || 'Falha no coletor.' });
+      aud(req, 'pediu a leitura da composição dos kits', req.loja.id, { loja: req.loja.id, cod: cod || undefined });
+      res.json({ ok: true });
+    } catch (e) { res.status(502).json({ erro: C.msgErro(e) }); }
+  });
+  r.get('/lojas/:id/compostos', soGestor, lojaPermitida, (req, res) => {
+    const pasta = path.join(C.pastaLoja(req.loja.id), 'cadastro');
+    let diag = null, leitura = null;
+    try { diag = JSON.parse(fs.readFileSync(path.join(pasta, 'compostos-diag.json'), 'utf8')); } catch { /* ainda não lido */ }
+    try { const x = JSON.parse(fs.readFileSync(path.join(pasta, 'compostos.json'), 'utf8')); leitura = { em: x.em || null, ok: !!x.ok, lidos: x.lidos || 0, kits: (x.kits || []).length, falhas: (x.falhas || []).length, incompleto: !!x.incompleto, modo: x.modo || null }; } catch { /* sem leitura */ }
+    res.json({ diag, leitura });
+  });
   r.post('/lojas/:id/cancelar', soGestor, lojaPermitida, async (req, res) => {
     try {
       const x = await COL.cancelar(req.loja.id, req.user);
