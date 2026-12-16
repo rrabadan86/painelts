@@ -88,7 +88,25 @@
     return { custoMedio, custo, adicional: ad.adicional, saldo: ad.adicional - custo, porReal: custo > 0 ? ad.adicional / custo : null };
   }
 
-  const CALC = { MIN_GRUPO, janela, resumo, programa, resgatou, antesDepois, retorno };
+  /**
+   * Custo médio por resgate (FID-CUSTO-MEDIO-01): linhas = os prêmios que saíram nas vendas no intervalo [{ qtd, custo }]
+   * (custo = custo da linha, null sem custo cadastrado); resgates = resgates da loja no mesmo intervalo (FIXE).
+   * Os prêmios sem custo ficam fora das DUAS pontas: soma só o custo dos que têm e divide só pelos resgates com custo
+   * (resgates × prêmios com custo ÷ todos os prêmios). Antes dividia por todos os resgates: 5 a R$ 20 e 5 sem custo davam R$ 10.
+   * → { custo, comCusto, sem, resgates (com custo), custoMedio } — custoMedio null sem prêmio com custo ou sem resgate.
+   */
+  function custoPremios(linhas, resgates) {
+    let custo = 0, comCusto = 0, sem = 0;
+    for (const l of linhas || []) {
+      const q = +l.qtd || 0;
+      if (!(q > 0)) continue;
+      if (l.custo == null) sem += q; else { custo += +l.custo || 0; comCusto += q; }
+    }
+    const r = comCusto > 0 && resgates > 0 ? (resgates * comCusto) / (comCusto + sem) : 0;
+    return { custo, comCusto, sem, resgates: r, custoMedio: r > 0 ? custo / r : null };
+  }
+
+  const CALC = { MIN_GRUPO, janela, resumo, programa, resgatou, antesDepois, retorno, custoPremios };
   if (typeof module !== 'undefined' && module.exports) { module.exports = CALC; return; }
 
   // ======================= tela =======================
@@ -186,21 +204,22 @@
     const comCusto = (M) => {
       if (!M) return semCusto('o custo dos prêmios aparece para quem vê custo (Estoque e margem), com uma loja escolhida');
       if (AD.adicional == null) return semCusto(pouco(AD.clientes));
-      let custo = 0, sem = 0, n = 0;
+      const linhas = [];
       for (let i = 0; i < db.n; i++) {
         if (db.day[i] < AD.de || db.day[i] > AD.ate || !(db.qtd[i] > 0) || !TS.ehResgate(i)) continue;
-        const x = M.custo(i);
-        if (x == null) sem += db.qtd[i]; else { custo += x; n += db.qtd[i]; }
+        linhas.push({ qtd: db.qtd[i], custo: M.custo(i) });
       }
       const resg = diasResgate.filter((d) => d >= AD.de && d <= AD.ate).length;
-      if (!n || !resg) return semCusto('sem prêmios com custo cadastrado no intervalo analisado');
-      const R = retorno(AD, custo, resg);
+      const CP = custoPremios(linhas, resg);
+      const { custo, sem } = CP;
+      if (CP.custoMedio == null) return semCusto('sem prêmios com custo cadastrado no intervalo analisado');
+      const R = retorno(AD, custo, CP.resgates);
       custoVal.textContent = fmt.brl0(R.adicional);
       custoVal.className = R.adicional >= 0 ? 'pos' : 'neg';
       custoPe.textContent = `${R.adicional >= 0 ? 'venda a mais' : 'venda a menos'} (estimativa) · prêmios custaram ${fmt.brl0(R.custo)}`;
       linhaCusto.replaceChildren(h('b', null, 'Prêmios × venda a mais: '),
         `os ${fmt.int(AD.clientes)} clientes gastaram ${fmt.brl0(AD.depois.gasto)} nos ${JAN} dias depois do primeiro resgate e ${fmt.brl0(AD.antes.gasto)} nos ${JAN} dias antes: diferença de ${fmt.brl0(R.adicional)} (a "venda a mais" estimada; negativa quando gastaram menos). `
-        + `Custo dos prêmios: ${fmt.brl0(custo)} em prêmios (custo do estoque) ÷ ${fmt.int(resg)} resgates da loja entre ${fmt.date(TS.dayToIso(AD.de))} e ${fmt.date(TS.dayToIso(AD.ate))} = ${fmt.brl(R.custoMedio)} por resgate × ${fmt.int(AD.clientes)} = ${fmt.brl0(R.custo)}`
+        + `Custo dos prêmios: ${fmt.brl0(custo)} em prêmios com custo (custo do estoque) ÷ ${sem ? `${Math.abs(CP.resgates - Math.round(CP.resgates)) < 0.05 ? fmt.int(Math.round(CP.resgates)) : fmt.n1(CP.resgates)} resgates com custo (dos ${fmt.int(resg)} resgates da loja` : `${fmt.int(resg)} resgates da loja`} entre ${fmt.date(TS.dayToIso(AD.de))} e ${fmt.date(TS.dayToIso(AD.ate))}${sem ? ')' : ''} = ${fmt.brl(R.custoMedio)} por resgate × ${fmt.int(AD.clientes)} = ${fmt.brl0(R.custo)}`
         + `${sem ? ` (${fmt.int(sem)} prêmios sem custo ficaram fora)` : ''}. Conta só o primeiro resgate de cada cliente e é venda, não lucro.`);
     };
     if (TS.custosLoja) TS.custosLoja().then(comCusto).catch(() => semCusto('não deu para ler o custo dos prêmios')); else semCusto('o custo dos prêmios aparece para quem vê custo');
