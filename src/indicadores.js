@@ -75,7 +75,7 @@ function projecaoMes({ loja, vendas, ym, ate, base = 'meta' }) {
 }
 const entre = (vendas, de, ate) => vendas.filter((v) => v.data >= de && v.data <= ate);
 
-/** vendas por mês sem o grupo Espaço Gourmet e sem taxas (base da meta automática) */
+/** vendas por mês sem o grupo Espaço Gourmet e sem taxas (antiga base da meta automática; hoje a base é vendasMetaPorMes, META-AUTO-01) */
 const cacheTotais = new WeakMap();
 function totaisSemEG(vendas) {
   let t = cacheTotais.get(vendas);
@@ -90,7 +90,8 @@ function totaisSemEG(vendas) {
   }
   return t;
 }
-/** vendas da meta por mês (aromatizado + puro + acessórios, sem Espaço Gourmet: CT.resumo) — Configurações → Metas (META-CFG-01) */
+/** vendas da meta por mês (aromatizado + puro + acessórios, sem Espaço Gourmet: CT.resumo) — Configurações → Metas (META-CFG-01)
+ *  e base da meta automática (META-AUTO-01) */
 const cacheVM = new WeakMap();
 function vendasMetaPorMes(vendas) {
   let t = cacheVM.get(vendas);
@@ -105,14 +106,14 @@ function vendasMetaPorMes(vendas) {
 }
 const ymAnterior = (ym) => `${+ym.slice(0, 4) - 1}${ym.slice(4)}`;
 /**
- * meta da loja no mês: 1º) digitada para o mês; 2º) automática = mesmo mês do ano anterior
- * (sem Espaço Gourmet) + %; 3º) meta padrão (lojas.json ou planilha Meta)
+ * meta da loja no mês: 1º) digitada para o mês; 2º) automática = vendas da meta do mesmo mês do ano anterior + %
+ * (META-AUTO-01, decisão do dono B2, 16/12/2026: a mesma base que é comparada com a meta); 3º) meta padrão (lojas.json ou planilha Meta)
  */
 function metaMes(loja, ym, metaPlanilha, vendas) {
   if (loja.metas && loja.metas[ym] != null) return loja.metas[ym];
   const a = loja.metaAuto;
   if (a && a.ativo && vendas) {
-    const base = totaisSemEG(vendas)[ymAnterior(ym)];
+    const base = vendasMetaPorMes(vendas)[ymAnterior(ym)];
     if (base > 0) return Math.round(base * (1 + (a.pct || 0) / 100));
   }
   return loja.meta ?? metaPlanilha ?? null;

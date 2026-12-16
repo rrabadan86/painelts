@@ -223,6 +223,23 @@ test('EQP-01/VEN-13: tela e servidor dão a MESMA meta automática (taxas pela d
   assert.strictEqual(tela, srv, 'tela tem de dar o mesmo valor do e-mail do fechamento');
 });
 
+test('META-AUTO-01: meta automática pela base das vendas da meta do ano anterior (decisão do dono B2) — vender igual com 0% dá 100%, na tela e no servidor', () => {
+  // nov/2025: R$ 1.000 de acessório (meta) + R$ 200 de consumível sem controle e R$ 0,01 de prêmio (fora da meta)
+  const linhas = [
+    venda('2025-11-10', { vu: 1000 }),
+    venda('2025-11-10', { vu: 200, descricao: 'Copo', grupo: 'CONSUMÍVEIS - SEM CONTROLE DE ESTOQUE', grupoC: 'CONSUMÍVEIS - SEM CONTROLE DE ESTOQUE', cat: 'Consumíveis' }),
+    venda('2025-11-10', { vu: 0.01, descricao: 'Prêmio' }),
+    venda('2026-11-10', { vu: 1000 }),
+  ];
+  const TS = painel(linhas, { meta: { metaAuto: { ativo: true, pct: 0 }, padrao: null } });
+  const tela = TS.metaCalc('2026-11');
+  const srv = IND.metaMes({ metaAuto: { ativo: true, pct: 0 } }, '2026-11', null, linhas);
+  assert.deepStrictEqual({ ...tela }, { valor: 1000, origem: 'auto' }, 'base = só as vendas da meta (sem o grupo fora da meta nem o R$ 0,01)');
+  assert.strictEqual(srv, 1000);
+  assert.strictEqual(IND.vendasMetaPorMes(linhas)['2026-11'] / tela.valor, 1, 'vendeu igual ao ano passado com 0% → 100% da meta');
+  assert.strictEqual(IND.metaMes({ metaAuto: { ativo: true, pct: 10 } }, '2026-11', null, linhas), 1100);
+});
+
 // ======================================= VEN-15 =======================================
 test('VEN-15: Promoção — período × os N dias antes, com a variação pela média por dia (períodos de tamanhos diferentes)', () => {
   // promoção de 5 dias (16 a 20/11) com R$ 200/dia; os 30 dias antes (17/10 a 15/11) com R$ 100/dia

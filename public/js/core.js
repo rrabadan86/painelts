@@ -170,27 +170,24 @@ TS.metaPeriodo = function () {
   return { valor: r.valor, ym, doMes: r.origem === 'mes', origem: r.origem };
 };
 
-/** vendas sem o grupo Espaço Gourmet por loja (nome nas vendas) e mês */
-TS.totaisSemEG = function () {
+/** base da meta automática (META-AUTO-01, decisão do dono B2, 16/12/2026): as vendas da meta por loja (nome nas vendas) e mês —
+ *  a mesma definição que é comparada com a meta (TS.rules.naMeta: contaFat + classe da meta; sem Espaço Gourmet, taxa,
+ *  item a R$ 0,01 nem grupo fora da meta). Assim vender igual ao ano passado dá 100% com crescimento 0%. */
+TS.baseMetaAuto = function () {
   const db = TS.db;
-  if (db._totSemEG) return db._totSemEG;
-  const eg = db.D.grupoC.indexOf('ESPAÇO GOURMET'), egCat = db.D.cat ? db.D.cat.indexOf('ESPAÇO GOURMET') : -1;
-  // taxas (serviço e entrega) não são venda: não entram na base da meta automática — a mesma definição do servidor
-  // (TS.contas.ehTaxa, sem diferença de maiúsculas e espaços; EQP-01/B-08)
-  const ehTaxa = (TS.contas && TS.contas.ehTaxa) || ((d) => /^taxa (de serviço|delivery)$/i.test(String(d || '').trim()));
-  const taxa = new Set(db.D.descricao.map((d, k) => (ehTaxa(d) ? k : -1)).filter((x) => x >= 0));
+  if (db._baseMetaAuto) return db._baseMetaAuto;
   const m = new Map();
   for (let i = 0; i < db.n; i++) {
-    if (db.grupoC[i] === eg || (egCat >= 0 && db.cat && db.cat[i] === egCat) || taxa.has(db.desc[i])) continue;
+    if (!TS.rules.naMeta(i)) continue;
     const l = db.D.loja[db.loja[i]];
     let t = m.get(l); if (!t) m.set(l, (t = {}));
     t[db.ym[i]] = (t[db.ym[i]] || 0) + (db.vt[i] || 0);
   }
-  return (db._totSemEG = m);
+  return (db._baseMetaAuto = m);
 };
 /**
- * meta de um mês somando as lojas: 1º) digitada no mês; 2º) automática (mesmo mês do ano anterior
- * sem Espaço Gourmet + %); 3º) padrão. origem = 'mes' | 'auto' | 'padrao' | 'misto'
+ * meta de um mês somando as lojas: 1º) digitada no mês; 2º) automática (vendas da meta do mesmo mês do ano
+ * anterior + %, META-AUTO-01); 3º) padrão. origem = 'mes' | 'auto' | 'padrao' | 'misto'
  */
 TS.metaCalc = function (ym, nomes) {
   const db = TS.db;
@@ -201,7 +198,7 @@ TS.metaCalc = function (ym, nomes) {
     let v = null, o = 'padrao';
     if (m.meses && m.meses[ym] != null) { v = m.meses[ym]; o = 'mes'; }
     else if (m.metaAuto && m.metaAuto.ativo) {
-      const tot = TS.totaisSemEG();
+      const tot = TS.baseMetaAuto();
       const base = m.nomesVenda.reduce((s, n) => s + ((tot.get(n) || {})[ymAnt] || 0), 0);
       if (base > 0) { v = Math.round(base * (1 + (m.metaAuto.pct || 0) / 100)); o = 'auto'; }
     }

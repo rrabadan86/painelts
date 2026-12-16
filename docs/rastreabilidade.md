@@ -285,7 +285,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 
 | Código | Regra | Onde está garantida | Teste | Cobertura |
 |---|---|---|---|---|
-| EQP-01 | Meta do mês: digitada > automática (ano anterior + %) > padrão | `core.js` `metaCalc`; `indicadores.js` `metaMes` | `etapa5-vendas.test.js` | ✅ — corrigido, ver M-01 |
+| EQP-01 | Meta do mês: digitada > automática (vendas da meta do ano anterior + %, META-AUTO-01) > padrão | `core.js` `metaCalc`; `indicadores.js` `metaMes` | `etapa5-vendas.test.js` | ✅ — corrigido, ver M-01 |
+| META-AUTO-01 | Meta automática = vendas da meta (contaFat + classe da meta, a mesma conta comparada com a meta) do mesmo mês do ano anterior + %; vender igual com 0% dá 100% (decisão do dono B2, 16/12/2026); Configurações → Metas mostra a mesma base | `core.js` (`TS.baseMetaAuto`, `TS.metaCalc`), `src/indicadores.js` (`metaMes` por `vendasMetaPorMes`), `config.js` (`blocoMetas`) | `etapa5-vendas.test` META-AUTO-01 | ✅ |
 | EQP-02 | Meta individual = meta da loja ÷ quem divide (piso de dias com venda, proporcional no mês em andamento; quem volta de férias divide; quem cobriu um dia não diminui a meta dos outros) | `contas.js` `divisoresMeta`, `metasIndividuais`; `rules.js` | `contas.test` META-01…04 | ✅ |
 | EQP-03 | Comissão por categoria e faixa (≥120%, ≥100%, abaixo); modo simples | `rules.js` | `comissao-regras.test` EQP-03 | ✅ |
 | EQP-04 | "Sem meta", "não recebem comissão", "sem vendedor" (venda sem vendedor não gera comissão nem premiação, com ou sem rateio, e a linha ganha um ⓘ — decisão do dono, 27/11/2026) | `rules.js` | `comissao-regras.test` EQP-04 | ✅ |
@@ -1053,7 +1054,7 @@ Todos os da lista A foram conferidos no código, um por um.
 |---|---|---|---|
 | O-01 | ~~33 problemas em indicadores, comparações e custos (taxa de retorno pela última mensagem, mês anterior com outro número de dias, hoje comparado com o dia inteiro, marca do esperado por dias corridos, envasado puro fora do puro, Campeão com 1 compra, variação da DRE com base negativa…)~~ — **corrigidos com teste** (decisões do dono B1, B3, B4, B5, B7, B8, B9) | CAMP-RET-PRIM-01, CMP-DIAS-01, CMP-HORA-01, META-ESP-01, MIX-CLASSE-01, CLI-RFM-MIN-01, DRE-VAR-NEG-01 | ver as linhas das regras |
 | O-02 | Feriado fechado conta como zero na projeção — **mantido pelo dono (B6): a venda foi zero** | PROJ-INI-01 | `extras.js` |
-| O-03 | Meta automática (base do ano anterior) — **aguardando o dono (B2)** | — | `rules.js` (`metaCalc`) |
+| O-03 | ~~Meta automática pela venda inteira do ano anterior, comparada só com as vendas da meta (vender igual com 0% dava ~95%)~~ — **corrigido (decisão do dono B2): base = vendas da meta** | META-AUTO-01 | `core.js` (`TS.baseMetaAuto`, `metaCalc`), `src/indicadores.js` (`metaMes`) |
 | O-04 | `src/perdas.js` conta só o que está na lata (`kgVence`), sem os pacotes fechados que a Validade agora soma (LOT-FAIXA-FECH-01); "Vender primeiro" ainda filtra pelos dias do lote, não das partes | LOT-FAIXA-FECH-01 | `src/perdas.js`, `validade.js` |
 
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
@@ -1120,7 +1121,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Dinheiro com a franquia (FRQ) | 19 | 19 | 0 | 0 |
 | Coletor e robôs (COL) | 7 | 6 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 63 | 63 | 0 | 0 |
-| Equipe, metas e comissão (EQP) | 22 | 22 | 0 | 0 |
+| Equipe, metas e comissão (EQP) | 23 | 23 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 122 | 116 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 75 | 75 | 0 | 0 |
@@ -1129,7 +1130,7 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 87 | 86 | 1 | 0 |
-| **Total** | **785** | **765 (97%)** | **20 (3%)** | **0 (0%)** |
+| **Total** | **786** | **766 (97%)** | **20 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas
