@@ -20,8 +20,8 @@ const isoDia = (d) => new Date(d * DIA).toISOString().slice(0, 10);
 const diaIso = (s) => Math.floor(Date.parse(s + 'T00:00:00Z') / DIA);
 const semV = (v) => /^SEM VENDEDOR$/i.test(String(v || '').trim());
 
-/** valor da linha nas vendas da meta (0 quando não conta) */
-const naMeta = (v) => (CT.contaFat(v.descricao, v.vu) && CT.classeMeta(v.grupoC, v.cat) ? v.vt || 0 : 0);
+/** valor da linha nas vendas da meta (0 quando não conta): a definição única de contas.js */
+const naMeta = CT.valorMeta;
 
 /**
  * { loja (config da loja), vendas, metaPlanilha, hoje (AAAA-MM-DD, padrão: hoje em São Paulo) }
@@ -44,8 +44,10 @@ function calcular({ loja, vendas, metaPlanilha, hoje }) {
     if (v.data >= d30 && v.data < hojeIso && v.vendedor) part.set(v.vendedor, (part.get(v.vendedor) || 0) + x);
   }
   const fim = isoDia(diaIso(ym + '-01') + new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate() - 1);
+  // dia marcado fechado em que a loja vendeu: ela abriu e hoje entra nos dias que faltam (META-FECHADA-02)
+  const vendeuHoje = (vendas || []).some((v) => v.data === hojeIso);
   let restam = 0;
-  for (let d = diaIso(hojeIso); d <= diaIso(fim); d++) if (IND.lojaAberta(loja, isoDia(d))) restam++;
+  for (let d = diaIso(hojeIso); d <= diaIso(fim); d++) if (IND.lojaAberta(loja, isoDia(d)) || (d === diaIso(hojeIso) && vendeuHoje)) restam++;
   const falta = Math.max(0, meta - ateOntem);
   const metaHoje = restam ? falta / restam : falta;
   const tot30 = [...part.values()].reduce((a, b) => a + b, 0);
@@ -53,8 +55,7 @@ function calcular({ loja, vendas, metaPlanilha, hoje }) {
   const divisao = MD.dividir({ meta: metaHoje, pessoas: quemVende, horas: null, semEscala: 'sem-acesso', ferias: loja.ferias || [], hoje: hojeIso });
   // a loja não abre hoje (domingo fechado, feriado fechado, 25/12, 01/01, 01/05) e não vendeu nada hoje: sem meta do dia; metaHoje
   // já é a do próximo dia aberto, porque hoje não entra em `restam` (META-FECHADA-01, achado pelos testes de datas em 01/01).
-  // Com venda hoje a loja abriu (ex.: feriado marcado fechado em que ela abriu): vale a meta de hoje de sempre.
-  const vendeuHoje = (vendas || []).some((v) => v.data === hojeIso);
+  // Com venda hoje a loja abriu (ex.: feriado marcado fechado em que ela abriu): vale a meta de hoje de sempre, com hoje em `restam`.
   const fechadaHoje = !vendeuHoje && !IND.lojaAberta(loja, hojeIso);
   return { meta, ateOntem, falta, restam, metaHoje, temHoje: ultimo >= hojeIso, vendHoje, porVend, divisao, fechadaHoje };
 }

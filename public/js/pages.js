@@ -1628,9 +1628,9 @@
     // redesenho: herói com as vendas da meta (barra até a meta), a projeção do mês e o total a pagar; meta da loja e a divisão
     // ficam na linha da 1ª coluna (o ⓘ tem a regra do piso); premiações e quem bateu a meta individual numa grade de apoio
     const pctMeta = meta ? vendido / meta : null;
-    // marca do esperado na barra: a parte do mês já passada (dias completos ÷ dias do mês, a mesma base da projeção)
+    // marca do esperado na barra (META-ESP-01, a do Início): dias de loja aberta completos ÷ dias de loja aberta do mês
     const pEsp = mensal && meta ? TS.projecao(vendido, meta, ymMeta, { base: 'meta', ate: state.f.ate }) : null;
-    const esperado = pEsp && pEsp.n ? (pEsp.d / pEsp.n) * 100 : null;
+    const esperado = pEsp && pEsp.esperado != null ? pEsp.esperado * 100 : null;
     const projCom = mensal ? TS.heroiProjecao(vendido, meta || null, ymMeta, 'Projeção do mês', { base: 'meta', ate: state.f.ate }) : null;
     // o nome segue o filtro (pedido do dono, 24/11/2026: "com Hoje, seria a meta do dia"): Hoje → meta de hoje; Ontem; semana
     const NOME_PER = { hoje: ['hoje', 'Meta de hoje'], ontem: ['ontem', 'Meta de ontem'], semana: ['na semana', 'Meta da semana'], semanaAnt: ['na semana anterior', 'Meta da semana anterior'] }[state.f.preset] || ['no período', 'Meta do período'];

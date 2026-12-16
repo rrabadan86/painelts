@@ -835,19 +835,20 @@
     const meta = TS.metaCalc(ym).valor;
     if (!meta) return null;
     const ini = TS.isoToDay(ym + '-01');
-    const I = TS.rules.ids;
-    const naMeta = (i) => { const g = db.grupoC[i]; return !I.eg.has(db.cat[i]) && (I.arom.has(g) || I.puro.has(g) || I.acess.has(g)); };
-    const idx = (de, ate) => TS.filtrar({ de, ate, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).filter(naMeta);
+    // vendas da meta pela definição única (TS.rules.naMeta = TS.contas.valorMeta: sem taxa e sem item a R$ 0,01; META-BASE-01)
+    const idx = (de, ate) => TS.filtrar({ de, ate, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).filter(TS.rules.naMeta);
     const soma = (ii) => ii.reduce((s, i) => s + (db.vt[i] || 0), 0);
     const ateOntem = hojeD > ini ? soma(idx(ini, hojeD - 1)) : 0;
     const idxDia = db.maxDay >= hojeD ? idx(hojeD, hojeD) : [];
     // dias de loja aberta que faltam no mês (com o dia): horário de funcionamento da loja e feriados fechados
     const cfg = (db.metas || []).find((m) => m.id === state.loja) || null;
     const ultimo = TS.isoToDay(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).toISOString().slice(0, 10));
+    // dia marcado fechado em que a loja vendeu: ela abriu, vale a meta de sempre e o dia entra nos que faltam (META-FECHADA-02)
+    const vendeu = db.maxDay >= hojeD && TS.filtrar({ de: hojeD, ate: hojeD, ignorar: ['vendedores', 'grupos', 'cats', 'produto'], mesLivre: true }).length > 0;
     let restam = 0;
-    for (let d = hojeD; d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) restam++; // o mesmo "dia de loja aberta" da projeção
+    for (let d = hojeD; d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d)) || (d === hojeD && vendeu)) restam++; // o mesmo "dia de loja aberta" da projeção
     const falta = Math.max(0, meta - ateOntem);
-    return { iso: hojeIso, ym, meta, ateOntem, restam, falta, metaHoje: restam ? falta / restam : falta, aberta: TS.lojaAberta(cfg, hojeIso), cfg, ultimo, idxDia, vendHoje: soma(idxDia), idx, soma };
+    return { iso: hojeIso, ym, meta, ateOntem, restam, falta, metaHoje: restam ? falta / restam : falta, aberta: TS.lojaAberta(cfg, hojeIso), vendeu, cfg, ultimo, idxDia, vendHoje: soma(idxDia), idx, soma };
   }
   /** a divisão da meta de um dia entre as vendedoras (a mesma do cartão do Início): quem teve 3% das vendas da meta nos 30 dias
    *  anteriores, pelas horas da escala daquele dia (sem escala, partes iguais) → { DV, part, semNome } */
