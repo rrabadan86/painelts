@@ -230,10 +230,10 @@
     const pctMemo = new Map();
     const pctMes = (k, ym, pad) => { const c = k + '|' + ym; if (!pctMemo.has(c)) pctMemo.set(c, TS.contas.pctDoMes(k, ym, pad, LANC)); return pctMemo.get(c); };
     function deducoes(i) {
-      const vt = db.vt[i] || 0, g = db.grupoC[i], ym = db.ym[i];
+      const vt = db.vt[i] || 0, ym = db.ym[i];
       const fR = pctMes('@royalties', ym, 1), fM = pctMes('@marketing', ym, 1);
       const ehEG = I.eg.has(db.cat[i]);
-      const cat = ehEG ? null : I.arom.has(g) ? 'arom' : I.puro.has(g) ? 'puro' : I.acess.has(g) ? 'acess' : null;
+      const cat = ehEG ? null : TS.rules.classe(i); // a mesma classe da comissão (TS.contas.classeMeta, MIX-CLASSE-01)
       const ry0 = rgLoja.royalties;
       const ry = { loja: ry0.loja * fR, eg: ry0.eg * fR, mkt: ry0.mkt * fM, egMkt: ry0.egMkt * fM };
       const outros = OUTROS.map((x) => (x.aplica === 'tudo' || (x.aplica === 'eg') === ehEG ? vt * (x.tipo === 'pct' ? pctMes(x.nome, ym, x.valor) / 100 : taxaOutro(x)) : 0));

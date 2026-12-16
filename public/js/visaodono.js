@@ -276,13 +276,10 @@
     const cfg = state.loja && state.loja !== 'todas' ? (db.metas || []).find((m) => m.id === state.loja) || null : null;
     const ultimo = TS.isoToDay(`${ym}-${String(TS.contas.diasNoMes(ym)).padStart(2, '0')}`);
     const u = db.maxDay >= hojeD ? hojeD - 1 : db.maxDay; // último dia completo
-    let abertos = 0, passados = 0, restam = 0;
-    for (let d = ini; d <= ultimo; d++) {
-      if (!TS.lojaAberta(cfg, TS.dayToIso(d))) continue;
-      abertos++;
-      if (d <= u) passados++;
-      if (d >= Math.max(hojeD, ini)) restam++; // com hoje, como no cartão "Meta de hoje"
-    }
+    // marca do esperado: a definição única (TS.contas.marcaEsperado, META-ESP-01) — dias de loja aberta completos ÷ do mês
+    const { abertos, passados } = TS.contas.marcaEsperado({ ym, ate: u >= ini ? TS.dayToIso(u) : null, aberto: (iso) => TS.lojaAberta(cfg, iso) });
+    let restam = 0;
+    for (let d = Math.max(hojeD, ini); d <= ultimo; d++) if (TS.lojaAberta(cfg, TS.dayToIso(d))) restam++; // com hoje, como no cartão "Meta de hoje"
     const falta = meta ? Math.max(0, meta - mes.meta) : 0;
     // META-DIA-01 (decisão do dono, 25/11/2026, opção A): o "por dia" é a Meta de hoje — o que faltava até ONTEM ÷ dias de loja
     // aberta com hoje. Antes descontava as vendas de hoje e ainda contava hoje como dia que falta (dava menos que a Meta de hoje).
@@ -295,6 +292,8 @@
     // "Meta de hoje"), o herói não fala em "hoje"
     const hojeV = db.maxDay >= hojeD && hojeD >= ini ? soma(hojeD, hojeD, null) : null;
     const abertaHoje = hojeD >= ini && hojeD <= ultimo && (TS.lojaAberta(cfg, TS.dayToIso(hojeD)) || !!(hojeV && (hojeV.cupons > 0 || hojeV.vt > 0)));
+    // dia marcado fechado em que a loja abriu (vendeu): hoje é dia de loja aberta que falta, como no cartão "Meta de hoje" (META-FECHADA-02)
+    if (abertaHoje && !TS.lojaAberta(cfg, TS.dayToIso(hojeD))) restam++;
     return { ym, mes, meta, P, Pm, abertos, passados, esperado: abertos ? passados / abertos : null, restam, falta, hojeMeta, abertaHoje, porDia: falta > 0 && restam > 0 ? faltaOntem / restam : 0,
       S, periodo, cur, ant, dv: ant && ant.vt > 0 && cur ? cur.vt / ant.vt - 1 : null };
   };

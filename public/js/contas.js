@@ -63,8 +63,28 @@
   const ehCentavo = (vu) => vu != null && Math.abs(vu - 0.01) < 1e-7;
   /** a linha entra no faturamento da loja? */
   const contaFat = (descricao, vu) => !ehTaxa(descricao) && !ehCentavo(vu);
-  /** 'arom' | 'puro' | 'acess' quando a linha conta para a meta e a comissão; null quando não conta (Espaço Gourmet e outros grupos) */
-  const classeMeta = (grupoC, cat) => (cat === EG ? null : CLASSE.get(grupoC) || null);
+  /**
+   * 'arom' | 'puro' | 'acess' quando a linha conta para a meta e a comissão; null quando não conta (Espaço Gourmet e outros grupos).
+   * A MESMA classe vale para a comissão (R.mix, R.comissionamento), o mix de vendas (R.mixPct), o servidor e a média da franquia
+   * (src/redecomp.js). Regra:
+   *   1) categoria ESPAÇO GOURMET → null;
+   *   2) pelo grupo da venda (grupoC) em GRUPOS_META;
+   *   3) chá ENVASADO (grupoC dos envasados, GRUPO_ENVASADO) que caiu em aromatizado ou puro: a categoria do AppNext decide
+   *      ("Chás Envasados Puros…" → puro; "Chás Envasados Aromatizados…" → arom). Decisão do dono (B8, 16/12/2026; MIX-CLASSE-01):
+   *      envasado puro (ex.: Miracle Matcha, grupoC "CHÁS ENVASADOS") é PURO na comissão e no mix.
+   */
+  const ENV_PURO = /ENVASADOS?\s+PUROS?\b/i, ENV_AROM = /ENVASADOS?\s+AROMATIZADOS?\b/i;
+  function classeMeta(grupoC, cat) {
+    if (cat === EG) return null;
+    const c = CLASSE.get(grupoC) || null;
+    if ((c === 'arom' || c === 'puro') && cat && GRUPO_ENVASADO.test(String(grupoC || ''))) {
+      if (ENV_PURO.test(cat)) return 'puro';
+      if (ENV_AROM.test(cat)) return 'arom';
+    }
+    return c;
+  }
+  /** a linha (como o servidor guarda) entra nas "vendas da meta"? Faturamento (contaFat) + classe da meta. Valor em R$ (0 quando não entra) */
+  const valorMeta = (v) => (contaFat(v.descricao, v.vu) && classeMeta(v.grupoC, v.cat) ? v.vt || 0 : 0);
   /** "CONSUMÍVEIS - SEM CONTROLE DE ESTOQUE" (ex.: sacos de amostra) entra no faturamento, mas não conta como item */
   const semItem = (grupoC) => /^CONSUM[IÍ]VEIS\b.*SEM CONTROLE/i.test(String(grupoC || '').trim());
 
@@ -204,6 +224,26 @@
     return { piso: P, pisoAplicado: aplicado, fechado, dia, dentro, fora, todosAbaixo, porFerias: lista.filter(([x, k]) => k < aplicado && S.has(x)).map(([x]) => x) };
   }
 
+  /**
+   * Marca do esperado na barra da meta (decisão do dono B5, 16/12/2026; META-ESP-01): uma definição só, a do Início —
+   * dias de loja aberta já COMPLETOS ÷ dias de loja aberta do mês.
+   *   ym     mês ('AAAA-MM')
+   *   ate    último dia COMPLETO (AAAA-MM-DD; o dia de hoje está acontecendo e fica de fora); null = nenhum
+   *   aberto (iso) → a loja abre nesse dia? (sem a função, todo dia é aberto)
+   * → { abertos, passados, esperado (0 a 1, null sem dia aberto no mês) }
+   */
+  function marcaEsperado({ ym, ate, aberto }) {
+    const n = diasNoMes(ym);
+    let abertos = 0, passados = 0;
+    for (let d = 1; d <= n; d++) {
+      const iso = `${ym}-${String(d).padStart(2, '0')}`;
+      if (aberto && !aberto(iso)) continue;
+      abertos++;
+      if (ate && iso <= ate) passados++;
+    }
+    return { abertos, passados, esperado: abertos ? passados / abertos : null };
+  }
+
   const MIN_ATEND_PREMIACAO = 20;
 
   /**
@@ -296,7 +336,7 @@
     return { itens, media: itens.length ? itens.reduce((a, x) => a + x.valor, 0) / itens.length : null, nLancados: itens.filter((x) => x.lancado).length };
   }
 
-  const API = { EG, GRUPOS_META, CHA_TOTAL, GRUPO_ENVASADO, parteLoja, PARTES_LOJA, CAT_VAR_PADRAO, CAT_EXTRAS, CAT_FRANQUIA, catsEscolha, catVarDe, TAXAS, PISO_DIAS_META, MIN_ATEND_PREMIACAO, ehTaxa, ehCentavo, contaFat, classeMeta, semItem, resumo, projecaoMes, metasIndividuais, divisoresMeta, pontoEquilibrio, fixoDoMes, historicoFixo, aplicarFixo, padraoDaEpoca, pctDoMes, diaDe, isoDe, diasNoMes };
+  const API = { EG, GRUPOS_META, CHA_TOTAL, GRUPO_ENVASADO, parteLoja, PARTES_LOJA, CAT_VAR_PADRAO, CAT_EXTRAS, CAT_FRANQUIA, catsEscolha, catVarDe, TAXAS, PISO_DIAS_META, MIN_ATEND_PREMIACAO, ehTaxa, ehCentavo, contaFat, classeMeta, valorMeta, marcaEsperado, semItem, resumo, projecaoMes, metasIndividuais, divisoresMeta, pontoEquilibrio, fixoDoMes, historicoFixo, aplicarFixo, padraoDaEpoca, pctDoMes, diaDe, isoDe, diasNoMes };
   if (typeof module !== 'undefined' && module.exports) { module.exports = API; return; }
   TS.contas = API;
 })();

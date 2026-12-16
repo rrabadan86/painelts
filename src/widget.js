@@ -105,9 +105,10 @@ function numeros({ loja, vendas, metaPlanilha, hoje, corte = null }) {
   const H1 = diaIso(ini) - 1, ymA = isoDia(H1).slice(0, 7); // mês anterior: as mesmas datas, até o último dia dele
   const mesAnt = bloco(entre(ymA + '-01', isoDia(Math.min(diaIso(ymA + '-01') + (H - diaIso(ini)), H1))));
   const meta = IND.metaMes(loja, ym, metaPlanilha, vendas);
-  const abMes = abertosEntre(loja, ini, fimMes);
   const ontem = isoDia(H - 1);
-  const feitos = ontem >= ini ? abertosEntre(loja, ini, ontem) : 0;
+  // marca do esperado do mês: a definição única (TS.contas.marcaEsperado, META-ESP-01)
+  const espMes = CT.marcaEsperado({ ym, ate: ontem >= ini ? ontem : null, aberto: (iso) => IND.lojaAberta(loja, iso) });
+  const abMes = espMes.abertos;
   const domingo = isoDia(seg + 6);
   const sIni = isoDia(Math.max(seg, diaIso(ini))), sFim = domingo > fimMes ? fimMes : domingo;
   const abSem = abertosEntre(loja, sIni, sFim), feitosSem = ontem >= sIni ? abertosEntre(loja, sIni, ontem) : 0;
@@ -128,7 +129,7 @@ function numeros({ loja, vendas, metaPlanilha, hoje, corte = null }) {
     temHoje,
     hoje: { ...tira(dHoje), vs: varPct(dHoje.fat, dAnt.fat), vsTxt: 'vs. ' + ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(H * DIA).getUTCDay()] + '. passada', meta: metaHoje, fechada: !!(mh && mh.fechadaHoje), anoAnt: aaHoje },
     semana: { ...tira(sem), vs: varPct(sem.fat, semAnt.fat), vsTxt: 'vs. sem. passada', meta: metaSem ? { valor: r2(metaSem), pct: r3(vendSem / metaSem), esperado: abSem ? r3(feitosSem / abSem) : null, falta: r2(Math.max(0, metaSem - vendSem)) } : null, anoAnt: aaSem },
-    mes: { ...tira(mes), vs: varPct(mes.fat, mesAnt.fat), vsTxt: 'vs. mesmas datas do mês passado', proj, meta: meta ? { valor: r2(meta), pct: r3(mes.vendasMeta / meta), esperado: abMes ? r3(feitos / abMes) : null, falta: r2(Math.max(0, meta - mes.vendasMeta)) } : null, anoAnt: aaMes },
+    mes: { ...tira(mes), vs: varPct(mes.fat, mesAnt.fat), vsTxt: 'vs. mesmas datas do mês passado', proj, meta: meta ? { valor: r2(meta), pct: r3(mes.vendasMeta / meta), esperado: espMes.esperado != null ? r3(espMes.esperado) : null, falta: r2(Math.max(0, meta - mes.vendasMeta)) } : null, anoAnt: aaMes },
   };
 }
 
