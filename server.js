@@ -1644,6 +1644,18 @@ app.get('/api/conversas/estoque', (req, res) => {
 // uma lista da rede (dados/premios.json): só o admin cadastra; todos os perfis consultam, na loja deles, com o estoque
 // livre e o que o catálogo sabe do chá (a mesma conta da consulta do estoque das Conversas). Sem custo nem preço.
 const PREM = require('./src/premios');
+/** EST-CONV-16: preço da última venda por código (90 dias), para o produto sem preço na tabela do AppNext; refeito quando as vendas mudam */
+const precoVendaCache = new Map();
+function precoVendaLoja(id) {
+  try {
+    const sig = B.assinatura(id), hit = precoVendaCache.get(id);
+    if (hit && hit.sig === sig) return hit.m;
+    const desde = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+    const m = require('./src/estconversa').precoDasVendas(B.lerDesde(id, desde));
+    precoVendaCache.set(id, { sig, m });
+    return m;
+  } catch { return null; }
+}
 function estoqueConsulta(id) {
   const est = ES.atual(id);
   let tabela = null;
@@ -1651,7 +1663,7 @@ function estoqueConsulta(id) {
   let cat = null;
   try { cat = require('./src/catalogo-api').chasDaLoja(id); } catch (e) { console.error('[estoque da consulta] catálogo:', C.msgErro(e)); }
   return require('./src/estconversa').montar({ estoque: est, tabela, reservas: RSV.reservasDaLoja(id, est), grupos: ES.grupos(id), compras: ES.compras(id),
-    chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [] });
+    chas: cat ? cat.todosChas() : [], funcs: cat && cat.funcs ? cat.funcs.lista : [], precoVenda: precoVendaLoja(id) });
 }
 const lojaPremio = (req, res) => {
   const id = String(req.query.loja || '');

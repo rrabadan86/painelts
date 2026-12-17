@@ -98,3 +98,19 @@ test('EST-CONV-06: os tamanhos do chá a granel na tabela de preços (50 g … 1
   assert.deepStrictEqual(EC.tamanhosDe({ cod: '27010', un: 'Kg' }, tab), [{ g: 50, valor: 70.9 }, { g: 100, valor: 133.7 }, { g: 500, valor: 610 }, { g: 1000, valor: 1150 }]);
   assert.deepStrictEqual(EC.tamanhosDe({ cod: '27011', un: 'Un' }, tab), []);
 });
+
+test('EST-CONV-16: produto sem preço na tabela do AppNext usa o preço cheio da última venda (prêmio a R$ 0,01 fora)', () => {
+  const pv = EC.precoDasVendas([
+    { cod: '71474', data: '2026-12-01', vu: 189.9, qtd: 1 },
+    { cod: '71474', data: '2026-12-10', vu: 199.9, qtd: 1 },
+    { cod: '71474', data: '2026-12-12', vu: 0.01, qtd: 1 }, // prêmio
+    { cod: '71472', data: '2026-12-05', vu: 0, qtd: 1 },
+  ]);
+  assert.strictEqual(pv.get('71474'), 199.9);
+  assert.ok(!pv.has('71472'));
+  const r = EC.montar({ estoque: { itens: [{ cod: '71474', desc: 'MUG HARMONY AMBER BLOOM.', un: 'Un', qtd: 9, custo: 80, tipoProd: 'acessorio' },
+    { cod: '71475', desc: 'MUG COM TABELA', un: 'Un', qtd: 2, custo: 80, tipoProd: 'acessorio' }] },
+  tabela: { itens: [{ cod: '71475', desc: 'MUG COM TABELA', preco: 150 }] }, precoVenda: new Map([['71474', 199.9], ['71475', 120]]) });
+  assert.deepStrictEqual(r.itens.find((i) => i.cod === '71474').preco, { valor: 199.9, por: 'un', daVenda: true });
+  assert.deepStrictEqual(r.itens.find((i) => i.cod === '71475').preco, { valor: 150, por: 'un' }, 'a tabela vem antes da venda');
+});
