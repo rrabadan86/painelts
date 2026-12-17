@@ -819,3 +819,38 @@ test('CONV-ALTO-01: no computador de tela baixa (1366×768), a conversa aberta o
   expect(pe.fim).toBeLessThanOrEqual(pe.alto); // a caixa de resposta e o Enviar à vista, sem rolar a página
   expect(pe.enviar).toBeLessThanOrEqual(pe.alto);
 });
+
+test('EST-CONV-14: produtos parecidos — os com estoque primeiro e todos na lista (não só 6), pela mensagem e pelo "🔎 outro"', async ({ page }) => {
+  const NOMES = ['Amalfi', 'Amber', 'Arasaris', 'Astral', 'Botanic', 'Coral', 'Dune', 'Fiji', 'Yoga Balance'];
+  await page.route(/\/api\/demo\/conversas\/estoque/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const lista = j.itens || j.estoque || [];
+    const base = lista.find((x) => x.un !== 'kg') || lista[0];
+    NOMES.forEach((n, i) => lista.push({ ...base, cod: 'MUG' + i, desc: `INFUSOR MUG HARMONY ${n.toUpperCase()}`, situacao: i % 2 ? 'tem' : 'acabou', qtd: i % 2 ? 5 : 0, tamanhos: [] }));
+    await route.fulfill({ response: r, json: j });
+  });
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    j.mensagens.push({ id: 'mug1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Tem o infusor mug harmony yoga balance?' });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const est = await abrirEst(page);
+  const chips = est.locator('.cv-est-l .cv-est-chip:not(.assunto):not(.mais)');
+  await expect(chips.first()).toHaveAttribute('title', /YOGA BALANCE/); // o que o cliente citou continua em primeiro
+  await expect(chips.nth(1)).not.toContainText('acabou'); // depois, os com estoque
+  // os que não couberam nos botões: a lista com todos
+  const todos = est.locator('.cv-est-chip.assunto', { hasText: /\d+ produtos/ }).first();
+  await todos.click();
+  const n = await est.locator('.cv-est-ass .cv-est-it').count();
+  expect(n).toBeGreaterThanOrEqual(9); // os 9 infusores e os outros "mug harmony" da loja: nenhum fica de fora
+  await expect(est.locator('.cv-est-ass .cv-est-it').first()).not.toContainText('acabou');
+  // "🔎 outro" com duas palavras que acham vários: a lista (não um produto só)
+  await est.getByRole('button', { name: '🔎 outro' }).click();
+  await est.locator('.cv-est-busca').fill('infusor mug');
+  await expect(est.locator('.cv-est-chip.assunto', { hasText: '"infusor mug"' })).toBeVisible();
+  await expect(est.locator('.cv-est-ass .cv-est-it[data-cod^="MUG"]')).toHaveCount(9);
+  await expect(est.locator('.cv-est-ass .cv-est-it').first()).not.toContainText('acabou');
+});

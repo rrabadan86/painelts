@@ -605,7 +605,9 @@
         if (v) v.replaceWith(faixaEstoque(chave, cliente, c, [], est, []) || '');
       };
       const textoCli = [...recentes].map((m) => m.texto).join('\n');
-      const achados = est && TS.achaProd ? TS.achaProd.achar(textoCli, est.ix) : [];
+      // EST-CONV-14 (pedido do dono, 17/12/2026): todos os parecidos (não só 6) — os com estoque primeiro; o que não cabe nos
+      // botões vai para a lista "🔎" com caixinhas
+      const achados = est && TS.achaProd ? TS.achaProd.achar(textoCli, est.ix, 80) : [];
       // EST-CONV-02: ingrediente e funcionalidade; EST-CONV-05: citou o nome inteiro ("rooibos paradise") → o ingrediente que faz
       // parte do nome ("com rooibos") não vira chip
       const doNome = new Set(achados.filter((a) => a.inteiro).flatMap((a) => TS.achaProd.palavras(a.it.desc)));
@@ -966,7 +968,18 @@
       if (!est) return null;
       // o cliente citou o nome inteiro de um produto ("camomila golden"): abre o produto; senão ("chás com camomila"), o assunto
       const nomeInteiro = achados.some((a) => a.inteiro);
-      let lista = achados.map((a) => a.it).slice(0, assuntos.length ? 4 : 6), buscando = false;
+      // EST-CONV-14: o nome inteiro citado continua em primeiro; os outros, os com estoque antes dos que acabaram
+      const ORD_SIT = { tem: 0, pouco: 1, acabou: 2 };
+      const porSit = (x, y) => (ORD_SIT[x.situacao] ?? 3) - (ORD_SIT[y.situacao] ?? 3);
+      const todosAch = [...achados.filter((a) => a.inteiro).map((a) => a.it), ...achados.filter((a) => !a.inteiro).map((a) => a.it).sort(porSit)];
+      const cabem = assuntos.length ? 4 : 6;
+      let lista = todosAch.slice(0, cabem), buscando = false;
+      if (todosAch.length > cabem) {
+        // o resto não cabe em botões: uma lista com todos (caixinhas, os com estoque primeiro, "Mostrar todos")
+        const comuns = achados.map((a) => new Set(a.achadas)).reduce((acc, st) => new Set([...acc].filter((w) => st.has(w))));
+        const rot = [...comuns].join(' ') || 'parecidos';
+        assuntos = [{ tipo: 'busca', rot, palavra: 'busca:msg:' + rot, itens: todosAch, achadas: [] }, ...assuntos];
+      }
       let sel = nomeInteiro ? lista[0] : assuntos[0] || lista[0] || null;
       const temSug = () => !!(lista.length || assuntos.length);
       // EST-CONV-11: assinatura do que o painel achou; outra pergunta do cliente = sugestão nova (volta o dourado)
@@ -992,11 +1005,14 @@
           if (q.length < 3) return;
           // EST-CONV-05: também por ingrediente e efeito ("hibisco", "dormir"), como na mensagem do cliente
           const ass = TS.achaProd.assuntos(q, est.ix);
-          let r = TS.achaProd.achar(q, est.ix).map((a) => a.it);
-          if (!r.length && !ass.length) { const qn = TS.achaProd.norm(q); r = est.ix.lista.filter((x) => TS.achaProd.norm(x.it.desc).includes(qn)).slice(0, 6).map((x) => x.it); }
+          // EST-CONV-14: todos os produtos com a palavra (não só 6), os com estoque primeiro na lista
+          const ach = TS.achaProd.achar(q, est.ix, 200);
+          let r = ach.map((a) => a.it);
+          if (!r.length && !ass.length) { const qn = TS.achaProd.norm(q); r = est.ix.lista.filter((x) => TS.achaProd.norm(x.it.desc).includes(qn)).slice(0, 200).map((x) => x.it); }
           // EST-CONV-08: duas palavras ou mais que acham um produto ("bancha super") = o produto; o ingrediente que é parte
           // do nome dele não vira chip (como na mensagem do cliente, EST-CONV-05)
-          const porNome = r.length && q.split(/\s+/).filter((w) => w.length >= 3).length > 1;
+          // ... mas só quando é um produto só: "infusor mug" acha vários e vira a lista (EST-CONV-14)
+          const porNome = r.length && q.split(/\s+/).filter((w) => w.length >= 3).length > 1 && (r.length === 1 || (ach.length > 1 && ach[0].inteiro && !ach[1].inteiro) || (ach.length > 1 && ach[0].n > ach[1].n));
           const doNomeQ = porNome ? new Set(TS.achaProd.palavras(r[0].desc)) : new Set();
           const assQ = ass.filter((a) => !(a.partes || [a]).some((p) => p.tipo === 'ing' && doNomeQ.has(p.palavra)));
           // EST-CONV-13 (pedido do dono, 15/12/2026): vários produtos achados viram uma lista com caixinhas (como "chás com
@@ -1102,7 +1118,7 @@
         };
         // EST-CONV-13: os marcados em outra busca ou assunto ficam em cima, ainda marcados
         const deFora = [...escolhidos.values()].filter((x) => !itens.some((y) => y.cod === x.cod));
-        const MAX = 12;
+        const MAX = 40; // EST-CONV-14: a lista rola (não esconde os parecidos)
         const caixa = h('div', { class: 'cv-est-its' }, ...[
           deFora.length ? h('small', { class: 'cv-est-sec' }, `Marcados antes (${deFora.length})`) : null, ...deFora.map(linhaIt),
           deFora.length ? h('small', { class: 'cv-est-sec' }, a.tipo === 'busca' ? `Achados para "${a.rot}" (${itens.length})` : `Desta lista (${itens.length})`) : null,
