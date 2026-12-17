@@ -426,13 +426,21 @@ function criarSessoes(opcoes = {}) {
 
   // ---------- conversas (Clientes → Conversas do painel) ----------
   /** guarda uma mensagem de conversa individual (sem repetir o id); o texto nunca vai para o log */
+  /** CONV-CIT-01: a mensagem marcada na resposta (id e trecho), limpa */
+  function citacao(c) {
+    if (!c || typeof c !== 'object') return {};
+    const sid = /^[A-Za-z0-9_-]{1,100}$/.test(String(c.sid || '')) ? String(c.sid) : '';
+    const texto = typeof c.texto === 'string' ? c.texto.slice(0, 300) : '';
+    if (!sid && !texto) return {};
+    return { cit: { sid, tipo: CONV_TIPOS.includes(c.tipo) ? c.tipo : 'texto', texto } };
+  }
   function guardarConversa(s, m) {
     if (!m || typeof m.id !== 'string' || !m.id || m.id.length > 200 || s.convIds.has(m.id)) return false;
     const chat = String(m.chat || '');
     const em = Date.parse(m.em);
     if (!RE_CHAT.test(chat) || !Number.isFinite(em) || !CONV_TIPOS.includes(m.tipo)) return false;
     const item = { seq: ++s.conv.seq, id: m.id, chat, deMim: m.deMim === true, em: new Date(em).toISOString(), tipo: m.tipo,
-      texto: typeof m.texto === 'string' ? m.texto.slice(0, MAX_TEXTO) : '', ...(m.nome && !m.deMim ? { nome: String(m.nome).slice(0, 80) } : {}) };
+      texto: typeof m.texto === 'string' ? m.texto.slice(0, MAX_TEXTO) : '', ...(m.nome && !m.deMim ? { nome: String(m.nome).slice(0, 80) } : {}), ...citacao(m.cit) };
     s.conv.itens.push(item); s.convIds.add(item.id);
     // guarda só uns dias e um tanto (o painel já buscou): o mais antigo sai primeiro
     const corte = agora() - CONV_GUARDA_MS;

@@ -623,8 +623,9 @@
       for (const m of [...msgs, ...pend]) {
         const d = new Date(m.em).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
         if (d !== dia) { dia = d; bolhas.push(h('div', { class: 'cv-dia' }, h('span', null, d === TS.hojeSP() ? 'Hoje' : fmt.date(d)))); }
-        bolhas.push(h('div', { class: 'cv-msg ' + (m.deMim ? 'eu' : 'ele') + (m.robo ? ' robo' : '') },
+        bolhas.push(h('div', { class: 'cv-msg ' + (m.deMim ? 'eu' : 'ele') + (m.robo ? ' robo' : ''), 'data-id': m.id || null },
           h('small', { class: 'cv-meta' }, m.deMim ? (m.robo ? `🤖 robô · ${m.robo}` : m.pendente ? `Loja · ${m.por || 'você'} · ${TS.demo ? 'apresentação, nada foi enviado' : 'enviando…'}` : m.por ? `Loja · ${m.por}` : 'Loja') : (cliente ? nomeConv(cliente).split(' ')[0] : m.nome || 'Cliente'), ' · ', new Date(m.em).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })),
+          m.cit ? citacao(m.cit, msgs, cliente) : null,
           m.tipo !== 'texto' ? h('div', { class: 'cv-tipo' }, TIPO[m.tipo] || m.tipo) : null,
           MIDIA[m.tipo] ? caixaMidia(loja, chave, m) : null,
           m.texto ? h('div', { class: 'cv-txt' }, ...comNegrito(m.texto, (t) => (marcas.size && recentes.has(m) ? marcarProdutos(t, marcas) : [t]))) : null));
@@ -951,7 +952,27 @@
     }
     /** o texto da mensagem com as palavras que acharam produto marcadas */
     /** o *negrito* do WhatsApp na bolha (EST-CONV-10): o trecho entre asteriscos vira <b>; `dentro` trata cada pedaço */
-    function comNegrito(texto, dentro) {
+    /** CONV-CIT-01 (pedido do dono, 17/12/2026): a cliente respondeu marcando uma mensagem → a marcada aparece em cima, como no
+ *  WhatsApp (de quem é e o começo do texto); tocar leva até ela na conversa, quando ela está entre as guardadas */
+function citacao(cit, msgs, cliente) {
+  const alvo = cit.sid ? msgs.find((x) => x.id && (x.id === cit.sid || String(x.id).endsWith('_' + cit.sid))) : null;
+  const quem = !alvo ? 'Mensagem marcada' : alvo.deMim ? (alvo.robo ? '🤖 robô' : 'Loja') : (cliente ? nomeConv(cliente).split(' ')[0] : alvo.nome || 'Cliente');
+  const texto = (alvo && alvo.texto) || cit.texto || '';
+  const tipo = (alvo && alvo.tipo) || cit.tipo;
+  const resumo = texto ? (texto.length > 160 ? texto.slice(0, 160) + '…' : texto) : (TIPO[tipo] || 'mensagem');
+  const ir = () => {
+    const lista = caixa.closest('.cv-msgs');
+    const b = alvo && lista && [...lista.querySelectorAll('.cv-msg[data-id]')].find((x) => x.dataset.id === String(alvo.id));
+    if (!b) return;
+    b.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    b.classList.add('cv-msg-luz');
+    setTimeout(() => b.classList.remove('cv-msg-luz'), 1600);
+  };
+  const caixa = h(alvo ? 'button' : 'div', { class: 'cv-cit', ...(alvo ? { type: 'button', title: 'Ir até a mensagem marcada', onclick: ir } : { title: 'A cliente respondeu esta mensagem (ela não está entre as guardadas no painel)' }) },
+    h('strong', null, '↩ ', quem), h('span', null, resumo));
+  return caixa;
+}
+function comNegrito(texto, dentro) {
       return String(texto).split(/\*([^*\n]+)\*/).flatMap((p, i) => (!p ? [] : i % 2 ? [h('b', null, ...dentro(p))] : dentro(p)));
     }
     function marcarProdutos(texto, marcas) {

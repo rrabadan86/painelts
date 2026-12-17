@@ -115,3 +115,13 @@ test('CONV-RAPIDO-01: busca a cada poucos segundos sem gravar à toa — o arqui
   assert.strictEqual(CONV.lerEstado('l2').em, new Date(T + 70000).toISOString(), 'passou um minuto: grava');
   assert.ok(fs.existsSync(arq));
 });
+
+test('CONV-CIT-01: guarda a mensagem marcada na resposta (id, tipo e até 300 letras), limpa; sem citação nada muda', () => {
+  CONV.aplicar('l1', [m('c1', { chat: '5562999990009', cit: { sid: '3EB0ABC123', tipo: 'texto', texto: 'Seus pontos vencem', outro: 'x' } }),
+    m('c2', { chat: '5562999990009', em: '2026-11-22T14:01:00Z', cit: { sid: 'a/b', tipo: 'chamada', texto: 'y'.repeat(400) } }),
+    m('c3', { chat: '5562999990009', em: '2026-11-22T14:02:00Z', cit: { sid: '', texto: '' } })], AGORA);
+  const ms = CONV.mensagens('l1', '5562999990009');
+  assert.deepStrictEqual(ms[0].cit, { sid: '3EB0ABC123', tipo: 'texto', texto: 'Seus pontos vencem' });
+  assert.deepStrictEqual([ms[1].cit.sid, ms[1].cit.tipo, ms[1].cit.texto.length], ['', 'texto', 300]);
+  assert.strictEqual(ms[2].cit, undefined);
+});
