@@ -509,6 +509,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | KIT-08 | Robô da Composição dos Produtos Compostos: só lê (todo clique por `clicar_seguro`, nada digitado), diagnóstico sem dado pessoal; uma vez por semana e pelo "Ler a composição" (Configurações → loja, admin e franqueado, auditado) | `coletor/nextsoft_compostos.py`; `coletor.py`; `src/coletor.js` `compostos`; `src/admin-api.js` `/lojas/:id/compostos` | `compostos-coletor.test` KIT-08 | 🟡 (o AppNext de verdade ainda não foi lido: falta o diagnóstico da loja) |
 | KIT-09 | Aviso do Início: kits vendidos em 90 dias (nome com set, kit, pack, box, caixa, combo, presente) sem receita | `kitstela.js` `semReceitaDe`, `TS.kitsAvisos`; `inicio.js` | — | 🟡 sem teste (a apresentação não tem kit sem receita) |
 | KIT-10 | Minitins à escolha da loja (pedido do dono, 16/12/2026): n minitins pelo custo médio dos minitins mais vendidos em 90 dias (sem venda, os com saldo, por igual); no Pedido a venda conta para eles na mesma proporção; o saldo do estoque nunca muda (é o do AppNext) | `public/js/kits.js` `custo`/`consumo`/`ehMinitin`; `estoque.js` `pesosMini`; `src/kits.js` `validarVersao`; `kitstela.js` `editor` | `kits.test` KIT-10; `kits.spec` KIT-07 | ✅ |
+| EMB-CONF-01 | Embalagem dos pacotes de chá conferida com o AppNext: o robô lê uma amostra fixa de pacotes de cada tamanho (fora das contas dos kits); Configurações → Estoque e margem mostra igual ou diferente por tamanho (a composição mais comum; chá fora do peso avisa) e "Usar a do AppNext" só preenche o campo (pedido do dono, 17/12/2026) | `coletor/nextsoft_compostos.py` `amostra_pacotes`; `src/kits.js` `conferirEmbalagens`; `server.js` `embConf`; `estoque.js` `confEmb` | `kits.test` EMB-CONF-01; `compostos-coletor.test` KIT-08; `embalagem-conf.spec` EMB-CONF-01 | ✅ |
 | RES-09 | Custos que mudaram: o quadro parado (`cartaoCustos`, nunca chamado) saiu; o efeito em R$ da mudança de custo está em Preços → Custo alterado (PRC-EFEITO-01, decisão do dono 27/11/2026) | `public/js/precos.js` | `compras-reajustes.spec` PRC-EFEITO-01 | ✅ |
 | RES-10 | Ponto de equilíbrio inclui as despesas só deste mês (as mesmas do Resultado) | `contas.js` `pontoEquilibrio`; `estoque.js`; `dre.js` | `contas.test` EQ-01 | ✅ |
 | CXP-02…06 | A pagar, detalhes: vencimento da nota estimado (entrada + prazo, só compra concluída); entrada prevista (dinheiro e Pix no dia, cartão N dias depois sem a taxa; parte em cartão pelos fechamentos de caixa); saldo por semana com aviso; conta paga sai das somas (servidor grava por loja e recusa valor inválido); configuração dos prazos | `src/apagar.js`; `public/js/apagar.js` | `apagar.test` CXP-02…06 | ✅ |
@@ -1139,13 +1140,13 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Equipe, metas e comissão (EQP) | 23 | 23 | 0 | 0 |
 | Estoque, inventário, lotes e pedido (EST) | 122 | 116 | 6 | 0 |
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
-| Resultado e rentabilidade (RES) | 86 | 84 | 2 | 0 |
+| Resultado e rentabilidade (RES) | 87 | 85 | 2 | 0 |
 | Vendas e métricas (VEN) | 40 | 40 | 0 | 0 |
 | Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 147 | 140 | 7 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 87 | 86 | 1 | 0 |
-| **Total** | **801** | **779 (97%)** | **22 (3%)** | **0 (0%)** |
+| **Total** | **802** | **780 (97%)** | **22 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

@@ -11,7 +11,8 @@
 #      própria tela fez, como o extrato). Se a API não for reconhecível, abre o detalhe de cada composto pelo endereço (#/…)
 #      e lê a tabela da Composição na tela, todas as páginas. Sem reconhecer nada: grava só o diagnóstico, ok=false e o
 #      motivo, e sai com código 0 (não quebra a coleta).
-# Filtro (COMPOSTOS_FILTRO): "padrao" = todos menos os pacotes de chá a granel (o painel já custeia esses); "todos"; ou uma
+# Filtro (COMPOSTOS_FILTRO): "padrao" = todos menos os pacotes de chá a granel (o painel já custeia esses), mais uma amostra
+# deles (COMPOSTOS_AMOSTRA_PACOTES por tamanho, padrão 4) para conferir a embalagem (EMB-CONF-01); "todos"; ou uma
 # lista de códigos separados por vírgula. Limite de segurança COMPOSTOS_MAX (padrão 400) e pausa COMPOSTOS_PAUSA_MS.
 # O único clique é para ABRIR o detalhe de um composto (e trocar de página dentro da tabela da Composição): nunca Salvar,
 # Concluir, Homologar, Excluir, Inativar nem nada que grave (`clicar_seguro` recusa). Nada é digitado além do login.
@@ -165,11 +166,40 @@ def eh_granel(cod, nome):
     return len(c) >= 6 and c[-1] in "12345" and bool(GRANEL_NOME.search(str(nome or "").strip()))
 
 
-def escolher(compostos, filtro, maximo):
-    """quais compostos ler: "padrao" (todos menos o granel), "todos" ou códigos separados por vírgula"""
+def gramas_pacote(nome):
+    """"Chá Verde 250G" → 250; "… 1Kg" → 1000; senão None"""
+    m = GRANEL_NOME.search(str(nome or "").strip())
+    if not m:
+        return None
+    t = m.group(0).strip().upper().replace(" ", "")
+    return 1000 if t.endswith("KG") else int(re.sub(r"\D", "", t))
+
+
+def amostra_pacotes(compostos, por_tam):
+    """EMB-CONF-01: alguns pacotes de chá a granel de cada tamanho (espalhados pela lista, sempre os mesmos), para o painel
+    conferir a embalagem que o AppNext usa com a das Configurações"""
+    if por_tam <= 0:
+        return []
+    tams = {}
+    for k in compostos:
+        if eh_granel(k.get("cod"), k.get("nome")):
+            tams.setdefault(gramas_pacote(k.get("nome")), []).append(k)
+    out = []
+    for g in sorted(x for x in tams if x):
+        lst = sorted(tams[g], key=lambda k: str(k.get("cod")))
+        n = len(lst)
+        idx = sorted({round(i * (n - 1) / (por_tam - 1)) for i in range(por_tam)}) if por_tam > 1 and n > 1 else [0]
+        out += [lst[i] for i in idx]
+    return out
+
+
+def escolher(compostos, filtro, maximo, amostra=0):
+    """quais compostos ler: "padrao" (todos menos o granel, mais a amostra de pacotes de cada tamanho), "todos" ou códigos
+    separados por vírgula"""
     f = (filtro or "padrao").strip().lower()
     if f in ("", "padrao", "padrão"):
         alvo = [k for k in compostos if not eh_granel(k.get("cod"), k.get("nome"))]
+        return alvo[:max(0, maximo)] + amostra_pacotes(compostos, amostra)
     elif f == "todos":
         alvo = list(compostos)
     else:
@@ -438,6 +468,10 @@ def main():
         print("ERRO: COMPOSTOS_MAX e COMPOSTOS_PAUSA_MS são números")
         return 2
     filtro = os.getenv("COMPOSTOS_FILTRO") or "padrao"
+    try:
+        amostra = max(0, min(20, int(os.getenv("COMPOSTOS_AMOSTRA_PACOTES") or 4)))
+    except ValueError:
+        amostra = 4
     cod_diag = re.sub(r"\D", "", os.getenv("COMPOSTOS_DIAG_COD") or "")
     tempo_max = int(os.getenv("MAX_RUNTIME_SECONDS", "2300"))
     inicio = time.time()
@@ -669,7 +703,7 @@ def main():
             if not compostos:
                 return terminar_sem_ler("A composição foi reconhecida, mas não a lista de compostos pela API (não sei quais ler).")
 
-            alvos = escolher(compostos, filtro, maximo)
+            alvos = escolher(compostos, filtro, maximo, amostra)
             step(f"4) Composição de {len(alvos)} compostos de {len(compostos)} (filtro {filtro}, pelo jeito: {modo})")
             incompleto = False
             for n, k in enumerate(alvos, 1):

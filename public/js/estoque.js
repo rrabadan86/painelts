@@ -13,7 +13,7 @@
     const r = await fetch(TS.api(`estoque?loja=${encodeURIComponent(loja)}`), { credentials: 'same-origin' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.erro || 'Falha ao ler o estoque.');
-    const x = { at: Date.now(), estoque: j.estoque, cfg: j.cfg, tabela: j.tabela || null, classe: j.classe || { meses: 6, fixas: {} }, historico: j.historico || {}, compras: j.compras || null, foraDeLinha: j.foraDeLinha || null, espera: j.espera || {}, reservas: j.reservas || { porCod: {}, orcs: [] }, kits: j.kits || null };
+    const x = { at: Date.now(), estoque: j.estoque, cfg: j.cfg, tabela: j.tabela || null, classe: j.classe || { meses: 6, fixas: {} }, historico: j.historico || {}, compras: j.compras || null, foraDeLinha: j.foraDeLinha || null, espera: j.espera || {}, reservas: j.reservas || { porCod: {}, orcs: [] }, kits: j.kits || null, embConf: j.embConf || null };
     cache.set(loja, x);
     return x;
   }
@@ -1847,6 +1847,24 @@
     const nomeEmb = (l) => (l || []).map((x) => `${x.qtd}× ${porCod.get(String(x.cod))?.desc || '(código ' + x.cod + ' não está no estoque)'}`).join(' + ');
     const embs = tams.map((g) => { const i = h('input', { class: 'f-input', value: txtEmb(cfg.embalagens[g]), placeholder: 'código×quantidade, ...' }); return [g, i]; });
     const msg = h('span', { class: 'muted' });
+    // EMB-CONF-01 (pedido do dono, 17/12/2026): a embalagem de cada tamanho conferida com a Composição do AppNext (amostra de
+    // pacotes que o robô lê junto dos kits); diferente → mostra a do AppNext e "Usar a do AppNext" (só preenche; quem salva é a pessoa)
+    const conf = opts && opts.embConf;
+    const confEmb = (g, inp) => {
+      const t = conf && conf.tams.find((x) => String(x.g) === g);
+      if (!t) return null;
+      const quant = `${t.lidos} ${t.lidos === 1 ? 'pacote lido' : 'pacotes lidos'}`;
+      const cha = t.chaErrado.length ? h('small', { class: 'warn-t' }, `⚠ No AppNext, ${t.chaErrado.map((c) => `${c.nome} leva ${c.g} g de chá`).join('; ')}.`) : null;
+      const dif = t.diferentes ? h('small', { class: 'muted' }, ` ${t.diferentes} dos ${t.lidos} pacotes ${t.diferentes === 1 ? "tem" : "têm"} outra embalagem no AppNext.`) : null;
+      if (t.igual) return h('div', { class: 'est-emb-conf' }, h('small', { class: 'pos', title: 'A Composição dos pacotes deste tamanho no AppNext tem a mesma embalagem daqui' }, `✓ Igual ao AppNext (${quant})`), dif, cha);
+      const usar = h('button', { type: 'button', class: 'link-btn', title: 'Coloca a embalagem do AppNext no campo; depois confira e clique em Salvar' }, 'Usar a do AppNext');
+      usar.addEventListener('click', () => { inp.value = txtEmb(t.appnext); inp.dispatchEvent(new Event('input', { bubbles: true })); sujo(); });
+      return h('div', { class: 'est-emb-conf' },
+        h('small', { class: 'warn-t' }, `⚠ Diferente do AppNext (${quant}): lá vai ${t.appnext.length ? t.appnext.map((x) => `${x.qtd}× ${x.nome || porCod.get(x.cod)?.desc || 'código ' + x.cod}`).join(' + ') : 'nenhuma embalagem'}. `), usar, dif, cha);
+    };
+    const notaConfEmb = () => h('small', { class: 'muted' }, conf
+      ? `Conferido com a Composição dos pacotes no AppNext${conf.em ? ` (leitura de ${fmt.date(String(conf.em).slice(0, 10))})` : ''}. A leitura se repete toda semana, junto do preço de tabela.`
+      : 'A conferência com o AppNext aparece aqui depois da próxima leitura dos Produtos Compostos (toda semana, junto do preço de tabela; ou agora, em Dados e atualização → Composição dos kits → "Ler a composição").');
     // dois botões (depois dos custos e no fim) com o mesmo efeito; aviso de alteração não salva
     const salvar = h('button', { type: 'button', class: 'btn primary' }, 'Salvar ajustes de estoque e margem');
     const salvar2 = h('button', { type: 'button', class: 'btn primary' }, 'Salvar');
@@ -1921,7 +1939,8 @@
         h('label', null, h('span', null, 'Segurança do mínimo sugerido'), h('div', null, seg, ' %')),
         h('label', null, h('span', null, 'Teto de compras do mês', TS.dica('Quanto das vendas a loja aceita gastar em compras no mês (padrão 32%). Aparece em "Compras × vendas", no Pedido e no Resultado: acima disso a loja está comprando mais do que o combinado para o que vende.')), h('div', null, teto, ' % das vendas'))),
       h('div', { class: 'f-label', style: { marginTop: '14px' } }, 'Embalagem de cada pacote de chá a granel (entra no custo e no consumo)'),
-      h('div', { class: 'est-emb' }, embs.map(([g, i]) => h('label', null, h('span', null, g === '1000' ? '1 kg' : g + ' g'), i, h('small', { class: 'muted' }, nomeEmb(cfg.embalagens[g]))))),
+      h('div', { class: 'est-emb' }, embs.map(([g, i]) => h('label', null, h('span', null, g === '1000' ? '1 kg' : g + ' g'), i, h('small', { class: 'muted' }, nomeEmb(cfg.embalagens[g])), confEmb(g, i)))),
+      notaConfEmb(),
       h('div', { class: 'cfg-acoes' }, salvar, msg),
     ];
   }
@@ -1954,9 +1973,9 @@
       h('p', { class: 'muted' }, 'Impostos, maquininha e outros custos para a margem líquida, prazos da reposição e a embalagem dos chás a granel.'));
     const corpo = h('div', null, h('p', { class: 'muted' }, 'Carregando…'));
     b.append(corpo);
-    buscar(lojaId).then(({ estoque, cfg }) => {
+    buscar(lojaId).then(({ estoque, cfg, embConf }) => {
       const porCod = new Map(((estoque && estoque.itens) || []).map((it) => [String(it.cod), it]));
-      corpo.replaceChildren(...formCfg(lojaId, cfg, porCod));
+      corpo.replaceChildren(...formCfg(lojaId, cfg, porCod, { embConf }));
       // veio de um atalho (ex.: Resultado → "Adicionar custos"): rola até o trecho e destaca
       if (TS.cfgAncora) {
         const alvo = document.getElementById(`${TS.cfgAncora}-${lojaId}`);

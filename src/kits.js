@@ -114,6 +114,45 @@ function paraMotor(id) {
   return { kits, outros };
 }
 
+/** gramas do pacote pelo nome ("… 250G" → 250, "… 1Kg" → 1000) */
+function gramasPacote(nome) {
+  const m = /\b(50|100|250|500)\s*g(r|ramas)?\b|\b(1)\s*kg\b/i.exec(String(nome || ''));
+  return m ? (m[3] ? 1000 : +m[1]) : null;
+}
+const assinatura = (l) => l.map((x) => `${x.cod}×${+x.qtd}`).sort().join(', ');
+/**
+ * EMB-CONF-01 (pedido do dono, 17/12/2026): confere a embalagem de cada tamanho de pacote de chá a granel com a Composição
+ * do AppNext (amostra lida pelo robô). Em cada pacote, o chá é o item em quilo; o resto é a embalagem.
+ * → { em, tams: [{ g, lidos, appnext: [{ cod, nome, qtd }], igual, diferentes, chaErrado: [{ cod, nome, g }] }] } ou null
+ */
+function conferirEmbalagens(id, embalagens) {
+  const d = ler(id);
+  const porTam = new Map();
+  for (const k of Object.values(d.kits)) {
+    if (!k.pacote) continue;
+    const g = gramasPacote(k.nome);
+    const v = ordenar((k.versoes || []).filter((x) => x.origem === 'appnext')).pop();
+    if (!g || !v) continue;
+    const cha = v.itens.filter((x) => /quilo|^kg$/i.test(String(x.un || '')));
+    const emb = v.itens.filter((x) => !cha.includes(x)).map((x) => ({ cod: String(x.cod), nome: x.nome || '', qtd: +x.qtd }));
+    const t = porTam.get(g) || { g, lidos: 0, sig: new Map(), chaErrado: [] };
+    t.lidos++;
+    const a = assinatura(emb);
+    const s = t.sig.get(a) || { n: 0, emb };
+    s.n++; t.sig.set(a, s);
+    const gCha = Math.round(cha.reduce((x, c) => x + (+c.qtd || 0), 0) * 1000);
+    if (gCha !== g) t.chaErrado.push({ cod: k.cod, nome: k.nome, g: gCha });
+    porTam.set(g, t);
+  }
+  if (!porTam.size) return null;
+  const tams = [...porTam.values()].sort((a, b) => a.g - b.g).map((t) => {
+    const [aSig, mais] = [...t.sig.entries()].sort((a, b) => b[1].n - a[1].n)[0];
+    const painel = assinatura(((embalagens || {})[t.g] || []).map((x) => ({ cod: String(x.cod), qtd: +x.qtd })));
+    return { g: t.g, lidos: t.lidos, appnext: mais.emb, igual: aSig === painel, diferentes: t.lidos - mais.n, chaErrado: t.chaErrado.slice(0, 5) };
+  });
+  return { em: d.appnextEm || null, tams };
+}
+
 /** a lista da tela Kits e Sets (todos, com a marca de pacote/tirado) */
 function paraTela(id) {
   try { sincronizar(id); } catch { /* a tela mostra o que tem */ }
@@ -164,4 +203,4 @@ function alterar(id, b) {
   throw new Error('Nada para mudar.');
 }
 
-module.exports = { ler, sincronizar, paraMotor, paraTela, alterar, validarVersao, ehPacoteCha, arqCompostos };
+module.exports = { conferirEmbalagens, gramasPacote, ler, sincronizar, paraMotor, paraTela, alterar, validarVersao, ehPacoteCha, arqCompostos };
