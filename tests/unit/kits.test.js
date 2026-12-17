@@ -117,3 +117,26 @@ test('KIT-10: minitins à escolha da loja — custo pelo minitin médio, consumo
   assert.strictEqual(K.custo(rep, de).v, 30);
   assert.deepStrictEqual(K.consumo(rep, 1), [['A', 3]]);
 });
+
+test('EMB-CONF-01: a embalagem dos pacotes de chá no AppNext × a das Configurações, por tamanho (a mais comum vale; chá fora do peso avisa)', () => {
+  const arq = KS.arqCompostos('emb');
+  fs.mkdirSync(path.dirname(arq), { recursive: true });
+  const pac = (cod, nome, cha, emb) => ({ cod, nome, itens: [{ cod: cod.slice(0, -1), nome: 'Chá', un: 'Quilograma', qtd: cha }, ...emb.map(([c, q]) => ({ cod: c, nome: 'Emb ' + c, un: 'Unidade', qtd: q }))] });
+  fs.writeFileSync(arq, JSON.stringify({ em: '2026-12-15T12:00:00Z', ok: true, kits: [
+    pac('290011', 'Chá Verde 50G', 0.05, [['80149', 1], ['81010', 2]]),
+    pac('290021', 'Chá Preto 50G', 0.05, [['81010', 2], ['80149', 1]]), // outra ordem: a mesma embalagem
+    pac('290031', 'Chá Branco 50G', 0.05, [['80149', 1], ['81010', 1]]), // diferente, mas é minoria
+    pac('290013', 'Chá Verde 250G', 0.25, [['80149', 1], ['81010', 2]]), // o AppNext usa o saco do 50 g
+    pac('290014', 'Chá Verde 500G', 0.45, [['80151', 1], ['81010', 2]]), // 450 g de chá num pacote de 500 g
+    vit(1),
+  ] }));
+  const cfg = { 50: [{ cod: '80149', qtd: 1 }, { cod: '81010', qtd: 2 }], 250: [{ cod: '80150', qtd: 1 }, { cod: '81010', qtd: 2 }], 500: [{ cod: '80151', qtd: 1 }, { cod: '81010', qtd: 2 }] };
+  assert.strictEqual(KS.conferirEmbalagens('emb', cfg), null, 'antes de sincronizar não há leitura');
+  KS.sincronizar('emb');
+  const r = KS.conferirEmbalagens('emb', cfg);
+  assert.deepStrictEqual(r.tams.map((t) => [t.g, t.lidos, t.igual, t.diferentes]), [[50, 3, true, 1], [250, 1, false, 0], [500, 1, true, 0]]);
+  assert.deepStrictEqual(r.tams[1].appnext.map((x) => [x.cod, x.qtd]), [['80149', 1], ['81010', 2]]);
+  assert.deepStrictEqual(r.tams[2].chaErrado, [{ cod: '290014', nome: 'Chá Verde 500G', g: 450 }]);
+  assert.ok(!KS.paraMotor('emb').kits['290011'], 'os pacotes lidos continuam fora das contas dos kits');
+  assert.deepStrictEqual([KS.gramasPacote('Chá X 1Kg'), KS.gramasPacote('Chá X 100G'), KS.gramasPacote('Set Vitamins')], [1000, 100, null]);
+});

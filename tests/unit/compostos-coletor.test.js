@@ -69,6 +69,8 @@ out = {
   "filtro": [k["cod"] for k in c.escolher([{"cod": "290011", "nome": "Chá 50G"}, {"cod": "75070", "nome": "Set Vitamins"}, {"cod": "75071", "nome": "Kit"}], "padrao", 400)],
   "filtro_lista": [k["cod"] for k in c.escolher([{"cod": "290011", "nome": "Chá 50G"}, {"cod": "75070", "nome": "Set"}], "290011", 400)],
   "filtro_max": len(c.escolher([{"cod": str(i), "nome": "x"} for i in range(10)], "todos", 3)),
+  "amostra": [k["cod"] for k in c.escolher([{"cod": "75070", "nome": "Set"}] + [{"cod": f"29{i:03d}1", "nome": f"Chá {i} 50G"} for i in range(10)] + [{"cod": "290015", "nome": "Chá 1Kg"}], "padrao", 400, 3)],
+  "gramas": [c.gramas_pacote(x) for x in ["Chá Verde 250G", "Chá 1Kg", "Set Vitamins"]],
   "molde": [c.molde("https://api.exemplo/api/v1/produtos-compostos/5512/itens?x=1", 5512), c.molde("https://a/b?id=5512&t=2", "5512"), c.molde("https://a/b/15512", "5512")],
 }
 print(json.dumps(out, allow_nan=False))
@@ -93,5 +95,8 @@ print(json.dumps(out, allow_nan=False))
   assert.deepStrictEqual(o.filtro, ['75070', '75071'], 'padrão: todos menos os pacotes de chá a granel');
   assert.deepStrictEqual(o.filtro_lista, ['290011']);
   assert.strictEqual(o.filtro_max, 3, 'COMPOSTOS_MAX limita');
+  // EMB-CONF-01: mais 3 pacotes de cada tamanho, espalhados pela lista e sempre os mesmos (para conferir a embalagem)
+  assert.deepStrictEqual(o.amostra, ['75070', '290001', '290041', '290091', '290015']);
+  assert.deepStrictEqual(o.gramas, [250, 1000, null]);
   assert.deepStrictEqual(o.molde, ['https://api.exemplo/api/v1/produtos-compostos/{ID}/itens?x=1', 'https://a/b?id={ID}&t=2', null]);
 });

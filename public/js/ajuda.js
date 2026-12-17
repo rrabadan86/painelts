@@ -357,6 +357,7 @@
       ['Auto-conferência das contas', 'Na aba Erros e conferência: toda madrugada o painel refaz as contas com os dados de verdade de cada loja (vendas, faturamento do mês, meta de hoje, projeção, lotes × estoque, reservas) e diz se elas fecham. "Conferir agora" refaz na hora. Conta que não fecha vira aviso no Início.'],
       ['Erros no servidor', 'Só para o administrador, na mesma aba: os erros de código do servidor dos últimos 7 dias (sem dado pessoal), com o arquivo, a rota e quantas vezes. O erro novo vira aviso no Início.'],
       ['Metas', 'Uma tabela por ano: a meta de cada mês, de onde vem (digitada, automática ou padrão; a automática = vendas da meta do mesmo mês do ano anterior + o %), as vendas da meta e o % atingido, a mesma conta da Evolução mensal. Digite na linha do mês para mudar só aquele mês.'],
+      ['Embalagem dos pacotes de chá', 'Em Estoque e margem: o saco e as etiquetas de cada tamanho (50 g a 1 kg), que entram no custo e no consumo. Embaixo de cada um, a conferência com a Composição do AppNext (o robô lê alguns pacotes de cada tamanho toda semana): "✓ Igual" ou "⚠ Diferente", com o que o AppNext usa e "Usar a do AppNext" (preenche o campo; confira e salve).'],
     ], []],
   ].map(([pag, grupo, nome, serve, quem, nums, perg]) => ({ pag, grupo, nome, serve, quem, nums, perg }));
 

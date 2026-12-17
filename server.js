@@ -643,6 +643,16 @@ app.get('/api/demo/orcamentos', (req, res) => {
 const reservasDemo = (lojaId) => { const d = orcamentosDemo(lojaId); return require('./src/reservas').calcular(d.lista, d.estoque); };
 /** kits da apresentação (KIT-06): dois acessórios vendidos viram kits — um "do AppNext" com itens fixos e à escolha, um
  *  "do painel" com 3 chás à escolha de 20 g (como o Set Noite Feliz). A tela muda só na página. */
+/** EMB-CONF-01 na apresentação: a conferência fictícia da embalagem — 250 g com o saco do 100 g no AppNext, para mostrar o aviso */
+function embConfDemo(e) {
+  const emb = ESd.cfg({ estoqueCfg: e.estoqueCfg }).embalagens;
+  const nome = (cod) => ((e.estoque.itens || []).find((i) => String(i.cod) === String(cod)) || {}).desc || '';
+  const tams = Object.keys(emb).map(Number).sort((a, b) => a - b).map((g) => {
+    const l = (g === 250 ? (emb[100] || emb[g]) : emb[g]).map((x) => ({ cod: String(x.cod), nome: nome(x.cod), qtd: x.qtd }));
+    return { g, lidos: 4, appnext: l, igual: g !== 250, diferentes: g === 250 ? 1 : 0, chaErrado: [] };
+  });
+  return { em: new Date(DEMO.agora().getTime() - 2 * 864e5).toISOString(), tams };
+}
 function kitsDemo(lojaId) {
   const e = DEMO.estoqueDemo(lojaId);
   const its = ((e && e.estoque.itens) || []).filter((i) => i.custo > 0);
@@ -685,7 +695,8 @@ app.get('/api/demo/estoque', (req, res) => {
     // lista de espera fictícia: clientes aguardando dois produtos zerados que venderam há pouco (têm nota de compra recente)
     const espera = Object.fromEntries((e.estoque.itens || []).filter((i) => !(i.qtd > 0) && i.custo > 0 && e.compras.itens[i.cod]).slice(0, 2).map((i, k) => [String(i.cod), k + 1]));
     res.json({ estoque: e.estoque, cfg: { ...ESd.cfg({ estoqueCfg: e.estoqueCfg }), fixosMes: {} }, classe: ESd.classeCfg({}), historico: e.historico,
-      compras: require('./src/demo-compras').comprasDoAno(e.compras, e.estoque, e.historico, (DEMO.partes().find((x) => x.id === req.query.loja) || {}).vendas), tabela, foraDeLinha, espera, reservas: reservasDemo(req.query.loja), kits: kitsDemo(req.query.loja).motor });
+      compras: require('./src/demo-compras').comprasDoAno(e.compras, e.estoque, e.historico, (DEMO.partes().find((x) => x.id === req.query.loja) || {}).vendas), tabela, foraDeLinha, espera, reservas: reservasDemo(req.query.loja), kits: kitsDemo(req.query.loja).motor,
+      embConf: embConfDemo(e) });
   } catch (e) { res.status(500).json({ erro: C.msgErro(e) }); }
 });
 // inventário na apresentação: o catálogo fictício (a contagem fica só no navegador; nada é salvo)
@@ -2129,7 +2140,9 @@ app.get('/api/estoque', (req, res) => {
   // reserva para encomenda (orçamentos aprovados não entregues): quantidade, livre e nº do orçamento — sem cliente nem preço (RES-ENC-06)
   let reservas = { porCod: {}, orcs: [] };
   try { reservas = RSV.reservasDaLoja(loja.id, est); } catch (e) { console.error('[reservas]', e.message); }
-  res.json({ estoque: est, cfg: { ...ES.cfg(lc), fixosMes: FXM.ler(loja.id).despesas, cmvEstoque }, classe: ES.classeCfg(lc), tabela: TAB.resumo(loja.id), historico: ES.historico(loja.id), compras: ES.compras(loja.id), foraDeLinha, espera, reservas, kits: (() => { try { return KITS.paraMotor(loja.id); } catch (e) { console.error('[kits]', e.message); return null; } })() });
+  res.json({ estoque: est, cfg: { ...ES.cfg(lc), fixosMes: FXM.ler(loja.id).despesas, cmvEstoque }, classe: ES.classeCfg(lc), tabela: TAB.resumo(loja.id), historico: ES.historico(loja.id), compras: ES.compras(loja.id), foraDeLinha, espera, reservas, kits: (() => { try { return KITS.paraMotor(loja.id); } catch (e) { console.error('[kits]', e.message); return null; } })(),
+    // EMB-CONF-01: a embalagem dos pacotes de chá no AppNext × a das Configurações (só códigos e quantidades, sem custo)
+    embConf: (() => { try { return KITS.conferirEmbalagens(loja.id, ES.cfg(lc).embalagens); } catch (e) { console.error('[embalagens]', e.message); return null; } })() });
 });
 // Produtos → Kits e Sets (KIT-06): a lista com as receitas; quem tem a tela (admin, franqueado, gerente com ela) muda a receita
 const lojaKits = (req, res) => {
