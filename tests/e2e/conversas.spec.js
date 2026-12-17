@@ -852,5 +852,7 @@ test('EST-CONV-14: produtos parecidos — os com estoque primeiro e todos na lis
   await est.locator('.cv-est-busca').fill('infusor mug');
   await expect(est.locator('.cv-est-chip.assunto', { hasText: '"infusor mug"' })).toBeVisible();
   await expect(est.locator('.cv-est-ass .cv-est-it[data-cod^="MUG"]')).toHaveCount(9);
+  // EST-CONV-15: produto sem foto no site fica marcado "sem foto" antes de mandar
+  await expect(est.locator('.cv-est-ass .cv-est-it[data-cod="MUG1"] .cv-est-semfoto')).toBeVisible();
   await expect(est.locator('.cv-est-ass .cv-est-it').first()).not.toContainText('acabou');
 });

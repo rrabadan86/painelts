@@ -794,7 +794,8 @@
         h('span', { class: 'cv-foto-leg' }, ...comNegrito(f.legenda, (t) => [t])))));
       const ok = await TS.janelaConfirmar(`📷 Mandar ${r.fotos.length === 1 ? '1 foto' : r.fotos.length + ' fotos'} para o cliente?`, [
         h('p', null, `Sai agora pelo WhatsApp da loja, uma foto de cada ${o.coisa} com esta legenda:`), lista,
-        r.sem && r.sem.length ? h('p', { class: 'muted' }, `Sem foto no site (vão na caixa de resposta): ${r.sem.join(', ')}.`) : h('p', { class: 'muted' }, 'Depois, "Quer que eu separe algum? 😊" fica na caixa de resposta para você enviar.'),
+        r.semPreco && r.semPreco.length ? h('p', { class: 'notice warn' }, `⚠️ Sem preço no painel (nem na tabela do AppNext nem em venda dos últimos 90 dias), vai sem o valor: ${r.semPreco.join(', ')}.`) : null,
+        r.sem && r.sem.length ? h('p', { class: 'notice warn' }, `⚠️ ${r.sem.length === 1 ? 'Este não tem' : 'Estes não têm'} foto no site da Tea Shop e ${r.sem.length === 1 ? 'vai' : 'vão'} como texto na caixa de resposta (confira e envie): ${r.sem.join(', ')}.`) : h('p', { class: 'muted' }, 'Depois, "Quer que eu separe algum? 😊" fica na caixa de resposta para você enviar.'),
         TS.demo ? h('p', { class: 'muted' }, 'Apresentação: nada é enviado.') : null].filter(Boolean), 'Mandar as fotos', 'Cancelar');
       if (!ok || st.aberta !== chave) return false;
       let confirmado, saiu = 0;
@@ -860,7 +861,9 @@
       const fim = esc.length > 1 ? 'Qual prefere? Posso separar 😊' : 'Quer que eu separe? 😊';
       if (!fotos.length) {
         TS.avisar('Nenhum destes chás tem foto no site da Tea Shop: o texto foi para a caixa de resposta.');
-      } else if (!(await enviarFotos(chave, cliente && cliente.cpf, { fotos, sem: sem.map((x) => x.nome || nomeBonito(x.desc)) }, { coisa: 'chá', tipo: 'cha' }))) return false;
+      } else if (!(await enviarFotos(chave, cliente && cliente.cpf, { fotos, sem: sem.map((x) => x.nome || nomeBonito(x.desc)),
+        semPreco: bp && bp.comPreco() ? esc.filter((x) => !precoResp(x, bp.tams())).map((x) => x.nome || nomeBonito(x.desc)) : [] }, { coisa: 'chá', tipo: 'cha' }))) return false;
+      if (fotos.length && sem.length) TS.avisar(`${fotos.length === 1 ? 'Saiu 1 foto' : `Saíram ${fotos.length} fotos`}. ${sem.map((x) => x.nome || nomeBonito(x.desc)).join(', ')} não ${sem.length === 1 ? 'tem' : 'têm'} foto no site: ${sem.length === 1 ? 'foi' : 'foram'} como texto para a caixa de resposta — confira e toque em Enviar.`);
       const txt = [semTxt, fim].filter(Boolean).join('\n\n');
       const caixa = colConv.querySelector('.cv-resp-txt');
       if (caixa) {
@@ -1111,10 +1114,13 @@
         const linhaIt = (x) => {
           const cx = h('input', { type: 'checkbox', checked: escolhidos.has(x.cod) || null, disabled: x.situacao === 'acabou' || null, 'aria-label': `Oferecer ${nomeIt(x)}` });
           cx.addEventListener('change', () => { if (cx.checked) escolhidos.set(x.cod, x); else escolhidos.delete(x.cod); conta(); });
+          // EST-CONV-15: quem não tem foto no site fica marcado antes de mandar (vai como texto na caixa de resposta)
+          const semF = h('span', { class: 'badge cinza cv-est-semfoto', hidden: true, title: 'Sem foto no site da Tea Shop: no "Enviar com foto" vai como texto na caixa de resposta.' }, 'sem foto');
+          if (TS.foto) TS.foto.carregar().then(() => { semF.hidden = !!fotoDoCha(x); });
           return h('label', { class: 'cv-est-it', 'data-cod': x.cod }, cx,
-            h('span', { class: 'cv-est-it-n' }, h('b', null, nomeIt(x)), h('small', { class: 'muted' }, [TS.grupoProd ? TS.grupoProd.texto(x.cod, x.desc, x.un === 'kg', x.grupo) : x.grupo, EST_TIPO[x.tipo]].filter(Boolean).join(' · '))),
+            h('span', { class: 'cv-est-it-n' }, h('b', null, nomeIt(x), ' ', semF), h('small', { class: 'muted' }, [TS.grupoProd ? TS.grupoProd.texto(x.cod, x.desc, x.un === 'kg', x.grupo) : x.grupo, EST_TIPO[x.tipo]].filter(Boolean).join(' · '))),
             h('span', { class: 'badge ' + EST_COR[x.situacao] }, x.situacao === 'acabou' ? 'acabou' : `${x.situacao === 'pouco' ? 'pouco: ' : 'tem '}${qtdEst(x)}`),
-            h('span', { class: 'cv-est-it-p' }, precoEst(x.preco)));
+            h('span', { class: 'cv-est-it-p', title: x.preco && x.preco.daVenda ? 'Sem preço na tabela do AppNext: o da última venda.' : undefined }, x.preco ? precoEst(x.preco) : h('small', { class: 'muted' }, 'sem preço')));
         };
         // EST-CONV-13: os marcados em outra busca ou assunto ficam em cima, ainda marcados
         const deFora = [...escolhidos.values()].filter((x) => !itens.some((y) => y.cod === x.cod));

@@ -14,9 +14,14 @@ const SUG = require('./sugestoes');
 const ANO_MS = 365 * 864e5;
 
 /** preço de venda: unidade → o do próprio código; granel → o do pacote de 100 g (código da matéria-prima + dígito do tamanho) */
-function precoDe(it, porCod, tabItens) {
+function precoDe(it, porCod, tabItens, precoVenda) {
   const t = porCod.get(String(it.cod));
-  if (!TP.ehKg(it.un)) return t && t.preco > 0 ? { valor: t.preco, por: 'un' } : null;
+  if (!TP.ehKg(it.un)) {
+    if (t && t.preco > 0) return { valor: t.preco, por: 'un' };
+    // EST-CONV-16: sem preço na tabela do AppNext, o da última venda (preço cheio da unidade, últimos 90 dias)
+    const v = precoVenda && precoVenda.get(String(it.cod));
+    return v > 0 ? { valor: v, por: 'un', daVenda: true } : null;
+  }
   const cem = tabItens.find((x) => String(x.cod).startsWith(String(it.cod)) && String(x.cod).length <= String(it.cod).length + 2 && /\b100\s*G\b/i.test(x.desc || '') && x.preco > 0);
   return cem ? { valor: cem.preco, por: '100g' } : null;
 }
@@ -44,7 +49,7 @@ function tamanhosDe(it, tabItens) {
  *     nome?, ing?, funcs? }] } — nome, ingredientes e funcionalidades (nomes) dos chás vêm da ficha do site e das marcações do
  * catálogo (`chas` = todosChas do catálogo, `funcs` = a lista da loja), para achar "chás com camomila" e "para dormir"
  */
-function montar({ estoque, tabela, reservas, grupos, compras, chas = [], funcs = [], agora = Date.now() }) {
+function montar({ estoque, tabela, reservas, grupos, compras, chas = [], funcs = [], precoVenda = null, agora = Date.now() }) {
   const nomeFunc = new Map((funcs || []).map((f) => [f.id, f.nome]));
   const chaDe = new Map((chas || []).map((c) => [String(c.cod), c]));
   const tabItens = (tabela && tabela.itens) || [];
@@ -62,7 +67,7 @@ function montar({ estoque, tabela, reservas, grupos, compras, chas = [], funcs =
     const r = reservas && reservas.porCod && reservas.porCod[cod];
     itens.push({ cod, desc: String(it.desc).trim(), grupo: (grupos && grupos.get(cod)) || '', tipo: TP.de(it), un: kg ? 'kg' : 'un',
       qtd: kg ? Math.round(livre * 1000) / 1000 : Math.round(livre), situacao: SUG.situacao({ qtd: livre, un: it.un }),
-      reservado: r ? Number(r.qtd) || 0 : 0, preco: precoDe(it, porCod, tabItens), tamanhos: tamanhosDe(it, tabItens), ...doCatalogo(chaDe.get(cod), nomeFunc) });
+      reservado: r ? Number(r.qtd) || 0 : 0, preco: precoDe(it, porCod, tabItens, precoVenda), tamanhos: tamanhosDe(it, tabItens), ...doCatalogo(chaDe.get(cod), nomeFunc) });
   }
   return { em: (estoque && estoque.em) || null, itens };
 }
@@ -79,4 +84,17 @@ function doCatalogo(c, nomeFunc) {
   return { ...(c.nome ? { nome: String(c.nome) } : {}), ...(ing ? { ing } : {}), ...(fs.length ? { funcs: fs } : {}), ...(sobre ? { sobre } : {}), ...(ben ? { ben } : {}), ...(prep ? { prep } : {}) };
 }
 
-module.exports = { montar, precoDe, tamanhosDe };
+/** EST-CONV-16: o preço cheio da unidade na venda mais recente de cada código (vendas dos últimos 90 dias; prêmio a R$ 0,01 fora) */
+function precoDasVendas(vendas) {
+  const m = new Map(), quando = new Map();
+  for (const v of vendas || []) {
+    const cod = v && v.cod != null ? String(v.cod) : '';
+    const vu = Number(v && v.vu);
+    if (!cod || !(vu >= 1) || !(Number(v.qtd) > 0)) continue;
+    const d = String(v.data || '');
+    if (!quando.has(cod) || d >= quando.get(cod)) { quando.set(cod, d); m.set(cod, Math.round(vu * 100) / 100); }
+  }
+  return m;
+}
+
+module.exports = { montar, precoDe, tamanhosDe, precoDasVendas };
