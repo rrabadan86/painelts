@@ -114,3 +114,15 @@ test('EST-CONV-16: produto sem preço na tabela do AppNext usa o preço cheio da
   assert.deepStrictEqual(r.itens.find((i) => i.cod === '71474').preco, { valor: 199.9, por: 'un', daVenda: true });
   assert.deepStrictEqual(r.itens.find((i) => i.cod === '71475').preco, { valor: 150, por: 'un' }, 'a tabela vem antes da venda');
 });
+
+test('EST-CONV-17: código com letra no fim ("65372C" na tabela, "65372" no estoque) e nome com ponto acham o preço da tabela; dois preços diferentes não chutam', () => {
+  const est = (cod, desc) => ({ cod, desc, un: 'Un', qtd: 3, custo: 80, tipoProd: 'acessorio' });
+  const r = EC.montar({ estoque: { itens: [est('65372', 'MUG HARMONY TAHITI'), est('65381C', 'MUG HARMONY ROMANTIC GARDEN'), est('99001', 'Mug Harmony Botanic'), est('99002', 'MUG DUPLA')] },
+    tabela: { itens: [{ cod: '65372C', desc: 'Mug Harmony Tahiti', preco: 199.9 }, { cod: '65381', desc: 'Mug Harmony Romantic Garden.', preco: 189.9 },
+      { cod: '65427C', desc: 'Mug Harmony Botanic.', preco: 179.9 }, { cod: 'A1', desc: 'Mug Dupla', preco: 10 }, { cod: 'A2', desc: 'MUG DUPLA', preco: 20 }] } });
+  const p = (cod) => r.itens.find((i) => i.cod === cod).preco;
+  assert.deepStrictEqual(p('65372'), { valor: 199.9, por: 'un' });
+  assert.deepStrictEqual(p('65381C'), { valor: 189.9, por: 'un' });
+  assert.deepStrictEqual(p('99001'), { valor: 179.9, por: 'un' }, 'pelo nome, sem acento, caixa nem ponto');
+  assert.strictEqual(p('99002'), null, 'dois preços diferentes para o mesmo nome: fica sem preço');
+});

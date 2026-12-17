@@ -13,11 +13,28 @@ const SUG = require('./sugestoes');
 
 const ANO_MS = 365 * 864e5;
 
+/** nome sem acento, caixa e pontuação ("Mug Harmony Tahiti." = "MUG HARMONY TAHITI") */
+const ESQ = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** código sem a letra do fim e sem caixa ("65372C" = "65372" = "65372c") */
+const codBase = (c) => String(c ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/(\d)[A-Z]+$/, '$1');
+/**
+ * EST-CONV-17 (17/12/2026: as mugs saíam sem preço): no AppNext o mesmo produto aparece com o código "65372C" na tabela de preços
+ * e "65372" no estoque (ou o contrário). O preço da tabela é procurado pelo código exato; se não acha, pelo código sem a letra
+ * do fim e, por último, pelo nome — só quando dá um preço só (nunca chuta entre dois preços diferentes)
+ */
+function indiceTabela(tabItens) {
+  const add = (m, k, x) => { if (!k) return; const l = m.get(k) || m.set(k, []).get(k); l.push(x); };
+  const porBase = new Map(), porNome = new Map();
+  for (const x of tabItens) { if (!(x.preco > 0)) continue; add(porBase, codBase(x.cod), x); add(porNome, ESQ(x.desc), x); }
+  const unico = (l) => (l && l.length && l.every((x) => x.preco === l[0].preco) ? l[0] : null);
+  return (it) => unico(porBase.get(codBase(it.cod))) || unico(porNome.get(ESQ(it.desc)));
+}
 /** preço de venda: unidade → o do próprio código; granel → o do pacote de 100 g (código da matéria-prima + dígito do tamanho) */
-function precoDe(it, porCod, tabItens, precoVenda) {
+function precoDe(it, porCod, tabItens, precoVenda, parecido) {
   const t = porCod.get(String(it.cod));
   if (!TP.ehKg(it.un)) {
-    if (t && t.preco > 0) return { valor: t.preco, por: 'un' };
+    const tp = t && t.preco > 0 ? t : parecido ? parecido(it) : null;
+    if (tp) return { valor: tp.preco, por: 'un' };
     // EST-CONV-16: sem preço na tabela do AppNext, o da última venda (preço cheio da unidade, últimos 90 dias)
     const v = precoVenda && precoVenda.get(String(it.cod));
     return v > 0 ? { valor: v, por: 'un', daVenda: true } : null;
@@ -54,6 +71,7 @@ function montar({ estoque, tabela, reservas, grupos, compras, chas = [], funcs =
   const chaDe = new Map((chas || []).map((c) => [String(c.cod), c]));
   const tabItens = (tabela && tabela.itens) || [];
   const porCod = new Map(tabItens.map((x) => [String(x.cod), x]));
+  const parecido = indiceTabela(tabItens);
   const ent = (compras && compras.itens) || {};
   const corte = new Date(agora - ANO_MS).toISOString().slice(0, 10);
   const itens = [];
@@ -67,7 +85,7 @@ function montar({ estoque, tabela, reservas, grupos, compras, chas = [], funcs =
     const r = reservas && reservas.porCod && reservas.porCod[cod];
     itens.push({ cod, desc: String(it.desc).trim(), grupo: (grupos && grupos.get(cod)) || '', tipo: TP.de(it), un: kg ? 'kg' : 'un',
       qtd: kg ? Math.round(livre * 1000) / 1000 : Math.round(livre), situacao: SUG.situacao({ qtd: livre, un: it.un }),
-      reservado: r ? Number(r.qtd) || 0 : 0, preco: precoDe(it, porCod, tabItens, precoVenda), tamanhos: tamanhosDe(it, tabItens), ...doCatalogo(chaDe.get(cod), nomeFunc) });
+      reservado: r ? Number(r.qtd) || 0 : 0, preco: precoDe(it, porCod, tabItens, precoVenda, parecido), tamanhos: tamanhosDe(it, tabItens), ...doCatalogo(chaDe.get(cod), nomeFunc) });
   }
   return { em: (estoque && estoque.em) || null, itens };
 }
