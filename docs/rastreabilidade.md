@@ -755,6 +755,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | EST-CONV-13 | "🔎 outro" com vários produtos vira lista com caixinhas (como "chás com canela"); os marcados valem para o quadro todo e continuam marcados ("Marcados antes") na busca seguinte; "Responder com os escolhidos" e "📷 Enviar com foto" usam todos os marcados | `public/js/conversas.js` (`faixaEstoque`: `escolhidos`, assunto `busca`, `pintarAssunto`) | `conversas.spec` EST-CONV-13 / EST-CONV-12, EST-CONV-02, EST-CONV-05 | ✅ |
 | EST-CONV-14 | Produtos parecidos na conversa (pedido do dono, 17/12/2026): todos os que batem com as palavras (não só 6), os com estoque antes dos que acabaram; o que não cabe nos botões vira a lista com caixinhas; "🔎 outro" com duas palavras que acham vários dá a lista | `public/js/conversas.js` `faixaEstoque`; `achaprod.js` `achar(max)` | `conversas.spec` EST-CONV-14 | ✅ |
 | EST-CONV-16 | Preço na conversa: produto em unidade sem preço na tabela do AppNext usa o preço cheio da última venda (90 dias; prêmio a R$ 0,01 fora); a lista marca "sem preço" e a confirmação do envio com foto avisa quem vai sem valor (pedido do dono, 17/12/2026) | `src/estconversa.js` `precoDe`, `precoDasVendas`; `server.js` `precoVendaLoja`; `conversas.js` | `achaprod.test` EST-CONV-16 | ✅ |
+| CONV-CIT-01 | Conversas: resposta do cliente que marcou (citou) uma mensagem mostra a marcada em cima (de quem e o começo do texto) e tocar leva até ela; o serviço manda só id, tipo e até 300 letras (da foto só a legenda), limpo no serviço e no painel (pedido do dono, 17/12/2026) | `zap/wa.js` `citacaoDe`; `zap/sessoes.js` e `src/conversas.js` `citacao`; `conversas.js` `citacao` | `zap/tests/zap.test.js` CONV-CIT-01; `conversas.test` CONV-CIT-01; `conversas.spec` CONV-CIT-01 | ✅ |
 | EST-CONV-15 | Enviar com foto: o produto sem foto no site fica marcado "sem foto" na lista antes de mandar; a confirmação avisa em destaque e, depois, um aviso diz quais foram como texto para a caixa de resposta (pedido do dono, 17/12/2026) | `public/js/conversas.js` `pintarAssunto`, `enviarFotos`, `enviarChasComFoto` | `conversas.spec` EST-CONV-14 | ✅ |
 | CONV-ALTO-01 | No computador, a conversa aberta ocupa a janela (pedido do dono, 15/12/2026: tela de mensagens pequena em monitor baixo): a página rola até as colunas uma vez ao abrir, as colunas vão do que fica preso no alto até o pé, as mensagens nunca com menos de 220 px e o aviso 🔒 numa linha com ⓘ | `public/js/conversas.js` (`ajustarAltura`, `fixoTopo`, `encaixar`), `public/styles.css` | `conversas.spec` CONV-ALTO-01, CONV-08 | ✅ |
 | CONV-CAT-01 | "📖 Catálogo" na conversa (quem tem a tela Compartilhar catálogo): folha com Catálogo da loja, ☕ Espaço Gourmet (o mesmo link com `v=eg`, só com a aba ligada e algo nela) e Só copiar o link; o link (o mesmo de Compartilhar catálogo) entra na caixa com uma frase curta, numa linha nova, e nunca sai sozinho (pedido do dono, 15/12/2026) | `public/js/conversas.js` (`mandarCatalogo`, `copiar`) | `tests/e2e/conversas.spec.js` CONV-CAT-01 | ✅ |
@@ -1140,11 +1141,11 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Preços, custos e notas de entrada (PRC) | 42 | 42 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 86 | 84 | 2 | 0 |
 | Vendas e métricas (VEN) | 40 | 40 | 0 | 0 |
-| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 146 | 139 | 7 | 0 |
+| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 147 | 140 | 7 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 13 | 13 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 87 | 86 | 1 | 0 |
-| **Total** | **800** | **778 (97%)** | **22 (3%)** | **0 (0%)** |
+| **Total** | **801** | **779 (97%)** | **22 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

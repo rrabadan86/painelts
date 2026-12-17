@@ -8,7 +8,7 @@
  *     semResposta (decisão do dono): mensagens do cliente depois da última resposta da loja — é a marca "N sem resposta" da lista;
  *     agradecimento, confirmação curta, emoji, figurinha e "parar" não contam (`naoPedeResposta`, CONV-SEMRESP-02); srv = versão da conta
  *     (não depende de alguém abrir a conversa no painel; a loja respondeu pelo celular, some).
- *   dados/<loja>/conversas/c/<chave>.json [ { id, deMim, em, tipo, texto, nome? } ] (em ordem de data)
+ *   dados/<loja>/conversas/c/<chave>.json [ { id, deMim, em, tipo, texto, nome?, cit?: { sid, tipo, texto } } ] (em ordem de data)
  *   dados/<loja>/conversas/robo.json     { <id da mensagem>: { camp, em } } — o que o robô mandou (marca 🤖 na conversa)
  * chave = o telefone (só dígitos, com o 55) ou "lid:<número interno>" quando o WhatsApp não diz o telefone.
  * Guarda 12 meses (decisão do dono); desconectar o WhatsApp da loja apaga tudo.
@@ -61,6 +61,14 @@ function semRespostaDe(msgs) {
 // versão da conta: o índice guardado com outra versão é refeito na primeira leitura da lista
 const SEMRESP_V = 2;
 
+/** CONV-CIT-01: a mensagem que o cliente marcou ao responder — { sid (id da citada), tipo, texto (até 300) }; o resto fica de fora */
+function citacao(c) {
+  if (!c || typeof c !== 'object') return {};
+  const sid = /^[A-Za-z0-9_-]{1,100}$/.test(String(c.sid || '')) ? String(c.sid) : '';
+  const texto = typeof c.texto === 'string' ? c.texto.slice(0, 300) : '';
+  if (!sid && !texto) return {};
+  return { cit: { sid, tipo: TIPOS.includes(c.tipo) ? c.tipo : 'texto', texto } };
+}
 /** grava as mensagens que chegaram do serviço (sem repetir o id). → quantas entraram */
 function aplicar(id, itens, agora = Date.now()) {
   const porChat = new Map();
@@ -69,7 +77,7 @@ function aplicar(id, itens, agora = Date.now()) {
     const em = Date.parse(m && m.em);
     if (!RE_CHAVE.test(chave) || !m.id || !Number.isFinite(em) || !TIPOS.includes(m.tipo) || agora - em > GUARDA_MS) continue;
     if (!porChat.has(chave)) porChat.set(chave, []);
-    porChat.get(chave).push({ id: String(m.id).slice(0, 200), deMim: m.deMim === true, em: new Date(em).toISOString(), tipo: m.tipo, texto: String(m.texto || '').slice(0, 4096), ...(m.nome && !m.deMim ? { nome: String(m.nome).slice(0, 80) } : {}) });
+    porChat.get(chave).push({ id: String(m.id).slice(0, 200), deMim: m.deMim === true, em: new Date(em).toISOString(), tipo: m.tipo, texto: String(m.texto || '').slice(0, 4096), ...(m.nome && !m.deMim ? { nome: String(m.nome).slice(0, 80) } : {}), ...citacao(m.cit) });
   }
   if (!porChat.size) return 0;
   const ind = lerIndice(id);

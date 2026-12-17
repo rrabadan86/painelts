@@ -66,6 +66,18 @@ function limparTrava(pasta) {
   } catch (_) { /* primeira vez: a pasta ainda não existe */ }
 }
 
+// tipos do WhatsApp que entram nas conversas do painel
+const TIPO = { chat: 'texto', image: 'imagem', video: 'video', ptt: 'audio', audio: 'audio', document: 'documento', sticker: 'figurinha', location: 'local', vcard: 'contato', multi_vcard: 'contato' };
+/** CONV-CIT-01: a mensagem que o cliente marcou ao responder — o id (para o painel achar) e um trecho do texto; de foto ou
+ *  documento só a legenda (o `body` da mídia citada é a miniatura, nunca sai daqui) */
+function citacaoDe(msg) {
+  const d = (msg && msg._data) || {};
+  const q = d.quotedMsg, sid = d.quotedStanzaID;
+  if (!q && !sid) return {};
+  const tipo = (q && TIPO[q.type]) || 'texto';
+  const texto = tipo === 'texto' ? String((q && q.body) || '') : String((q && q.caption) || '');
+  return { cit: { sid: String(sid || '').slice(0, 100), tipo, texto: texto.slice(0, 300) } };
+}
 function fabricaReal(loja, { pasta }) {
   const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
   const QRCode = require('qrcode');
@@ -107,7 +119,6 @@ function fabricaReal(loja, { pasta }) {
   }
 
   // ---------- conversas (Clientes → Conversas do painel) ----------
-  const TIPO = { chat: 'texto', image: 'imagem', video: 'video', ptt: 'audio', audio: 'audio', document: 'documento', sticker: 'figurinha', location: 'local', vcard: 'contato', multi_vcard: 'contato' };
   const individual = (jid) => /@(c\.us|lid)$/.test(String(jid || ''));
   const lidTel = new Map(); // "@lid" → telefone (ou a própria chave), para não perguntar ao WhatsApp a cada mensagem
   /** a chave da conversa: o telefone (só dígitos) ou, quando o WhatsApp não diz, "lid:<número interno>" */
@@ -132,6 +143,7 @@ function fabricaReal(loja, { pasta }) {
       id: msg.id._serialized || String(msg.id.id || ''), chat, deMim: !!msg.fromMe, em: new Date((Number(msg.timestamp) || 0) * 1000).toISOString(), tipo,
       texto: tipo === 'texto' || tipo === 'imagem' || tipo === 'video' || tipo === 'documento' ? String(msg.body || '') : '',
       nome: msg.fromMe ? '' : String((msg._data && msg._data.notifyName) || ''),
+      ...citacaoDe(msg),
     };
   }
 
@@ -294,4 +306,4 @@ function fabricaReal(loja, { pasta }) {
   return ev;
 }
 
-module.exports = { fabricaReal, variantesBR, limparTrava };
+module.exports = { fabricaReal, variantesBR, limparTrava, citacaoDe };

@@ -3698,6 +3698,12 @@ button.vl-pac-marca { background: none; text-decoration: underline; cursor: poin
 .cv-meta { display: block; color: var(--muted); margin-bottom: 2px; }
 .cv-txt { white-space: pre-wrap; }
 .cv-tipo { font-size: 13px; color: var(--muted); }
+/* CONV-CIT-01: a mensagem que a cliente marcou ao responder (como no WhatsApp); tocar leva até ela */
+.cv-cit { display: flex; flex-direction: column; gap: 1px; width: 100%; text-align: left; font: inherit; font-size: 13px; color: inherit; background: var(--cream-2); border: 0; border-left: 3px solid var(--sage); border-radius: 6px; padding: 4px 8px; margin: 2px 0 4px; overflow-wrap: anywhere; }
+button.cv-cit { cursor: pointer; }
+.cv-cit strong { font-size: 12px; }
+.cv-cit span { color: var(--muted); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cv-msg.cv-msg-luz { outline: 2px solid var(--sage); outline-offset: 2px; }
 /* mídia da conversa: buscada na hora do WhatsApp, só na memória da aba (decisão do dono) */
 .cv-midia { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 6px 0 2px; max-width: 100%; }
 .cv-midia-img { display: block; max-width: 100%; }

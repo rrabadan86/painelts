@@ -562,6 +562,28 @@ test('CONV-01: conversas — guarda as mensagens individuais (sem repetir), o pa
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('CONV-CIT-01: a mensagem marcada na resposta vai junto (id e trecho); da foto citada só a legenda; nada mais passa', async () => {
+  const { citacaoDe } = require('../wa');
+  assert.deepStrictEqual(citacaoDe({ _data: {} }), {});
+  assert.deepStrictEqual(citacaoDe({ hasQuotedMsg: true, _data: { quotedStanzaID: '3EB0ABC123', quotedMsg: { type: 'chat', body: 'Oi! Seus pontos vencem este mês' } } }),
+    { cit: { sid: '3EB0ABC123', tipo: 'texto', texto: 'Oi! Seus pontos vencem este mês' } });
+  assert.deepStrictEqual(citacaoDe({ _data: { quotedStanzaID: 'X1', quotedMsg: { type: 'image', body: '/9j/4AAQSkZJRgABAQ-miniatura', caption: 'Chá novo' } } }).cit, { sid: 'X1', tipo: 'imagem', texto: 'Chá novo' }, 'a miniatura (body) da foto nunca vai');
+  assert.strictEqual(citacaoDe({ _data: { quotedStanzaID: 'X2', quotedMsg: { type: 'chat', body: 'a'.repeat(900) } } }).cit.texto.length, 300);
+  await comServidor(async ({ chamar, clientes, sessoes }) => {
+    await sessoes.conectar('loja1', {});
+    const c = clientes.loja1;
+    c.emit('pronto', { numero: '5562911112222' });
+    const m = (k, o = {}) => ({ id: 'q' + k, chat: '5562999990001', deMim: false, em: '2026-01-10T12:0' + k + ':00Z', tipo: 'texto', texto: 'oi', ...o });
+    c.emit('conversa', m(1, { cit: { sid: '3EB0ABC123', tipo: 'texto', texto: 'Seus pontos vencem', extra: 'não passa' } }));
+    c.emit('conversa', m(2, { cit: { sid: '../x', tipo: 'chamada', texto: 'x'.repeat(500) } }));
+    c.emit('conversa', m(3, { cit: 'qualquer coisa' }));
+    const it = (await chamar('GET', '/conversas/loja1')).json.itens;
+    assert.deepStrictEqual(it[0].cit, { sid: '3EB0ABC123', tipo: 'texto', texto: 'Seus pontos vencem' });
+    assert.deepStrictEqual({ ...it[1].cit, texto: it[1].cit.texto.length }, { sid: '', tipo: 'texto', texto: 300 }, 'id estranho e tipo desconhecido ficam de fora; texto cortado');
+    assert.strictEqual(it[2].cit, undefined);
+  });
+});
+
 test('CONV-02: histórico — só com o WhatsApp conectado; importa os últimos dias sem repetir e diz a situação no status', async () => {
   await comServidor(async ({ chamar, clientes, sessoes, logs }) => {
     assert.deepStrictEqual((await chamar('POST', '/historico/loja1', { dias: 30 })).json, { ok: false, erro: 'O WhatsApp desta loja não está conectado.' });

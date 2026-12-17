@@ -856,3 +856,31 @@ test('EST-CONV-14: produtos parecidos — os com estoque primeiro e todos na lis
   await expect(est.locator('.cv-est-ass .cv-est-it[data-cod="MUG1"] .cv-est-semfoto')).toBeVisible();
   await expect(est.locator('.cv-est-ass .cv-est-it').first()).not.toContainText('acabou');
 });
+
+test('CONV-CIT-01: a cliente respondeu marcando uma mensagem → a marcada aparece em cima (de quem e o texto) e tocar leva até ela', async ({ page }) => {
+  const erros = [];
+  page.on('pageerror', (e) => erros.push(e.message));
+  await page.route(/\/api\/demo\/conversas\/mensagens/, async (route) => {
+    const r = await route.fetch(); const j = await r.json();
+    const u = j.mensagens[j.mensagens.length - 1];
+    const t = (s) => new Date(Date.parse(u.em) + s * 60e3).toISOString();
+    j.mensagens.push({ id: 'cit1', deMim: false, em: t(1), tipo: 'texto', texto: 'Esse mesmo, pode separar!', cit: { sid: 'd2', tipo: 'texto', texto: 'Que bom! Volte sempre 😊' } });
+    j.mensagens.push({ id: 'cit2', deMim: false, em: t(2), tipo: 'texto', texto: 'E esse aqui?', cit: { sid: 'ANTIGA99', tipo: 'imagem', texto: '' } });
+    await route.fulfill({ response: r, json: j });
+  });
+  const lista = await abrirTela(page);
+  await lista.locator('.cv-item').nth(1).click();
+  const conv = page.locator('.cv-conversa');
+  const b1 = conv.locator('.cv-msg', { hasText: 'Esse mesmo, pode separar!' });
+  const cit = b1.locator('.cv-cit');
+  await expect(cit).toContainText('Loja');
+  await expect(cit).toContainText('Que bom! Volte sempre');
+  await cit.click();
+  await expect(conv.locator('.cv-msg[data-id="d2"]')).toHaveClass(/cv-msg-luz/);
+  // a marcada que não está entre as guardadas: mostra o que o WhatsApp mandou (aqui, uma foto) e não é botão
+  const cit2 = conv.locator('.cv-msg', { hasText: 'E esse aqui?' }).locator('.cv-cit');
+  await expect(cit2).toContainText('Mensagem marcada');
+  await expect(cit2).toContainText('Foto');
+  await expect(conv.locator('.cv-msg', { hasText: 'E esse aqui?' }).locator('button.cv-cit')).toHaveCount(0);
+  expect(erros).toEqual([]);
+});

@@ -1122,7 +1122,8 @@ function demoConversa(chave, ag) {
   ];
   msgs.push({ id: 'd1f', deMim: false, em: em(fim - 3 * 864e5 + 2 * min), tipo: 'imagem', texto: '' }); // a foto (fictícia) que o cliente mandou
   if (t.robo) msgs.push({ id: 'd3', deMim: true, em: em(fim - (t.cli ? 40 : 0) * min), tipo: 'texto', texto: t.robo, robo: 'Campanha Resumo diário' });
-  if (t.cli) msgs.push({ id: 'd4', deMim: false, em: em(fim - (t.loja ? 18 : 0) * min), tipo: 'texto', texto: t.cli });
+  // CONV-CIT-01: quando a cliente responde a mensagem do robô, ela vem marcada (citação), como no WhatsApp
+  if (t.cli) msgs.push({ id: 'd4', deMim: false, em: em(fim - (t.loja ? 18 : 0) * min), tipo: 'texto', texto: t.cli, ...(t.robo ? { cit: { sid: 'd3', tipo: 'texto', texto: t.robo.slice(0, 300) } } : {}) });
   if (t.loja) msgs.push({ id: 'd5', deMim: true, em: em(fim), tipo: 'texto', texto: t.loja });
   return msgs;
 }
