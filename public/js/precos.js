@@ -684,8 +684,9 @@
     const btn = h('button', { type: 'button', class: 'btn nf-sinc', title: 'Busca agora no AppNext o estoque e as notas de entrada desta loja (leva alguns minutos)' }, '⟳ Sincronizar agora');
     const url = `estoque/notas/sincronizar?loja=${encodeURIComponent(loja)}`;
     const recarregar = async () => { cacheNotas.delete(loja); if (TS.estoqueBuscar) await TS.estoqueBuscar(loja, true).catch(() => null); TS.render(); };
-    const acompanhar = (antes) => {
+    const acompanhar = (antes, pedidoEm) => {
       clearTimeout(sinc[loja]);
+      let desde = pedidoEm || 0; // quando o pedido entrou na fila (NF-FILA-02: o fim de uma coleta de antes não vale como "sincronizado")
       const passo = async () => {
         if (!btn.isConnected && !document.querySelector('.nf-sinc')) { delete sinc[loja]; return; }
         let s; try { const r = await fetch(TS.api(url), { credentials: 'same-origin' }); s = r.ok ? await r.json() : null; } catch { s = null; }
@@ -694,11 +695,19 @@
         const vivo = document.querySelector('.nf-sinc-st') || st;
         pintarLog(s);
         if (s.estado === 'na_fila' || s.estado === 'rodando') {
+          if (s.criado) desde = Date.parse(s.criado) || desde; // o relógio do coletor vale mais que o do navegador
           vivo.textContent = s.estado === 'na_fila' ? filaTxt(s) : '⏳ buscando no AppNext…';
           const b = document.querySelector('.nf-sinc'); if (b) b.disabled = true;
           sinc[loja] = setTimeout(passo, 5000); return;
         }
         delete sinc[loja];
+        // NF-FILA-02: saiu da fila sem rodar (a última coleta terminou antes do pedido) — o robô perdeu o pedido: avisa e libera o botão
+        const naoRodou = desde && s.fim && Date.parse(s.fim) < desde - 30e3 && !(s.atualizado && s.atualizado !== antes);
+        if (naoRodou) {
+          vivo.textContent = '✗ o pedido saiu da fila sem rodar. Clique de novo em Sincronizar agora.';
+          const b = document.querySelector('.nf-sinc'); if (b) b.disabled = false;
+          return;
+        }
         if ((s.atualizado && s.atualizado !== antes) || s.estado === 'ok') { vivo.textContent = '✓ sincronizado'; recarregar(); return; }
         vivo.textContent = s.estado === 'falhou' ? '✗ a busca no AppNext falhou (veja Configurações → Lojas)' : '';
         const b = document.querySelector('.nf-sinc'); if (b) b.disabled = false;
@@ -711,7 +720,7 @@
         const r = await fetch(TS.api('estoque/notas/sincronizar'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja }) });
         const x = await r.json().catch(() => ({}));
         if (!r.ok && r.status !== 409) throw new Error(x.erro || 'Falha ao pedir a sincronização.');
-        acompanhar(j.atualizado || null);
+        acompanhar(j.atualizado || null, Date.now());
       } catch (e) { st.textContent = '✗ ' + e.message; btn.disabled = false; }
     };
     if (sinc[loja] === undefined) fetch(TS.api(url), { credentials: 'same-origin' }).then((r) => r.json()).then((s) => { pintarLog(s); if (s.estado === 'na_fila' || s.estado === 'rodando') acompanhar(j.atualizado || null); }).catch(() => {});

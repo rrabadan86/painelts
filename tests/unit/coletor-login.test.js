@@ -157,3 +157,33 @@ test('NF-PER-01: "No período" das notas vai até hoje quando o filtro termina n
   assert.match(tela, /const ateNotas = f\.ate != null && TS\.db && f\.ate >= TS\.db\.maxDay \? Math\.max\(f\.ate, TS\.todayDay\(\)\) : f\.ate;/);
   assert.match(tela, /state\.prcNotasFil\] \? state\.prcNotasFil : 'todas'/);
 });
+
+test('NF-FILA-02: loja marcada "na fila" sem pedido esperando e sem o robô nela volta a parado (status e clique novo); pedido de verdade na fila não é mexido', (t) => {
+  const { spawnSync } = require('child_process');
+  if (spawnSync('python3', ['--version']).status !== 0) { t.skip('sem python3'); return; }
+  const tmpd = fs.mkdtempSync(path.join(require('os').tmpdir(), 'colfila-'));
+  const prog = `
+import sys, json
+sys.path.insert(0, ${JSON.stringify(path.join(raiz, 'coletor'))})
+import coletor as c
+c.log = lambda *a, **k: None
+e = c._estado("flamboyant")
+e["estado"], e["atual"] = "na_fila", {"loja": "flamboyant", "gatilho": "manual", "criado": "2026-12-21T16:05:00-03:00"}
+out = {"status": c.info_loja("flamboyant")["estado"]}
+e["estado"], e["atual"] = "na_fila", {"loja": "flamboyant", "gatilho": "manual"}
+out["clique"] = c.enfileirar("flamboyant", "manual", itens=["estoque"])
+out["na_fila_de_verdade"] = c.info_loja("flamboyant")["estado"]
+out["fila"] = len(c.fila)
+c.fila.clear()
+e["estado"] = "na_fila"
+c.trabalho = {"loja": "flamboyant", "gatilho": "manual"}
+out["robo_nela"] = c.info_loja("flamboyant")["estado"]
+print(json.dumps(out))
+`;
+  const r = spawnSync('python3', ['-c', prog], { encoding: 'utf8', cwd: tmpd });
+  fs.rmSync(tmpd, { recursive: true, force: true }); // dados temporários do teste: apaga
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.deepStrictEqual(JSON.parse(r.stdout.trim()), { status: 'parado', clique: true, na_fila_de_verdade: 'na_fila', fila: 1, robo_nela: 'na_fila' });
+  const tela = fs.readFileSync(path.join(raiz, 'public/js/precos.js'), 'utf8');
+  assert.match(tela, /o pedido saiu da fila sem rodar/, 'a tela não diz "sincronizado" com a coleta de antes');
+});
