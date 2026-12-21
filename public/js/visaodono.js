@@ -140,7 +140,7 @@
     if (!veCusto() || !TS.estoqueBuscar || !TS.motorEstoque) return null;
     const x = await TS.estoqueBuscar(lojaId);
     if (!x || !x.estoque || !x.estoque.itens || !x.estoque.itens.length) return null;
-    const db = TS.db, M = TS.motorEstoque(x.estoque, x.cfg);
+    const db = TS.db, M = TS.motorEstoque(x.estoque, x.cfg, { historico: x.historico, compras: x.compras, kits: x.kits });
     const alvo = new Map(), ultima = new Map(), hojeD = TS.todayDay();
     let fimLoja = -Infinity; // o último dia com venda DESTA loja: o mesmo "hoje" da tela Estoque dela (com "Todas as lojas", db.maxDay é o de qualquer loja)
     let iniLoja = Infinity; // e o primeiro (VD-PERDE-INI-01): a média do "Perdendo venda" não divide por dias antes de a loja vender
