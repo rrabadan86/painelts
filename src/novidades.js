@@ -206,6 +206,7 @@ const NOVIDADES = [
   { id: '2026-12-17-conversa-preco-mug', data: '2026-12-17', titulo: 'Conversas: preço das mugs', texto: 'No 📦 No estoque da conversa, os produtos que o AppNext cadastra com uma letra no fim do código (como as Mugs Harmony) passam a sair com o preço da tabela.', para: ['admin', 'franqueado', 'gerente', 'vendedor'], tela: 'conversas' },
   { id: '2026-12-21-sinc-notas-fila', data: '2026-12-21', titulo: 'Sincronizar as notas não fica mais preso', texto: 'Em Notas fiscais, o "Sincronizar agora" não fica mais parado em "na fila" com o robô livre: o pedido preso é liberado sozinho e, se não rodou, a tela avisa e o botão volta.', para: ['admin', 'franqueado', 'gerente'], tela: 'notas' },
   { id: '2026-12-21-parado-kits-inicio', data: '2026-12-21', titulo: 'Estoque parado igual no Início e no Estoque', texto: 'Com "Todas as lojas", o estoque parado de cada loja no Início agora conta a venda dos kits nos itens deles, como a tela Estoque: o número das duas telas é o mesmo.', para: ['admin', 'franqueado'], tela: 'inicio' },
+  { id: '2026-12-21-carrinho-nome-cortado', data: '2026-12-21', titulo: 'Carrinho acha produto de nome comprido', texto: 'O favorito e o robô do Sistema de Pedidos agora acham os produtos que o site mostra com o nome cortado (ex.: Caixa Sachês Piramidais), que antes ficavam como "não achou".', para: ['admin', 'franqueado', 'gerente'], tela: 'pedido' },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;

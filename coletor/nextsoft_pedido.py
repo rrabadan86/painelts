@@ -61,6 +61,22 @@ def esq(s):
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
+
+def termo_busca(nome):
+    """o que digitar na busca do site: até 40 letras (o site corta o nome em 47)"""
+    return str(nome or "")[:40].strip()
+
+
+def achar_card(cs, nome):
+    """EST-PED-NOME-01 (loja real 21/12/2026): o site corta o nome comprido na vitrine ("... Piramidais 10 Sac").
+    Vale o nome igual; senão, o cartão cujo nome é o começo do procurado (15+ letras), só se for um só."""
+    n = esq(nome)
+    igual = next((c for c in cs if esq(c["nome"]) == n), None)
+    if igual:
+        return igual
+    cortados = [c for c in cs if len(esq(c["nome"])) >= 15 and n.startswith(esq(c["nome"]))]
+    return cortados[0] if len(cortados) == 1 else None
+
 def num(s):
     """'1.234,50' → 1234.5 · 'Livre' → None"""
     m = re.search(r"-?[\d.]*\d(?:,\d+)?", str(s or ""))
@@ -311,7 +327,7 @@ def modo_catalogo(page):
         log(f"Aviso: não li os múltiplos da tela de pedido ({str(e).splitlines()[0][:200]}); o catálogo sai sem eles.")
     casados = 0
     for it in itens.values():
-        r = regras.get(esq(it["nome"]))
+        r = regras.get(esq(it["nome"])) or achar_card(list(regras.values()), it["nome"])
         if r:
             casados += 1
             it.update({"mult": r["mult"], "min": r["min"], "max": r["max"]})
@@ -394,12 +410,12 @@ def modo_carrinho(page):
             return a
         try:
             aviso_de(None)  # um aviso atrasado do produto anterior não pode cair neste
-            page.fill(f"#{L}txtBusca", it["nome"])
+            page.fill(f"#{L}txtBusca", termo_busca(it["nome"]))  # o site guarda o nome cortado (EST-PED-NOME-01)
             page.click(f"#{L}btnBuscar")
             esperar(page, 700)
             alvo = None
             for _ in range(8):  # a lista pode demorar a trocar (postback parcial)
-                alvo = next((c for c in cards(page) if esq(c["nome"]) == esq(it["nome"])), None)
+                alvo = achar_card(cards(page), it["nome"])
                 if alvo:
                     break
                 page.wait_for_timeout(700)

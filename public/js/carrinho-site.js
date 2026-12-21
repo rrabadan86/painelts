@@ -73,6 +73,20 @@
    */
   const RE_TODOS = /^colocar\s+todos\s+no\s+carrinho$/i;
   /**
+   * O cartão do produto na tela de pedido (EST-PED-NOME-01, loja real 21/12/2026): o site corta o nome comprido na vitrine
+   * ("African Sunset - Caixa Saches Piramidais 10 Sac"). Vale o nome igual; senão, o cartão cujo nome é o começo do nome
+   * procurado (com 15+ letras) — só quando um cartão só serve, para nunca pôr o produto errado no carrinho.
+   */
+  /** o que digitar na busca do site: até 40 letras (o site corta o nome em 47) */
+  const termoBusca = (nome) => String(nome || '').slice(0, 40).trim();
+  function acharCartao(cs, nome) {
+    const n = esq(nome);
+    const igual = cs.find((c) => esq(c.nome) === n);
+    if (igual) return igual;
+    const cortados = cs.filter((c) => { const e = esq(c.nome); return e.length >= 15 && n.startsWith(e); });
+    return cortados.length === 1 ? cortados[0] : null;
+  }
+  /**
    * Aviso do site depois do clique (ex.: janela "Atenção" com "O produto X não possui estoque suficiente." e "Fechar").
    * Na loja real (22/11/2026) o aviso não era o .modal de sempre e às vezes chegava atrasado: procura qualquer janela visível
    * (.modal, role=dialog/alertdialog, .bootbox, .swal2-popup, .ui-dialog) e também qualquer bloco visível com o texto de estoque,
@@ -249,10 +263,10 @@
       avisoDe(null); // um aviso atrasado do produto anterior não pode cair neste
       let d = doc();
       const busca = d.getElementById(L + 'txtBusca');
-      busca.value = it.nome;
+      busca.value = termoBusca(it.nome); // o site guarda o nome cortado: a busca pelo nome inteiro não acharia (EST-PED-NOME-01)
       await agir(() => d.getElementById(L + 'btnBuscar').click());
       let alvo = null;
-      for (let k = 0; k < 8 && !alvo; k++) { alvo = cartoes(doc()).find((c) => esq(c.nome) === esq(it.nome)); if (!alvo) await espera(600); }
+      for (let k = 0; k < 8 && !alvo; k++) { alvo = acharCartao(cartoes(doc()), it.nome); if (!alvo) await espera(600); }
       avisoDe(null); // a busca recarrega o quadro: o aviso atrasado pode aparecer agora
       if (!alvo) return { ...r, status: 'nao_encontrado' };
       if (!alvo.preco || alvo.preco <= 0.011) return { ...r, status: 'indisponivel' };
