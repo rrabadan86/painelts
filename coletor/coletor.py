@@ -209,8 +209,21 @@ def lojas_configuradas():
     return sorted(p.stem for p in CONFIG_DIR.glob("*.env") if ID_OK.match(p.stem))
 
 
+def curar_fila(loja):
+    """NF-FILA-02 (21/12/2026: "Sincronizar agora" ficou "na fila" sem andar e o robô livre): a loja marcada "na fila" sem
+    nenhum pedido dela esperando e sem o robô trabalhando nela é estado preso — volta a "parado" (e um clique novo entra).
+    Chame com o lock na mão."""
+    e = _estado(loja)
+    if e.get("estado") == "na_fila" and not pendentes(loja) and (trabalho or {}).get("loja") != loja:
+        e["estado"], e["atual"] = "parado", None
+        log(f"{loja}: estava marcada na fila sem pedido esperando; voltou a parado")
+        return True
+    return False
+
+
 def info_loja(loja):
     with lock:
+        curar_fila(loja)
         return json.loads(json.dumps(_estado(loja)))
 
 
@@ -271,6 +284,7 @@ def enfileirar(loja, gatilho, por=None, de=None, ate=None, fixe=False, tipo=None
     fixe=True: pede também a exportação do cadastro de clientes ao FIXE (coleta da noite)."""
     hoje_str = data_ref or datetime.now(TZ).strftime("%Y-%m-%d")
     with lock:
+        curar_fila(loja)
         e = _estado(loja)
         if e["estado"] in ("na_fila", "rodando") or pendentes(loja):
             atual_g = (e.get("atual") or {}).get("gatilho")
@@ -721,6 +735,7 @@ def rodar_pedido(job):
 
 def enfileirar_historico(loja, partes, por=None, tipo="ambos", extras=None):
     with lock:
+        curar_fila(loja)
         e = _estado(loja)
         if e["estado"] in ("na_fila", "rodando") or pendentes(loja):
             return False
