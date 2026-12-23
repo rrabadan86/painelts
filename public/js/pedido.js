@@ -107,6 +107,15 @@
       const peso = cs.map(([it, q]) => (soInsumo || grupoItem(it) !== 'insumo' ? q * (it.custo || 0) : 0)), tot = peso.reduce((a, b) => a + b, 0);
       return peso.map((p) => (tot > 0 ? p / tot : 0));
     };
+    // proporção automática: a venda do kit é dividida entre os grupos dos produtos de dentro (decisão do dono, 23/12/2026;
+    // PED-KIT-PROP-01); kit sem custo ou só de embalagem fica no grupo dele, para a soma continuar igual às vendas
+    const somarNoGrupo = (fatG, i, c, vt) => {
+      if (c && c.kit) {
+        const cs = M.consumo(i), partes = partesVenda(c, cs);
+        if (cs.some(([it], k) => partes[k] > 0 && grupoItem(it) !== 'insumo')) { cs.forEach(([it], k) => { if (partes[k] > 0) fatG[grupoItem(it)] += vt * partes[k]; }); return; }
+      }
+      fatG[grupoLinha(i, c)] += vt;
+    };
 
     // CMV real: custo ÷ faturamento (só loja, só o que tem custo) nos 3 últimos meses fechados
     const ymAtual = TS.dayToIso(fim).slice(0, 7);
@@ -141,7 +150,7 @@
       if (d < lim0) { if (modo !== 'evento') for (const [it] of M.consumo(i)) jaVendeu.add(it.cod); continue; }
       const loja = ehLoja(i), vt = db.vt[i] || 0;
       if (loja) {
-        if (d >= dN) { vendasN += vt; fatG[grupoLinha(i, c)] += vt; }
+        if (d >= dN) { vendasN += vt; somarNoGrupo(fatG, i, c, vt); }
         // crescimento: últimas 8 semanas × as mesmas 8 do ano passado (igual ao card "Próximas semanas")
         if (d >= d56) cresA += vt; else if (d >= d56 - 364 && d <= fim - 364) cresB += vt;
         if (evLy0 != null && d >= evLy0 && d <= evLy1) { evLyVt += vt; if (d >= evLyIni) evLyFalta += vt; }
@@ -652,7 +661,7 @@
           li('Arredondamento:', 'chá a granel só em quilo inteiro (1 kg, 2 kg…); os outros no múltiplo do site, sempre para cima, respeitando mínimo e máximo do site.'),
           li('Embalagens e insumos', '(saco kraft, etiquetas) entram primeiro, fora da proporção.'),
           li('Pedido obrigatório:', 'o que a franquia manda de qualquer forma (cadastrado em "Pedido obrigatório") já ocupa o valor: sai do limite, conta na parte do grupo dele e as quantidades contam como estoque chegando, para não pedir de novo. Não vai para o carrinho.'),
-          li('Divisão do valor:', R.propManual ? 'o resto vai para cada grupo pela proporção que você definiu; grupo com 0% fica fora (dá para pôr à mão).' : 'o resto vai para chás a granel, envasados e acessórios na mesma proporção das vendas do período.', ` Cada grupo pode passar ${fmt.int(par.folgaPct ?? 10)}% da sua parte (folga).`),
+          li('Divisão do valor:', R.propManual ? 'o resto vai para cada grupo pela proporção que você definiu; grupo com 0% fica fora (dá para pôr à mão).' : 'o resto vai para chás a granel, envasados e acessórios na mesma proporção das vendas do período (a venda de um kit é dividida entre os produtos de dentro).', ` Cada grupo pode passar ${fmt.int(par.folgaPct ?? 10)}% da sua parte (folga).`),
           li('Ordem dentro de cada grupo:', 'antes de tudo, produto zerado com cliente na lista de espera (⏳); 1º chás a granel com estoque abaixo de 500 g (entram sempre, mesmo que a previsão não peça, desde que tenham vendido nos últimos 90 dias); 2º chás Estrela abaixo de 700 g; 3º o que acaba antes da entrega; depois quem deixa mais margem de contribuição por dia. Produto que não cabe inteiro entra com parte da necessidade.'),
           li('Classe (Estrela, Volume, Joia, Peso morto):', `é a classe oficial, a mesma da Rentabilidade. Usa a mediana do que o produto vendeu por mês nos últimos ${R.classeMeses} meses fechados, então um mês de promoção pesa pouco, e a margem do período. "Margem boa" = acima da metade dos produtos e da margem mínima da loja; "Peso morto" só quando vende pouco e a margem de contribuição fica abaixo da margem alvo da loja (as duas em Configurações → Lojas → Estoque e margem). Não muda com o filtro de período. A janela (3, 6 ou 12 meses) muda aqui, acima da tabela ("Classe pelos últimos"), ou em Produtos → Rentabilidade → Produtos por lucro; as classes travadas à mão (🔒) ficam na Rentabilidade.`),
           li('Sobra:', 'o que sobrar do valor vai para quem ainda precisa, na mesma ordem. Use "Limpar ▾ → Completar com a sobra" depois de mexer à mão.'),
@@ -698,7 +707,7 @@
           h('button', { type: 'button', class: 'chip', onclick: () => aplicarP({ cha: 100, env: 0, acess: 0 }) }, '100% chás'),
           h('button', { type: 'button', class: 'chip', onclick: () => aplicarP({ cha: 0, env: 0, acess: 100 }) }, '100% acessórios')) : null,
         h('small', { class: 'muted' }, R.propManual ? 'Grupo com 0% fica fora do pedido sugerido (dá para pôr à mão). "Salvar como padrão da loja" guarda esta proporção.' : 'Automático: a parte de cada grupo nas vendas do período.'));
-      marcaProp.replaceWith(h('div', { class: 'mt ped-sec-prop' }, TS.card('Proporção do pedido', `Parte de cada grupo ${R.propManual ? 'definida por você' : `nas vendas dos últimos ${R.N} dias`} (cinza) e no pedido (verde). Embalagens e insumos (saco kraft, etiquetas) entram antes, fora da proporção.`, ctlP, mix, comoFeito())));
+      marcaProp.replaceWith(h('div', { class: 'mt ped-sec-prop' }, TS.card('Proporção do pedido', `Parte de cada grupo ${R.propManual ? 'definida por você' : `nas vendas dos últimos ${R.N} dias`} (cinza) e no pedido (verde). Embalagens e insumos (saco kraft, etiquetas) entram antes, fora da proporção.${R.propManual ? '' : ' A venda de um kit é dividida entre os produtos de dentro (chá, envasado, acessório), pelo custo de cada um.'}`, ctlP, mix, comoFeito())));
     }
     pintarTotal();
 

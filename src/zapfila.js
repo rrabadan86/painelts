@@ -9,6 +9,8 @@
  *                                  andamento: { <id do envio>: … } (envios sem resultado certo; ver `abrirAndamento`) }
  *   dados/<loja>/zap/preparo.json  { <campanha>: { em, por, rodada, itens: { <cpf>: { para, v, espera? } } } }
  *   dados/<loja>/zap/naoquer.json  { <número>: { em, cpfs } } — quem respondeu "parar": não recebe pelo robô
+ *   dados/<loja>/zap/naoquerficha.json  { <número>: { em, cpfs } } — o celular de quem a equipe marcou "não quer" na ficha:
+ *     vale para qualquer cliente do mesmo celular (decisão do dono, 23/12/2026; ZAP-NAOQUER-FICHA-01)
  *                                  (até a loja marcar "Voltou a aceitar" na ficha do cliente)
  *   dados/<loja>/zap/enviados.json { <número>: { em, cpf } } — último envio do robô para cada número
  * O texto sai igual ao do envio manual: os valores dos {campos} de cada cliente são os mesmos que a tela usa
@@ -27,6 +29,7 @@ const VIG = require('../public/js/vigencia'); // regras de horário com data de 
 // esperaConversa (decisão do dono, 23/11/2026): dias sem mensagem do robô para quem está conversando com a loja (0 desliga)
 // bloco (decisão do dono, 24/11/2026; ZAP-RODIZIO): quantas mensagens seguidas de cada campanha antes de passar a vez à próxima
 const PADRAO = { horario: 'loja', min: 900, max: 1200, das: '09:00', as: '18:30', dias: [1, 2, 3, 4, 5, 6], teto: 30, falhas: 3, esperaConversa: 3, bloco: 5, atualizaSeg: 4 };
+const ORIGEM_FICHA = 'mesmo celular de outro cliente que não quer mensagens'; // sai da fila sem marcar a ficha dele: quem manda é a do outro
 const ORIGEM_RESPOSTA = 'respondeu parar pelo WhatsApp'; // fica no contato e na fila: a loja vê de onde veio e pode desfazer
 const PREPARO_DIAS = 3; // os valores dos campos ({pontos}, {dias}…) envelhecem: depois disso a lista precisa ser conferida de novo
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -303,7 +306,7 @@ const enviadosCampanhaHoje = (c, dia) => c.rodadas.reduce((n, r) => n + r.lista.
  * → { marcar: [{ campanha, rodada, cpf, st, motivo, optout? }], msg?: { id, campanha, nome, rodada, cliente, para, texto, v }, motivo? }
  * `marcar` são os clientes que saem da fila sem receber (pediu para não receber, recebeu há pouco, sem celular válido).
  */
-function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, enviados, semwpp, intervalo, agora, janela, horarioLoja, conversas }) {
+function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, naoquerFicha, enviados, semwpp, intervalo, agora, janela, horarioLoja, conversas }) {
   const marcar = [];
   const fim = (motivo) => ({ marcar, motivo });
   if (!estado.ligado) return fim('desligado');
@@ -319,7 +322,7 @@ function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, enviados,
   if (!todasRobo.length) return fim('sem_campanha');
   const robos = todasRobo.filter((c) => !M.foraDoPeriodo(c, r.dia)); // só as campanhas dentro do período (início e término)
   if (!robos.length) return fim('fora_periodo');
-  contatos = contatos || {}; preparo = preparo || {}; naoquer = porChave(naoquer); enviados = porChave(enviados); semwpp = porChave(semwpp);
+  contatos = contatos || {}; preparo = preparo || {}; naoquer = porChave(naoquer); naoquerFicha = porChave(naoquerFicha); enviados = porChave(enviados); semwpp = porChave(semwpp);
   let conferir = false, limite = false, estoque = false, emConversa = false, aberto = false, depois = null;
   const andamento = estado.andamento || {}, emAberto = Object.entries(andamento).filter(([, x]) => x.incerta !== false);
   for (const c of ordemDoRodizio(robos, cfg.bloco || PADRAO.bloco)) {
@@ -340,6 +343,7 @@ function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, enviados,
       const p = prep.itens[it.cpf];
       if (!p) { conferir = true; continue; } // entrou na lista depois da última conferência: espera a próxima
       if (p.para && naoquer[foneChave(p.para)]) { sai(it, 'o', ORIGEM_RESPOSTA, { optout: true, para: p.para }); continue; }
+      if (p.para && naoquerFicha[foneChave(p.para)]) { sai(it, 'o', ORIGEM_FICHA); continue; }
       if (p.espera) { estoque = true; continue; } // a mensagem ofereceria produto sem estoque: continua na lista
       if (!NUMERO.test(p.para || '')) { sai(it, 'x', 'sem celular válido'); continue; }
       // já conferido sem WhatsApp (em outra campanha ou rodada): sai sem tentar de novo e sem contar para a pausa
@@ -481,7 +485,7 @@ function proxima(lojaId, agora = Date.now()) {
   return decidir({
     janela: janelaDoDia(loja, cfg, r.dia, r.sem), horarioLoja: cfg.horario !== 'proprio' && temFuncionamento(VIG.cfgDoDia(loja, r.dia)),
     cfg, estado: lerEstado(lojaId), campanhas: CAMP.ler(lojaId), contatos: lerContatos(lojaId), preparo: lerPreparo(lojaId),
-    naoquer: lerJson(lojaId, 'naoquer'), enviados: lerJson(lojaId, 'enviados'), semwpp: lerJson(lojaId, 'semwpp'), intervalo: loja.wppIntervalo || 21, agora,
+    naoquer: lerJson(lojaId, 'naoquer'), naoquerFicha: lerJson(lojaId, 'naoquerficha'), enviados: lerJson(lojaId, 'enviados'), semwpp: lerJson(lojaId, 'semwpp'), intervalo: loja.wppIntervalo || 21, agora,
     conversas: cfg.esperaConversa > 0 ? conversasDe(lojaId, agora) : {},
   });
 }
@@ -519,6 +523,62 @@ function voltouAAceitar(id, cpf) {
   let mudou = false;
   for (const [num, e] of Object.entries(n)) if (dele.has(num) || (e && Array.isArray(e.cpfs) && e.cpfs.includes(cpf))) { delete n[num]; mudou = true; }
   if (mudou) gravarJson(id, 'naoquer', n);
+  tirarDaFicha(id, cpf);
+}
+
+// ---------- "não quer" marcado na ficha vale para o celular (decisão do dono, 23/12/2026; ZAP-NAOQUER-FICHA-01) ----------
+/** tira o cliente da lista por celular; o número só fica livre quando mais ninguém dele está marcado */
+function semCliente(n, cpf) {
+  let mudou = false;
+  for (const [num, e] of Object.entries(n)) {
+    if (!e || !Array.isArray(e.cpfs) || !e.cpfs.includes(cpf)) continue;
+    e.cpfs = e.cpfs.filter((x) => x !== cpf); mudou = true;
+    if (!e.cpfs.length) delete n[num];
+  }
+  return mudou;
+}
+function tirarDaFicha(id, cpf) {
+  const n = porChave(lerJson(id, 'naoquerficha'));
+  if (semCliente(n, cpf)) gravarJson(id, 'naoquerficha', n);
+}
+/** a equipe marcou "não quer" na ficha: guarda o celular do cliente (o da tela; sem ele, o trocado pelo painel ou o da lista conferida) */
+function naoQuerNaFicha(id, cpf, para, agora = Date.now()) {
+  const vinc = require('./celulares').ler(id)[cpf];
+  const lista = Object.values(lerPreparo(id)).map((p) => p && p.itens && p.itens[cpf] && p.itens[cpf].para).find(Boolean);
+  const num = numeroDe(para) || numeroDe(vinc && vinc.cel) || numeroDe(lista);
+  if (!num) return '';
+  const n = porChave(lerJson(id, 'naoquerficha'));
+  semCliente(n, cpf); // trocou de celular: vale o de agora
+  const e = n[num] || (n[num] = { em: new Date(agora).toISOString(), cpfs: [] });
+  e.cpfs.push(cpf);
+  gravarJson(id, 'naoquerficha', n);
+  return num;
+}
+/**
+ * Refaz a lista por celular a partir das fichas marcadas e do cadastro de agora (ao carregar os dados da loja e ao trocar um
+ * celular pelo painel): pega quem foi marcado antes desta regra e quem trocou de número. Só grava quando muda.
+ */
+function conferirNaoQuerFicha(id, clientes, agora = Date.now()) {
+  if (!Array.isArray(clientes) || !clientes.length) return false;
+  const contatos = lerContatos(id), antes = porChave(lerJson(id, 'naoquerficha')), novo = {};
+  const por = new Map(clientes.map((c) => [c.cpf, c]));
+  const por1 = (num, cpf) => { const e = novo[num] || (novo[num] = { em: (antes[num] && antes[num].em) || new Date(agora).toISOString(), cpfs: [] }); if (!e.cpfs.includes(cpf)) e.cpfs.push(cpf); };
+  for (const [cpf, ct] of Object.entries(contatos)) {
+    if (!ct || !ct.optout) continue;
+    const c = por.get(cpf);
+    if (c) { const num = numeroDe(c.celular); if (num) por1(num, cpf); continue; }
+    // fora do cadastro carregado agora: continua com o número que tinha
+    for (const [num, e] of Object.entries(antes)) if (e && Array.isArray(e.cpfs) && e.cpfs.includes(cpf)) por1(num, cpf);
+  }
+  const txt = (o) => JSON.stringify(Object.keys(o).sort().map((k) => [k, [...o[k].cpfs].sort()]));
+  if (txt(novo) === txt(antes)) return false;
+  gravarJson(id, 'naoquerficha', novo);
+  return true;
+}
+/** este número não pode receber: alguém dele respondeu "parar" ou foi marcado na ficha (as respostas das Conversas e a Lista de espera) */
+function numeroNaoQuer(id, para) {
+  const k = numeroDe(para);
+  return !!k && (!!porChave(lerJson(id, 'naoquer'))[k] || !!porChave(lerJson(id, 'naoquerficha'))[k]);
 }
 
 /**
@@ -545,6 +605,7 @@ function envioManualBloqueado({ lojaId, cpf, contato, campanha, agora = Date.now
     }
     return 'Mensagem não enviada: este cliente pediu para não receber mensagens.';
   }
+  if (num && porChave(lerJson(lojaId, 'naoquerficha'))[num]) return 'Mensagem não enviada: este celular é o mesmo de outro cliente, que pediu para não receber mensagens. Se ele voltou a aceitar, marque "Voltou a aceitar" na ficha dele.';
   // Lista de espera (avisar que o produto chegou, pedido do próprio cliente): só "não quer mensagens" trava
   if (soOptout) return null;
   // o robô está mandando agora, ou mandou e não teve confirmação (ZAP-ANDAMENTO-02): vale por cliente e por número, também na própria campanha
@@ -666,6 +727,6 @@ const sortear = (cfg, agora, rnd = Math.random) => agora + (cfg.min + Math.floor
 
 module.exports = { motivosDoHistorico,
   foneChave, numeroDe, porChave, MOTIVO_INCERTO, ANDAMENTO_MS, abrirAndamento, fecharAndamento, marcarIncerto, esquecerIncerto, tirarDoPreparo, adiadoAte, adiadosConversa, adiadosDaLoja, adiadaDaConversa, conversasDe, janelaDoDia, agenda, temFuncionamento, MARGEM_FECHA_MIN, MARGEM_ABRE_MIN, SEM_WPP_PAUSA, SEM_WPP_DIAS, registrarSemWpp, esquecerSemWpp, desfazerEnvioNumero,
-  envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ligarNumeroAoCliente, voltouAAceitar, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear, sortearCurto, anotarDia, marcoMudou, resumoDia, ontemDe, MOTIVO_CURTO,
+  envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ORIGEM_FICHA, naoQuerNaFicha, conferirNaoQuerFicha, numeroNaoQuer, ligarNumeroAoCliente, voltouAAceitar, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear, sortearCurto, anotarDia, marcoMudou, resumoDia, ontemDe, MOTIVO_CURTO,
   lerEstado, temEstado, mudarEstado, lerContatos, mudarContato, lerPreparo, gravarPreparo, limparPreparo, lerJson, gravarJson,
 };

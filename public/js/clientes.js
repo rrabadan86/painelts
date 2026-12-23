@@ -435,7 +435,33 @@
     const m = (TS.db.metas || []).find((x) => (x.nomesVenda || []).includes(nomeVenda));
     return m ? m.id : (TS.db.metas[0] && TS.db.metas[0].id);
   };
-  const contatoDe = (c) => (TS.cli.contatos ? TS.cli.contatos[c.cpf] : null);
+  /**
+   * Contato do cliente (quando recebeu mensagem, se não quer). "Não quer" vale para o CELULAR (decisão do dono, 23/12/2026;
+   * ZAP-NAOQUER-FICHA-01): quem usa o mesmo número de um cliente marcado também não recebe (`optoutDe` = o CPF dele) — some do
+   * Hoje, das listas de contato, das campanhas e do robô. Volta sozinho quando o outro "voltou a aceitar".
+   */
+  let foneNaoQuer = null; // { contatos, cad, por: Map(chave do celular → [{ cpf, loja }]) }; refaz quando os contatos ou os clientes mudam
+  function naoQuerPorFone() {
+    const { contatos, cad, porCPF } = TS.cli;
+    if (foneNaoQuer && foneNaoQuer.contatos === contatos && foneNaoQuer.cad === cad) return foneNaoQuer.por;
+    const por = new Map();
+    for (const [cpf, ct] of Object.entries(contatos)) {
+      if (!ct || !ct.optout) continue;
+      const x = (porCPF && porCPF.get(cpf)) || (cad && cad.get(cpf)), k = x && telChave(x.celular);
+      if (k) (por.get(k) || por.set(k, []).get(k)).push({ cpf, loja: ct.loja });
+    }
+    foneNaoQuer = { contatos, cad, por };
+    return por;
+  }
+  const contatoDe = (c) => {
+    if (!TS.cli.contatos) return null;
+    const ct = TS.cli.contatos[c.cpf];
+    if (ct && ct.optout) return ct;
+    const por = naoQuerPorFone();
+    const l = por.size && c.celular ? por.get(telChave(c.celular)) : null;
+    const o = l && l.find((x) => x.cpf !== c.cpf && (state.loja !== 'todas' || !x.loja || x.loja === lojaIdDe(c)));
+    return o ? { ...ct, optout: true, optoutDe: o.cpf } : ct;
+  };
   /** trava contra mensagem insistente: dias mínimos entre duas mensagens para o mesmo cliente (Configurações → Lojas → Mensagens) */
   const intervaloDe = (lojaId) => { const m = (TS.db.metas || []).find((x) => x.id === lojaId); return (m && m.wppIntervalo) || 21; };
   TS.intervaloMsg = (lojaId) => intervaloDe(lojaId || state.loja);
@@ -483,7 +509,7 @@
       novo = a;
       if (envio) desfazerAte = new Date(Date.now() + 120e3).toISOString();
     } else {
-      const r = await fetch('/api/contatos', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja, cpf: c.cpf, acao, motivo, ...(envio ? { envio: true, para: c.wpp || '', campanha: envio.campanha || '', ...(envio.resumo ? { resumo: envio.resumo } : {}) } : {}) }) });
+      const r = await fetch('/api/contatos', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja, cpf: c.cpf, acao, motivo, ...(acao === 'optout' ? { para: c.wpp || '' } : {}), ...(envio ? { envio: true, para: c.wpp || '', campanha: envio.campanha || '', ...(envio.resumo ? { resumo: envio.resumo } : {}) } : {}) }) });
       const j = await r.json();
       if (!r.ok) { const e = new Error(j.erro || 'Falha ao salvar.'); e.bloqueado = !!j.bloqueado; throw e; }
       novo = j.contato ? { ...j.contato, loja } : null;
@@ -491,6 +517,7 @@
       campanhas = j.campanhas || null;
     }
     if (novo && Object.keys(novo).length) TS.cli.contatos[c.cpf] = novo; else delete TS.cli.contatos[c.cpf];
+    foneNaoQuer = null;
     if (acao === 'optout' || acao === 'aceita') window.dispatchEvent(new CustomEvent('ts-contato', { detail: { cpf: c.cpf, acao } }));
     return { desfazerAte, campanhas };
   }
@@ -2287,6 +2314,7 @@
     if (TS.garantirClientes) TS.garantirClientes();
     const cad = TS.cli && TS.cli.cad;
     if (!cad) return;
+    foneNaoQuer = null;
     let info = cad.get(cpf);
     if (!info) { info = { cpf, nome: '', celular: '' }; cad.set(cpf, info); if (TS.db && TS.db.clientes) TS.db.clientes.push(info); }
     const wppDe = (cel) => { const l = soLocal(cel); return l.length >= 10 && l.length <= 11 ? (TS.demo ? '#demo' : 'https://wa.me/55' + l) : null; };
@@ -2312,6 +2340,12 @@
     const pintar = () => {
       const ct = contatoDe(c) || {};
       box.replaceChildren();
+      if (ct.optoutDe) {
+        const o = (TS.cli.porCPF && TS.cli.porCPF.get(ct.optoutDe)) || (TS.cli.cad && TS.cli.cad.get(ct.optoutDe)) || {};
+        box.append(h('span', { class: 'muted' }, `Não recebe mensagens: usa o mesmo celular de ${o.nome || 'CPF ' + fmtCPF(ct.optoutDe)}, que não quer. Se foi engano, marque "Voltou a aceitar" na ficha de lá. `),
+          h('button', { type: 'button', class: 'btn', onclick: () => abrirClientes([ct.optoutDe]) }, 'Ver a outra ficha'));
+        return;
+      }
       if (ct.optout) {
         box.append(h('span', { class: 'muted' }, ct.optoutOrigem ? `Não recebe mensagens: ${ct.optoutOrigem}${ct.optoutEm ? ' em ' + fmt.date(ct.optoutEm.slice(0, 10)) : ''}. Se foi engano, clique em "Voltou a aceitar". ` : 'Pediu para não receber mensagens. '), h('button', { type: 'button', class: 'btn', onclick: () => agir('aceita') }, 'Voltou a aceitar'));
         return;
@@ -2368,7 +2402,10 @@
       const onde = TS.demo ? 'Na apresentação nada é gravado; no painel de verdade ele sai também das listas de campanha em que estava esperando.'
         : !camps || !camps.length ? 'Não estava esperando mensagem em nenhuma lista de campanha.'
           : `Saiu ${camps.length === 1 ? 'da lista da campanha' : `das listas de ${camps.length} campanhas`}: ${camps.join(', ')}.`;
-      TS.avisar(`🚫 ${nome} não vai mais receber mensagens do painel nem do robô. ${onde} Para desfazer: "Voltou a aceitar", aqui na ficha.`);
+      // o "não quer" vale para o celular: diz quem mais usa este número (ZAP-NAOQUER-FICHA-01)
+      const junto = TS.cliApi.universo().filter((x) => x.cpf !== c.cpf && mesmoTel(x.celular, c.celular)).map((x) => x.nome || 'CPF ' + fmtCPF(x.cpf));
+      const tambem = junto.length ? ` Vale também para ${junto.slice(0, 3).join(', ')}${junto.length > 3 ? ` e mais ${junto.length - 3}` : ''}, que ${junto.length === 1 ? 'usa' : 'usam'} o mesmo celular.` : '';
+      TS.avisar(`🚫 ${nome} não vai mais receber mensagens do painel nem do robô.${tambem} ${onde} Para desfazer: "Voltou a aceitar", aqui na ficha.`);
     };
     pintar();
     return box;
