@@ -183,7 +183,7 @@
         return h('div', { class: 'nfe-ras-situ' }, h('span', { class: 'nfe-st ' + (ESTADO_NFE[r.estado] || ESTADO_NFE.erro)[1] }, rodando ? (r.emitir ? 'o robô está emitindo' : 'o robô está preenchendo') : r.estado === 'na_fila' && r.emitir ? 'na fila para emitir' : (ESTADO_NFE[r.estado] || ESTADO_NFE.erro)[0]),
           r.estado === 'autorizada' && r.nfe ? h('small', { class: 'muted' }, `NF-e nº ${r.nfe.numero}${r.nfe.protocolo ? ' · protocolo ' + r.nfe.protocolo : ''}`) : null,
           r.estado === 'teste' && r.totalAppNext != null ? h('small', { class: 'muted' }, `total no AppNext: ${fmt.brl(r.totalAppNext)}`) : null,
-          r.estado === 'erro' || r.estado === 'concluida' ? h('small', { class: 'nfe-erro', title: r.erro || '' }, (r.erro || 'falhou').replace(/^(Page\.evaluate|Locator\.\w+): (Error: )?/, '').slice(0, r.estado === 'concluida' ? 200 : 90)) : null);
+          r.estado === 'erro' || r.estado === 'concluida' ? h('small', { class: 'nfe-erro', title: r.erro || '' }, (r.erro || 'falhou').replace(/^(Page\.evaluate|Locator\.\w+): (Error: )?/, '').slice(0, r.estado === 'concluida' || /confira/.test(r.erro || '') ? 200 : 90)) : null);
       };
       const tab = TS.table({
         cols: [
@@ -298,7 +298,7 @@
       const ult = info.robo && info.robo.ultima;
       return h('div', { class: 'nfe-parcs' }, ...ps.map((r) => h('div', { class: 'nfe-parc-l' },
         h('small', null, h('b', null, r.nome), ` · ${quandoTZ(r.em)} `), h('span', { class: 'nfe-st ' + ESTADO_PARC[r.estado][1] }, r.estado === 'na_fila' && info.robo && info.robo.estado === 'rodando' && info.robo.id === r.id ? 'o robô está cadastrando' : ESTADO_PARC[r.estado][0]),
-        r.estado === 'erro' ? h('div', { class: 'nfe-erro' }, r.erro || 'falhou', ' — nada foi salvo.', ult && ult.id === r.id && ult.log && ult.log.length ? h('details', null, h('summary', null, 'log do robô'), h('pre', { class: 'inv-log' }, ult.log.join('\n'))) : null) : null)));
+        r.estado === 'erro' ? h('div', { class: 'nfe-erro' }, r.erro || 'falhou', /confira/.test(r.erro || '') ? '.' : ' — nada foi salvo.', ult && ult.id === r.id && ult.log && ult.log.length ? h('details', null, h('summary', null, 'log do robô'), h('pre', { class: 'inv-log' }, ult.log.join('\n'))) : null) : null)));
     };
     function formulario() {
       if (!info) return h('div', { class: 'card mt' }, h('p', { class: 'muted' }, 'Carregando…'));

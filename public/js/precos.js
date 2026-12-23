@@ -91,7 +91,9 @@
       const cs = M.consumo(p.ult);
       if (!cs.length) continue;
       const comp = cs.map(([it, q]) => [it, q / db.qtd[p.ult]]);
-      const custoNoDia = (dia) => { let v = 0, est = false; for (const [it, q] of comp) { const c = custoEm(it, dia); if (c.v == null) return { v: null, est: true }; v += c.v * q; est = est || c.est; } return { v: Math.round(v * 100) / 100, est }; };
+      // kit com item sem custo (ou fora da planilha do estoque): sem custo, como na Rentabilidade — nunca a soma do resto (KIT-PARCIAL-01)
+      const k = M.casar ? M.casar(p.ult) : null, kitSemCusto = !!(k && k.kit) && M.custo(p.ult) == null;
+      const custoNoDia = (dia) => { if (kitSemCusto) return { v: null, est: true }; let v = 0, est = false; for (const [it, q] of comp) { const c = custoEm(it, dia); if (c.v == null) return { v: null, est: true }; v += c.v * q; est = est || c.est; } return { v: Math.round(v * 100) / 100, est }; };
       // eventos de venda
       const ws = [...p.semanas.keys()].sort((a, b) => a - b);
       const modas = ws.map((w) => { let best = null; for (const [preco, x] of p.semanas.get(w)) if (!best || x.n > best.n) best = { preco, ...x }; return { w, ...best }; });
@@ -127,7 +129,7 @@
       // comissão, royalties, maquininha, custos em %) e fixos rateados — a mesma conta da Rentabilidade (M.ded.deducoes)
       const dd = M.ded && db.vt[p.ult] > 0 ? M.ded.deducoes(p.ult) : null;
       const pVar = dd ? dd.var / db.vt[p.ult] : null, pFix = dd ? dd.fix / db.vt[p.ult] : null;
-      lista.push({ pVar, pFix, porDia: p.porDia, ultDia: db.day[p.ult], semanas: p.semanas, nome: p.nome, cat: p.cat, grp: (db.D.grupo && db.D.grupo[db.grupo[p.ult]]) || '', cod: db.D.cod ? String(db.D.cod[db.cod[p.ult]] ?? '') : '', comp, custoNoDia, custoEm, origemEm, vendaEv, custoEv, vt: p.vt, qtd: p.qtd, kg: comp.some(([it]) => it.un === 'Kg') });
+      lista.push({ pVar, pFix, porDia: p.porDia, ultDia: db.day[p.ult], semanas: p.semanas, nome: p.nome, cat: p.cat, grp: (db.D.grupo && db.D.grupo[db.grupo[p.ult]]) || '', cod: db.D.cod ? String(db.D.cod[db.cod[p.ult]] ?? '') : '', comp, kitSemCusto, custoNoDia, custoEm, origemEm, vendaEv, custoEv, vt: p.vt, qtd: p.qtd, kg: comp.some(([it]) => it.un === 'Kg') });
     }
     return { lista, temCompras: !!(compras && Object.keys(compras.itens || {}).length), inicioCusto: Math.min(...[...hist.values()].map((l) => (l.length ? l[0][0] : Infinity))) };
   }
@@ -342,6 +344,7 @@
   // ---------- composição: o que forma o custo de 1 unidade (chá: matéria-prima por kg + saco + etiquetas) ----------
   function composicao(r) {
     if (!r.comp || !r.comp.length) return null;
+    if (r.kitSemCusto) return h('p', { class: 'muted' }, 'Falta o custo de algum item da montagem deste kit (veja em Produtos → Kits e Sets): por isso ele fica sem custo e sem margem.');
     const diaAt = r.ate, diaAnt = r.de != null ? r.de - 1 : r.custoEv[0]?.dia ?? diaAt; // sem início no filtro: desde o primeiro custo conhecido
     const un = (it) => String(it.un || '').toLowerCase();
     const qtdTxt = (it, q) => (un(it) === 'kg' ? (q < 1 ? `${fmt.int(Math.round(q * 1000))} g` : `${fmt.n2(q)} kg`) : `${Number.isInteger(q) ? fmt.int(q) : fmt.n2(q)} ${it.un || 'un'}`);
@@ -684,7 +687,8 @@
     const btn = h('button', { type: 'button', class: 'btn nf-sinc', title: 'Busca agora no AppNext o estoque e as notas de entrada desta loja (leva alguns minutos)' }, '⟳ Sincronizar agora');
     const url = `estoque/notas/sincronizar?loja=${encodeURIComponent(loja)}`;
     const recarregar = async () => { cacheNotas.delete(loja); if (TS.estoqueBuscar) await TS.estoqueBuscar(loja, true).catch(() => null); TS.render(); };
-    const acompanhar = (antes, pedidoEm) => {
+    // acompanha o pedido até o fim; meu = quando ele foi criado no relógio do coletor (null: o de agora, visto ao abrir a tela)
+    const acompanhar = (antes, pedidoEm, meu) => {
       clearTimeout(sinc[loja]);
       let desde = pedidoEm || 0; // quando o pedido entrou na fila (NF-FILA-02: o fim de uma coleta de antes não vale como "sincronizado")
       const passo = async () => {
@@ -694,7 +698,10 @@
         if (!s) { const v = document.querySelector('.nf-sinc-st') || st; v.textContent = '⏳ sem resposta do coletor agora; tentando de novo…'; sinc[loja] = setTimeout(passo, 8000); return; }
         const vivo = document.querySelector('.nf-sinc-st') || st;
         pintarLog(s);
-        if (s.estado === 'na_fila' || s.estado === 'rodando') {
+        // NF-SINC-409-01: o pedido das notas já terminou se a última coleta é ele, ou se a loja passou para tarefa que não busca notas
+        const ult = s.ultima || null, outra = !!(meu && ult && ult.criado && ult.criado !== meu); // outra: a última coleta não é o pedido
+        if (!(meu && ult && ult.criado === meu) && (s.estado === 'na_fila' || s.estado === 'rodando') && s.buscaNotas !== false) {
+          if (s.criado) meu = s.criado;
           if (s.criado) desde = Date.parse(s.criado) || desde; // o relógio do coletor vale mais que o do navegador
           vivo.textContent = s.estado === 'na_fila' ? filaTxt(s) : '⏳ buscando no AppNext…';
           const b = document.querySelector('.nf-sinc'); if (b) b.disabled = true;
@@ -702,14 +709,18 @@
         }
         delete sinc[loja];
         // NF-FILA-02: saiu da fila sem rodar (a última coleta terminou antes do pedido) — o robô perdeu o pedido: avisa e libera o botão
-        const naoRodou = desde && s.fim && Date.parse(s.fim) < desde - 30e3 && !(s.atualizado && s.atualizado !== antes);
+        const mudou = !!(s.atualizado && s.atualizado !== antes);
+        const naoRodou = !mudou && (meu && ult && ult.criado ? outra : desde && s.fim && Date.parse(s.fim) < desde - 30e3);
         if (naoRodou) {
           vivo.textContent = '✗ o pedido saiu da fila sem rodar. Clique de novo em Sincronizar agora.';
           const b = document.querySelector('.nf-sinc'); if (b) b.disabled = false;
           return;
         }
-        if ((s.atualizado && s.atualizado !== antes) || s.estado === 'ok') { vivo.textContent = '✓ sincronizado'; recarregar(); return; }
-        vivo.textContent = s.estado === 'falhou' ? '✗ a busca no AppNext falhou (veja Configurações → Lojas)' : '';
+        // "✓" só com o estoque E as notas lidos (NF-SINC-409-01: a leitura das notas falhava e a tela dizia "sincronizado")
+        if (outra) { vivo.textContent = 'notas atualizadas'; recarregar(); return; }
+        const n = ult && ult.notas;
+        if (n && n.estoque && n.compras) { vivo.textContent = '✓ sincronizado'; recarregar(); return; }
+        vivo.textContent = n && n.estoque ? '✗ o estoque foi lido, mas as notas de entrada não. Clique de novo em Sincronizar agora.' : '✗ a busca no AppNext falhou (veja Configurações → Lojas)';
         const b = document.querySelector('.nf-sinc'); if (b) b.disabled = false;
       };
       passo();
@@ -719,11 +730,12 @@
       try {
         const r = await fetch(TS.api('estoque/notas/sincronizar'), { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja }) });
         const x = await r.json().catch(() => ({}));
-        if (!r.ok && r.status !== 409) throw new Error(x.erro || 'Falha ao pedir a sincronização.');
-        acompanhar(j.atualizado || null, Date.now());
+        // 409: só acompanha se a tarefa de agora já busca as notas; senão o pedido não entrou e a tela diz (NF-SINC-409-01)
+        if (!r.ok && !(r.status === 409 && x.buscaNotas)) throw new Error(x.erro || 'Falha ao pedir a sincronização.');
+        acompanhar(j.atualizado || null, Date.now(), x.criado || null);
       } catch (e) { st.textContent = '✗ ' + e.message; btn.disabled = false; }
     };
-    if (sinc[loja] === undefined) fetch(TS.api(url), { credentials: 'same-origin' }).then((r) => r.json()).then((s) => { pintarLog(s); if (s.estado === 'na_fila' || s.estado === 'rodando') acompanhar(j.atualizado || null); }).catch(() => {});
+    if (sinc[loja] === undefined) fetch(TS.api(url), { credentials: 'same-origin' }).then((r) => r.json()).then((s) => { pintarLog(s); if ((s.estado === 'na_fila' || s.estado === 'rodando') && s.buscaNotas !== false) acompanhar(j.atualizado || null); }).catch(() => {});
     const box = h('span', { class: 'nf-sinc-box' }, btn, st);
     box._log = logBox;
     return box;

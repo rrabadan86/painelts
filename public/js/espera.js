@@ -260,14 +260,15 @@
     const linkW = () => wpp(p.cliente.celular, msg.value);
     /**
      * Regra forte na Lista de espera (decisão do dono): avisar que chegou é pedido do próprio cliente, então só trava quem
-     * pediu para não receber mensagens (o servidor confere; sem CPF não há o que conferir). A janela abre no clique.
+     * pediu para não receber mensagens (o servidor confere pelo CPF e pelo número; ZAP-NAOQUER-NUM-01). A janela abre no clique.
      */
     const abrirW = async (u) => {
       if (TS.demo) return true;
       const w = window.open('about:blank', '_blank');
-      if (p.cliente.cpf) {
+      const para = TS.msgWpp.linkDoCelular(p.cliente.celular);
+      if (p.cliente.cpf || para) {
         try {
-          const r = await fetch('/api/contatos/conferir', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja, cpf: p.cliente.cpf, espera: true }) });
+          const r = await fetch('/api/contatos/conferir', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Painel': '1' }, body: JSON.stringify({ loja, cpf: p.cliente.cpf || undefined, para, espera: true }) });
           const j = await r.json().catch(() => ({}));
           if (!r.ok) { if (w) w.close(); if (j.bloqueado) TS.avisar(j.erro, { titulo: 'WhatsApp não aberto' }); else TS.avisarErro(new Error(j.erro || 'Não deu certo.')); return false; }
         } catch (e) { if (w) w.close(); TS.avisarErro(e); return false; }

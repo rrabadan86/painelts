@@ -350,6 +350,8 @@ function montar(chave, it, base, e, hoje, precos) {
   };
 }
 
+/** o lote em partes com a data de cada uma: o que vence na data do lote (no chá aberto, só o que está na lata) e o resto */
+const partesDoLote = (l) => [{ kg: l.kgVence ?? l.saldo, dias: l.dias, faixa: l.faixa }, ...(l.partes || [])];
 /**
  * totais por faixa (kg, nº de lotes, valor a custo e a venda) e o valor em risco (< 60 dias, inclui vencidos).
  * Quantidade: `kg` soma os lotes em kg e `un` os lotes em unidade (envasado e alimentação: unidade × custo e preço da unidade).
@@ -364,7 +366,7 @@ function resumo(lotes) {
     // pacote) entra na faixa e no risco pela data dele (LOT-FAIXA-FECH-01): a soma das faixas é o saldo do AppNext.
     // O lote conta uma vez (na faixa da data dele e no risco se alguma parte vence antes de 60 dias).
     const q = l.un === 'un' ? 'un' : 'kg';
-    const partes = [{ kg: l.kgVence ?? l.saldo, dias: l.dias, faixa: l.faixa }, ...(l.partes || [])];
+    const partes = partesDoLote(l);
     porFaixa[l.faixa].lotes++;
     let emRisco = false;
     for (const pt of partes) {
@@ -665,7 +667,10 @@ function disponivel({ estoque, compras, reservas }) {
  * do prazo [{ chave, n, desc, dias }] (para o aviso).
  */
 function observarAberturas(id, hoje = hojeSP()) {
-  const { lotes } = daLoja(id, hoje);
+  const { lotes, estoque, compras } = daLoja(id, hoje);
+  // estoque ou notas que não deram para ler agora não querem dizer que o chá acabou: sem isto todas as aberturas (inclusive as
+  // informadas pela equipe) iam para o histórico (LOTE-SEM-LEITURA-01). A próxima atualização observa.
+  if (!estoque || !compras) return [];
   const d = ler(id), reg = d.aberturas || {}, vivos = new Set(), perto = [];
   let mudou = false;
   for (const l of lotes) for (const a of l.abertos || []) {
@@ -757,17 +762,21 @@ function linhasResumo(id) {
   const lotes = [...granel, ...(outros || [])];
   if (!lotes.length) return [];
   const r = resumo(lotes), pf = r.porFaixa;
-  if (!pf.vencido.lotes && !pf.critica.lotes && !pf.acao.lotes) return [];
+  // o lote aberto tem partes com datas diferentes (a lata e os pacotes fechados): conta e lista cada parte pela data dela
+  // (LOTE-RESUMO-01: mostrava o lote inteiro vencendo com a lata e calava quando só os fechados estavam perto de vencer)
+  const nLotes = (f) => lotes.filter((l) => partesDoLote(l).some((p) => p.faixa === f && p.kg > 0)).length;
+  const nVenc = nLotes('vencido'), nCrit = nLotes('critica'), nAcao = nLotes('acao');
+  if (!nVenc && !nCrit && !nAcao) return [];
   // quantidade: o chá a granel em kg, envasado e alimentação em unidade ("2,5 kg + 9 un")
   const n = (v, d) => v.toLocaleString('pt-BR', { maximumFractionDigits: d });
   const qtd = (p) => [p.kg > 0 || !p.un ? n(p.kg, 2) + ' kg' : '', p.un > 0 ? n(p.un, 0) + ' un' : ''].filter(Boolean).join(' + ');
   const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-  const top = lotes.filter((l) => l.dias != null && l.dias < 30).sort((a, b) => a.dias - b.dias).slice(0, 5)
-    .map((l) => `• ${l.desc}: ${l.un === 'un' ? n(l.saldo, 0) + ' un' : n(l.saldo, 2) + ' kg'} · ${l.dias < 0 ? `venceu há ${-l.dias} d` : `vence em ${l.dias} d`}`);
+  const top = lotes.flatMap((l) => partesDoLote(l).map((p) => ({ l, ...p }))).filter((p) => p.dias != null && p.dias < 30 && p.kg > 0).sort((a, b) => a.dias - b.dias).slice(0, 5)
+    .map(({ l, kg, dias: d }) => `• ${l.desc}: ${l.un === 'un' ? n(kg, 0) + ' un' : n(kg, 2) + ' kg'} · ${d < 0 ? `venceu há ${-d} d` : `vence em ${d} d`}`);
   return ['', '🍃 Validade (chá a granel, envasados e alimentação):',
-    ...(pf.vencido.lotes ? [`⚫ Vencidos: ${pf.vencido.lotes} lote(s), ${qtd(pf.vencido)} — retirar da venda`] : []),
-    ...(pf.critica.lotes ? [`🔴 Menos de 30 dias: ${pf.critica.lotes} lote(s), ${qtd(pf.critica)}`] : []),
-    ...(pf.acao.lotes ? [`🟠 30 a 60 dias: ${pf.acao.lotes} lote(s), ${qtd(pf.acao)}`] : []),
+    ...(nVenc ? [`⚫ Vencidos: ${nVenc} lote(s), ${qtd(pf.vencido)} — retirar da venda`] : []),
+    ...(nCrit ? [`🔴 Menos de 30 dias: ${nCrit} lote(s), ${qtd(pf.critica)}`] : []),
+    ...(nAcao ? [`🟠 30 a 60 dias: ${nAcao} lote(s), ${qtd(pf.acao)}`] : []),
     ...(r.risco.venda > 0 ? [`Valor em risco (preço de venda): ${brl(r.risco.venda)}`] : []),
     ...top];
 }

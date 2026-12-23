@@ -143,8 +143,8 @@
   async function carregar(loja) {
     if (mem.has(loja)) return mem.get(loja);
     const ler = async (rota) => { const r = await fetch(TS.api(`${rota}?loja=${encodeURIComponent(loja)}`), { credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || 'Não consegui ler os dados.'); return j; };
-    const [e, notas, extra] = await Promise.all([TS.estoqueBuscar(loja), ler('estoque/notas').catch(() => null), ler('apagar')]);
-    const d = { e, notas: notas && Array.isArray(notas.notas) ? notas.notas : null, extra: { pagos: extra.pagos || {}, cartao: extra.cartao || null } };
+    const [e, notas, extra, descRoy] = await Promise.all([TS.estoqueBuscar(loja), ler('estoque/notas').catch(() => null), ler('apagar'), TS.dreDescRoy ? TS.dreDescRoy(loja) : null]);
+    const d = { e, descRoy, notas: notas && Array.isArray(notas.notas) ? notas.notas : null, extra: { pagos: extra.pagos || {}, cartao: extra.cartao || null } };
     mem.set(loja, d);
     return d;
   }
@@ -154,8 +154,9 @@
   function montar(M, D, dias) {
     const hoje = TS.hojeSP(), ymH = hoje.slice(0, 7), cfg = (D.e && D.e.cfg) || {}, db = TS.db;
     const fixos = M.ded.OUTROS.filter((x) => x.tipo === 'mes');
-    // royalties e Simples: os mesmos números do Resultado (mês fechado = real; em andamento = projeção)
-    const meses = TS.dreCalcular ? TS.dreCalcular(M) : [];
+    // royalties e Simples: os mesmos números do Resultado (mês fechado = real; em andamento = projeção), já com os
+    // descontos da franquia nos royalties do mês (APG-ROY-01)
+    const meses = TS.dreCalcular ? TS.dreCalcular(M, { descRoy: D.descRoy }) : [];
     const PM = TS.projecaoMes ? TS.projecaoMes(ymH, { base: 'loja', todas: true }) : null;
     const cfgLoja = (db.metas || []).find((m) => m.id === state.loja) || null;
     const prevDia = !PM ? null : (iso) => (TS.lojaAberta(cfgLoja, iso) ? (PM.metodo === 'semana' ? PM.medias[new Date(iso + 'T12:00:00Z').getUTCDay()] : PM.mediaSimples) || 0 : 0);
@@ -173,7 +174,7 @@
       else if (m && ym === ymH) { const p = m.proj || m; roy = p.roy; imp = p.imp; est = true; det = `mês em andamento: pela projeção de ${fmt.brl0(p.fat)} de vendas`; }
       else if (ym > ymH && prevDia && ref && ref.fat > 0) {
         let v = 0; for (let d = TS.isoToDay(ym + '-01'), f = d + diasNoMes(ym) - 1; d <= f; d++) v += prevDia(TS.dayToIso(d));
-        roy = v * (ref.roy / ref.fat); imp = v * (ref.imp / ref.fat); est = true; det = `mês que ainda não começou: previsão de ${fmt.brl0(v)} de vendas`;
+        roy = v * ((D.descRoy ? ref.royCalc : ref.roy) / ref.fat); imp = v * (ref.imp / ref.fat); est = true; det = `mês que ainda não começou: previsão de ${fmt.brl0(v)} de vendas`;
       }
       if (roy > 0) comp.push({ origem: 'royalties', nome: `Royalties + marketing de ${TS.ymLabel(ym)}`, ym, valor: roy, estimado: est, dia: cfg.royaltiesDia || 10, detalhe: det });
       if (imp > 0) comp.push({ origem: 'simples', nome: `Simples Nacional de ${TS.ymLabel(ym)}`, ym, valor: imp, estimado: est, dia: 20, detalhe: det });

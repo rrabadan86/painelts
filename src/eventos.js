@@ -35,7 +35,7 @@ function registrar(id, { execucao, fixeUltimo, saldos }) {
     const erroDe = (parte) => motivo(e.log, parte) || 'falhou (veja o log técnico)';
     const novos = [];
     // vendas e XML que deram certo já aparecem pelas importações; aqui só as falhas
-    if (!['xml', 'fixe', 'saldos', 'nada'].includes(e.tipo) && e.estado !== 'ok') novos.push({ ...base, parte: 'vendas', ok: false, erro });
+    if (!['xml', 'fixe', 'saldos', 'extrato', 'compostos', 'nada'].includes(e.tipo) && e.estado !== 'ok') novos.push({ ...base, parte: 'vendas', ok: false, erro });
     if (e.xml && !e.xml.ok) novos.push({ ...base, parte: 'xml', ok: false, erro });
     if (e.estoque) {
       novos.push({ ...base, parte: 'estoque', ok: !!e.estoque.ok, erro: e.estoque.ok ? null : erroDe('estoque') });

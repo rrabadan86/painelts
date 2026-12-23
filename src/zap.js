@@ -36,9 +36,11 @@ const saude = async () => { try { return await chamar('/saude'); } catch (e) { r
 const status = (id) => chamar(`/status/${loja(id)}`);
 /** com número → pareamento por código; sem → QR */
 const conectar = (id, numero) => chamar(`/conectar/${loja(id)}`, { method: 'POST', body: numero ? { numero } : {}, espera: 20000 });
-const desconectar = (id) => chamar(`/desconectar/${loja(id)}`, { method: 'POST', body: {}, espera: 20000 });
+const desconectar = (id) => chamar(`/desconectar/${loja(id)}`, { method: 'POST', body: {}, espera: 50000 }); // espera > o limite do zap (sair 20 s + fechar 20 s), senão o painel diz que falhou e o número saiu (ZAP-DESCONECTAR-01)
 /** uma mensagem; o mesmo id repetido em 24 h devolve o resultado anterior sem reenviar */
 const enviar = (id, msg) => chamar(`/enviar/${loja(id)}`, { method: 'POST', body: { id: msg.id, para: msg.para, texto: msg.texto, ...(msg.imagem ? { imagem: msg.imagem } : {}) }, espera: 130000 }); // imagem: { mimetype, base64 } (PREMIO-05); espera > o limite do zap (120 s), senão a foto sai e o painel diz que não (PREMIO-07)
+/** o que houve com um envio já pedido, sem enviar nada → { situacao: 'andamento' | 'pronto' | 'nunca', res? } (só no serviço que diz `registraEnvio` no status; ZAP-ANDAMENTO-01) */
+const resultado = (id, idEnvio) => chamar(`/resultado/${loja(id)}?id=${encodeURIComponent(idEnvio)}`);
 /** quem respondeu "parar", "sair"… desde a data (só o número e a hora; o texto não vem) */
 const optouts = (id, desde) => chamar(`/optouts/${loja(id)}?desde=${encodeURIComponent(desde)}`);
 
@@ -76,4 +78,4 @@ async function midia(id, idMsg) {
   } finally { clearTimeout(t); }
 }
 
-module.exports = { ativo, saude, status, conectar, desconectar, enviar, optouts, conversas, historico, religar, midia };
+module.exports = { ativo, saude, status, conectar, desconectar, enviar, resultado, optouts, conversas, historico, religar, midia };

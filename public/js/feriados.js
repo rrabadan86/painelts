@@ -91,14 +91,15 @@
   TS.horasTxt = horasTxt;
 
   /** dados de feriados do mês para o PDF: { lista, horas: { data: { NOME: min } } } */
-  /** quem vendeu em cada dia do mês (nomes em maiúsculas) */
-  function vendeuNoMes(ym) {
+  /** quem vendeu em cada dia do mês (nomes em maiúsculas): só as vendas da loja de cfg e sem o "SEM VENDEDOR" (FER-LOJA-01) */
+  function vendeuNoMes(ym, cfg) {
     const db = TS.db, out = new Map();
     if (!db) return out;
+    const nomesV = new Set((cfg && cfg.nomesVenda) || []);
     for (let i = 0; i < db.n; i++) {
       if (!db.iso[i].startsWith(ym)) continue;
       const nm = String(db.D.vendedor[db.vend[i]] || '').trim().toUpperCase();
-      if (!nm) continue;
+      if (!nm || nm === 'SEM VENDEDOR' || (nomesV.size && !nomesV.has(db.D.loja[db.loja[i]]))) continue;
       if (!out.has(db.iso[i])) out.set(db.iso[i], new Set());
       out.get(db.iso[i]).add(nm);
     }
@@ -124,7 +125,7 @@
    */
   TS.horasFeriados = function (cfg, ym, vendeu) {
     const salvas = (cfg && cfg.feriadosHoras && cfg.feriadosHoras[ym]) || {};
-    const v = vendeu || vendeuNoMes(ym);
+    const v = vendeu || vendeuNoMes(ym, cfg);
     const horas = {}, auto = {};
     for (const f of TS.feriadosDoMes(cfg, ym)) {
       const d = f.data, ed = salvas[d] || {};
@@ -165,12 +166,15 @@
     const cfgVivo = () => ({ ...cfg, feriadosHorario: { ...((cfg && cfg.feriadosHorario) || {}), ...horarios } });
     const nomes = [...new Set([...pessoas.map((n) => n.trim().toUpperCase()), ...Object.values(horas).flatMap((o) => Object.keys(o).filter((k) => o[k] > 0))])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const rotulo = new Map(pessoas.map((n) => [n.trim().toUpperCase(), n]));
-    const vendeu = vendeuNoMes(ym);
+    const vendeu = vendeuNoMes(ym, cfg);
     const jornada = jornadaDe(equipeDe(cfg));
     // horas que valem (editadas + automáticas), com o horário e os feriados como estão na tela
     const efetivas = () => TS.horasFeriados({ ...cfgVivo(), feriadosLocais: locais, feriadosHoras: { ...((cfg && cfg.feriadosHoras) || {}), [ym]: horas } }, ym, vendeu);
     const card = h('div', { class: 'card feriados-card' });
     let sujoF = false;
+    // versão do que estes campos copiaram: se outra pessoa salvou depois, o servidor recusa em vez de gravar por cima (ESC-CONF-01)
+    const vs = cfg && cfg.versoes;
+    let versao = vs ? { mes: (vs.feriados || {})[ym] || 'vazio', locais: vs.locais } : null;
 
     /** horário da loja no feriado: padrão (da loja) ou personalizado para a data, ou fechado */
     function celulaHorario(data) {
@@ -206,9 +210,11 @@
         salvar.addEventListener('click', async () => {
           salvar.disabled = true;
           try {
-            const r = await fetch(`/api/feriados?loja=${encodeURIComponent(cfg.id)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Painel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ym, horas, locais, horarios, ...(comBanco ? { acerto } : {}) }) });
+            const r = await fetch(`/api/feriados?loja=${encodeURIComponent(cfg.id)}`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Painel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ym, horas, locais, horarios, ...(comBanco ? { acerto } : {}), ...(versao ? { versao } : {}) }) });
             const j = await r.json().catch(() => ({}));
+            if (r.status === 409 && j.erro) { TS.naoSalvo(j.erro); return; }
             if (!r.ok) throw new Error(j.erro || 'Falha ao salvar.');
+            if (j.versao) { versao = j.versao; cfg.versoes = { ...(cfg.versoes || {}), feriados: { ...((cfg.versoes || {}).feriados || {}), [ym]: versao.mes }, locais: versao.locais }; }
             cfg.feriadosHoras = { ...(cfg.feriadosHoras || {}), [ym]: horas }; cfg.feriadosLocais = locais;
             if (comBanco) cfg.feriadosAcerto = { ...(cfg.feriadosAcerto || {}), [ym]: JSON.parse(JSON.stringify(acerto)) };
             cfg.feriadosHorario = { ...Object.fromEntries(Object.entries(cfg.feriadosHorario || {}).filter(([d]) => !d.startsWith(ym))), ...horarios };

@@ -140,9 +140,11 @@
     if (!veCusto() || !TS.estoqueBuscar || !TS.motorEstoque) return null;
     const x = await TS.estoqueBuscar(lojaId);
     if (!x || !x.estoque || !x.estoque.itens || !x.estoque.itens.length) return null;
-    const db = TS.db, M = TS.motorEstoque(x.estoque, x.cfg, { historico: x.historico, compras: x.compras, kits: x.kits });
+    const db = TS.db;
     const alvo = new Map(), ultima = new Map(), hojeD = TS.todayDay();
     let fimLoja = -Infinity; // o último dia com venda DESTA loja: o mesmo "hoje" da tela Estoque dela (com "Todas as lojas", db.maxDay é o de qualquer loja)
+    for (let i = 0; i < db.n; i++) if ((!soLoja || soLoja.has(db.loja[i])) && db.day[i] > fimLoja) fimLoja = db.day[i];
+    const M = TS.motorEstoque(x.estoque, x.cfg, { historico: x.historico, compras: x.compras, kits: x.kits, soLoja, fim: fimLoja }); // KIT-LOJA-01
     let iniLoja = Infinity; // e o primeiro (VD-PERDE-INI-01): a média do "Perdendo venda" não divide por dias antes de a loja vender
     const fl = (cod) => foraLinhaDe(x.foraDeLinha, cod, hojeD);
     const RSV = (x.reservas && x.reservas.porCod) || {};
@@ -151,7 +153,6 @@
     for (let i = 0; i < db.n; i++) {
       if (soLoja && !soLoja.has(db.loja[i])) continue;
       const d = db.day[i];
-      if (d > fimLoja) fimLoja = d;
       if (d < iniLoja) iniLoja = d;
       for (const [it] of M.consumo(i)) { const k = String(it.cod); if (!ultima.has(k) || d > ultima.get(k)) ultima.set(k, d); }
       if (M.taxa(i)) continue;

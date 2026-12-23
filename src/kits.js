@@ -70,7 +70,10 @@ function validarVersao(v) {
   return { desde, itens, cha, ...(mini ? { mini } : {}), min, max };
 }
 
-const mesmaReceita = (a, b) => JSON.stringify([a.itens, a.cha || null, a.mini || null, a.min || 0, a.max || 0]) === JSON.stringify([b.itens, b.cha || null, b.mini || null, b.min || 0, b.max || 0]);
+// mesma composição = os mesmos códigos × quantidade × escolha, em qualquer ordem: nome ou ordem diferente no AppNext não é
+// montagem nova (KIT-SINC-01: virava versão "desde hoje" e passava por cima da corrigida no painel)
+const chaveReceita = (v) => JSON.stringify([(v.itens || []).map((x) => `${x.cod}×${+x.qtd}×${x.escolha ? 1 : 0}`).sort(), v.cha || null, v.mini || null, v.min || 0, v.max || 0]);
+const mesmaReceita = (a, b) => chaveReceita(a) === chaveReceita(b);
 const ordenar = (vs) => vs.sort((a, b) => String(a.desde || '').localeCompare(String(b.desde || '')));
 
 /** traz a leitura do robô (compostos.json) para kits.json: versão nova só quando a composição mudou. → { novos, mudaram } */
@@ -92,8 +95,10 @@ function sincronizar(id) {
     const ap = ordenar(kit.versoes.filter((x) => x.origem === 'appnext'));
     const ult = ap[ap.length - 1];
     if (ult && mesmaReceita(ult, v)) continue;
-    // a primeira leitura vale desde sempre (é a melhor informação que existe); as seguintes, desde o dia da leitura
-    kit.versoes.push({ ...v, desde: kit.versoes.length ? dia : null, origem: 'appnext', em: comp.em || null });
+    // a primeira leitura vale desde sempre (é a melhor informação que existe); as seguintes, desde o dia da leitura.
+    // Se a loja já tinha montado o kit no painel, a 1ª leitura entra ANTES (a do painel com a mesma data vale mais; KIT-SINC-01)
+    const nova = { ...v, desde: ult ? dia : null, origem: 'appnext', em: comp.em || null };
+    if (ult) kit.versoes.push(nova); else kit.versoes.unshift(nova);
     if (kit.versoes.length > MAX_VERSOES) kit.versoes = ordenar(kit.versoes).slice(-MAX_VERSOES);
     if (ult) mudaram++; else novos++;
   }
@@ -108,7 +113,7 @@ function paraMotor(id) {
   const d = ler(id), kits = {}, outros = [];
   for (const [cod, k] of Object.entries(d.kits)) {
     if (k.fora || k.pacote || !(k.versoes || []).length) { outros.push(cod); continue; }
-    kits[cod] = { cod, nome: k.nome, versoes: k.versoes.map(({ desde, itens, cha, min, max, origem }) => ({ desde, itens, cha: cha || null, min, max, origem })) };
+    kits[cod] = { cod, nome: k.nome, versoes: k.versoes.map(({ desde, itens, cha, mini, min, max, origem }) => ({ desde, itens, cha: cha || null, mini: mini || null, min, max, origem })) }; // mini: minitins à escolha (KIT-MINI-MOTOR-01)
   }
   // outros: compostos que não entram nas contas (pacote de chá ou tirado pela loja) — não são "kit sem receita"
   return { kits, outros };

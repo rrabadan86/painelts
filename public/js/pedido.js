@@ -40,6 +40,7 @@
   const qtdTxt = (v, it) => (v == null ? '—' : it.un === 'Kg' ? `${fmt.kg(v)} kg` : `${fmt.un(v)} ${unid(it)}`);
   const segundoDomingoMaio = (ano) => { const d = new Date(Date.UTC(ano, 4, 1)); const dom = (7 - d.getUTCDay()) % 7; return Math.floor(d.getTime() / DIA) + dom + 7; };
   const diaDe = (ano, mmdd) => TS.isoToDay(`${ano}-${mmdd}`);
+  const ddmm = (dia) => fmt.date(TS.dayToIso(dia)).slice(0, 5);
 
   /** janela de um evento num ano: [d0, d1] em dias */
   function janela(ev, ano) {
@@ -97,6 +98,16 @@
     const ehLoja = (i) => !I.eg.has(db.cat[i]) && !M.taxa(i);
     const grupoLinha = (i, c) => (c && c.kg ? 'cha' : /envasad|sach/i.test(catTxt[db.cat[i]] || '') ? 'env' : I.chaTotal.has(db.grupo[i]) ? 'cha' : 'acess');
 
+    // de quem é a venda da linha: do item principal; no kit, dos produtos de dentro, na proporção do custo de cada um — a embalagem
+    // só acompanha, como o saco e a etiqueta do chá (PED-KIT-GRUPO-01: o 1º item, em geral a caixa, levava a venda toda)
+    const grupoItem = (it) => (it.un === 'Kg' ? 'cha' : it.tipoProd === 'envasado' ? 'env' : it.tipo === 'IN' ? 'insumo' : 'acess');
+    const partesVenda = (c, cs) => {
+      if (!c || !c.kit) return cs.map((_, k) => (k === 0 ? 1 : 0));
+      const soInsumo = cs.every(([it]) => grupoItem(it) === 'insumo');
+      const peso = cs.map(([it, q]) => (soInsumo || grupoItem(it) !== 'insumo' ? q * (it.custo || 0) : 0)), tot = peso.reduce((a, b) => a + b, 0);
+      return peso.map((p) => (tot > 0 ? p / tot : 0));
+    };
+
     // CMV real: custo ÷ faturamento (só loja, só o que tem custo) nos 3 últimos meses fechados
     const ymAtual = TS.dayToIso(fim).slice(0, 7);
     const meses = new Set();
@@ -105,59 +116,73 @@
 
     // ano passado, para a época do ano (reposição) e para o evento
     let lyB0 = fim - 364 - 29, lyB1 = fim - 364, lyN0 = fim - 363, lyN1 = fim - 364 + ent + N;
-    let ev0 = null, ev1 = null, evLy0 = null, evLy1 = null, evInfo = null;
+    let ev0 = null, ev1 = null, evLy0 = null, evLy1 = null, evInfo = null, evLyIni = null;
     if (modo === 'evento' && ev) {
       evInfo = proximo(ev, hoje);
       [ev0, ev1] = evInfo.atual; [evLy0, evLy1] = evInfo.anterior;
+      // data que já começou: do ano passado contam só os dias que ainda faltam, do dia equivalente a hoje até o fim (PED-EVENTO-ANDA-01:
+      // na véspera do Natal pedia o Natal inteiro de novo)
+      evLyIni = hoje > ev0 ? Math.max(evLy0, evLy1 - (ev1 - hoje)) : evLy0;
     }
+    const evAndando = evInfo != null && hoje > ev0;
     const temAnoPassado = db.minDay <= lyB0;
     const d30 = fim - 29, dN = fim - N + 1, d90 = fim - 89, d56 = fim - 55;
-    const cons = new Map(), lyB = new Map(), lyN = new Map(), lyDias = new Map(), lyEv = new Map();
+    const cons = new Map(), lyB = new Map(), lyN = new Map(), lyDias = new Map(), lyEv = new Map(), noEv = new Set(), jaVendeu = new Set();
     const tot = { kg: { b: 0, n: 0 }, un: { b: 0, n: 0 } };
     const contrib = new Map(), vendaItem = new Map(), grupoVt = new Map(), bruto = new Map();
     const fatG = { cha: 0, env: 0, acess: 0 };
-    let vendasN = 0, cmvVt = 0, cmvCusto = 0, cresA = 0, cresB = 0, evLyVt = 0;
+    let vendasN = 0, cmvVt = 0, cmvCusto = 0, cresA = 0, cresB = 0, evLyVt = 0, evLyFalta = 0;
     const lim0 = Math.min(lyB0, evLy0 ?? Infinity, d90 - 365, d56 - 365);
     for (let i = 0; i < db.n; i++) {
       const d = db.day[i];
-      if (d < lim0) continue;
+      // produto que já vendeu alguma vez, em qualquer data (PED-NUNCA-01)
+      const c = d >= lim0 || modo !== 'evento' ? M.casar(i) : null;
+      if (c && c.kit) jaVendeu.add(String(c.kit.cod)); // a venda do kit também é venda do código dele
+      if (d < lim0) { if (modo !== 'evento') for (const [it] of M.consumo(i)) jaVendeu.add(it.cod); continue; }
       const loja = ehLoja(i), vt = db.vt[i] || 0;
-      const c = M.casar(i);
       if (loja) {
         if (d >= dN) { vendasN += vt; fatG[grupoLinha(i, c)] += vt; }
         // crescimento: últimas 8 semanas × as mesmas 8 do ano passado (igual ao card "Próximas semanas")
         if (d >= d56) cresA += vt; else if (d >= d56 - 364 && d <= fim - 364) cresB += vt;
-        if (evLy0 != null && d >= evLy0 && d <= evLy1) evLyVt += vt;
+        if (evLy0 != null && d >= evLy0 && d <= evLy1) { evLyVt += vt; if (d >= evLyIni) evLyFalta += vt; }
         // limite do pedido = quanto custa REPOR: custo de hoje (decisão do dono); Resultado e Rentabilidade usam o custo da data da venda
         if (meses.has(ymDe(i))) { const cu = (M.custoHoje || M.custo)(i); if (cu != null) { cmvVt += vt; cmvCusto += cu; } }
       }
       const cs = M.consumo(i);
+      const partes = partesVenda(c, cs);
       cs.forEach(([it, q], k) => {
         const cod = it.cod;
+        jaVendeu.add(cod);
         if (d >= d30) cons.set(cod, (cons.get(cod) || 0) + q);
         const g = it.un === 'Kg' ? tot.kg : tot.un;
         if (d >= lyB0 && d <= lyB1) { lyB.set(cod, (lyB.get(cod) || 0) + q); g.b += q; (lyDias.get(cod) || lyDias.set(cod, new Set()).get(cod)).add(d); }
         else if (d >= lyN0 && d <= lyN1) { lyN.set(cod, (lyN.get(cod) || 0) + q); g.n += q; }
-        if (evLy0 != null && d >= evLy0 && d <= evLy1) lyEv.set(cod, (lyEv.get(cod) || 0) + q);
+        if (evLy0 != null && d >= evLy0 && d <= evLy1) { noEv.add(cod); if (d >= evLyIni) lyEv.set(cod, (lyEv.get(cod) || 0) + q); }
         // grupo do item: pelo que ele é na venda (o principal); saco e etiqueta dos chás = embalagem
         if (d >= d90 && loja) {
           const gm = grupoVt.get(cod) || grupoVt.set(cod, { cha: 0, env: 0, acess: 0, insumo: 0 }).get(cod);
-          if (k === 0) gm[grupoLinha(i, c)] += vt || 0.001; else gm.insumo += 0.001;
+          if (c && c.kit) gm[grupoItem(it)] += vt * partes[k] || 0.001; // item de kit: pelo que ele é (PED-KIT-GRUPO-01)
+          else if (k === 0) gm[grupoLinha(i, c)] += vt || 0.001; else gm.insumo += 0.001;
         }
       });
       // vendas com custo dos últimos 90 dias (para saber se o chá ainda vende)
       if (loja && d >= d90 && cs.length) {
         const cu = M.custo(i);
-        if (cu != null) { const k = cs[0][0].cod; const b = bruto.get(k) || bruto.set(k, { vt: 0, custo: 0, giro: 0, kg: cs[0][0].un === 'Kg' }).get(k); b.vt += vt; b.custo += cu; b.giro += cs[0][1]; }
+        if (cu != null) cs.forEach(([it, q], j) => {
+          const p = partes[j]; if (!(p > 0)) return;
+          const k = it.cod; const b = bruto.get(k) || bruto.set(k, { vt: 0, custo: 0, giro: 0, kg: it.un === 'Kg' }).get(k); b.vt += vt * p; b.custo += cu * p; b.giro += q;
+        });
       }
       // lucro sem fixos por item (o principal da linha), últimos 30 dias, só loja
       if (loja && d >= d30 && cs.length) {
         const cu = M.custo(i);
         if (cu != null) {
           const dv = DD ? DD.deducoes(i).var : 0;
-          const cod = cs[0][0].cod;
-          contrib.set(cod, (contrib.get(cod) || 0) + vt - cu - dv);
-          vendaItem.set(cod, (vendaItem.get(cod) || 0) + vt);
+          cs.forEach(([{ cod }], j) => {
+            const p = partes[j]; if (!(p > 0)) return;
+            contrib.set(cod, (contrib.get(cod) || 0) + (vt - cu - dv) * p);
+            vendaItem.set(cod, (vendaItem.get(cod) || 0) + vt * p);
+          });
         }
       }
     }
@@ -225,13 +250,16 @@
         : `${qtdTxt(qtd, it)}${txtChega}`;
       let precisa, conta, prior = 0;
       if (modo === 'evento') {
+        if (!noEv.has(it.cod)) continue;
         const ly = lyEv.get(it.cod) || 0;
-        if (!(ly > 0)) continue;
         // consumo normal até começar: no máximo entrega + intervalo de pedidos (o resto as reposições normais cobrem)
         const ate = Math.min(Math.max(0, ev0 - hoje), ent + N);
         const noEvento = ly * cresc, antes = prev * ate;
         precisa = noEvento + antes - livreEf + faltaEf;
-        conta = `No ${ev.nome} do ano passado: ${qtdTxt(ly, it)} × crescimento ${fmt.n2(cresc)} = ${qtdTxt(noEvento, it)}. Consumo normal até lá (${fmt.int(ate)} dias × ${qtdTxt(prev, it)}/dia) = ${qtdTxt(antes, it)}. Menos o estoque ${reserva ? txtEst : `de ${txtEst}`}.${faltaEf > 0 ? ` Mais ${qtdTxt(faltaEf, it)} que o estoque não cobre da encomenda reservada.` : ''}`;
+        conta = (evAndando
+          ? `O ${ev.nome} já começou: conta só o que falta. No ano passado, de ${ddmm(evLyIni)} a ${ddmm(evLy1)}: ${qtdTxt(ly, it)} × crescimento ${fmt.n2(cresc)} = ${qtdTxt(noEvento, it)}.`
+          : `No ${ev.nome} do ano passado: ${qtdTxt(ly, it)} × crescimento ${fmt.n2(cresc)} = ${qtdTxt(noEvento, it)}. Consumo normal até lá (${fmt.int(ate)} dias × ${qtdTxt(prev, it)}/dia) = ${qtdTxt(antes, it)}.`)
+          + ` Menos o estoque ${reserva ? txtEst : `de ${txtEst}`}.${faltaEf > 0 ? ` Mais ${qtdTxt(faltaEf, it)} que o estoque não cobre da encomenda reservada.` : ''}`;
       } else {
         // chá a granel que vendeu nos últimos 90 dias e está abaixo do piso: entra sempre, na frente
         const cl = classe.get(it.cod);
@@ -239,9 +267,12 @@
         prior = ehCha && livreEf < PISO ? 2 : ehCha && cl === 'estrela' && livreEf < PISO_ESTRELA ? 1 : 0;
         // cliente na lista de espera com o estoque zerado: entra na frente de tudo
         if (esp && livreEf <= 0) prior = 3;
-        if (!(prev > 0) && !(it.min && livreEf < it.min) && !prior && !(faltaEf > 0)) continue;
-        precisa = Math.max(prev * H - livreEf, (it.min || 0) - livreEf, prior ? 1e-6 : 0) + faltaEf;
-        conta = `Previsão ${qtdTxt(prev, it)}/dia × (${ent} dias de entrega + ${N} dias até o próximo pedido) = ${qtdTxt(prev * H, it)} − estoque ${txtEst}${it.min && it.min - livreEf > prev * H - livreEf ? ` · o mínimo do AppNext pede ${qtdTxt(it.min - livreEf, it)}` : ''}.`
+        // produto com saldo que nunca vendeu: o mínimo do AppNext não pede reposição, como no Estoque (EST-04, PED-NUNCA-01);
+        // encomenda reservada e lista de espera continuam pedindo
+        const min = !jaVendeu.has(it.cod) && it.qtd > 0 ? 0 : it.min || 0;
+        if (!(prev > 0) && !(min && livreEf < min) && !prior && !(faltaEf > 0)) continue;
+        precisa = Math.max(prev * H - livreEf, min - livreEf, prior ? 1e-6 : 0) + faltaEf;
+        conta = `Previsão ${qtdTxt(prev, it)}/dia × (${ent} dias de entrega + ${N} dias até o próximo pedido) = ${qtdTxt(prev * H, it)} − estoque ${txtEst}${min && min - livreEf > prev * H - livreEf ? ` · o mínimo do AppNext pede ${qtdTxt(min - livreEf, it)}` : ''}.`
           + (prior === 3 ? ` Prioridade: ${esp.pedidos} ${esp.pedidos === 1 ? 'cliente esperando' : 'clientes esperando'} na lista de espera.` : prior === 2 ? ' Prioridade: estoque abaixo de 500 g.' : prior === 1 ? ' Prioridade: Estrela com estoque abaixo de 700 g.' : '')
           + (faltaEf > 0 ? ` Mais ${qtdTxt(faltaEf, it)} que o estoque não cobre da encomenda reservada.` : '')
           + (it.un === 'Kg' ? ' Chá a granel só em quilo inteiro.' : '')
@@ -370,7 +401,7 @@
       r.sugeridoPedir = r.pedir;
       if (editados && editados.has(String(r.cod)) && (r.site === 'ok' || r.site === 'sem')) r.pedir = editados.get(String(r.cod));
     }
-    return { linhas, vendasN, cmvReal, cmvVt, cmvCusto, cmvMeses: [...meses].sort(), pct, orcamento, share, shareVendas, propManual: manual, classeMeses: CO.meses, obTotal, obG, obAtivos, fatG, crescLoja, cresc, evInfo, ev, evLyVt, temAnoPassado, N, ent, hoje };
+    return { linhas, vendasN, cmvReal, cmvVt, cmvCusto, cmvMeses: [...meses].sort(), pct, orcamento, share, shareVendas, propManual: manual, classeMeses: CO.meses, obTotal, obG, obAtivos, fatG, crescLoja, cresc, evInfo, ev, evLyVt, evLyFalta, evLyIni, evAndando, temAnoPassado, N, ent, hoje };
   }
 
   // ---------- tela ----------
@@ -579,13 +610,13 @@
       const ate = a0 - R.hoje;
       const ateRef = Math.min(Math.max(0, R.evInfo.atual[0] - R.hoje), R.ent + R.N);
       // referência: o CMV sobre o que a loja deve vender até o fim da data (ritmo de agora até começar + previsão da data)
-      const prevVendas = (R.vendasN / R.N) * ateRef + R.evLyVt * R.cresc;
+      const prevVendas = (R.vendasN / R.N) * ateRef + R.evLyFalta * R.cresc;
       colMeio = { rot: R.ev.nome, num: `${fmt.date(TS.dayToIso(a0)).slice(0, 5)} a ${fmt.date(TS.dayToIso(a1)).slice(0, 5)}`,
         linhas: [ate > 0 ? `começa em ${fmt.int(ate)} dias · peça até ${fmt.date(TS.dayToIso(a0 - R.ent)).slice(0, 5)}` : 'em andamento',
-          `ano passado ${fmt.brl0(R.evLyVt)} (${fmt.date(TS.dayToIso(l0)).slice(0, 5)} a ${fmt.date(TS.dayToIso(l1)).slice(0, 5)}) · previsão ${fmt.brl0(R.evLyVt * R.cresc)}`],
-        dica: `Para chegar a tempo, peça até ${R.ent} dias (a entrega) antes de começar. Vendas no ano passado: só loja (sem Espaço Gourmet). Previsão = ano passado × crescimento ${fmt.n2(R.cresc)}.` };
+          `ano passado ${fmt.brl0(R.evLyFalta)} (${ddmm(R.evLyIni)} a ${ddmm(l1)}) · previsão ${fmt.brl0(R.evLyFalta * R.cresc)}`],
+        dica: `Para chegar a tempo, peça até ${R.ent} dias (a entrega) antes de começar. Vendas no ano passado: só loja (sem Espaço Gourmet). Previsão = ano passado × crescimento ${fmt.n2(R.cresc)}.${R.evAndando ? ` A data já começou: contam só os dias que faltam (a data inteira vendeu ${fmt.brl0(R.evLyVt)} no ano passado, de ${ddmm(l0)} a ${ddmm(l1)}).` : ''}` };
       colRef = { rot: 'Referência pelo CMV', num: R.pct != null ? fmt.brl0(prevVendas * R.pct) : '—', linhas: [`${fmt.pct(R.pct)} de ${fmt.brl0(prevVendas)} previstos até o fim`],
-        dica: `Vendas previstas: ritmo dos últimos ${R.N} dias × ${fmt.int(ateRef)} dias até começar + ${R.ev.nome} do ano passado × ${fmt.n2(R.cresc)}. Se o pedido sugerido passar muito disso, há estoque sobrando ou produtos de giro alto; confira as quantidades.` };
+        dica: `Vendas previstas: ritmo dos últimos ${R.N} dias × ${fmt.int(ateRef)} dias até começar + ${R.ev.nome} do ano passado${R.evAndando ? ' (só os dias que faltam)' : ''} × ${fmt.n2(R.cresc)}. Se o pedido sugerido passar muito disso, há estoque sobrando ou produtos de giro alto; confira as quantidades.` };
     }
     // 2ª passada (23/11/2026): a composição (obrigatório + carrinho = total) fica dentro do herói, no rodapé, em vez de um cartão à parte
     const heroi = TS.heroi([colPedido, colMeio, colRef], { titulo: modo === 'repor' ? 'Seu pedido desta semana' : `Pedido para ${R.ev.nome}`,
@@ -617,7 +648,7 @@
         h('summary', null, 'Como o pedido é montado'),
         h('ol', null,
           li('Valor do pedido:', R.orcamento != null ? `${fmt.pct(R.pct, 1)} do faturamento dos últimos ${R.N} dias (sem Espaço Gourmet) = ${fmt.brl0(R.orcamento)}.` : 'sem limite de valor.'),
-          li('Quanto cada produto precisa:', `previsão de venda por dia (últimos 30 dias, ajustada pela época do ano) × (${R.ent} dias de entrega + ${R.N} dias até o próximo pedido) − o estoque. Se o mínimo do AppNext pedir mais, vale o mínimo.`),
+          li('Quanto cada produto precisa:', `previsão de venda por dia (últimos 30 dias, ajustada pela época do ano) × (${R.ent} dias de entrega + ${R.N} dias até o próximo pedido) − o estoque. Se o mínimo do AppNext pedir mais, vale o mínimo (menos em produto com saldo que nunca vendeu).`),
           li('Arredondamento:', 'chá a granel só em quilo inteiro (1 kg, 2 kg…); os outros no múltiplo do site, sempre para cima, respeitando mínimo e máximo do site.'),
           li('Embalagens e insumos', '(saco kraft, etiquetas) entram primeiro, fora da proporção.'),
           li('Pedido obrigatório:', 'o que a franquia manda de qualquer forma (cadastrado em "Pedido obrigatório") já ocupa o valor: sai do limite, conta na parte do grupo dele e as quantidades contam como estoque chegando, para não pedir de novo. Não vai para o carrinho.'),
@@ -1575,7 +1606,7 @@
     const nomeLoja = ((TS.lojas || []).find((l) => l.id === loja) || {}).nome || loja;
     return {
       loja: nomeLoja, hoje: TS.dayToIso(hoje), modo: R.ev ? 'data comemorativa' : 'reposição',
-      evento: R.ev ? { nome: R.ev.nome, de: TS.dayToIso(R.evInfo.atual[0]), ate: TS.dayToIso(R.evInfo.atual[1]), vendas_ano_passado: Math.round(R.evLyVt || 0) } : null,
+      evento: R.ev ? { nome: R.ev.nome, de: TS.dayToIso(R.evInfo.atual[0]), ate: TS.dayToIso(R.evInfo.atual[1]), vendas_ano_passado: Math.round(R.evLyVt || 0), ...(R.evAndando ? { vendas_ano_passado_dias_que_faltam: Math.round(R.evLyFalta || 0) } : {}) } : null,
       limite_valor: R.orcamento != null ? Math.round(R.orcamento) : null, total_atual: Math.round(R.linhas.reduce((s, r) => s + valorLinha(r), 0)),
       dias_entrega: R.ent, dias_ate_proximo_pedido: R.N, crescimento_loja_8_semanas: rd((R.crescLoja || 1) - 1, 3),
       legenda: 'vd30/vd90 = venda média por dia (unidade do item) nos últimos 30/90 dias; sazonal = quanto saiu nos 30 dias seguintes a esta data no ano passado (ly_prox30) e nos 30 dias antes (ly_ult30); vence = lote que vence em X dias; espera = clientes na lista de espera; pedir = quantidade no pedido agora; sugerido = conta do painel.',

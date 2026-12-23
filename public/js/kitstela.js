@@ -234,6 +234,8 @@
       inp.addEventListener('change', () => {
         const m = /· (\S+)$/.exec(inp.value.trim()), e = m && porCod.get(m[1]);
         if (!e) return;
+        // trocou de unidade para quilo (ou o contrário): a quantidade de antes não serve — 1 un virava 1.000 g (KIT-TROCA-UN-01)
+        if (kg !== (e.un === 'Kg')) it.qtd = 0;
         it.cod = String(e.cod); it.nome = e.desc; it.un = e.un === 'Kg' ? 'Quilograma' : 'Unidade';
         desenharItens();
       });

@@ -27,6 +27,9 @@
     const db = TS.db, I = TS.rules.ids;
     const CD = hist && TS.custoData && (hist.historico || hist.compras) ? TS.custoData.montar(hist.historico, hist.compras && hist.compras.itens) : null;
     const ymHoje = TS.hojeSP().slice(0, 7);
+    // com "Todas as lojas" no filtro, o motor de UMA loja (Início, lojas lado a lado) só pesa o chá/minitin à escolha dos kits pelas
+    // vendas DELA (KIT-LOJA-01): com as da outra loja, um chá que só a outra vende saía como vendido aqui e sumia do parado
+    const soLoja = (hist && hist.soLoja) || null, fimBase = hist && Number.isFinite(hist.fim) ? hist.fim : db.maxDay;
     const porCod = new Map(), porNome = new Map(), porNomeKg = new Map();
     for (const it of estoque.itens) {
       porCod.set(String(it.cod), it);
@@ -46,9 +49,9 @@
     /** chás a granel da loja pesados pelos kg vendidos nos últimos 90 dias (para o "chá à escolha" do kit) */
     const pesos = () => {
       if (pesosCha) return pesosCha;
-      const m = new Map(), ini = db.maxDay - 89;
+      const m = new Map(), ini = fimBase - 89;
       for (let i = 0; i < db.n; i++) {
-        if (db.day[i] < ini) continue;
+        if (db.day[i] < ini || (soLoja && !soLoja.has(db.loja[i]))) continue;
         const c = casarBase(i);
         if (c && c.kg && c.it.custo > 0) m.set(String(c.it.cod), (m.get(String(c.it.cod)) || 0) + ((db.qtd[i] || 0) * c.g) / 1000);
       }
@@ -60,9 +63,9 @@
      *  (para os "minitins à escolha da loja" do kit) */
     const pesosMini = () => {
       if (pesosMin) return pesosMin;
-      const m = new Map(), ini = db.maxDay - 89;
+      const m = new Map(), ini = fimBase - 89;
       for (let i = 0; i < db.n; i++) {
-        if (db.day[i] < ini) continue;
+        if (db.day[i] < ini || (soLoja && !soLoja.has(db.loja[i]))) continue;
         const c = casarBase(i);
         if (c && !c.kg && c.it.custo > 0 && KT && KT.ehMinitin(c.it)) m.set(String(c.it.cod), (m.get(String(c.it.cod)) || 0) + (db.qtd[i] || 0));
       }

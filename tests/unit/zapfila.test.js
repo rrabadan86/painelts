@@ -939,3 +939,223 @@ test('RESUMO-MOTIVO-01: envios do Resumo diário de antes da regra entram no con
   assert.ok(!ct[CPF[1]] && !ct[CPF[3]], 'pendente e campanha comum não contam');
   assert.strictEqual(ZF.motivosDoHistorico(id), 0, 'uma vez só');
 });
+
+// ---------- envio em andamento, resultado incerto e número (rodada de testes, 23/12/2026) ----------
+const LINK = (n) => 'https://wa.me/' + n; // o que a tela manda (clientes.js e campanhas.js)
+/** robô de mentira que guarda o envio e responde pelo id (serviço novo); `mem` = o que o serviço sabe */
+function roboNovo(o = {}) {
+  const z = roboDeMentira(o);
+  z.mem = {}; z.perguntas = [];
+  z.status = async () => ({ estado: z.estado, numeroFim: '8888', desde: z.desde || null, registraEnvio: true, ...(z.travou ? { travou: z.travou } : {}) });
+  z.resultado = async (loja, id) => { z.perguntas.push(id); return z.mem[id] || { situacao: 'nunca' }; };
+  return z;
+}
+const idDe = (cpf) => `${criada.id}-${criada.rodadas[0].id}-${cpf}`;
+const lojaAgora = (t) => new Date(t).toISOString();
+
+test('ZAP-NUMERO-02: a trava pelo número vale com o link que a tela manda (não só com os dígitos)', () => {
+  assert.strictEqual(ZF.numeroDe(LINK(NUM[0])), NUM[0]);
+  assert.strictEqual(ZF.numeroDe(LINK('556281718205') + '?text=Oi 10'), '5562981718205', 'sem o 9º dígito e com texto no link');
+  assert.strictEqual(ZF.numeroDe('62911110001'), NUM[0]);
+  for (const ruim of ['', null, '123', LINK('55')]) assert.strictEqual(ZF.numeroDe(ruim), '');
+  ZF.mudarEstado('l1', (s) => { s.ligado = false; });
+  ZF.registrarEnvioNumero('l1', LINK(NUM[0]), CPF[0], 'ana', QUARTA_10H);
+  assert.deepStrictEqual(ZF.lerJson('l1', 'enviados')[NUM[0]], { em: lojaAgora(QUARTA_10H), cpf: CPF[0], por: 'ana' });
+  assert.match(ZF.envioManualBloqueado({ lojaId: 'l1', cpf: CPF[1], contato: {}, para: LINK(NUM[0]), agora: QUARTA_10H + MIN }), /mesmo de outro cliente/);
+});
+
+test('ZAP-ANDAMENTO-01: o painel reiniciou no meio do envio → pergunta o resultado pelo id e não manda de novo', async () => {
+  // o painel gravou o envio e caiu antes da resposta (o robô mandou e guardou o resultado)
+  const zap = roboNovo();
+  let noMeio = null;
+  zap.enviar = async (loja, msg) => { zap.enviados.push(msg); noMeio = ZF.lerEstado('l1').andamento; throw new Error('caiu'); };
+  await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 });
+  assert.deepStrictEqual(Object.keys(noMeio), [idDe(CPF[0])], 'o registro é gravado antes de chamar o serviço');
+  assert.ok(!JSON.stringify(noMeio).includes('1.250 pontos'), 'sem o texto da mensagem');
+  // ainda saindo: espera, sem mandar a ninguém
+  zap.mem[idDe(CPF[0])] = { situacao: 'andamento' };
+  assert.strictEqual((await ZL.passo('l1', QUARTA_10H + 3600e3, { zap, rnd: () => 0 })).motivo, 'sem_confirmacao');
+  assert.strictEqual(zap.enviados.length, 1);
+  // saiu: marca enviada com a hora do envio, uma vez só — mesmo com o robô pausado
+  ZF.mudarEstado('l1', (s) => { s.pausa = { em: 'x' }; });
+  zap.mem[idDe(CPF[0])] = { situacao: 'pronto', res: { ok: true, idMsg: 'm9' } };
+  assert.strictEqual((await ZL.passo('l1', QUARTA_10H + 2 * 3600e3, { zap, rnd: () => 0 })).enviou, true);
+  assert.strictEqual(zap.enviados.length, 1, 'não reenviou');
+  assert.strictEqual(itemDe(CPF[0]).st, 'e');
+  assert.strictEqual(ZF.lerContatos('l1')[CPF[0]].em, lojaAgora(QUARTA_10H));
+  assert.strictEqual(ZF.lerEstado('l1').andamento, null);
+  assert.strictEqual(ZF.lerEstado('l1').falhas, 0);
+});
+
+test('ZAP-ANDAMENTO-01: o serviço nunca entregou → tenta de novo com o mesmo id; sem resposta por 20 h → sai como incerto', async () => {
+  const zap = roboNovo({ resposta: () => new Error('indisponível') });
+  await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 });
+  zap.resposta = () => ({ ok: true });
+  assert.strictEqual((await ZL.passo('l1', QUARTA_10H + 900e3, { zap, rnd: () => 0 })).enviou, true);
+  assert.deepStrictEqual(zap.enviados.map((m) => m.id), [idDe(CPF[0]), idDe(CPF[0])]);
+  // sem resposta até o serviço esquecer o id
+  montarLoja();
+  const z2 = roboNovo({ resposta: () => new Error('indisponível') });
+  z2.resultado = async () => { throw new Error('indisponível'); };
+  await ZL.passo('l1', QUARTA_10H, { zap: z2, rnd: () => 0 });
+  await ZL.passo('l1', QUARTA_10H + 3600e3, { zap: z2, rnd: () => 0 });
+  assert.strictEqual(z2.enviados.length, 1);
+  z2.resposta = () => ({ ok: true });
+  await ZL.passo('l1', QUARTA_10H + DIA, { zap: z2, rnd: () => 0 });
+  assert.strictEqual(itemDe(CPF[0]).st, 'x');
+  assert.strictEqual(itemDe(CPF[0]).motivo, 'pode ter saído: confira na conversa');
+  assert.ok(z2.enviados.slice(1).every((m) => m.para !== NUM[0]), 'nunca de novo para o mesmo cliente');
+});
+
+test('ZAP-ANDAMENTO-01: serviço antigo — repete o mesmo id; se o WhatsApp religou depois do envio, ou a conversa andou, não repete', async () => {
+  // religou depois do envio: não há como saber
+  const zap = roboDeMentira({ resposta: () => new Error('o robô do WhatsApp não respondeu') });
+  await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 });
+  zap.status = async () => ({ estado: 'conectado', desde: lojaAgora(QUARTA_10H + MIN) });
+  zap.resposta = () => ({ ok: true });
+  const r = await ZL.passo('l1', QUARTA_10H + 900e3, { zap, rnd: () => 0 });
+  assert.strictEqual(r.msg.cliente.cpf, CPF[1], 'o robô segue para o próximo');
+  assert.match(itemDe(CPF[0]).motivo, /pode ter saído/);
+  // a conversa andou depois do envio (pode ser a própria mensagem)
+  const c = camp('a'), id = `a-ra-${CPF[0]}`;
+  const x = { cpf: CPF[0], para: NUM[0], em: lojaAgora(QUARTA_10H - 3600e3) };
+  const d = ZF.decidir(cena({ campanhas: [c], estado: { ligado: true, andamento: { [id]: x } }, conversas: { [NUM[0]]: lojaAgora(QUARTA_10H - 3500e3) } }));
+  assert.strictEqual(d.marcar[0].incerto, id);
+  assert.strictEqual(d.msg.cliente.cpf, CPF[1]);
+  // outra campanha, mesmo cliente: espera o resultado em vez de mandar
+  const d2 = ZF.decidir(cena({ campanhas: [c], estado: { ligado: true, andamento: { 'outra-r-1': x } } }));
+  assert.deepStrictEqual([d2.marcar, d2.msg.cliente.cpf], [[], CPF[1]]);
+});
+
+test('ZAP-INCERTO-01: falha que pode ter saído — o cliente sai da vez com o motivo, o robô segue, e só a loja devolve à fila', async () => {
+  const zap = roboNovo({ resposta: (m) => (m.para === NUM[0] ? { ok: false, motivo: 'falha', incerta: true } : { ok: true }) });
+  assert.strictEqual((await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 })).motivo, 'falha');
+  assert.strictEqual(itemDe(CPF[0]).st, 'x');
+  assert.strictEqual(itemDe(CPF[0]).motivo, 'pode ter saído: confira na conversa');
+  assert.strictEqual(M.categoriaPulo('x', itemDe(CPF[0]).motivo), 'outros');
+  assert.strictEqual(ZF.lerEstado('l1').falhas, 1, 'conta para a pausa por falhas seguidas');
+  assert.ok(auditoria().includes('robô do WhatsApp: envio sem confirmação (pode ter saído)'));
+  assert.ok(!JSON.stringify(C.lerAuditoria(5)).includes(NUM[0]) && !JSON.stringify(C.lerAuditoria(5)).includes(CPF[0]), 'sem número nem CPF completos');
+  const r = await ZL.passo('l1', QUARTA_10H + 900e3, { zap, rnd: () => 0 });
+  assert.strictEqual(r.msg.cliente.cpf, CPF[1], 'o robô segue para o próximo');
+  // a equipe também não manda em cima, nem para outro cliente do mesmo número
+  const ct = ZF.lerContatos('l1')[CPF[0]];
+  assert.match(ZF.envioManualBloqueado({ lojaId: 'l1', cpf: CPF[0], contato: ct, agora: QUARTA_10H + DIA, campanha: criada.id }), /pode já ter recebido/);
+  assert.match(ZF.envioManualBloqueado({ lojaId: 'l1', cpf: CPF[3], contato: {}, para: LINK(NUM[0]), agora: QUARTA_10H + DIA }), /mesmo de outro cliente/);
+  // a loja conferiu que não saiu: volta para a fila, sem a marca, com um id novo
+  CAMP.marcar('l1', criada.id, criada.rodadas[0].id, CPF[0], 'p', 'ana', 'liberado');
+  ZF.esquecerIncerto('l1', CPF[0]);
+  assert.strictEqual(ZF.lerContatos('l1')[CPF[0]].em, undefined);
+  assert.strictEqual(ZF.lerJson('l1', 'enviados')[NUM[0]], undefined);
+  zap.resposta = () => ({ ok: true });
+  const r2 = await ZL.passo('l1', QUARTA_10H + 1800e3, { zap, rnd: () => 0 });
+  assert.strictEqual(r2.msg.id, idDe(CPF[0]) + '-v1');
+  assert.strictEqual(itemDe(CPF[0]).st, 'e');
+});
+
+test('ZAP-INCERTO-01: a marca de contatado de antes volta quando a loja devolve à fila', async () => {
+  const antes = { em: lojaAgora(QUARTA_10H - 60 * DIA), por: 'ana', motivo: 'Hoje' };
+  ZF.mudarContato('l1', CPF[0], (c) => Object.assign(c, antes));
+  const zap = roboNovo({ resposta: () => ({ ok: false, motivo: 'falha', incerta: true }) });
+  await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 });
+  assert.strictEqual(ZF.lerContatos('l1')[CPF[0]].em, lojaAgora(QUARTA_10H));
+  ZF.esquecerIncerto('l1', CPF[0]);
+  assert.deepStrictEqual(ZF.lerContatos('l1')[CPF[0]], antes);
+});
+
+test('ZAP-INCERTO-01: serviço antigo (falha sem dizer se saiu) — o cliente vai para o fim da vez; falhou de novo, sai como incerto', async () => {
+  // o serviço antigo devolve a mesma falha guardada para o id do primeiro cliente
+  const zap = roboDeMentira({ resposta: (m) => (m.para === NUM[0] ? { ok: false, motivo: 'falha' } : { ok: true }) });
+  let t = QUARTA_10H;
+  for (let k = 0; k < 4; k++) { await ZL.passo('l1', t, { zap, rnd: () => 0 }); t += 900e3; }
+  assert.deepStrictEqual(zap.enviados.map((m) => m.para), [NUM[0], NUM[1], NUM[2], NUM[0]], 'não trava os outros');
+  assert.strictEqual(ZF.lerEstado('l1').pausa, null);
+  assert.match(itemDe(CPF[0]).motivo, /pode ter saído/);
+  // certeza de que não saiu (serviço novo): só vai para o fim da vez e não segura a equipe
+  montarLoja();
+  const z2 = roboNovo({ resposta: () => ({ ok: false, motivo: 'falha', incerta: false }) });
+  await ZL.passo('l1', QUARTA_10H, { zap: z2, rnd: () => 0 });
+  assert.strictEqual(itemDe(CPF[0]).st, 'p');
+  assert.strictEqual(ZF.envioManualBloqueado({ lojaId: 'l1', cpf: CPF[0], contato: {}, para: NUM[0], campanha: criada.id, agora: QUARTA_10H + MIN }), null);
+  // e as falhas seguidas continuam pausando o robô
+  await ZL.passo('l1', QUARTA_10H + 900e3, { zap: z2, rnd: () => 0 });
+  assert.strictEqual((await ZL.passo('l1', QUARTA_10H + 1800e3, { zap: z2, rnd: () => 0 })).pausou, true);
+});
+
+test('ZAP-ANDAMENTO-02: enquanto o robô está mandando, a equipe não manda para o mesmo cliente nem para o mesmo número — nem pela própria campanha', async () => {
+  const zap = roboNovo(), b = [];
+  const manual = (o) => ZF.envioManualBloqueado({ lojaId: 'l1', contato: {}, agora: QUARTA_10H + 20e3, ...o });
+  zap.enviar = async () => {
+    b.push(manual({ cpf: CPF[0], campanha: criada.id }), manual({ cpf: CPF[3], para: LINK(NUM[0]) }), manual({ cpf: CPF[1], campanha: criada.id, para: LINK(NUM[1]) }), manual({ cpf: CPF[0], soOptout: true }));
+    return { ok: true };
+  };
+  await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 });
+  assert.match(b[0], /o robô do WhatsApp está mandando/); assert.match(b[1], /o robô do WhatsApp está mandando/);
+  assert.strictEqual(b[2], null, 'outro cliente da campanha pode');
+  assert.strictEqual(b[3], null, 'Lista de espera: só "não quer" trava');
+});
+
+test('ZAP-NAOQUER-NUM-01: quem respondeu "parar" não recebe da equipe por nenhum cliente do mesmo número, nem pela Lista de espera', () => {
+  ZF.mudarEstado('l1', (s) => { s.ligado = false; });
+  ZF.gravarJson('l1', 'naoquer', { [NUM[0]]: { em: lojaAgora(QUARTA_10H), cpfs: [CPF[0]] }, [NUM[2]]: { em: lojaAgora(QUARTA_10H), cpfs: [] }, 5562981718205: { em: lojaAgora(QUARTA_10H), cpfs: [CPF[0]] } });
+  const b = (o) => ZF.envioManualBloqueado({ lojaId: 'l1', contato: {}, agora: QUARTA_10H + DIA, ...o });
+  for (const para of [NUM[0], LINK(NUM[0]), LINK('556281718205')]) for (const soOptout of [false, true]) assert.match(b({ cpf: CPF[1], para, soOptout }), /pediu para não receber/, para);
+  assert.strictEqual(ZF.lerContatos('l1')[CPF[1]], undefined, 'o número é de outro cliente: não marca este');
+  assert.match(b({ cpf: undefined, para: LINK(NUM[0]), soOptout: true }), /pediu para não receber/, 'Lista de espera sem CPF');
+  assert.strictEqual(b({ cpf: CPF[1], para: LINK(NUM[1]) }), null);
+  // a tela da Lista de espera manda o número
+  assert.match(fs.readFileSync(path.join(__dirname, '../../public/js/espera.js'), 'utf8'), /contatos\/conferir'.*body: JSON\.stringify\(\{ loja, cpf: p\.cliente\.cpf \|\| undefined, para, espera: true \}\)/);
+  // número ainda sem dono: é deste cliente, e "Voltou a aceitar" na ficha dele libera
+  assert.match(b({ cpf: CPF[2], para: LINK(NUM[2]) }), /pediu para não receber/);
+  assert.strictEqual(ZF.lerContatos('l1')[CPF[2]].optout, true);
+  ZF.voltouAAceitar('l1', CPF[2]);
+  assert.strictEqual(b({ cpf: CPF[2], para: LINK(NUM[2]) }), null);
+});
+
+test('ZAP-SEMWPP-VOLTA-01: "Voltar para a fila" depois de "sem WhatsApp" confere de novo (id novo), mesmo com a lista refeita', async () => {
+  // o serviço lembra o "sem WhatsApp" do id por 24 h
+  const sem = new Set([NUM[0]]), mem = {};
+  const zap = roboDeMentira({ resposta: (m) => mem[m.id] || (mem[m.id] = sem.has(m.para) ? { ok: false, motivo: 'sem_whatsapp' } : { ok: true }) });
+  await ZL.passo('l1', QUARTA_10H, { zap, rnd: () => 0 });
+  assert.strictEqual(itemDe(CPF[0]).motivo, 'sem WhatsApp');
+  sem.clear(); // a loja conferiu: o número tem WhatsApp
+  CAMP.marcar('l1', criada.id, criada.rodadas[0].id, CPF[0], 'p', 'ana', 'liberado');
+  ZF.esquecerSemWpp('l1', CPF[0]);
+  CAMP.refazerLista('l1', criada.id, criada.rodadas[0].id, CPF.slice(0, 3).map((cpf) => ({ cpf, nome: 'C' })));
+  await ZL.passo('l1', QUARTA_10H + 900e3, { zap, rnd: () => 0 });
+  assert.strictEqual(itemDe(CPF[0]).st, 'e', 'conferiu de novo e saiu');
+  // devolver quem foi pulado por outro motivo não muda o id
+  CAMP.marcar('l1', criada.id, criada.rodadas[0].id, CPF[1], 'x', 'ana', 'viajando');
+  CAMP.marcar('l1', criada.id, criada.rodadas[0].id, CPF[1], 'p', 'ana', 'liberado');
+  assert.strictEqual(itemDe(CPF[1]).tent, undefined);
+});
+
+test('ZAP-PARAR-REG-01: o WhatsApp foi religado → o painel relê os "parar" desde o começo do buraco, uma vez (vale com o serviço antigo)', async () => {
+  const zap = roboDeMentira(), pedidos = [];
+  const velho = { de: NUM[0], em: lojaAgora(QUARTA_10H - 3 * 3600e3) };
+  let travou = null, itens = [];
+  zap.status = async () => ({ estado: 'conectado', ...(travou ? { travou } : {}) });
+  zap.optouts = async (l, desde) => { pedidos.push(desde); return { itens: itens.filter((x) => x.em >= desde) }; }; // como o serviço antigo: filtra pela hora da mensagem
+  ZF.mudarEstado('l1', (s) => { s.pausa = { em: 'x' }; s.optoutsDesde = lojaAgora(QUARTA_10H - MIN); });
+  await ZL.passo('l1', QUARTA_10H, { zap });
+  itens = [velho];
+  travou = { em: velho.em, desde: lojaAgora(QUARTA_10H - 4 * 3600e3), estado: 'ok', voltouEm: lojaAgora(QUARTA_10H + MIN), mensagens: 1 };
+  await ZL.passo('l1', QUARTA_10H + 2 * MIN, { zap });
+  assert.strictEqual(ZF.lerContatos('l1')[CPF[0]].optout, true, 'o "parar" do buraco vale');
+  await ZL.passo('l1', QUARTA_10H + 3 * MIN, { zap });
+  assert.deepStrictEqual(pedidos.map((x) => Date.parse(x) - QUARTA_10H), [-MIN, -4 * 3600e3, MIN], 'relê uma vez só');
+});
+
+test('MSG-DIA-01: "já recebeu em" mostra o dia de Brasília (envio depois das 21h)', () => {
+  assert.strictEqual(M.textoBloqueio({ tipo: 'recente', em: '2026-12-15T00:30:00.000Z', motivo: 'Hoje' }), 'já recebeu em 14/12/2026 (Hoje)');
+  assert.strictEqual(M.textoBloqueio({ tipo: 'recente', em: '2026-12-15T13:00:00.000Z' }), 'já recebeu em 15/12/2026');
+  const d = ZF.decidir(cena({ semwpp: { [NUM[0]]: { em: '2026-03-04T01:00:00.000Z', cpf: CPF[0] } } }));
+  assert.strictEqual(d.marcar[0].motivo, 'sem WhatsApp (conferido em 03/03)');
+});
+
+test('ZAP-CEL-TROCA-01: celular trocado pelo painel — a lista conferida com o número antigo não vale mais para o cliente', () => {
+  assert.strictEqual(ZF.tirarDoPreparo('l1', [CPF[0]], NUM[1]), 2, 'o cliente e quem estava com o número novo');
+  const d = ZF.proxima('l1', QUARTA_10H);
+  assert.strictEqual(d.msg.cliente.cpf, CPF[2], 'os outros continuam');
+  assert.strictEqual(itemDe(CPF[0]).st, 'p', 'espera a próxima conferência');
+});

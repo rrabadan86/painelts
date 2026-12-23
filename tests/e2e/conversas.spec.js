@@ -546,10 +546,11 @@ test('EST-CONV-05: já respondida, a consulta vem recolhida numa linha; nome int
 });
 
 /** o livre do Rooibos Paradise na apresentação (kg), para o teste não depender do estoque sorteado */
-async function livreParadise(page, kg) {
+async function livreParadise(page, kg, minimo = 0) {
   await page.route(/\/api\/demo\/conversas\/estoque/, async (route) => {
     const r = await route.fetch(); const j = await r.json();
     for (const x of j.itens || []) if (/rooibos paradise/i.test(x.desc) && x.un === 'kg') Object.assign(x, { qtd: kg, situacao: kg > 0.7 ? 'tem' : 'pouco' });
+      else if (minimo && x.un === 'kg' && x.qtd < minimo) Object.assign(x, { qtd: minimo, situacao: 'tem' });
     await route.fulfill({ response: r, json: j });
   });
 }
@@ -563,7 +564,7 @@ test('EST-CONV-06: com preço, a pessoa escolhe os tamanhos (50 g … 1 kg) que 
     j.mensagens.push({ id: 'tm1', deMim: false, em: new Date(Date.parse(u.em) + 60e3).toISOString(), tipo: 'texto', texto: 'Tem rooibos paradise?' });
     await route.fulfill({ response: r, json: j });
   });
-  await livreParadise(page, 5);
+  await livreParadise(page, 5, 2); // e os chás "para dormir" com 1 kg: o estoque sorteado muda com o dia (caiu nas noites de 18 e 19/12/2026)
   const lista = await abrirTela(page);
   await lista.locator('.cv-item').nth(1).click();
   const est = await abrirEst(page);

@@ -355,6 +355,60 @@ test('enviar: o mesmo id em 24 h devolve o resultado anterior sem reenviar', asy
   assert.strictEqual(c.enviadas.length, 3);
 });
 
+test('ZAP-INCERTO-01: a falha diz se a mensagem pode ter saído (depois de entregar ao WhatsApp) ou não', async () => {
+  const m = montar();
+  const c = await conectado(m);
+  c.erroConferir = new Error('detached Frame');
+  assert.strictEqual((await m.sessoes.enviar('loja1', { id: 'a', para: NUM, texto: 'x' })).incerta, false);
+  c.erroConferir = null; c.erroEnviar = new Error('timeout');
+  assert.strictEqual((await m.sessoes.enviar('loja1', { id: 'b', para: NUM, texto: 'x' })).incerta, true);
+});
+
+test('ZAP-ANDAMENTO-01: /resultado diz o que houve com um envio sem enviar nada; o serviço que caiu no meio responde incerto', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zap-and-'));
+  try {
+    await comServidor(async ({ clientes, sessoes, chamar }) => {
+      assert.strictEqual((await chamar('GET', '/status/loja1')).json.registraEnvio, undefined);
+      await sessoes.conectar('loja1', {});
+      clientes.loja1.emit('pronto', { numero: '5562911112222' });
+      assert.strictEqual((await chamar('GET', '/status/loja1')).json.registraEnvio, true, 'o painel sabe que este serviço responde pelo id');
+      const ver = async (id) => (await chamar('GET', '/resultado/loja1?id=' + id)).json;
+      assert.deepStrictEqual(await ver('c-r-1'), { situacao: 'nunca' });
+      assert.strictEqual((await chamar('GET', '/resultado/loja1')).status, 400);
+      const c = clientes.loja1;
+      let soltar; c.segurar = new Promise((r) => { soltar = r; });
+      const p = sessoes.enviar('loja1', { id: 'c-r-1', para: NUM, texto: 'SEGREDO' });
+      while (!c.emEnvio) await tique();
+      assert.deepStrictEqual(await ver('c-r-1'), { situacao: 'andamento' });
+      // o serviço cai aqui: o que subir depois lê o disco, sabe que pode ter saído e não reenvia
+      const disco = fs.readFileSync(path.join(dir, 'loja1', 'enviados.json'), 'utf8');
+      assert.ok(!disco.includes('SEGREDO') && !disco.includes(NUM));
+      const m2 = montar({ workDir: dir });
+      const c2 = await conectado(m2);
+      assert.strictEqual(m2.sessoes.resultado('loja1', 'c-r-1').res.incerta, true);
+      assert.strictEqual((await m2.sessoes.enviar('loja1', { id: 'c-r-1', para: NUM, texto: 'x' })).incerta, true);
+      assert.strictEqual(c2.enviadas.length, 0);
+      soltar(); await p;
+      assert.deepStrictEqual(await ver('c-r-1'), { situacao: 'pronto', res: { ok: true, idMsg: 'msg1' } });
+      assert.strictEqual(c.enviadas.length, 1);
+    }, { workDir: dir });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('ZAP-PARAR-REG-01: "parar" trazido depois de religar entra para quem pergunta pelos novos, com a hora da mensagem', async () => {
+  const { m, rel } = montarRelogio();
+  await conectado(m);
+  const horaMsg = new Date(rel.t + 60e3).toISOString();
+  rel.t += 3 * 3600e3;
+  const perguntou = new Date(rel.t - 60e3).toISOString(); // o painel já leu até aqui
+  assert.strictEqual(m.sessoes.religar('loja1').ok, true);
+  await rodar(m.agendados);
+  m.clientes.loja1.historico = async () => [{ id: 'p1', chat: NUM, deMim: false, em: horaMsg, tipo: 'texto', texto: 'Parar' }];
+  m.clientes.loja1.emit('pronto', { numero: '5562911112222' });
+  await rodar(m.agendados); await tique();
+  assert.deepStrictEqual(m.sessoes.optouts('loja1', perguntou).itens, [{ de: NUM, em: horaMsg }]);
+});
+
 test('enviar: mesmo id chegando duas vezes ao mesmo tempo sai uma vez só', async () => {
   const m = montar();
   const c = await conectado(m);

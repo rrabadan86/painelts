@@ -295,7 +295,9 @@
       try {
         const j = await enviar('importar', cfg, 'POST', { data: data.value, saldos, motivo: motivo.value.trim() });
         const por = (TS.eu && TS.eu.nome) || '';
-        cfg.bancoHoras = { ...(cfg.bancoHoras || {}), lanc: [...((cfg.bancoHoras && cfg.bancoHoras.lanc) || []), ...saldos.map((x, k) => ({ id: (j.ids && j.ids[k]) || 'imp' + k, nome: x.nome, data: data.value, min: x.min, motivo: motivo.value.trim(), imp: true, por }))] };
+        const up = (n) => String(n || '').trim().toUpperCase();
+        const troca = (y) => y && y.imp && y.data === data.value && saldos.some((x) => up(x.nome) === up(y.nome)); // como o servidor: a mesma pessoa e data substitui (BANCO-IMP-02)
+        cfg.bancoHoras = { ...(cfg.bancoHoras || {}), lanc: [...((cfg.bancoHoras && cfg.bancoHoras.lanc) || []).filter((y) => !troca(y)), ...saldos.map((x, k) => ({ id: (j.ids && j.ids[k]) || 'imp' + k, nome: x.nome, data: data.value, min: x.min, motivo: motivo.value.trim(), imp: true, por }))] };
         state.bhImp = false; TS.render();
       } catch (e) { bt.disabled = false; TS.naoSalvo(e); }
     });

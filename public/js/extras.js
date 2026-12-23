@@ -19,12 +19,13 @@
     const opD = cfg && cfg.operacao && (TS.opDoMes ? TS.opDoMes(cfg.operacao, iso.slice(0, 7)) : cfg.operacao); // regras do mês (ESC-VIG-01)
     const func = opD && opD.funcionamento;
     const f = func && func[DIAS_OP[new Date(iso + 'T12:00:00Z').getUTCDay()]];
-    if (f && f.fechado) return false;
-    if (!cfg || !TS.feriadosDoMes || !TS.horarioFeriado) return true;
+    const propria = cfg && cfg.feriadosHorario && cfg.feriadosHorario[iso]; // horário próprio do feriado vale mais que o dia da semana fechado (FER-HORA-01)
+    if (f && f.fechado && !propria) return false;
+    if (!cfg || !TS.feriadosDoMes || !TS.horarioFeriado) return !(f && f.fechado);
     const k = `${cfg.id || ''}|${iso.slice(0, 7)}`;
     let fer = ferCache.get(k);
     if (!fer) { if (ferCache.size > 60) ferCache.clear(); ferCache.set(k, (fer = new Set(TS.feriadosDoMes(cfg, iso.slice(0, 7)).map((x) => x.data)))); }
-    return !(fer.has(iso) && (TS.horarioFeriado(cfg, iso) || {}).fechado);
+    return fer.has(iso) ? !(TS.horarioFeriado(cfg, iso) || {}).fechado : !(f && f.fechado);
   };
   TS.aoLimparCache && TS.aoLimparCache(() => ferCache.clear());
 
@@ -295,6 +296,10 @@
     return card;
   }
 
+  /** quem no mês só vendeu Espaço Gourmet não tem linha na comissão (sem venda da meta), mas a gorjeta dela é a pagar: linha
+   *  zerada para o fechamento, o e-mail da contabilidade e Minha comissão (EG-FECH-01) */
+  const linhaSoGorjeta = (vendedor) => ({ vendedor, soGorjeta: true, metaInd: 0, total: 0, semMeta: true, divide: false, diasVenda: 0, atend: 0, poucosAtend: false,
+    metaArom: 0, arom: 0, cArom: 0, metaPuro: 0, puro: 0, cPuro: 0, metaAcess: 0, acess: 0, cAcess: 0, tkm: null, pma: null, ipa: null, premiacao: 0, bonus: null, base: 0, aPagar: 0 });
   TS.pages.minha = function (root) {
     const db = TS.db;
     const souVendedor = TS.eu?.perfil === 'vendedor';
@@ -326,16 +331,18 @@
     const baseLoja = nomesLoja.size ? base.filter((i) => nomesLoja.has(db.D.loja[db.loja[i]])) : base;
     const metaLoja = TS.metaDoMes(ym, nomesLoja.size ? nomesLoja : null) || 0;
     const res = R().comissionamento({ base: baseLoja, baseSemVend: baseLoja, metaLoja, vendBonus: '', ym });
-    const row = res.rows.find((r) => r.vendedor.trim().toUpperCase() === NOME);
-    if (!row) { root.append(TS.card(null, null, TS.empty(`Sem vendas de ${souVendedor ? 'você' : nome} em ${TS.ymLabel(ym)}.`))); return; }
-    const rg = res.regras;
     const eg = R().espacoGourmet({ base: baseLoja, baseSemVend: baseLoja });
     const gorjeta = (eg.rows.find((r) => r.vendedor.trim().toUpperCase() === NOME) || {}).gorjeta || 0;
+    const ehEu = (r) => r.vendedor.trim().toUpperCase() === NOME;
+    const row = res.rows.find(ehEu) || (gorjeta > 0 ? linhaSoGorjeta(nome) : null);
+    if (!row) { root.append(TS.card(null, null, TS.empty(`Sem vendas de ${souVendedor ? 'você' : nome} em ${TS.ymLabel(ym)}.`))); return; }
+    const rg = res.regras;
     const premio = rg.rateio && rg.rateio.ativo ? 0 : row.premiacao; // no rateio a premiação já entra no montante
     const totalReceber = (row.aPagar || 0) + premio + gorjeta;
 
     // redesenho: herói com o que importa para quem vende — quanto vai receber, quanto vendeu (barra até a meta) e o ritmo
     const metaTxt = (() => {
+      if (row.soGorjeta) return 'só vendas do Espaço Gourmet neste mês';
       const minhas = res.feriasMes.filter((f) => String(f.vendedor).trim().toUpperCase() === NOME);
       if (minhas.length) return `menor por causa das férias (${minhas.map((f) => `${fmt.date(f.de).slice(0, 5)} a ${fmt.date(f.ate).slice(0, 5)}`).join(', ')})`;
       if (res.feriasMes.length) return 'inclui a parte de quem está de férias';
@@ -423,7 +430,9 @@
     const gorj = new Map(eg.rows.map((r) => [r.vendedor, r.gorjeta]));
     // quem está em "Não entram no rateio" não aparece no fechamento (sem comissão e sem gorjeta)
     const fora = new Set(rg.rateio && rg.rateio.ativo ? (rg.rateio.exclui || []).map((x) => String(x).trim().toLowerCase()) : []);
-    const linhas = res.rows.filter((r) => (r.total > 0 || r.aPagar > 0) && !/^SEM VENDEDOR$/i.test(String(r.vendedor).trim()) && !fora.has(String(r.vendedor).trim().toLowerCase())).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
+    const naComissao = new Set(res.rows.map((r) => r.vendedor));
+    const soGorjeta = eg.rows.filter((r) => r.gorjeta > 0 && r.noFiltro && !naComissao.has(r.vendedor)).map((r) => linhaSoGorjeta(r.vendedor)); // EG-FECH-01
+    const linhas = [...res.rows, ...soGorjeta].filter((r) => (r.total > 0 || r.aPagar > 0 || gorj.get(r.vendedor) > 0) && !/^SEM VENDEDOR$/i.test(String(r.vendedor).trim()) && !fora.has(String(r.vendedor).trim().toLowerCase())).sort((a, b) => a.vendedor.localeCompare(b.vendedor, 'pt-BR'));
     const totalDe = (r) => (r.aPagar || 0) + (rg.rateio && rg.rateio.ativo ? 0 : r.premiacao || 0) + (gorj.get(r.vendedor) || 0);
     const emitido = new Date().toLocaleString('pt-BR');
     // feriados trabalhados: { NOME: [{ data, nome, min }] }

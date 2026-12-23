@@ -207,6 +207,7 @@ function filtrarPorPerfil(data, perfilDados) {
         contabilidade: [],
         escalaAjustes: {},
         feriadosAcerto: {},
+        versoes: undefined, // só para quem salva a escala e os feriados
         bancoHoras: null, // banco de horas: só gestão (a vendedora não vê o das colegas)
         feriadosHoras: Object.fromEntries(Object.entries(m.feriadosHoras || {}).map(([ym, dias]) => [
           ym,
@@ -227,6 +228,25 @@ function filtrarPorPerfil(data, perfilDados) {
   }
   return out;
 }
+// ESC-CONF-01: versão do que está salvo na escala do mês e nos feriados. A tela devolve a versão que leu e o servidor recusa
+// (409) gravar por cima do que outra pessoa salvou nesse meio-tempo; sem versão (tela antiga aberta), grava como antes
+const vazio = (x) => !x || !Object.keys(x).length;
+const versaoDe = (x) => (vazio(x) ? 'vazio' : crypto.createHash('sha1').update(JSON.stringify(x)).digest('hex').slice(0, 12));
+const versaoEscala = (l, ym) => versaoDe((l.escalaAjustes || {})[ym]);
+const versaoFeriados = (l, ym) => {
+  const p = {}, horas = (l.feriadosHoras || {})[ym], acerto = (l.feriadosAcerto || {})[ym];
+  const horario = Object.fromEntries(Object.entries(l.feriadosHorario || {}).filter(([d]) => d.startsWith(ym)));
+  if (!vazio(horas)) p.horas = horas;
+  if (!vazio(acerto)) p.acerto = acerto;
+  if (!vazio(horario)) p.horario = horario;
+  return versaoDe(p);
+};
+/** { escala: { ym: versão }, feriados: { ym: versão }, locais }: mês que não aparece está vazio */
+function versoesDaLoja(l) {
+  const meses = new Set([...Object.keys(l.feriadosHoras || {}), ...Object.keys(l.feriadosAcerto || {}), ...Object.keys(l.feriadosHorario || {}).map((d) => d.slice(0, 7))]);
+  return { escala: Object.fromEntries(Object.keys(l.escalaAjustes || {}).map((ym) => [ym, versaoEscala(l, ym)])),
+    feriados: Object.fromEntries([...meses].map((ym) => [ym, versaoFeriados(l, ym)])), locais: versaoDe(l.feriadosLocais) };
+}
 const packCache = new Map(); // chave -> { k, gz, br, etag } (sem a cópia sem compressão: quase nenhum navegador pede; sai do gzip quando precisa)
 async function pacote(lojas, force, perfilDados = 'completo', desde = null) {
   const entradas = await Promise.all(lojas.map((l) => dadosLoja(l, force)));
@@ -235,7 +255,7 @@ async function pacote(lojas, force, perfilDados = 'completo', desde = null) {
   const metaCfgs = lojas.map((l, i) => {
     const atual = cfgLojas.find((x) => x.id === l.id) || l;
     const r = entradas[i].raw;
-    return { id: l.id, nome: atual.nome, nomesVenda: r.metaCfg?.nomesVenda || [], padrao: atual.meta ?? r.metaPlanilha ?? null, meses: atual.metas || {}, metaAuto: atual.metaAuto || null, regras: atual.regras || null, operacao: atual.operacao || null, ferias: atual.ferias || [], feriadosLocais: atual.feriadosLocais || [], feriadosHoras: atual.feriadosHoras || {}, feriadosHorario: atual.feriadosHorario || {}, escalaAjustes: atual.escalaAjustes || {}, feriadosAcerto: atual.feriadosAcerto || {}, bancoHoras: atual.bancoHoras || null, wpp: atual.wppModelos || null, wppApres: atual.wppApresentacao || null, wppIntervalo: atual.wppIntervalo || 21, contabilidade: atual.contabilidade || [] };
+    return { id: l.id, nome: atual.nome, nomesVenda: r.metaCfg?.nomesVenda || [], padrao: atual.meta ?? r.metaPlanilha ?? null, meses: atual.metas || {}, metaAuto: atual.metaAuto || null, regras: atual.regras || null, operacao: atual.operacao || null, ferias: atual.ferias || [], feriadosLocais: atual.feriadosLocais || [], feriadosHoras: atual.feriadosHoras || {}, feriadosHorario: atual.feriadosHorario || {}, escalaAjustes: atual.escalaAjustes || {}, feriadosAcerto: atual.feriadosAcerto || {}, bancoHoras: atual.bancoHoras || null, wpp: atual.wppModelos || null, wppApres: atual.wppApresentacao || null, wppIntervalo: atual.wppIntervalo || 21, contabilidade: atual.contabilidade || [], versoes: versoesDaLoja(atual) };
   });
   // celular trocado pelo painel (vínculo da conversa do WhatsApp, src/celulares.js): entra na chave para o pacote mudar junto
   const CEL = require('./src/celulares');
@@ -1380,7 +1400,7 @@ app.get('/api/contatos', (req, res) => {
   for (const id of ids) {
     if (!req.lojas.some((l) => l.id === id)) continue;
     for (const [cpf, c0] of Object.entries(lerContatos(id))) {
-      const { desfazer, ...c } = c0; // a marca de antes do "Desfazer" fica só no servidor
+      const { desfazer, incerto, ...c } = c0; // a marca de antes do "Desfazer" e a do envio sem confirmação ficam só no servidor
       const a = out[cpf];
       out[cpf] = !a ? { ...c, loja: id } : { ...a, ...(c.em > (a.em || '') ? { em: c.em, por: c.por, motivo: c.motivo } : {}), optout: a.optout || c.optout };
     }
@@ -1396,8 +1416,10 @@ app.post('/api/contatos/conferir', express.json({ limit: '2kb' }), (req, res) =>
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
   const { loja, cpf } = req.body || {};
   if (!req.lojas.some((l) => l.id === loja)) return res.status(400).json({ erro: 'Loja inválida.' });
-  if (!CPF_OK.test(String(cpf || ''))) return res.status(400).json({ erro: 'CPF inválido.' });
-  const b = require('./src/zapfila').envioManualBloqueado({ lojaId: loja, cpf, contato: lerContatos(loja)[cpf], campanha: '', agora: Date.now(), soOptout: req.body.espera === true, para: String(req.body.para || '') });
+  // Lista de espera sem CPF no pedido: confere só pelo número (ZAP-NAOQUER-NUM-01)
+  const semCpf = !cpf && req.body.espera === true && !!req.body.para;
+  if (!semCpf && !CPF_OK.test(String(cpf || ''))) return res.status(400).json({ erro: 'CPF inválido.' });
+  const b = require('./src/zapfila').envioManualBloqueado({ lojaId: loja, cpf, contato: semCpf ? null : lerContatos(loja)[cpf], campanha: '', agora: Date.now(), soOptout: req.body.espera === true, para: String(req.body.para || '') });
   if (b) return res.status(409).json({ erro: b.replace(/^Mensagem não enviada: /, 'O WhatsApp não foi aberto: '), bloqueado: true });
   res.json({ ok: true });
 });
@@ -1413,6 +1435,7 @@ app.post('/api/contatos/desfazer', express.json({ limit: '2kb' }), (req, res) =>
   const c = todos[cpf];
   const d = c && c.desfazer;
   if (!d || d.por !== req.user || c.por !== req.user || Date.now() - Date.parse(c.em) > DESFAZER_MS) return res.status(409).json({ erro: 'Não dá mais para desfazer: passou o tempo ou outra pessoa mexeu neste cliente.' });
+  require('./src/zapfila').desfazerEnvioNumero(loja, cpf, c.em); // não saiu: o número fica livre para outro cliente do mesmo celular (ZAP-NUMERO-02)
   delete c.em; delete c.por; delete c.motivo; delete c.desfazer; delete c.mot;
   if (d.antes) Object.assign(c, d.antes);
   if (Object.keys(c).length) todos[cpf] = c; else delete todos[cpf];
@@ -1455,7 +1478,7 @@ app.post('/api/contatos', express.json({ limit: '4kb' }), (req, res) => {
   // não quer mensagens: sai na hora dos pendentes das campanhas e a tela diz de quais (pedido do dono, 23/11/2026; NAOQUER-01)
   let campanhas;
   if (acao === 'optout') { try { campanhas = require('./src/campanhas').tirarNaoQuer(loja, cpf, req.user); } catch (e) { console.error('[contatos] tirar das campanhas:', e.message); campanhas = []; } }
-  const { desfazer: _d, ...sai } = todos[cpf] || {};
+  const { desfazer: _d, incerto: _i, ...sai } = todos[cpf] || {};
   res.json({ ok: true, contato: todos[cpf] ? sai : null, desfazerAte: _d ? new Date(Date.now() + DESFAZER_MS).toISOString() : null, ...(campanhas ? { campanhas } : {}) });
 });
 
@@ -1742,6 +1765,7 @@ app.post('/api/clientes/celular', express.json({ limit: '2kb' }), async (req, re
   if (!c) return res.status(400).json({ erro: 'Cliente não encontrado nesta loja.' });
   const r = CEL.vincular(id, { cpf, cel: b.cel, antigo: c.celular }, req.user);
   if (r.erro) return res.status(400).json({ erro: r.erro });
+  require('./src/zapfila').tirarDoPreparo(id, [cpf, ...r.tirouDe], r.ok.cel); // o robô não manda mais para o número antigo (ZAP-CEL-TROCA-01)
   C.auditar(req.user, 'trocou o celular do cliente pela conversa do WhatsApp', id, { loja: id, cpf: celAudit(cpf), fim: r.ok.cel.slice(-4), ...(r.tirouDe.length ? { tirouDe: r.tirouDe.map(celAudit) } : {}) });
   res.json({ ok: true, vinculo: { cel: r.ok.cel, em: r.ok.em, por: r.ok.por, antigo: r.ok.antigo }, tirouDe: r.tirouDe.length });
 });
@@ -1753,6 +1777,7 @@ app.post('/api/clientes/celular/nome', express.json({ limit: '2kb' }), (req, res
   const cpf = String(b.cpf || '').replace(/\D/g, '');
   const r = require('./src/celulares').nomear(id, cpf, b.nome);
   if (r.erro) return res.status(400).json({ erro: r.erro });
+  require('./src/zapfila').tirarDoPreparo(id, [cpf]);
   C.auditar(req.user, r.ok ? 'definiu o nome nas mensagens do número trocado pelo painel' : 'tirou o nome nas mensagens do número trocado pelo painel', id, { loja: id, cpf: celAudit(cpf) });
   res.json({ ok: true, nome: r.ok });
 });
@@ -1761,6 +1786,7 @@ app.post('/api/clientes/celular/desfazer', express.json({ limit: '2kb' }), (req,
   const id = lojaConvCli(req, res); if (!id) return;
   const cpf = String((req.body || {}).cpf || '').replace(/\D/g, '');
   if (!require('./src/celulares').desfazer(id, cpf)) return res.status(400).json({ erro: 'Este cliente não tem número trocado pelo painel.' });
+  require('./src/zapfila').tirarDoPreparo(id, [cpf]);
   C.auditar(req.user, 'desfez a troca de celular do cliente (volta o do FIXE)', id, { loja: id, cpf: celAudit(cpf) });
   res.json({ ok: true });
 });
@@ -1829,8 +1855,9 @@ app.post('/api/campanhas/:id/marcar', express.json({ limit: '4kb' }), (req, res)
   const b = req.body || {};
   const r = CAMP.marcar(id, req.params.id, String(b.rodada || ''), String(b.cpf || ''), String(b.st || ''), req.user, b.motivo ? String(b.motivo) : null, b.v == null ? null : Number(b.v));
   if (r.erro) return res.status(400).json({ erro: r.erro });
-  // voltou para a fila: a loja conferiu o número, o robô pode tentar de novo (ZAP-SEMWPP-MEM-01)
-  if (String(b.st) === 'p') { try { require('./src/zapfila').esquecerSemWpp(id, String(b.cpf || '')); } catch { /* sem robô */ } }
+  // voltou para a fila: a loja conferiu o número, o robô pode tentar de novo (ZAP-SEMWPP-MEM-01); a marca do envio sem
+  // confirmação só sai ao devolver o próprio envio incerto, não outra campanha (ZAP-INCERTO-01)
+  if (String(b.st) === 'p') { try { const z = require('./src/zapfila'); z.esquecerSemWpp(id, String(b.cpf || '')); if (r.motivoAntes === z.MOTIVO_INCERTO) z.esquecerIncerto(id, String(b.cpf || '')); } catch { /* sem robô */ } }
   res.json({ ok: true, item: r.ok });
 });
 // "O número não tem WhatsApp" no envio à mão (CAMP-SEMWPP-MAO-01): a enviada vira "Pulada · Sem WhatsApp" (fora do retorno),
@@ -1855,8 +1882,8 @@ app.post('/api/campanhas/:id/semwpp', express.json({ limit: '2kb' }), (req, res)
     contato = todos[cpf] || null;
   }
   ZFs.desfazerEnvioNumero(id, cpf, r.enviadaEm);
-  const para = String(b.para || '');
-  if (/^55\d{10,11}$/.test(para)) ZFs.registrarSemWpp(id, para, cpf);
+  const para = ZFs.numeroDe(b.para); // a tela manda o link (ZAP-NUMERO-02)
+  if (para) ZFs.registrarSemWpp(id, para, cpf);
   C.auditar(req.user, 'marcou que o número não tem WhatsApp (envio à mão de campanha)', id, { loja: id, cpf: cpf.slice(0, 3) + '…' + cpf.slice(-2) });
   res.json({ ok: true, item: r.ok, ...(contato !== undefined ? { contato } : {}) });
 });
@@ -2296,8 +2323,8 @@ async function nfeDevolucao(loja, d, por, simular, emitir) {
  *  SEFAZ) → pede na hora ao coletor o XML do dia (DEV-XML-01, como a venda faz): a nota vinculada e o e-mail saem em minutos,
  *  sem esperar a coleta dos horários */
 function conferirDevolucao(loja, d) {
-  const antes = d && d.nfe && d.nfe.estado, x = DEV.conferirNfe(loja.id, d);
-  if (antes === 'na_fila' && x && x.nfe && x.nfe.estado !== 'na_fila') {
+  const x = DEV.conferirNfe(loja.id, d);
+  if (x && x !== d && x.nfe) { // só volta outro objeto quando leu um resultado novo
     C.auditar('robô', `NF-e de devolução: resultado do robô (${x.nfe.estado})`, loja.id, { loja: loja.id, id: x.id, nf: x.nota && x.nota.nf, erro: x.nfe.erro || null, total: x.nfe.total ?? null });
     if (x.nfe.estado === 'ok' && x.nfe.emitida && COL.ativo()) {
       const hoje = C.hojeBR();
@@ -2308,22 +2335,27 @@ function conferirDevolucao(loja, d) {
   }
   return x;
 }
+/** o que o robô da NF-e está fazendo, ou null se o coletor não respondeu (falha de comunicação nunca vira "pedido perdido" — NFE-PERDIDO-01) */
+const roboNfe = async (loja) => { if (!COL.ativo()) return null; try { return (await COL.status(loja.id)).nfe || {}; } catch { return null; } };
+const roboParado = (robo) => !!robo && robo.estado !== 'na_fila' && robo.estado !== 'rodando';
+/** por que o robô não trouxe resultado: reinício do coletor, terminou sem confirmar ou o pedido não chegou a ele */
+const erroRobo = (robo, id, deNovo) => { const u = robo.ultima; return u && u.id === id ? (u.motivo ? String(u.motivo).slice(0, 200) : `o robô terminou sem confirmar (código ${u.codigo})`) : `o pedido se perdeu (o coletor reiniciou); ${deNovo}`; };
 app.get('/api/devolucoes', async (req, res) => {
   const loja = lojaDev(req, res); if (!loja) return;
+  // o status vem ANTES de ler os resultados: o robô grava o resultado e só depois fica parado, então parado sem resultado é perdido mesmo
+  const aberta = (d) => d && d.nfe && (d.nfe.estado === 'na_fila' || d.nfe.estado === 'erro');
+  const robo = DEV.lista(loja.id).slice(0, 50).some(aberta) ? await roboNfe(loja) : null;
   const conferir = (d) => conferirDevolucao(loja, d);
   let ds = DEV.lista(loja.id).slice(0, 50).map((d) => sincronizarNfDevolucao(loja, conferir(d)));
   // pedido perdido (o coletor reiniciou com ele na fila): vira erro
-  if (ds.some((d) => d.nfe && d.nfe.estado === 'na_fila') && COL.ativo()) {
-    let robo = null; try { robo = (await COL.status(loja.id)).nfe; } catch { /* ok */ }
-    const parado = !robo || (robo.estado !== 'na_fila' && robo.estado !== 'rodando');
-    ds = ds.map((d) => (d && d.nfe && d.nfe.estado === 'na_fila' && parado && Date.now() - Date.parse(d.nfe.em) > 20000
-      ? DEV.erroNfe(loja.id, d.id, robo && robo.ultima && robo.ultima.id === d.id ? `o robô terminou sem confirmar (código ${robo.ultima.codigo})` : 'o pedido se perdeu (o coletor reiniciou); peça de novo') : d));
+  if (robo) {
+    ds = ds.map((d) => (d && d.nfe && d.nfe.estado === 'na_fila' && roboParado(robo) && Date.now() - Date.parse(d.nfe.em) > 20000
+      ? DEV.erroNfe(loja.id, d.id, erroRobo(robo, d.id, 'peça de novo')) : d));
     ds.forEach((d) => { if (d.nfe && d.nfe.estado === 'na_fila' && robo && robo.id === d.id) d.nfe.robo = { estado: robo.estado, aoVivo: robo.aoVivo || null }; });
   }
   // erro: o log do robô da última vez (se foi desta devolução)
-  if (ds.some((d) => d && d.nfe && d.nfe.estado === 'erro') && COL.ativo()) {
-    let robo = null; try { robo = (await COL.status(loja.id)).nfe; } catch { /* ok */ }
-    const u = robo && robo.ultima;
+  if (robo) {
+    const u = robo.ultima;
     if (u && u.log) ds.forEach((d) => { if (d && d.nfe && (d.nfe.estado === 'erro' || d.nfe.estado === 'concluida') && u.id === d.id) d.nfe.log = u.log; });
   }
   // a NF-e de devolução foi autorizada (o XML chegou)? manda o e-mail que estava esperando
@@ -2390,8 +2422,14 @@ app.post('/api/devolucoes/:id/nfe', express.json({ limit: '1kb' }), async (req, 
   const loja = lojaDev(req, res); if (!loja) return;
   // emitir/homologar a NF-e de devolução: só quem tem Notas fiscais (Preços sozinho só vê a devolução — NFE-02, A-03)
   if (!podeTela(req, 'notas')) return res.status(403).json({ erro: 'Só quem tem a tela Notas fiscais emite a NF-e.' });
-  const d = DEV.ler(loja.id, String(req.params.id));
+  let d = DEV.ler(loja.id, String(req.params.id));
   if (!d) return res.status(404).json({ erro: 'Devolução não encontrada.' });
+  // em erro, a nota pode ter saído depois (NFE-PERDIDO-01): lê o resultado e vê se o robô ainda está nela, para nunca emitir em dobro
+  if (d.nfe && d.nfe.estado === 'erro') {
+    const robo = await roboNfe(loja);
+    d = conferirDevolucao(loja, d) || d;
+    if (robo && !roboParado(robo) && robo.id === d.id) return res.status(409).json({ erro: 'O robô já está cuidando desta devolução.' });
+  }
   // rascunho gravado sem concluir (estado ok sem NF-e emitida): o AppNext não deixa concluir a saída que o robô gravou, só
   // cancelar (visto pelo dono, 29/11/2026) — depois de cancelar lá, a loja pede de novo (Testar → Emitir)
   const emitidaJa = d.nfe && d.nfe.estado === 'ok' && (d.nfe.emitida || d.nfe.chave) && d.nfe.situacao !== 'cancelada';
@@ -2431,6 +2469,7 @@ const lojaNfe = (req, res) => {
 };
 app.get('/api/nfe', async (req, res) => {
   const loja = lojaNfe(req, res); if (!loja) return;
+  const robo = await roboNfe(loja); // antes de ler os resultados (NFE-PERDIDO-01; o porquê está em /api/devolucoes)
   const { lista, mudou } = NFE.conferir(loja.id);
   for (const r of mudou) C.auditar(r.por || 'sistema', r.estado === 'ok' ? 'robô salvou rascunho de NF-e no AppNext' : r.estado === 'teste' ? 'robô testou uma NF-e (nada salvo)' : r.estado === 'autorizada' ? 'robô emitiu NF-e (autorizada pela SEFAZ)' : r.estado === 'concluida' ? 'robô concluiu a NF-e mas ela não foi autorizada' : 'robô não conseguiu salvar o rascunho de NF-e', loja.id, { loja: loja.id, parceiro: r.parceiro.nome, total: r.total, nfe: r.nfe || null, erro: r.erro || null });
   // NF-e autorizada: pede ao coletor o XML do dia para ela aparecer em Notas de saída (DANFE e XML); ocupado → vem na próxima coleta
@@ -2438,14 +2477,12 @@ app.get('/api/nfe', async (req, res) => {
     const hoje = C.hojeBR();
     try { const x = await COL.historico(loja.id, [{ de: hoje, ate: hoje }], r.por || 'sistema', 'xml'); NFE.marcarXml(loja.id, r.id, x.status === 200 ? 'pedido' : 'proxima'); } catch { NFE.marcarXml(loja.id, r.id, 'proxima'); }
   }
-  let robo = null;
-  if (COL.ativo()) { try { robo = (await COL.status(loja.id)).nfe; } catch { /* ok */ } }
   // pedido perdido (o coletor reiniciou com ele na fila): vira erro
-  const parado = !robo || (robo.estado !== 'na_fila' && robo.estado !== 'rodando');
-  for (const r of lista) if (r.estado === 'na_fila' && parado && Date.now() - Date.parse(r.em) > 20000) { NFE.erro(loja.id, r.id, robo && robo.ultima && robo.ultima.id === r.id ? `o robô terminou sem confirmar (código ${robo.ultima.codigo})` : 'o pedido se perdeu (o coletor reiniciou); crie de novo'); }
+  const parado = roboParado(robo);
+  for (const r of lista) if (r.estado === 'na_fila' && parado && Date.now() - Date.parse(r.em) > 20000) { NFE.erro(loja.id, r.id, erroRobo(robo, r.id, r.emitir ? 'confira no AppNext se a nota saiu antes de criar de novo' : 'crie de novo')); }
   const cp = NFE.conferirParceiros(loja.id);
   for (const r of cp.mudou) C.auditar(r.por || 'sistema', r.estado === 'ok' ? 'robô cadastrou parceiro no AppNext' : r.estado === 'teste' ? 'robô testou o cadastro de parceiro (nada salvo)' : 'robô não conseguiu cadastrar o parceiro', loja.id, { loja: loja.id, tipo: r.tipo, nome: r.nome, erro: r.erro || null });
-  for (const r of cp.lista) if (r.estado === 'na_fila' && parado && Date.now() - Date.parse(r.em) > 20000) NFE.erroParceiro(loja.id, r.id, robo && robo.ultima && robo.ultima.id === r.id ? `o robô terminou sem confirmar (código ${robo.ultima.codigo})` : 'o pedido se perdeu (o coletor reiniciou); peça de novo');
+  for (const r of cp.lista) if (r.estado === 'na_fila' && parado && Date.now() - Date.parse(r.em) > 20000) NFE.erroParceiro(loja.id, r.id, erroRobo(robo, r.id, 'peça de novo'));
   const cad = NFE.cadastros(loja.id);
   // estoque da última planilha do AppNext: a tela avisa na hora o produto da nota sem estoque suficiente (o AppNext recusa ao concluir)
   const est = ES.atual(loja.id);
@@ -2998,9 +3035,13 @@ app.get('/api/estoque/notas/sincronizar', async (req, res) => {
     const s = await COL.status(loja.id, true);
     const x = s.execucao || {};
     const r = s.robo || {};
+    const u = s.ultima, un = u && u.estoque;
     // log: ao vivo enquanto roda; senão, o final da última execução. "robo": o que o robô está fazendo agora (outra loja não aparece pelo nome)
     res.json({ estado: x.estado || 'parado', itens: x.itens || null, gatilho: x.gatilho || null, por: x.por || null, criado: x.criado || null, inicio: x.inicio || null, fim: x.fim || null, fila: s.fila || 0,
       log: (x.estado === 'rodando' ? x.aoVivo : x.log) || [], robo: r.livre ? null : { gatilho: r.gatilho || null, inicio: r.inicio || null, outraLoja: !!r.outraLoja },
+      // NF-SINC-409-01: a tarefa de agora busca as notas? e a última coleta que terminou leu o estoque E as notas? (a tela só diz "✓" com os dois)
+      buscaNotas: ['na_fila', 'rodando'].includes(x.estado) ? COL.buscaNotas(x) : null,
+      ultima: u ? { criado: u.criado || null, fim: u.fim || null, notas: un ? { estoque: !!un.ok, compras: !!un.compras } : null } : null,
       roboParado: !!r.parado, // a fila parou de andar (NF-FILA-01): a tela pede para reiniciar o coletor
       atualizado: (ES.notas(loja.id) || {}).atualizado || null });
   } catch (e) { res.status(502).json({ erro: C.msgErro(e) }); }
@@ -3013,9 +3054,15 @@ app.post('/api/estoque/notas/sincronizar', express.json({ limit: '1kb' }), async
   if (!COL.ativo()) return res.status(400).json({ erro: 'O coletor não está ligado nesta VPS.' });
   try {
     const x = await COL.rodar(loja.id, req.user, ['estoque']);
+    if (x.status === 409) {
+      // ocupado: se a tarefa de agora já busca as notas, a tela acompanha ela; senão diz que o pedido não entrou (NF-SINC-409-01)
+      const at = (x.json && x.json.atual) || null, busca = COL.buscaNotas(at);
+      return res.status(409).json({ buscaNotas: busca, criado: busca ? at.criado || null : null,
+        erro: busca ? 'O robô já está buscando as notas desta loja.' : 'O robô está ocupado com outra tarefa desta loja e o seu pedido não entrou na fila. Espere ela terminar e clique de novo.' });
+    }
     if (x.status !== 200) return res.status(x.status).json({ erro: (x.json && x.json.erro) || 'Falha no coletor.' });
     C.auditar(req.user, 'sincronizou as notas de entrada (estoque) com o AppNext', loja.id, { loja: loja.id });
-    res.json({ ok: true });
+    res.json({ ok: true, criado: (x.json && x.json.criado) || null });
   } catch (e) { res.status(502).json({ erro: C.msgErro(e) }); }
 });
 // classe oficial (Estrela, Volume…): janela de 3, 6 ou 12 meses e classes travadas à mão (admin e franqueado)
@@ -3302,7 +3349,7 @@ app.get('/api/inventario/contagem', async (req, res) => {
       if (c.envio.estado === 'na_fila' && robo.estado !== 'na_fila' && robo.estado !== 'rodando' && (desteEnvio || Date.now() - Date.parse(c.envio.em) > 15000)) {
         const again = INV.conferirEnvio(loja.id, c.id);
         if (!again.mudou) {
-          INV.erroEnvio(loja.id, c.id, desteEnvio ? `o robô terminou sem confirmar (código ${u.codigo})` : 'o pedido se perdeu (o coletor foi reiniciado, provavelmente por uma atualização); envie de novo');
+          INV.erroEnvio(loja.id, c.id, desteEnvio ? u.motivo || `o robô terminou sem confirmar (código ${u.codigo})` : 'o pedido se perdeu (o coletor foi reiniciado, provavelmente por uma atualização); envie de novo');
           Object.assign(c, INV.ler(loja.id, c.id));
         } else Object.assign(c, again.c);
       }
@@ -4120,6 +4167,12 @@ app.put('/api/feriados', express.json({ limit: '200kb' }), (req, res) => {
       if (Object.keys(o).length) acLimpo[data] = o;
     }
   }
+  const lerLoja = () => C.get().lojas.find((x) => x.id === loja.id) || {};
+  const vFer = () => ({ mes: versaoFeriados(lerLoja(), ym), locais: versaoDe(lerLoja().feriadosLocais) });
+  const lida = req.body.versao, agora = vFer();
+  if (lida && typeof lida === 'object' && (lida.mes !== agora.mes || lida.locais !== agora.locais)) { // ESC-CONF-01
+    return res.status(409).json({ erro: 'Outra pessoa mudou os feriados desta loja depois que você abriu esta tela. Recarregue a página e faça a mudança de novo.' });
+  }
   C.alterar((cfg) => {
     const l = cfg.lojas.find((x) => x.id === loja.id);
     if (acLimpo) { l.feriadosAcerto = l.feriadosAcerto || {}; if (Object.keys(acLimpo).length) l.feriadosAcerto[ym] = acLimpo; else delete l.feriadosAcerto[ym]; }
@@ -4133,7 +4186,7 @@ app.put('/api/feriados', express.json({ limit: '200kb' }), (req, res) => {
   });
   C.auditar(req.user, 'alterou feriados trabalhados', loja.id, { loja: loja.id, mes: ym, dias: Object.keys(limpo).length });
   packCache.clear();
-  res.json({ ok: true });
+  res.json({ ok: true, versao: vFer() });
 });
 
 // ---------- ajustes manuais na escala do mês ----------
@@ -4159,6 +4212,11 @@ app.put('/api/escala-ajustes', express.json({ limit: '200kb' }), (req, res) => {
       (limpo[data] ||= {})[n] = { ...(a.tipo === 'trab' ? { tipo: 'trab', ini: a.ini, fim: a.fim } : { tipo: 'folga', ...(a.banco === true ? { banco: true } : {}) }), ...(a.repete === true && a.banco !== true ? { repete: true } : {}) }; // banco: folga pelo banco de horas (só pontual) // repete: vai para os próximos meses ao replicar
     }
   }
+  const vEsc = () => versaoEscala(C.get().lojas.find((x) => x.id === loja.id) || {}, ym);
+  const lida = req.body && req.body.versao;
+  if (typeof lida === 'string' && lida !== vEsc()) { // ESC-CONF-01
+    return res.status(409).json({ erro: 'Outra pessoa mudou a escala deste mês depois que você abriu esta tela. Recarregue a página e faça o ajuste de novo.' });
+  }
   C.alterar((cfg) => {
     const l = cfg.lojas.find((x) => x.id === loja.id);
     l.escalaAjustes = l.escalaAjustes || {};
@@ -4166,7 +4224,7 @@ app.put('/api/escala-ajustes', express.json({ limit: '200kb' }), (req, res) => {
   });
   C.auditar(req.user, 'ajustou escala do mês', loja.id, { loja: loja.id, mes: ym, dias: Object.keys(limpo).length });
   packCache.clear();
-  res.json({ ok: true });
+  res.json({ ok: true, versao: vEsc() });
 });
 
 // ---------- banco de horas dos feriados (BANCO-01…, decisão do dono 26/11/2026) ----------
@@ -4250,7 +4308,9 @@ app.post('/api/banco-horas/importar', express.json({ limit: '20kb' }), (req, res
   C.alterar((cfg) => {
     const l = cfg.lojas.find((x) => x.id === loja.id);
     l.bancoHoras = l.bancoHoras || {};
-    l.bancoHoras.lanc = [...(l.bancoHoras.lanc || []), ...limpos.map((x, k) => ({ id: ids[k], nome: x.nome, data: b.data, min: x.min, motivo, imp: true, por, em: new Date().toISOString() }))].slice(-2000);
+    // BANCO-IMP-02: importar de novo a mesma pessoa na mesma data substitui o saldo (antes somava em dobro)
+    const troca = (y) => y && y.imp && y.data === b.data && limpos.some((x) => x.nome === String(y.nome || '').trim().toUpperCase());
+    l.bancoHoras.lanc = [...(l.bancoHoras.lanc || []).filter((y) => !troca(y)), ...limpos.map((x, k) => ({ id: ids[k], nome: x.nome, data: b.data, min: x.min, motivo, imp: true, por, em: new Date().toISOString() }))].slice(-2000);
   });
   C.auditar(req.user, 'importou saldos do banco de horas', loja.id, { loja: loja.id, data: b.data, pessoas: limpos.length, total: limpos.reduce((s, x) => s + x.min, 0) });
   packCache.clear();

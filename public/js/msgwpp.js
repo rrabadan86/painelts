@@ -114,7 +114,8 @@
     if (ha < o.intervalo * 864e5 || (!it.liberado && o.dias && ha < o.dias * 864e5 && ct.motivo !== o.minha)) return { tipo: 'recente', em: ct.em, motivo: ct.motivo || '' };
     return null;
   }
-  const dataBR = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  /** o dia em Brasília: depois das 21h o ISO (UTC) já é o dia seguinte (MSG-DIA-01) */
+  const dataBR = (iso) => (/^\d{4}-\d\d-\d\d$/.test(iso) ? iso.split('-').reverse().join('/') : new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' }));
   /** categoria de quem saiu da fila sem receber (aba "Não enviadas" e histórico do dia do robô; uma definição só) */
   const categoriaPulo = (st, motivo) => {
     if (st === 'o') return 'naoquer';
@@ -125,7 +126,7 @@
     if (/celular válido|sem celular/.test(m)) return 'semcel';
     return 'outros';
   };
-  const textoBloqueio = (b) => (b.tipo === 'optout' ? 'não quer mensagens' : `já recebeu em ${dataBR(b.em.slice(0, 10))}${b.motivo ? ' (' + b.motivo.replace(/^Campanha: /, 'campanha ') + ')' : ''}`);
+  const textoBloqueio = (b) => (b.tipo === 'optout' ? 'não quer mensagens' : `já recebeu em ${dataBR(b.em)}${b.motivo ? ' (' + b.motivo.replace(/^Campanha: /, 'campanha ') + ')' : ''}`);
 
   /**
    * Nome como se escreve (pedido do dono, 24/11/2026: o cadastro do FIXE vem "rodrigo rabadan" ou "RODRIGO RABADAN"):

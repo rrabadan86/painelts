@@ -146,6 +146,78 @@ test('OPE-05: se todos os envios falham, o dia não fica marcado (tenta de novo 
   } finally { clearInterval(h); }
 });
 
+// ============================================ FECH-COLETA-OK-01 ============================================
+test('FECH-COLETA-OK-01: a coleta da noite que falhou não libera o fechamento: espera outra ou sai às 6h com o aviso', async () => {
+  const falhou = { configurada: true, execucao: { estado: 'falhou', ultimaDoDia: DIA, fim: '2026-11-21T02:10:00Z' } };
+  const noite = { ult: '2026-11-19', iso: DIA, ontem: '2026-11-19', horario: '23:30', hhmm: '23:40' };
+  assert.deepStrictEqual(N.quandoFechamento(falhou, noite), {}, 'antes: saía "sem vendas" e o dia ficava marcado');
+  const ok = { configurada: true, execucao: { ...falhou.execucao, estado: 'ok' } };
+  assert.strictEqual(N.quandoFechamento(ok, noite).dia, DIA);
+  const manha = { ult: '2026-11-19', iso: '2026-11-21', ontem: DIA, horario: '23:30', hhmm: '06:00' };
+  assert.deepStrictEqual(N.quandoFechamento(falhou, { ...manha, hhmm: '05:59' }), {});
+  const q = N.quandoFechamento(falhou, manha);
+  assert.strictEqual(q.dia, DIA); assert.match(q.aviso, /podem estar incompletos/);
+  assert.strictEqual(N.quandoFechamento({ configurada: true, execucao: { estado: 'ok', fim: 'x' } }, manha).aviso, undefined, 'outra coleta deu certo depois: sem aviso');
+  // o aviso vai no e-mail
+  notif({ email: { ...SMTP_GERAL, destinos: [] }, lojas: { l1: { email: SMTP_L1, destinos: [{ email: 'gerente@l1.teste' }] } } });
+  await N.enviarFechamentoLoja(obter(), 'l1', { dia: DIA, aviso: q.aviso });
+  assert.match(emails[0].msg.text, /⚠ A última atualização das vendas falhou/); assert.match(emails[0].msg.html, /podem estar incompletos/);
+});
+
+test('FECH-COLETA-OK-01: coletor que existe e não respondeu uma vez não vale como "sem coletor": espera a coleta da noite', async (t) => {
+  const COL = require('../../src/coletor'), orig = { ativo: COL.ativo, status: COL.status };
+  t.after(() => { Object.assign(COL, orig); mock.timers.reset(); });
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.parse('2026-11-21T02:30:00Z') }); // 23:30 em São Paulo
+  notif({ email: { ...SMTP_GERAL, destinos: [] }, lojas: { l1: { email: SMTP_L1, destinos: [{ email: 'gerente@l1.teste' }], fechamento: { ativo: true, horario: '23:30', ultimoEnvio: '2026-11-19' } } } });
+  let voltas = 0, resposta = null;
+  COL.ativo = () => true;
+  COL.status = async () => { voltas++; if (!resposta) throw new Error('o coletor não respondeu'); return resposta; };
+  const h = N.agendar(obter());
+  try {
+    mock.timers.tick(30e3);
+    await esperar(() => voltas >= 1); await new Promise((ok) => setTimeout(ok, 80));
+    assert.strictEqual(emails.length, 0, 'não manda com o dia pela metade');
+    resposta = { configurada: true, execucao: { estado: 'ok', ultimaDoDia: DIA, fim: '2026-11-21T02:31:00Z' } };
+    mock.timers.tick(30e3);
+    await esperar(() => emails.length === 1);
+  } finally { clearInterval(h); }
+});
+
+// ============================================ EMAIL-ESPERA-01 ============================================
+test('EMAIL-ESPERA-01: envio que falha espera cada vez mais, para depois de 8 tentativas no dia e só audita a primeira falha e a desistência', async (t) => {
+  mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.parse('2026-11-20T10:00:00Z') }); // 07:00 em São Paulo
+  t.after(() => mock.timers.reset());
+  const lojas = { l1: { email: SMTP_L1, destinos: [{ email: 'espera@l1.teste' }], fechamento: { ativo: true, horario: '06:00', ultimoEnvio: '2026-11-19' } } };
+  const geral = { ...SMTP_GERAL, destinos: [{ email: 'geral@rede.teste', lojas: ['*'] }] };
+  notif({ ativo: true, horario: '06:00', ultimoEnvio: '2026-11-19', email: geral, lojas });
+  const nm = require('nodemailer'), antes = nm.createTransport;
+  const logins = { fechamento: [], resumo: [] };
+  let falhar = true;
+  nm.createTransport = () => ({ sendMail: async (m) => { if (!falhar) { emails.push(m); return; } logins[/fechamento/.test(m.subject) ? 'fechamento' : 'resumo'].push(Date.now()); throw new Error('535 senha recusada'); } });
+  t.after(() => { nm.createTransport = antes; });
+  const aud = () => fs.readFileSync(path.join(tmp, 'auditoria.jsonl'), 'utf8').split('\n').filter((l) => /espera@l1\.teste|resumo diário/.test(l));
+  fs.rmSync(path.join(tmp, 'auditoria.jsonl'), { force: true }); fs.writeFileSync(path.join(tmp, 'auditoria.jsonl'), '');
+  let volta = null;
+  const real = global.setInterval; global.setInterval = (fn) => { volta = fn; return 0; };
+  try { N.agendar(obter()); } finally { global.setInterval = real; }
+  for (let k = 0; k < 2 * 60 * 16; k++) { mock.timers.tick(30e3); await volta(); } // 16 horas, a cada 30 s
+  for (const q of ['resumo', 'fechamento']) {
+    const min = logins[q].slice(1).map((x, i) => Math.round((x - logins[q][i]) / 60e3 * 2) / 2);
+    if (q === 'resumo') { assert.strictEqual(logins[q].length, 8); assert.deepStrictEqual(min, [0.5, 5, 15, 30, 60, 120, 120]); }
+  }
+  // o fechamento tem 2 destinatários (o da loja e o geral): 8 tentativas, 16 envios
+  assert.strictEqual(logins.fechamento.length, 16);
+  const linhas = aud();
+  assert.strictEqual(linhas.length, 4, linhas.join('\n'));
+  assert.strictEqual(linhas.filter((l) => /desistiu de enviar/.test(l)).length, 2);
+  assert.strictEqual(lerNotif().ultimoEnvio, '2026-11-19'); assert.strictEqual(lerNotif().lojas.l1.fechamento.ultimoEnvio, '2026-11-19');
+  // arrumou a senha: não espera o dia seguinte
+  falhar = false;
+  const c = lerNotif(); c.email.pass = 'nova'; notif(c);
+  mock.timers.tick(30e3); await volta();
+  assert.strictEqual(emails.length, 3); assert.strictEqual(lerNotif().ultimoEnvio, DIA);
+});
+
 // ============================================ OPE-06 ============================================
 test('OPE-06: recebem os destinatários da loja e os gerais que acompanham a loja (ou todas); nunca os de outra loja; sem repetir', async () => {
   notif({
@@ -394,4 +466,24 @@ test('OPE-08: a divisão em partes não corta um emoji ao meio', async () => {
   await N.avisarLoja('l1', texto);
   assert.ok(telegram.every((x) => x.corpo.text.isWellFormed()), 'cada parte é um texto válido');
   assert.strictEqual(telegram.map((x) => x.corpo.text).join(''), texto);
+});
+
+// ============================================ AVISO-TIPOS-01 ============================================
+test('AVISO-TIPOS-01: extrato e composição dos kits não contam como coleta de vendas (nem alarme falso, nem escondem falha de verdade)', async () => {
+  const EV = require('../../src/eventos');
+  const ex = (hora, estado, tipo) => ({ estado, fim: `2026-11-20T${hora}:00:00-03:00`, tipo, gatilho: 'manual', por: 'x', log: ['erro: tempo esgotado'] });
+  const avisar = async (execs) => {
+    limparEstado();
+    const env = [];
+    for (const e of execs) { const d = deps({ execucao: e }); await AV.verificar(d); env.push(...d.enviados); }
+    return env.length;
+  };
+  for (const tipo of ['extrato', 'compostos']) {
+    assert.strictEqual(await avisar([ex('10', 'falhou', tipo), ex('11', 'falhou', tipo)]), 0, tipo);
+    assert.strictEqual(await avisar([ex('12', 'falhou', 'ambos'), ex('13', 'ok', tipo), ex('14', 'falhou', 'ambos')]), 1, `${tipo} no meio não zera a conta`);
+    EV.registrar('l2', { execucao: ex('15', 'falhou', tipo) });
+  }
+  assert.ok(!EV.lista('l2').some((e) => e.parte === 'vendas'));
+  EV.registrar('l2', { execucao: ex('16', 'falhou', 'ambos') });
+  assert.ok(EV.lista('l2').some((e) => e.parte === 'vendas' && !e.ok), 'a de vendas continua aparecendo');
 });

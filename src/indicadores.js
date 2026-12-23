@@ -50,10 +50,11 @@ function lojaAberta(loja, iso) {
   const opD = loja && loja.operacao && require('../public/js/vigencia').opDoMes(loja.operacao, iso.slice(0, 7)); // regras do mês (ESC-VIG-01)
   const func = opD && opD.funcionamento;
   const f = func && func[DIAS_OP[new Date(iso + 'T12:00:00Z').getUTCDay()]];
-  if (f && f.fechado) return false;
+  const esp = loja && loja.feriadosHorario && loja.feriadosHorario[iso]; // horário próprio do feriado vale mais que o dia da semana fechado (FER-HORA-01)
+  if (f && f.fechado && !esp) return false;
   const F = feriados();
-  if (!F.feriadosDoMes || !F.horarioFeriado) { const esp = loja && loja.feriadosHorario && loja.feriadosHorario[iso]; return !(esp && esp.fechado); }
-  if (!F.feriadosDoMes(loja, iso.slice(0, 7)).some((x) => x.data === iso)) return true;
+  if (!F.feriadosDoMes || !F.horarioFeriado) return !(esp ? esp.fechado : f && f.fechado);
+  if (!F.feriadosDoMes(loja, iso.slice(0, 7)).some((x) => x.data === iso)) return !(f && f.fechado);
   return !(F.horarioFeriado(loja, iso) || {}).fechado;
 }
 /**

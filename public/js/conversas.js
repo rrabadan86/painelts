@@ -577,7 +577,7 @@
         cliente.vendedoraPref ? h('span', { class: 'chip' }, 'atende: ', cliente.vendedoraPref) : null,
         chipAdiada,
         naoQuerDe(cliente) ? h('span', { class: 'badge erro cv-naoquer', title: 'Pediu para não receber mensagens: o painel e o robô não enviam para este cliente e ele saiu das listas de campanha. Para desfazer: "Ver cliente" → "Voltou a aceitar".' }, '🚫 não quer mensagens') : null,
-        cliente.celVinc && TS.cliApi.mesmoTel(cliente.celular, chave) ? h('small', { class: 'muted cv-vinc-nota' }, `Número ligado a este cliente pelo painel${cliente.celVinc.em ? ' em ' + fmt.date(cliente.celVinc.em.slice(0, 10)) : ''}: é o que vale no Hoje, nas campanhas e no robô.`) : null,
+        cliente.celVinc && TS.cliApi.mesmoTel(cliente.celular, chave) ? h('small', { class: 'muted cv-vinc-nota' }, `Número ligado a este cliente pelo painel${cliente.celVinc.em ? ' em ' + fmt.date(TS.diaSP(cliente.celVinc.em)) : ''}: é o que vale no Hoje, nas campanhas e no robô.`) : null,
       ].filter(Boolean)) : h('div', { class: 'cv-ficha' }, ...[h('span', { class: 'badge cinza' }, 'sem cadastro'), h('small', { class: 'muted' }, ' Este celular não bate com nenhum cliente do painel.'), chipAdiada].filter(Boolean));
       // EST-CONV-01: os produtos citados nas últimas mensagens do cliente — as que ainda esperam resposta (ou, já respondidas, o
       // último bloco dele), até 6 e dos últimos 2 dias da conversa
