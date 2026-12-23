@@ -105,6 +105,20 @@ test.describe('robô do WhatsApp', () => {
     expect(erros).toEqual([]);
   });
 
+  test('ZAP-FERIADO-01: o horário mostra a semana normal e, à parte, os dias em que o robô não envia', async ({ page }) => {
+    const r = await page.evaluate(() => {
+      const hoje = Date.parse(new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) + 'T12:00:00Z');
+      const agenda = Array.from({ length: 21 }, (_, k) => { const d = new Date(hoje + k * 864e5), sem = d.getUTCDay(); return sem === 0 ? null : { dia: d.toISOString().slice(0, 10), sem, das: '09:30', as: '21:30' }; });
+      const ks = agenda.map((a, k) => (a && a.sem === 5 ? k : -1)).filter((k) => k >= 0).slice(0, 2);
+      const dm = ks.map((k) => agenda[k].dia.slice(5).split('-').reverse().join('/'));
+      const normal = { agenda: agenda.slice() }; ks.forEach((k) => { agenda[k] = null; });
+      return { dm, txt: TS.zapHorarioTxt({ agenda }), exc: TS.zapExcecoesTxt({ agenda }), semExc: TS.zapExcecoesTxt(normal) };
+    });
+    expect(r.txt).toBe('seg a sáb 09:30–21:30, dom fechado');
+    expect(r.exc).toBe(`não envia em ${r.dm.join(' e ')}`);
+    expect(r.semExc).toBe('');
+  });
+
   test('Campanhas: faixa de situação do robô com Pausar; ligar o robô na campanha mostra antes quantos recebem, limites e término (ZAP-LIGAR)', async ({ page }) => {
     await page.evaluate(() => { location.hash = '#campanhas'; });
     const faixa = page.locator('.zap-faixa');

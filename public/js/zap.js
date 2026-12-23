@@ -160,7 +160,7 @@
       const mostrar = () => { blocoLoja.hidden = !rLoja.checked; blocoProprio.hidden = usarLoja(); };
       rLoja.addEventListener('change', mostrar); rProprio.addEventListener('change', mostrar);
       const escolhaHora = h('fieldset', { class: 'zap-horario' },
-        h('legend', null, 'Horário de envio ', TS.dica('Igual ao funcionamento da loja (padrão): o robô envia de cada dia o horário em que a loja está aberta — cada dia da semana com o seu horário, e nada nos dias em que a loja fecha (inclusive feriado marcado como fechado). Horário próprio: um horário só e os dias escolhidos aqui.')),
+        h('legend', null, 'Horário de envio ', TS.dica('Igual ao funcionamento da loja (padrão): o robô envia de cada dia o horário em que a loja está aberta — cada dia da semana com o seu horário, e nada nos dias em que a loja fecha (inclusive feriado marcado como fechado e o padrão de feriados da loja). Horário próprio: um horário só e os dias escolhidos aqui. Nos dois, em 25/12, 01/01 e 01/05 o robô não envia, a não ser que a data tenha um horário na tela Feriados.')),
         h('label', { class: 'cfg-check-l' }, rLoja, h('span', null, 'Igual ao funcionamento da loja')),
         h('label', { class: 'cfg-check-l' }, rProprio, h('span', null, 'Horário próprio')));
       const avisoRitmo = h('small', { class: 'warn-t zap-aviso', role: 'status', hidden: true });
@@ -286,7 +286,7 @@
         { rot: '🤖 Robô do WhatsApp', num: etiqueta(sit), estado: sit[0] === 'erro' ? 'ruim' : null,
           dica: `Envia sozinho, pelo WhatsApp da loja, as campanhas com o robô ligado: uma mensagem por vez, no ritmo, horário e máximo por dia definidos ${s.pode.configurar ? 'no botão Configurar' : 'por quem cuida do robô (administrador, franqueado ou gerente)'}. Quem pediu para não receber ou recebeu mensagem há pouco tempo fica de fora. ` + RISCO,
           linhas: [s.servico ? etiqueta(sitConexao(s)) : null,
-            s.servico && s.cfg ? h('small', { class: 'muted zap-faixa-hora' }, `Envia ${horarioTxt(s)}${s.cfg.horario !== 'proprio' && s.horarioLoja ? ' (horário da loja: de 30 min antes de abrir até 30 min antes de fechar)' : ''}`) : null,
+            s.servico && s.cfg ? h('small', { class: 'muted zap-faixa-hora' }, `Envia ${horarioTxt(s)}${s.cfg.horario !== 'proprio' && s.horarioLoja ? ' (horário da loja: de 30 min antes de abrir até 30 min antes de fechar)' : ''}${excecoesTxt(s) ? ' · ' + excecoesTxt(s) : ''}`) : null,
             mot && !(s.pausa && s.pausa.semWpp) ? { el: mot, cls: s.pausa && s.pausa.auto ? 'neg' : '' } : null] },
         s.servico ? { rot: 'Enviadas hoje', num: `${fmt.int(s.hoje.n)} de ${fmt.int(s.hoje.teto)}`, sub: s.hoje.teto === 1 ? 'mensagem' : 'mensagens',
           dica: 'Mensagens que o robô já mandou hoje, de todas as campanhas, e o máximo por dia do número da loja. Chegou no máximo, continua no próximo dia de envio.',
@@ -388,19 +388,37 @@
     const primeira = agoraNoHorario || !d0 ? null : new Date(agora + d0.k * 864e5 + ((d0.k === 0 ? Math.max(0, d0.j.ini - agoraSP.min) : d0.j.ini - agoraSP.min) * 60e3));
     return { porDia, dias: Math.max(1, n), fim: new Date(agora + kFim * 864e5), primeira, agoraNoHorario, inicio: d0 ? d0.j.ini : null };
   }
+  /** horário normal de um dia da semana: o que mais se repete na agenda (feriado fechado não vira "sex fechado"; ZAP-FERIADO-01) */
+  function janelaTipica(s, dow) {
+    const vezes = new Map();
+    for (const a of s.agenda) if (a && a.sem === dow) { const t = `${a.das}–${a.as}`; vezes.set(t, (vezes.get(t) || 0) + 1); }
+    let melhor = null;
+    for (const [t, n] of vezes) if (!melhor || n >= vezes.get(melhor)) melhor = t;
+    return melhor;
+  }
+  /** os dias da agenda (3 semanas) fora do normal: "não envia em 25/12 e 01/01 · 24/12 08:30–13:30" ('' se não houver) */
+  function excecoesTxt(s) {
+    if (!s.agenda || !s.agenda.length) return '';
+    const k0 = s.agenda.findIndex(Boolean);
+    if (k0 < 0) return '';
+    const hoje = Date.parse(s.agenda[k0].dia + 'T12:00:00Z') - k0 * 864e5; // o primeiro dia da agenda do servidor
+    const fora = [], outro = [];
+    s.agenda.forEach((a, k) => {
+      const d = new Date(hoje + k * 864e5), dow = d.getUTCDay(), tip = janelaTipica(s, dow);
+      if (!tip) return;
+      const dm = d.toISOString().slice(5, 10).split('-').reverse().join('/');
+      if (!a) fora.push(dm); else if (`${a.das}–${a.as}` !== tip) outro.push(`${dm} ${a.das}–${a.as}`);
+    });
+    const e = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} e ${l[l.length - 1]}` : l[0]);
+    return [fora.length ? `não envia em ${e(fora)}` : '', outro.length ? e(outro) : ''].filter(Boolean).join(' · ');
+  }
   /** "seg a sex 09:00–19:00, sáb 09:00–17:00, dom fechado" pela agenda (ou pela configuração) */
   function horarioTxt(s) {
     const NOMES = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], ORD = [1, 2, 3, 4, 5, 6, 0];
     const porDow = new Map();
-    // por dia da semana: a primeira vez que aparece na agenda (sem feriado no meio, a semana típica)
-    for (let k = 0; k < 7; k++) {
-      const t = Date.now() + k * 864e5;
-      const iso = new Date(t).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-      const dow = new Date(iso + 'T12:00:00Z').getUTCDay();
-      let txt = null;
-      if (s.agenda && s.agenda.length) { const a = s.agenda.find((x) => x && x.dia === iso); txt = a ? `${a.das}–${a.as}` : 'fechado'; }
-      else txt = s.cfg && s.cfg.dias.includes(dow) ? `${s.cfg.das}–${s.cfg.as}` : 'sem envio';
-      porDow.set(dow, txt);
+    for (let dow = 0; dow < 7; dow++) {
+      if (s.agenda && s.agenda.length) porDow.set(dow, janelaTipica(s, dow) || 'fechado');
+      else porDow.set(dow, s.cfg && s.cfg.dias.includes(dow) ? `${s.cfg.das}–${s.cfg.as}` : 'sem envio');
     }
     // junta dias seguidos com o mesmo horário: "seg a sex 09:00–19:00"
     const partes = [];
@@ -413,7 +431,7 @@
     }
     return partes.join(', ');
   }
-  TS.zapHorarioTxt = horarioTxt;
+  TS.zapHorarioTxt = horarioTxt; TS.zapExcecoesTxt = excecoesTxt;
   TS.zapEstimar = estimar;
 
   /**
@@ -447,7 +465,7 @@
         h('ul', { class: 'zap-resumo' }, ...[
           linha('Vai enviar para', `${fmt.int(pend)} ${pend === 1 ? 'cliente' : 'clientes'}${comp ? ` (${fmt.int(comp)} ${comp === 1 ? 'fica' : 'ficam'} sem mensagem, para comparar)` : ''}`),
           linha('Por dia', `até ${limite > 0 ? fmt.int(limite) : 'sem limite'} desta campanha${cfg ? ` · ${fmt.int(cfg.teto)} no número da loja (somando todas as campanhas)` : ''}`),
-          cfg ? linha('Quando', `${horarioTxt(s)} (horário de Brasília${cfg.horario !== 'proprio' && s.horarioLoja ? ', o mesmo do funcionamento da loja' : ''}), uma mensagem a cada ${Math.round(cfg.min / 60)} a ${Math.round(cfg.max / 60)} minutos`) : null,
+          cfg ? linha('Quando', `${horarioTxt(s)} (horário de Brasília${cfg.horario !== 'proprio' && s.horarioLoja ? ', o mesmo do funcionamento da loja' : ''})${excecoesTxt(s) ? ', ' + excecoesTxt(s) : ''}, uma mensagem a cada ${Math.round(cfg.min / 60)} a ${Math.round(cfg.max / 60)} minutos`) : null,
           est && pend ? linha('Termina', `por volta de ${dataTxt(est.fim)} (${fmt.int(est.dias)} ${est.dias === 1 ? 'dia' : 'dias'} de envio, cerca de ${fmt.int(est.porDia)} por dia${outras ? `; o número da loja fica dividido em rodízio com ${outras === 1 ? 'a outra campanha' : `as outras ${fmt.int(outras)} campanhas`} do robô` : ''})`) : null,
           primeira ? linha('A primeira sai', primeira) : null,
         ].filter(Boolean)),

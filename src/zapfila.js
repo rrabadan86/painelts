@@ -207,17 +207,35 @@ function temFuncionamento(loja) {
   const f = loja && loja.operacao && loja.operacao.funcionamento;
   return !!(f && DIAS_OP.every((d) => f[d] && typeof f[d] === 'object' && (f[d].fechado === true || (HORA.test(f[d].abre || '') && HORA.test(f[d].fecha || '')))));
 }
+/** a conta de feriados é a da tela (public/js/feriados.js), a mesma da meta e da escala: nunca uma lista daqui */
+const FERIADOS = () => require('./indicadores').feriados();
+const diaQueNaoAbre = (iso) => (FERIADOS().DIAS_FECHADOS || []).includes(String(iso).slice(5, 10));
+/** horário do padrão de feriados, quando o dia é feriado (nacional ou da loja) e ele difere do dia da semana; senão null */
+function padraoFeriado(loja, iso) {
+  const F = FERIADOS();
+  if (!F.feriadosDoMes || !F.feriadosDoMes(loja, iso.slice(0, 7)).some((x) => x.data === iso)) return null;
+  const h = F.horarioFeriado(loja, iso);
+  return h && h.origem === 'feriados' ? h : null;
+}
 function janelaDoDia(loja, cfg, iso, sem) {
   cfg = cfg || PADRAO;
   if (iso) loja = VIG.cfgDoDia(loja, iso); // o horário que vale no mês do dia (ESC-VIG-01)
+  // 25/12, 01/01 e 01/05 a loja não abre (FER-FECHA-01): o robô não envia, nem no horário próprio; só o horário definido para a data muda (ZAP-FERIADO-01)
+  const esp = iso && loja && loja.feriadosHorario && loja.feriadosHorario[iso];
+  if (iso && diaQueNaoAbre(iso) && !(esp && typeof esp === 'object' && !esp.fechado)) return null;
   if (cfg.horario !== 'proprio' && temFuncionamento(loja)) {
-    const esp = loja.feriadosHorario && loja.feriadosHorario[iso];
     if (esp && typeof esp === 'object') {
       if (esp.fechado) return null;
       if (HORA.test(esp.abre || '') && HORA.test(esp.fecha || '') && esp.abre < esp.fecha) { const j = janelaLoja(esp.abre, esp.fecha); return j ? { ...j, origem: 'feriado' } : null; }
     }
     const f = loja.operacao.funcionamento[DIAS_OP[sem]];
-    if (f.fechado || !(f.abre < f.fecha)) return null;
+    if (f.fechado) return null;
+    const pad = iso ? padraoFeriado(loja, iso) : null; // feriado sem horário da data: vale o padrão de feriados da loja, como na escala
+    if (pad) {
+      if (pad.fechado) return null;
+      if (HORA.test(pad.abre || '') && HORA.test(pad.fecha || '') && pad.abre < pad.fecha) { const j = janelaLoja(pad.abre, pad.fecha); return j ? { ...j, origem: 'feriado' } : null; }
+    }
+    if (!(f.abre < f.fecha)) return null;
     const j = janelaLoja(f.abre, f.fecha);
     return j ? { ...j, origem: 'loja' } : null;
   }
