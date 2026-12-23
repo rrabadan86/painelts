@@ -706,8 +706,8 @@
           ...['cha', 'env', 'acess'].map((g) => h('label', null, h('span', null, GRUPOS[g]), iP[g], '%')), somaP,
           h('button', { type: 'button', class: 'chip', onclick: () => aplicarP({ cha: 100, env: 0, acess: 0 }) }, '100% chás'),
           h('button', { type: 'button', class: 'chip', onclick: () => aplicarP({ cha: 0, env: 0, acess: 100 }) }, '100% acessórios')) : null,
-        h('small', { class: 'muted' }, R.propManual ? 'Grupo com 0% fica fora do pedido sugerido (dá para pôr à mão). "Salvar como padrão da loja" guarda esta proporção.' : 'Automático: a parte de cada grupo nas vendas do período. A venda de um kit é dividida entre os produtos de dentro (chá, envasado, acessório), pelo custo de cada um.'));
-      marcaProp.replaceWith(h('div', { class: 'mt ped-sec-prop' }, TS.card('Proporção do pedido', `Parte de cada grupo ${R.propManual ? 'definida por você' : `nas vendas dos últimos ${R.N} dias`} (cinza) e no pedido (verde). Embalagens e insumos (saco kraft, etiquetas) entram antes, fora da proporção.`, ctlP, mix, comoFeito())));
+        h('small', { class: 'muted' }, R.propManual ? 'Grupo com 0% fica fora do pedido sugerido (dá para pôr à mão). "Salvar como padrão da loja" guarda esta proporção.' : 'Automático: a parte de cada grupo nas vendas do período.'));
+      marcaProp.replaceWith(h('div', { class: 'mt ped-sec-prop' }, TS.card('Proporção do pedido', `Parte de cada grupo ${R.propManual ? 'definida por você' : `nas vendas dos últimos ${R.N} dias`} (cinza) e no pedido (verde). Embalagens e insumos (saco kraft, etiquetas) entram antes, fora da proporção.${R.propManual ? '' : ' A venda de um kit é dividida entre os produtos de dentro (chá, envasado, acessório), pelo custo de cada um.'}`, ctlP, mix, comoFeito())));
     }
     pintarTotal();
 
