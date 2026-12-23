@@ -508,7 +508,7 @@
     ['naoquer', 'Não quer', 'Pediu para não receber mensagens (pela fila, pela ficha ou respondeu "parar" ao robô). Só volta se alguém marcar "Voltou a aceitar" na ficha do cliente.'],
     ['semcel', 'Sem celular', 'O cadastro não tem um celular válido (DDD + número). Corrija no FIXE.'],
     ['estoque', 'Esperando estoque', 'Continuam na fila, mas a mensagem ofereceria um produto sem estoque (no chá a granel, menos de 100 g). Entram sozinhos quando chegar a nota de entrada.'],
-    ['outros', 'Outros', 'Puladas à mão na fila (com o motivo escrito) ou por outro motivo.']];
+    ['outros', 'Outros', 'Puladas à mão na fila (com o motivo escrito) ou por outro motivo. "Pode ter saído": o robô não teve a confirmação do envio; confira na conversa e só use "Voltar para a fila" se a mensagem não estiver lá.']];
   const motivoNE = (it) => TS.msgWpp.categoriaPulo(it.st, it.motivo);
   /** puladas + não quer da lista atual de cada campanha (o que a tela já tem; a lista antiga de uma recorrente não entra) */
   const naoEnviadasDe = (c) => (c.rodadas && c.rodadas[0] ? c.rodadas[0].lista.filter((it) => it.st === 'x' || it.st === 'o') : []);
@@ -642,7 +642,7 @@
     const neBox = h('div', { class: 'cp-ne' });
     if (state.cpVisao === 'naoenv') setTimeout(() => pintarNaoEnviadas(neBox, corpo, lista), 0);
     const copias = (lista.copias || []).map((cp) => h('div', { class: 'card cp-recebida' },
-      h('div', null, h('b', null, cp.nome), h('small', { class: 'muted' }, ` · copiada de ${cp.deNome || cp.deLoja} por ${cp.por || '—'} em ${fmt.date(cp.em.slice(0, 10))}`),
+      h('div', null, h('b', null, cp.nome), h('small', { class: 'muted' }, ` · copiada de ${cp.deNome || cp.deLoja} por ${cp.por || '—'} em ${fmt.date(TS.diaSP(cp.em))}`),
         h('div', { class: 'muted cp-recebida-msg' }, cp.mensagem.length > 140 ? cp.mensagem.slice(0, 140) + '…' : cp.mensagem)),
       h('div', { class: 'cp-recebida-acoes' },
         h('button', { type: 'button', class: 'btn primary', onclick: () => criar(corpo, lista, { ...cp, copia: cp.id }) }, 'Montar a lista desta loja'),
@@ -1192,7 +1192,7 @@
             h('div', { class: 'cli-meta' }, h('span', null, 'CPF ' + A().fmtCPF(c.cpf)), h('span', null, A().fmtTel(c.celular) || 'sem celular'), c.fx ? h('span', { class: 'cli-pts' }, `★ ${fmt.int(c.fx.saldo || 0)} pts`) : null,
               c.fx && c.fx.prox != null ? h('span', null, `${fmt.int(c.fx.proxPts)} vencem em ${d(c.fx.prox)}`) : null,
               c.ultima != null ? h('span', null, `última compra ${d(c.ultima)}`) : null,
-              ct && ct.em ? h('span', { class: 'cli-tag t-contato' }, 'contatado ' + fmt.date(ct.em.slice(0, 10))) : null),
+              ct && ct.em ? h('span', { class: 'cli-tag t-contato' }, 'contatado ' + fmt.date(TS.diaSP(ct.em))) : null),
             h('div', { class: 'cli-msg' }, txt),
             !c.wpp ? h('div', { class: 'notice err' }, 'Este cliente está sem celular válido agora.') : null),
           h('div', { class: 'cp-fila-bts' }, enviar,
@@ -1222,7 +1222,7 @@
     });
     const csvBt = h('button', { type: 'button', class: 'btn', onclick: () => A().csv('campanha-' + camp.nome.replace(/\W+/g, '-').toLowerCase(), ['Cliente', 'CPF', 'Celular', 'Situação', 'Enviada em', 'Por', 'Voltou', 'Valor no retorno'],
       linhas.map((x) => [x.nome, A().fmtCPF(x.cpf), TS.demo ? '' : x.cel, ST[x.st][0], x.em != null ? d(x.em) : '', x.por, x.ret ? (x.ret.voltou ? 'sim' : x.ret.aberto ? 'no prazo' : 'não') : '', x.ret && x.ret.voltou ? x.ret.vt.toFixed(2).replace('.', ',') : ''])) }, 'Baixar lista (CSV)');
-    const rodSel = camp.rodadas.length > 1 ? (() => { const sx = h('select', { class: 'f-input', style: { width: 'auto' } }, ...camp.rodadas.map((x) => h('option', { value: x.id, selected: x.id === r.id || null }, `Lista de ${fmt.date(x.em.slice(0, 10))} (${fmt.int(x.lista.length)})`))); sx.addEventListener('change', () => abrirCampanha(corpo, lista, camp, sx.value)); return sx; })() : null;
+    const rodSel = camp.rodadas.length > 1 ? (() => { const sx = h('select', { class: 'f-input', style: { width: 'auto' } }, ...camp.rodadas.map((x) => h('option', { value: x.id, selected: x.id === r.id || null }, `Lista de ${fmt.date(TS.diaSP(x.em))} (${fmt.int(x.lista.length)})`))); sx.addEventListener('change', () => abrirCampanha(corpo, lista, camp, sx.value)); return sx; })() : null;
     const kpi = (rot, val, sub, dica) => TS.kpi(rot, val, sub, dica);
     por(corpo,
       h('div', { class: 'cp-acoes' },
@@ -1235,7 +1235,7 @@
         (TS.lojas || []).length > 1 && !TS.demo && !TS.msgWpp.ehResumo(camp) ? h('button', { type: 'button', class: 'btn', onclick: () => copiarPara(camp) }, 'Copiar para outra loja') : null,
         h('button', { type: 'button', class: 'btn danger-txt', onclick: async () => { if (!confirm(`Apagar a campanha "${camp.nome}"? As listas e o retorno somem.`)) return; await api('DELETE', `/api/campanhas/${camp.id}?${qs()}`).catch((e) => alert(e.message)); lista.splice(lista.indexOf(camp), 1); pintarLista(corpo, lista, []); } }, 'Apagar')),
       h('div', { class: 'page-head cp-head' }, h('div', null, h('h2', { class: 'page-title' }, camp.nome),
-        h('div', { class: 'page-sub' }, `${camp.recorrente ? (camp.recorrente === 'diaria' ? 'Todo dia · ' : camp.recorrente === 'semanal' ? 'Toda semana · ' : 'Todo mês · ') : ''}lista de ${fmt.date(r.em.slice(0, 10))} · retorno medido em ${camp.janela} dias${camp.comparar ? ` · guarda ${TS.campRetorno.PCT}% sem mensagem para comparar` : ''}`))),
+        h('div', { class: 'page-sub' }, `${camp.recorrente ? (camp.recorrente === 'diaria' ? 'Todo dia · ' : camp.recorrente === 'semanal' ? 'Toda semana · ' : 'Todo mês · ') : ''}lista de ${fmt.date(TS.diaSP(r.em))} · retorno medido em ${camp.janela} dias${camp.comparar ? ` · guarda ${TS.campRetorno.PCT}% sem mensagem para comparar` : ''}`))),
       h('div', { class: 'grid g-kpi' },
         kpi('Na lista', fmt.int(s.total), `${fmt.int(s.pend)} pendentes${s.comp ? ` · ${fmt.int(s.comp)} sem mensagem (comparação)` : ''}`, s.comp ? `Clientes desta lista. ${fmt.int(s.comp)} foram sorteados para ficar sem mensagem (grupo de comparação): não entram na fila nem no robô.` : 'Clientes desta lista.'),
         kpi('Enviadas', fmt.int(s.env), s.total - s.comp ? `${fmt.pct(s.env / (s.total - s.comp), 0)} de quem recebe${pelosRobo ? ` · 🤖 ${fmt.int(pelosRobo)} pelo robô` : ''}` : null, 'Mensagens abertas no WhatsApp pela fila (clique em "Abrir no WhatsApp") ou enviadas pelo robô do WhatsApp (🤖). O % é sobre quem recebe mensagem (sem o grupo de comparação).'),

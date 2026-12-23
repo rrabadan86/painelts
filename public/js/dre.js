@@ -402,7 +402,8 @@
       return j.porMes || {};
     } catch { return null; }
   }
-  TS.dreCalcular = calcular; // testes de tela
+  TS.dreCalcular = calcular; // testes de tela e A pagar
+  TS.dreDescRoy = buscarDescRoy; // A pagar (APG-ROY-01)
 
   function pintar(corpo, M, perdas, descRoy) {
     corpo.replaceChildren();

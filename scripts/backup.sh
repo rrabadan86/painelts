@@ -49,8 +49,14 @@ rclone sync "$DIR/dados" "${REM}atual/dados" --backup-dir "${REM}versoes/$VERSAO
   --exclude "_sistema/*.lock" --exclude "_sistema/.*" --exclude "_sistema/backup.*" "${OPC[@]}" || ok=0
 rclone sync "$DIR/config" "${REM}atual/config" --backup-dir "${REM}versoes/$VERSAO_TS/config" --exclude "*.lock" "${OPC[@]}" || ok=0
 [ -f "$DIR/.env" ] && { rclone copyto "$DIR/.env" "${REM}atual/env/painel.env" --backup-dir "${REM}versoes/$VERSAO_TS/env" "${OPC[@]}" || ok=0; }
-# versões com mais de 30 dias saem
-rclone delete "${REM}versoes" --min-age 30d "${OPC[@]}" >/dev/null 2>&1
+# versões com mais de 30 dias saem — pela data no NOME da pasta (AAAA-MM-DD_HHMMSS), o dia em que a cópia foi guardada (BACKUP-VERSOES-01).
+# Pela idade do arquivo (--min-age), que é a data em que ele foi mexido, um arquivo antigo apagado hoje sairia das versões hoje mesmo.
+CORTE="$(date -d '30 days ago' +%F 2>/dev/null)"
+if [ -n "$CORTE" ]; then
+  rclone lsf "${REM}versoes" --dirs-only 2>/dev/null | sed 's#/$##' | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}$' | while IFS= read -r V; do
+    if [[ "${V%%_*}" < "$CORTE" ]]; then rclone delete "${REM}versoes/$V" "${OPC[@]}" </dev/null >/dev/null 2>&1; fi
+  done
+fi
 rclone rmdirs "${REM}versoes" --leave-root "${OPC[@]}" >/dev/null 2>&1
 TAM="$(rclone size "${REM}atual" --json 2>/dev/null)"
 BYTES="$(printf '%s' "$TAM" | sed -n 's/.*"bytes":\([0-9]*\).*/\1/p')"

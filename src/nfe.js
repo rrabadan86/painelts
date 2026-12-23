@@ -84,14 +84,22 @@ function emitir(id, ridTeste, por) {
 /** situação do XML da nota emitida: 'pedido' (importação pedida ao coletor) ou 'proxima' (vem na próxima coleta) */
 function marcarXml(id, rid, sit) { const l = lista(id); const r = l.find((x) => x.id === rid); if (r) { r.xml = sit; r.xmlEm = new Date().toISOString(); gravarLista(id, l); } }
 function erro(id, rid, msg) { const l = lista(id); const r = l.find((x) => x.id === rid); if (r) { r.estado = 'erro'; r.erro = msg; r.fim = new Date().toISOString(); gravarLista(id, l); } }
+/** NFE-PERDIDO-01 (22/12/2026): o resultado que o robô gravou vale também para o pedido já marcado com erro (o status do coletor
+ *  falhou no meio, ou ele respondeu tarde): antes a nota autorizada pela SEFAZ ficava "se perdeu; crie de novo".
+ *  fim === x.em: este resultado já foi lido */
+function resultadoNovo(id, r) {
+  if (r.estado !== 'na_fila' && r.estado !== 'erro') return null;
+  const x = lerJ(path.join(envio(id), r.id + '.resultado.json'), null);
+  return x && x.em && Date.parse(x.em) >= Date.parse(r.em) && r.fim !== x.em ? x : null;
+}
 /** resultado do robô para os rascunhos na fila */
 function conferir(id) {
   const l = lista(id);
   let mudou = [];
   for (const r of l) {
-    if (r.estado !== 'na_fila') continue;
-    const x = lerJ(path.join(envio(id), r.id + '.resultado.json'), null);
-    if (!x || !x.em || Date.parse(x.em) < Date.parse(r.em)) continue;
+    const x = resultadoNovo(id, r);
+    if (!x) continue;
+    r.erro = undefined;
     if (x.ok && x.simulado) { r.estado = 'teste'; r.totalAppNext = x.nota && x.nota.total; }
     else if (x.ok && x.emitida) { r.estado = 'autorizada'; r.totalAppNext = x.nota && x.nota.total; r.nfe = x.nfe ? { numero: x.nfe.numero, serie: x.nfe.serie, chave: x.nfe.chave, protocolo: x.nfe.protocolo } : null; }
     else if (x.ok) { r.estado = 'ok'; r.totalAppNext = x.nota && x.nota.total; }
@@ -168,9 +176,9 @@ function conferirParceiros(id) {
   const l = listaParceiros(id);
   const mudou = [];
   for (const r of l) {
-    if (r.estado !== 'na_fila') continue;
-    const x = lerJ(path.join(envio(id), r.id + '.resultado.json'), null);
-    if (!x || !x.em || Date.parse(x.em) < Date.parse(r.em)) continue;
+    const x = resultadoNovo(id, r);
+    if (!x) continue;
+    r.erro = undefined;
     if (x.ok) { r.estado = x.simulado ? 'teste' : 'ok'; r.endereco = x.parceiro && x.parceiro.endereco ? x.parceiro.endereco : null; r.novoId = (x.parceiro && x.parceiro.id) || null; } else { r.estado = 'erro'; r.erro = x.erro || 'falhou'; }
     r.fim = x.em;
     mudou.push(r);

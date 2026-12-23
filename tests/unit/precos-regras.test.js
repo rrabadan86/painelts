@@ -481,3 +481,27 @@ test('PRC-50: "Nosso preço" = cadastro do AppNext pelo código; sem cadastro, o
   assert.match(texto(col.render(r.s1)), /R\$\s?55,00cadastro/);
   assert.match(texto(col.render(r.s2)), /R\$\s?110,00vendas/);
 });
+
+// ======================= KIT-LOJA-01: "Todas as lojas" × a própria loja =======================
+test('KIT-LOJA-01: o chá à escolha do kit é pesado só pelas vendas da loja — chá que só a outra vende não conta como vendido aqui', () => {
+  const est = { em: `${HOJE}T10:00:00Z`, itens: [...ITENS, { cod: '27020', desc: 'Chá Verde', un: 'Kg', tipo: 'IN', custo: 100, qtd: 2 }] };
+  const kits = { kits: { 9000: { cod: '9000', nome: 'Set', versoes: [{ desde: null, itens: [], cha: { n: 1, g: 20 } }] } } };
+  const cha = (cod, nome) => venda(HOJE, { vu: 25, cod: cod + '1', soNumeros: 50, qtdCha: 0.05, descricao: nome + ' 50G', produto: nome });
+  const linhas = [cha('27010', 'Chá Preto'), venda(HOJE, { vu: 90, cod: '9000', descricao: 'Set', produto: 'Set' }), cha('27020', 'Chá Verde')];
+  const TS = painel(linhas, {}, { arquivos: ['kits.js'] });
+  TS.db.loja[2] = 1; TS.db.D.loja.push('OUTRA LOJA'); // o chá verde só vendeu na outra
+  const cods = (h) => js(TS.motorEstoque(est, CFG, { kits, ...h }).consumo(1)).map(([it]) => it.cod);
+  assert.deepStrictEqual(cods({}), ['27010', '27020']); // sem dizer a loja, vale tudo o que está carregado
+  TS.__ctx.__so = [0];
+  assert.deepStrictEqual(cods({ soLoja: vm.runInContext('new Set(__so)', TS.__ctx) }), ['27010']);
+  // e os 90 dias terminam no último dia com venda DELA
+  assert.deepStrictEqual(cods({ fim: TS.db.maxDay + 200 }), []);
+});
+
+test('MSG-DIA-01 (tela): TS.diaSP dá o dia de Brasília; depois das 21h o ISO já é o dia seguinte', () => {
+  const TS = painel([]);
+  assert.strictEqual(TS.diaSP('2026-12-15T00:30:00.000Z'), '2026-12-14');
+  assert.strictEqual(TS.diaSP('2026-12-15T13:00:00.000Z'), '2026-12-15');
+  assert.strictEqual(TS.diaSP('2026-12-15'), '2026-12-15');
+  assert.strictEqual(TS.diaSP(''), '');
+});

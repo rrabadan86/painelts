@@ -148,6 +148,7 @@ test('EST-55: rotas do pedido — perfil, tela, loja e X-Painel conferidos no se
   assert.deepStrictEqual([p.cfg.dias, p.cfg.cmvPct, p.cfg.folgaPct, p.cfg.proporcao], [21, 30, 5, { cha: 60, env: 10, acess: 30 }]);
   assert.match(lerAud(), /alterou configuração do pedido/);
   // pedido obrigatório: quantidade e valor conferidos
+  assert.strictEqual(await status('dono', '/api/pedido/obrigatorio?loja=l1', corpo('PUT', { nome: 'X', itens: [null] })), 400); // antes: erro 500
   assert.strictEqual(await status('dono', '/api/pedido/obrigatorio?loja=l1', corpo('PUT', { nome: 'X', itens: [{ cod: '100', qtd: 0 }] })), 400);
   assert.strictEqual(await status('dono', '/api/pedido/obrigatorio?loja=l1', corpo('PUT', { nome: 'X', itens: [{ cod: '100', qtd: 1, preco: -5 }] })), 400);
   assert.strictEqual(await status('dono', '/api/pedido/obrigatorio?loja=l1', corpo('PUT', { nome: 'X', ate: '31/12/2026', itens: [{ cod: '100', qtd: 1 }] })), 400);

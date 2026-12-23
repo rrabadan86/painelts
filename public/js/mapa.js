@@ -1163,10 +1163,15 @@
     const ymMais = (m, d) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1 + d, 1)).toISOString().slice(0, 7);
     const ymAnt = ymMais(ym, -1), ymProx = ymMais(ym, 1);
     const copiaAj = (m) => JSON.parse(JSON.stringify(((cfg && cfg.escalaAjustes) || {})[m] || {}));
-    if (!state.escAj || state.escAj.chave !== chaveAj) state.escAj = { chave: chaveAj, dados: copiaAj(ym), viz: { [ymAnt]: copiaAj(ymAnt), [ymProx]: copiaAj(ymProx) }, vizSujo: {}, sujo: false, sel: null };
+    // versão de cada mês que esta cópia leu: se outra pessoa salvou depois, o servidor recusa em vez de gravar por cima; sem
+    // nada por salvar, a cópia acompanha os dados novos que chegam (a tela abre com os guardados e atualiza) — ESC-CONF-01
+    const verAj = cfg && cfg.versoes ? Object.fromEntries([ym, ymAnt, ymProx].map((m) => [m, (cfg.versoes.escala || {})[m] || 'vazio'])) : {};
+    const velha = (x) => !x.sujo && x.ver && Object.keys(verAj).some((m) => x.ver[m] !== verAj[m]);
+    if (!state.escAj || state.escAj.chave !== chaveAj || velha(state.escAj)) state.escAj = { ver: verAj, chave: chaveAj, dados: copiaAj(ym), viz: { [ymAnt]: copiaAj(ymAnt), [ymProx]: copiaAj(ymProx) }, vizSujo: {}, sujo: false, sel: null };
     const AJ = state.escAj;
     AJ.viz ||= {}; AJ.vizSujo ||= {};
     for (const m of [ymAnt, ymProx]) if (!AJ.viz[m]) AJ.viz[m] = copiaAj(m);
+    AJ.ver ||= verAj; // "Replicar" monta a cópia do outro mês sem a versão
     /** onde fica o ajuste de um dia: o mês da tela ou o mês vizinho */
     const ajDoDia = (iso) => (iso.slice(0, 7) === ym ? AJ.dados : AJ.viz[iso.slice(0, 7)]);
     const pode = TS.demo || TS.eu?.pode?.configurar || (TS.eu?.perfil === 'gerente' && (TS.eu.telas || []).includes('mapa')); // apresentação: ajusta na tela, não salva
@@ -1478,9 +1483,11 @@
         // o mês da tela e os meses vizinhos que tiveram dia ajustado aqui (ESC-VIZ-01), cada um na sua rota
         const meses = [[ym, AJ.dados], ...Object.keys(AJ.vizSujo).filter((m) => AJ.vizSujo[m]).map((m) => [m, AJ.viz[m]])];
         for (const [m, dados] of meses) {
-          const r = await fetch(`/api/escala-ajustes?loja=${encodeURIComponent(cfg.id)}&ym=${m}`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Painel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ajustes: dados }) });
+          const r = await fetch(`/api/escala-ajustes?loja=${encodeURIComponent(cfg.id)}&ym=${m}`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Painel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ajustes: dados, versao: AJ.ver[m] }) });
           const j = await r.json().catch(() => ({}));
+          if (r.status === 409 && j.erro) { btn.disabled = false; TS.naoSalvo(j.erro); return; }
           if (!r.ok) throw new Error(j.erro || 'Falha ao salvar.');
+          if (j.versao) { AJ.ver[m] = j.versao; cfg.versoes = { ...(cfg.versoes || {}), escala: { ...((cfg.versoes || {}).escala || {}), [m]: j.versao } }; }
           cfg.escalaAjustes = { ...(cfg.escalaAjustes || {}), [m]: JSON.parse(JSON.stringify(dados)) };
           if (m !== ym) AJ.vizSujo[m] = false;
         }

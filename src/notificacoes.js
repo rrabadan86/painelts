@@ -14,6 +14,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const C = require('./config');
 const I = require('./indicadores');
 const F = require('./fechamento');
@@ -183,7 +184,7 @@ async function enviarTodos(obter, { soDestino } = {}) {
 
 // ---------- fechamento do dia (substitui a planilha preenchida à mão) ----------
 /** fechamento de hoje de cada loja do destino → { texto, html } (null se nenhuma loja vendeu) */
-async function montarFechamento(lojasIds, obter, dia, { semCaixa } = {}) {
+async function montarFechamento(lojasIds, obter, dia, { semCaixa, aviso } = {}) {
   const cfg = C.get();
   const ids = lojasIds.includes('*') ? cfg.lojas.map((l) => l.id) : lojasIds;
   const textos = [], htmls = [];
@@ -202,6 +203,7 @@ async function montarFechamento(lojasIds, obter, dia, { semCaixa } = {}) {
     } catch (e) { textos.push(`━━ ${id} ━━\nNão foi possível montar o fechamento: ${e.message}`); }
   }
   if (!textos.length) return null;
+  if (aviso) { textos.unshift(`⚠ ${aviso}`); htmls.unshift(`<p style="color:#a15c00"><b>⚠ ${esc(aviso)}</b></p>`); }
   return {
     texto: `☕ Tea Shop · fechamento do dia\nGerado automaticamente pelo Painel Tea Shop com as vendas do AppNext · desenvolvido por Rodrigo Rabadan\n\n${textos.join('\n\n')}`,
     html: `<div style="font-family:Arial,sans-serif">${htmls.join('<div style="height:18px"></div>')}<p style="color:#7a857d;font-size:12px">Não precisa responder: este e-mail é enviado todo dia pelo painel, no horário configurado.</p></div>`,
@@ -218,18 +220,18 @@ function diaReenvioOk(dia, hoje) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d + 'T12:00:00Z')) || new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) !== d) return false;
   return d <= hoje && (Date.parse(hoje + 'T12:00:00Z') - Date.parse(d + 'T12:00:00Z')) / 864e5 <= 60;
 }
-async function enviarFechamentoLoja(obter, lojaId, { dia, soPara } = {}) {
+async function enviarFechamentoLoja(obter, lojaId, { dia, soPara, aviso } = {}) {
   const c = ler();
   const x = cfgLoja(c, lojaId);
   const d = dia || I.hojeSP().iso;
   const loja = C.get().lojas.find((l) => l.id === lojaId);
   const nomeLoja = loja ? loja.nome : lojaId;
   const res = [];
-  const m = await montarFechamento([lojaId], obter, d);
+  const m = await montarFechamento([lojaId], obter, d, { aviso });
   if (!m) return res;
   let mSem = null; // versão sem o fechamento de caixa (para quem não recebe o caixa)
   const semCx = new Set(x.destinos.filter((y) => y.caixa === false).map((y) => y.email.toLowerCase()));
-  if (semCx.size) mSem = await montarFechamento([lojaId], obter, d, { semCaixa: true });
+  if (semCx.size) mSem = await montarFechamento([lojaId], obter, d, { semCaixa: true, aviso });
   const smtp = smtpOk(x.email) ? x.email : smtpOk(c.email) ? c.email : null;
   const assunto = assuntoFechamento(x.fechamento.assunto, nomeLoja, d);
   const cobre = (ls) => ls.includes('*') || ls.includes(lojaId);
@@ -274,24 +276,44 @@ function assuntoFechamento(modelo, nomeLoja, iso) {
 /** o modelo precisa levar a data do fechamento ({data}, ou {dia}, {mes} e {ano}) */
 const assuntoValido = (t) => /\{data\}/i.test(t) || (/\{dia\}/i.test(t) && /\{m[eê]s\}/i.test(t) && /\{ano\}/i.test(t));
 
-/** qual dia de fechamento enviar agora (ou nenhum) */
+/** qual dia de fechamento enviar agora (ou nenhum). FECH-COLETA-OK-01: a última coleta do dia que falhou não libera o envio (saía
+ *  "sem vendas" ou pela metade e o dia ficava marcado): espera outra ou as 6h, com o aviso; coletor sem resposta também espera */
 function quandoFechamento(st, { ult, iso, ontem, hhmm, horario }) {
-  if (st && st.configurada) {
+  if (st && (st.configurada || st.semResposta)) {
     const e = st.execucao;
-    if (e && e.ultimaDoDia && e.fim && e.ultimaDoDia > ult && e.ultimaDoDia >= ontem) return { dia: e.ultimaDoDia, motivo: 'depois da última atualização automática' };
-    if (hhmm >= '06:00' && ult < ontem && !(e && ['na_fila', 'rodando'].includes(e.estado))) return { dia: ontem, motivo: 'sem a última atualização automática de ontem (enviado às 6h)' };
+    if (e && e.ultimaDoDia && e.fim && e.estado !== 'falhou' && e.ultimaDoDia > ult && e.ultimaDoDia >= ontem) return { dia: e.ultimaDoDia, motivo: 'depois da última atualização automática' };
+    if (hhmm >= '06:00' && ult < ontem && !(e && ['na_fila', 'rodando'].includes(e.estado))) return { dia: ontem, motivo: 'sem a última atualização automática de ontem (enviado às 6h)', ...(e && e.estado === 'falhou' ? { aviso: 'A última atualização das vendas falhou: os números deste dia podem estar incompletos.' } : {}) };
     return {};
   }
   if (ult !== iso && hhmm >= horario) return { dia: iso, motivo: 'no horário' };
   return {};
 }
 
-/** situação do coletor da loja (null se não há coletor ou ele não respondeu) */
+/** situação do coletor da loja (null se não há coletor; semResposta se ele existe e não respondeu: não é o mesmo que não ter) */
 async function statusColetor(id) {
   const COL = require('./coletor');
   if (!COL.ativo()) return null;
-  try { return await COL.status(id); } catch { return null; }
+  try { return await COL.status(id); } catch { return { semResposta: true }; }
 }
+
+/** EMAIL-ESPERA-01: envio que falha é tentado de novo com espera crescente (na volta seguinte, 5 min, 15 min, 30 min, 1 h, 2 h…), no
+ *  máximo 8 vezes por dia; a auditoria guarda a primeira falha e a desistência (antes: um login a cada 30 s e a auditoria cheia).
+ *  Mudou a configuração do e-mail ou virou o dia: começa de novo. chave = 'geral' ou a loja */
+const ESPERAS_MIN = [0, 5, 15, 30, 60, 120, 120];
+const tentativas = new Map(); // chave -> { sinal, n, proxima }
+function podeTentar(chave, sinal, agora = Date.now()) {
+  const t = tentativas.get(chave);
+  if (!t || t.sinal !== sinal) return true;
+  return t.n <= ESPERAS_MIN.length && agora >= t.proxima;
+}
+/** anota a falha e diz o que auditar: 'primeira', 'desistiu' ou null */
+function anotarFalha(chave, sinal, agora = Date.now()) {
+  const a = tentativas.get(chave);
+  const n = (a && a.sinal === sinal ? a.n : 0) + 1;
+  tentativas.set(chave, { sinal, n, proxima: agora + (ESPERAS_MIN[n - 1] || 0) * 60e3 });
+  return n === 1 ? 'primeira' : n > ESPERAS_MIN.length ? 'desistiu' : null;
+}
+const sinalDe = (dia, ...cfg) => crypto.createHash('sha256').update(JSON.stringify([dia, cfg])).digest('hex');
 
 /** altera apenas campos pontuais relendo o arquivo atual (não sobrescreve edições feitas em paralelo) */
 function alterarPontual(fn) {
@@ -314,29 +336,52 @@ function agendar(obter) {
         const x = cLoja.lojas && cLoja.lojas[l.id] && cfgLoja(cLoja, l.id);
         if (!x || !x.fechamento.ativo) continue;
         const ult = x.fechamento.ultimoEnvio || '';
-        const { dia, motivo } = quandoFechamento(await statusColetor(l.id), { ult, iso, ontem, hhmm, horario: x.fechamento.horario });
+        const { dia, motivo, aviso } = quandoFechamento(await statusColetor(l.id), { ult, iso, ontem, hhmm, horario: x.fechamento.horario });
         if (!dia) continue;
+        const sinal = sinalDe(iso, dia, cLoja.email, cLoja.telegram, x.email, x.destinos);
+        if (!podeTentar(l.id, sinal)) continue;
+        const falhou = (falhas, envios) => {
+          const q = anotarFalha(l.id, sinal);
+          if (q) C.auditar('sistema', q === 'primeira' ? 'enviou fechamento do dia' : 'desistiu de enviar o fechamento do dia por hoje (muitas falhas)', l.id, { loja: l.id, dia, motivo, envios, falhas });
+        };
         alterarPontual((atu) => { cfgLoja(atu, l.id).fechamento.ultimoEnvio = dia; });
         try {
-          const r = await enviarFechamentoLoja(obter, l.id, { dia });
-          if (r.length && r.every((y) => !y.ok)) alterarPontual((atu) => { cfgLoja(atu, l.id).fechamento.ultimoEnvio = ult || null; });
-          C.auditar('sistema', 'enviou fechamento do dia', l.id, { loja: l.id, dia, motivo, envios: r.length, falhas: r.filter((y) => !y.ok).map((y) => `${y.para}: ${y.erro}`) });
+          const r = await enviarFechamentoLoja(obter, l.id, { dia, aviso });
+          const falhas = r.filter((y) => !y.ok).map((y) => `${y.para}: ${y.erro}`);
+          if (r.length && falhas.length === r.length) {
+            alterarPontual((atu) => { cfgLoja(atu, l.id).fechamento.ultimoEnvio = ult || null; });
+            falhou(falhas, r.length);
+            continue;
+          }
+          tentativas.delete(l.id);
+          C.auditar('sistema', 'enviou fechamento do dia', l.id, { loja: l.id, dia, motivo, envios: r.length, falhas });
         } catch (e) {
           alterarPontual((atu) => { cfgLoja(atu, l.id).fechamento.ultimoEnvio = ult || null; });
+          falhou([C.msgErro(e)], 0);
           console.error(`[fechamento] ${l.id}:`, e.message);
         }
       }
       const cGeral = ler();
       if (!cGeral.ativo || cGeral.ultimoEnvio === iso || hhmm < cGeral.horario) return;
       const ultGeral = cGeral.ultimoEnvio || null;
+      const sinalG = sinalDe(iso, cGeral.email, cGeral.telegram);
+      if (!podeTentar('geral', sinalG)) return;
+      const falhouG = (falhas, envios) => {
+        const q = anotarFalha('geral', sinalG);
+        if (q) C.auditar('sistema', q === 'primeira' ? 'enviou resumo diário' : 'desistiu de enviar o resumo diário por hoje (muitas falhas)', 'notificações', { envios, falhas });
+      };
       alterarPontual((atu) => { atu.ultimoEnvio = iso; });
       try {
         const r = await enviarTodos(obter);
-        if (r.length && r.every((x) => !x.ok)) alterarPontual((atu) => { atu.ultimoEnvio = ultGeral; });
-        C.auditar('sistema', 'enviou resumo diário', 'notificações', { envios: r.length, falhas: r.filter((x) => !x.ok).map((x) => `${x.para}: ${x.erro}`) });
+        const falhas = r.filter((x) => !x.ok).map((x) => `${x.para}: ${x.erro}`);
+        if (r.length && falhas.length === r.length) { alterarPontual((atu) => { atu.ultimoEnvio = ultGeral; }); falhouG(falhas, r.length); } else {
+          tentativas.delete('geral');
+          C.auditar('sistema', 'enviou resumo diário', 'notificações', { envios: r.length, falhas });
+        }
         console.log(`[resumo] enviado: ${r.filter((x) => x.ok).length} ok, ${r.filter((x) => !x.ok).length} falha(s)`);
       } catch (e) {
         alterarPontual((atu) => { atu.ultimoEnvio = ultGeral; });
+        falhouG([C.msgErro(e)], 0);
         console.error('[resumo] erro:', e.message);
       }
     } finally { agendaRodando = false; }

@@ -359,6 +359,7 @@
       }
     }
     const porVend = TS.agrupar(baseSemVend, (i) => db.vend[i]);
+    const escolhidos = new Set(base.map((i) => db.vend[i])); // com o filtro de vendedor, o fechamento só leva quem está nele (EG-FECH-01)
     const rows = [];
     for (const [v, idx] of porVend) {
       if (I.semVendedor.has(v)) continue;
@@ -376,7 +377,7 @@
       if (!temEG && !(gorjeta > 0)) continue;
       // indicadores só com as vendas do Espaço Gourmet (sem a taxa de serviço)
       const ind = TS.indicadores(idx.filter((i) => I.eg.has(db.cat[i]) && !I.taxaServico.has(db.desc[i])));
-      rows.push({ vendedor: db.D.vendedor[v], gorjeta, fatEG: fat, tkmEG: ind.cupons ? fat / ind.cupons : null, pmaEG: ind.pma, ipaEG: ind.ipa });
+      rows.push({ vendedor: db.D.vendedor[v], noFiltro: escolhidos.has(v), gorjeta, fatEG: fat, tkmEG: ind.cupons ? fat / ind.cupons : null, pmaEG: ind.pma, ipaEG: ind.ipa });
     }
     let gTot = 0, fTot = 0;
     for (const [l, st] of L) {

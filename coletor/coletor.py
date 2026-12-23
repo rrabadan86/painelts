@@ -151,6 +151,28 @@ def log(msg):
     print(f"[{datetime.now(TZ):%d/%m %H:%M:%S}] {msg}", flush=True)
 
 
+# COL-FILA-DISCO-01 (22/12/2026): a fila vivia só na memória e o reinício do coletor (atualização, queda) apagava os pedidos
+# sem registro. Agora cada mudança grava /work/fila.json e a subida recarrega (recarregar_fila).
+em_curso = {}  # "principal" | "inventario" -> trabalho rodando agora
+
+
+def salvar_fila():
+    """Grava a fila (com o que está rodando e as rotinas guardadas). Chame com o lock na mão."""
+    d = {"rodando": dict(em_curso), "fila": list(fila), "fila_hist": list(fila_hist), "fila_inv": list(fila_inv), "lojas": {}}
+    for loja, e in estado.items():
+        x = {k: e[k] for k in ("agendado_pendente", "marcar_ultima_do_dia") if e.get(k)}
+        if e.get("lote") and not e["lote"].get("fim"):
+            x["lote"] = e["lote"]
+        if x:
+            d["lojas"][loja] = x
+    try:
+        tmp = WORK_DIR / "fila.json.tmp"
+        tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(WORK_DIR / "fila.json")
+    except OSError as e:  # disco cheio: a fila segue na memória
+        log(f"não consegui gravar a fila em disco ({type(e).__name__})")
+
+
 def rodar_processo(cmd, cwd, env, out, timeout):
     """Executa subprocesso em grupo próprio e mata toda a árvore (incluindo Chromium filho) em caso de timeout."""
     p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
@@ -279,6 +301,11 @@ def pendentes(loja):
 ITENS = ("vendas", "xml", "estoque", "fixe")
 
 
+def coleta_completa(job):
+    """rotina ou "Atualizar agora" sem escolha de itens: faz tudo o que a rotina agendada faria"""
+    return bool(job) and job.get("gatilho") != "historico" and not job.get("itens") and not job.get("tipo")
+
+
 def enfileirar(loja, gatilho, por=None, de=None, ate=None, fixe=False, tipo=None, itens=None, ultima_do_dia=False, data_ref=None, cod=None):
     """Rotina/manual: recusa se a loja já tem algo na fila ou rodando.
     fixe=True: pede também a exportação do cadastro de clientes ao FIXE (coleta da noite)."""
@@ -289,20 +316,23 @@ def enfileirar(loja, gatilho, por=None, de=None, ate=None, fixe=False, tipo=None
         if e["estado"] in ("na_fila", "rodando") or pendentes(loja):
             atual_g = (e.get("atual") or {}).get("gatilho")
             if gatilho == "agendado":
-                # Se a loja está ocupada com lote de histórico (ou coleta manual parcial), guarda a rotina agendada
-                # para rodar logo após o item em andamento, sem perder a atualização nem a data planejada.
-                if atual_g == "historico" or (e.get("atual") or {}).get("tipo") in ("fixe", "xml"):
+                # Se a loja está ocupada com algo que não é uma coleta completa (histórico, "Sincronizar agora" das notas, XML,
+                # FIXE, extrato, compostos), guarda a rotina agendada para rodar logo após o item em andamento, sem perder a
+                # atualização nem a data planejada (COL-ROTINA-01: a das 23h se perdia atrás da sincronização das notas).
+                if not coleta_completa(e.get("atual")):
                     ant = e.get("agendado_pendente") or {}
                     e["agendado_pendente"] = {
                         "fixe": bool(ant.get("fixe") or fixe),
                         "ultima_do_dia": bool(ant.get("ultima_do_dia") or ultima_do_dia),
                         "data_ref": hoje_str,
                     }
+                    salvar_fila()
                     log(f"{loja}: rotina agendada guardada para rodar após {atual_g or 'coleta atual'}")
                     return False
             if ultima_do_dia:
                 # a loja já está atualizando vendas completas: a coleta em andamento passa a valer como a última do dia
                 e["marcar_ultima_do_dia"] = hoje_str
+                salvar_fila()
             return False
         job = {"loja": loja, "gatilho": gatilho, "por": por, "de": de, "ate": ate, "criado": datetime.now(TZ).isoformat(), "inicio": None, "fixe": fixe}
         if data_ref:
@@ -318,6 +348,7 @@ def enfileirar(loja, gatilho, por=None, de=None, ate=None, fixe=False, tipo=None
         e["estado"] = "na_fila"
         e["atual"] = job
         fila.append(job)
+        salvar_fila()
     log(f"{loja}: na fila ({gatilho}{' por ' + por if por else ''})")
     return True
 
@@ -354,6 +385,7 @@ def enfileirar_pedido(loja, acao, por=None, somar=False):
         job = {"loja": loja, "gatilho": "pedido", "acao": acao, "por": por, "somar": bool(somar), "criado": datetime.now(TZ).isoformat()}
         pedido_est[loja] = {**{k: v for k, v in p.items() if k == "ultima"}, "estado": "na_fila", "acao": acao, "por": por, "criado": job["criado"]}
         fila.append(job)
+        salvar_fila()
     log(f"{loja}: pedido/{acao} na fila{' por ' + por if por else ''}")
     return True
 
@@ -367,6 +399,7 @@ def enfileirar_saldos(loja, por=None):
         job = {"loja": loja, "gatilho": "saldos", "por": por, "criado": datetime.now(TZ).isoformat()}
         saldos_est[loja] = {**{k: v for k, v in p.items() if k == "ultima"}, "estado": "na_fila", "por": por, "criado": job["criado"]}
         fila.appendleft(job)  # é rápido (1 a 2 min): passa na frente das partes do histórico, logo depois do que está rodando
+        salvar_fila()
     log(f"{loja}: saldos do FIXE na fila{' por ' + por if por else ''}")
     return True
 
@@ -386,6 +419,9 @@ def trabalhador_inventario():
     while True:
         with lock:
             job = fila_inv.popleft() if fila_inv else None
+            if job:
+                em_curso["inventario"] = job
+                salvar_fila()
         if not job:
             time.sleep(1)
             continue
@@ -414,6 +450,9 @@ def trabalhador_inventario():
         finally:
             if adquiriu:
                 liberar_loja_appnext(loja)
+            with lock:
+                em_curso.pop("inventario", None)
+                salvar_fila()
 
 
 # ---------- NF-e de saída (rascunho no AppNext): mesma fila exclusiva do inventário ----------
@@ -434,6 +473,7 @@ def enfileirar_nfe(loja, rid, acao, por=None):
         job = {"loja": loja, "gatilho": "nfe", "rid": rid, "acao": acao, "por": por, "criado": datetime.now(TZ).isoformat()}
         nfe_est[loja] = {**{k: v for k, v in p.items() if k == "ultima"}, "estado": "na_fila", "id": rid, "acao": acao, "por": por, "criado": job["criado"]}
         fila_inv.append(job)
+        salvar_fila()
     log(f"{loja}: NF-e ({acao}) na fila{' por ' + por if por else ''}")
     return True
 
@@ -496,6 +536,7 @@ def enfileirar_inventario(loja, cid, tipo, por=None):
         job = {"loja": loja, "gatilho": "inventario", "cid": cid, "tipo": tipo, "por": por, "criado": datetime.now(TZ).isoformat()}
         inv_est[loja] = {**{k: v for k, v in p.items() if k == "ultima"}, "estado": "na_fila", "id": cid, "tipo": tipo, "por": por, "criado": job["criado"]}
         fila_inv.append(job)
+        salvar_fila()
     log(f"{loja}: inventário ({tipo}) na fila{' por ' + por if por else ''}")
     return True
 
@@ -548,6 +589,7 @@ def enfileirar_invhist(loja):
             return False
         invhist_est[loja] = {**invhist_est.get(loja, {}), "estado": "na_fila"}
         fila_inv.append({"loja": loja, "gatilho": "invhist", "criado": datetime.now(TZ).isoformat()})
+        salvar_fila()
     log(f"{loja}: histórico de inventários do AppNext na fila")
     return True
 
@@ -749,6 +791,7 @@ def enfileirar_historico(loja, partes, por=None, tipo="ambos", extras=None):
         e["estado"] = "na_fila"
         e["atual"] = jobs[0]
         fila_hist.extend(jobs)
+        salvar_fila()
     log(f"{loja}: histórico em {len(partes)} parte(s) {partes[0]['de']} → {partes[-1]['ate']}")
     return True
 
@@ -769,7 +812,11 @@ def cancelar(loja):
         if e.get("lote") and not e["lote"].get("fim"):
             e["lote"]["fim"] = datetime.now(TZ).isoformat()
             e["lote"]["cancelado"] = True
+        rodando = em_curso.get("principal")
+        if rodando and rodando["loja"] == loja and rodando.get("gatilho") not in ("pedido", "saldos", "inventario"):
+            rodando["cancelado"] = True  # termina, mas não volta para a fila se o coletor reiniciar
         removidas = antes - (len(fila) + len(fila_hist))
+        salvar_fila()
     return removidas
 
 
@@ -784,6 +831,72 @@ def _enxugar_linhas(linhas):
             continue
         enxutas.append(l)
     return enxutas
+
+
+def _soltar_rotina(loja, e):
+    """a rotina agendada que esperava a loja desocupar, pronta para a fila"""
+    pend = e.pop("agendado_pendente")
+    j_ag = {
+        "loja": loja,
+        "gatilho": "agendado",
+        "por": None,
+        "de": None,
+        "ate": None,
+        "criado": datetime.now(TZ).isoformat(),
+        "inicio": None,
+        "fixe": pend.get("fixe", False),
+        "data_ref": pend.get("data_ref"),
+    }
+    if pend.get("ultima_do_dia"):
+        j_ag["ultimaDoDia"] = pend.get("data_ref") or datetime.now(TZ).strftime("%Y-%m-%d")
+    return j_ag
+
+
+def _seguir_fila(loja, job, ok, de, ate, codigo, cauda):
+    """depois de uma coleta (certa ou não): conta a parte do histórico, solta a rotina guardada e aponta o próximo. Com o lock na mão."""
+    e = _estado(loja)
+    lote = e.get("lote")
+    if job["gatilho"] == "historico" and lote and not lote.get("fim"):
+        lote["feitas"] += 1
+        if not ok:
+            lote["falhas"].append({"de": de, "ate": ate, "codigo": str(codigo), "log": cauda[-30:]})
+        if lote["feitas"] >= lote["total"]:
+            lote["fim"] = datetime.now(TZ).isoformat()
+    # Se uma rotina agendada chegou enquanto a loja estava ocupada, coloca na fila prioritária agora
+    if e.get("agendado_pendente") and not any(j["loja"] == loja and j.get("gatilho") not in ("pedido", "saldos", "inventario") for j in fila):
+        fila.append(_soltar_rotina(loja, e))
+    prox = _prox_coleta_loja(loja)
+    e["atual"] = prox
+    e["estado"] = "na_fila" if prox else "parado"
+
+
+def gravar_ultima(loja):
+    try:
+        with lock:
+            e = _estado(loja)
+            txt = json.dumps({"ultima": e["ultima"], "lote": e.get("lote")}, ensure_ascii=False, indent=1)
+        (WORK_DIR / loja).mkdir(parents=True, exist_ok=True)
+        (WORK_DIR / loja / "ultima.json").write_text(txt, encoding="utf-8")
+    except OSError as erro:
+        log(f"{loja}: não consegui gravar a última coleta ({type(erro).__name__})")
+
+
+def registrar_falha(job, codigo, motivo):
+    """coleta que não chegou ao fim (erro inesperado, reinício do coletor): vira a última, com falha — antes o pedido sumia
+    e a tela continuava com o "ok" da coleta anterior (COL-ROTINA-01)"""
+    loja, itens = job["loja"], set(job.get("itens") or [])
+    hoje = datetime.now(TZ).strftime("%Y-%m-%d")
+    de, ate = job.get("de") or hoje, job.get("ate") or hoje
+    tipo = job.get("tipo") or ("vendas" if not itens or "vendas" in itens else "xml" if "xml" in itens else "nada")
+    cauda = [motivo]
+    with lock:
+        e = _estado(loja)
+        e["ultima"] = {**job, "tipo": tipo, "xml": {"ok": False, "codigo": codigo} if tipo == "xml" else None, "caixa": None,
+                       "estoque": {"ok": False, "codigo": codigo, "compras": False} if "estoque" in itens else None,
+                       "fixe": {"ok": False, "codigo": codigo} if tipo == "fixe" else None,
+                       "inicio": job.get("inicio") or job.get("criado"), "fim": datetime.now(TZ).isoformat(), "ok": False, "codigo": codigo, "duracao_s": 0, "log": cauda}
+        _seguir_fila(loja, job, False, de, ate, codigo, cauda)
+    gravar_ultima(loja)
 
 
 def rodar(job):
@@ -1060,34 +1173,8 @@ def rodar(job):
                 job = {**job, "ultimaDoDia": marca}
         e["ultima"] = {**job, "tipo": tipo, "xml": xml, "caixa": caixa, "estoque": estoque, "fixe": fixe, "fim": datetime.now(TZ).isoformat(), "ok": ok, "codigo": codigo,
                        "duracao_s": round(time.time() - inicio), "log": cauda}
-        lote = e.get("lote")
-        if job["gatilho"] == "historico" and lote and not lote.get("fim"):
-            lote["feitas"] += 1
-            if not ok:
-                lote["falhas"].append({"de": de, "ate": ate, "codigo": str(codigo), "log": cauda[-30:]})
-            if lote["feitas"] >= lote["total"]:
-                lote["fim"] = datetime.now(TZ).isoformat()
-        # Se uma rotina agendada chegou enquanto a loja estava ocupada, coloca na fila prioritária agora
-        if e.get("agendado_pendente") and not any(j["loja"] == loja and j.get("gatilho") not in ("pedido", "saldos", "inventario") for j in fila):
-            pend = e.pop("agendado_pendente")
-            j_ag = {
-                "loja": loja,
-                "gatilho": "agendado",
-                "por": None,
-                "de": None,
-                "ate": None,
-                "criado": datetime.now(TZ).isoformat(),
-                "inicio": None,
-                "fixe": pend.get("fixe", False),
-                "data_ref": pend.get("data_ref"),
-            }
-            if pend.get("ultima_do_dia"):
-                j_ag["ultimaDoDia"] = pend.get("data_ref") or datetime.now(TZ).strftime("%Y-%m-%d")
-            fila.append(j_ag)
-        prox = _prox_coleta_loja(loja)
-        e["atual"] = prox
-        e["estado"] = "na_fila" if prox else "parado"
-    (pasta / "ultima.json").write_text(json.dumps({"ultima": e["ultima"], "lote": e.get("lote")}, ensure_ascii=False, indent=1), encoding="utf-8")
+        _seguir_fila(loja, job, ok, de, ate, codigo, cauda)
+    gravar_ultima(loja)
     log(f"{loja}: {'OK' if ok else 'FALHOU'} em {round(time.time() - inicio)}s (código {codigo}{'' if xml is None else ', xml ' + ('ok' if xml['ok'] else 'falhou')})")
 
 
@@ -1119,6 +1206,8 @@ def _volta_trabalhador():
                 job = fila_hist.popleft()
             if job:
                 trabalho = {"loja": job["loja"], "gatilho": job.get("gatilho"), "inicio": datetime.now(TZ).isoformat()}
+                em_curso["principal"] = job
+                salvar_fila()
         if job:
             try:
                 if job.get("gatilho") == "pedido":
@@ -1131,6 +1220,8 @@ def _volta_trabalhador():
                     rodar(job)
             except Exception as e:  # noqa: BLE001
                 log(f"{job['loja']}: erro inesperado {e}")
+                if job.get("gatilho") not in ("pedido", "saldos", "inventario"):
+                    registrar_falha(job, "erro", f"erro inesperado no coletor: {type(e).__name__}: {str(e)[:200]}")
                 with lock:
                     if job.get("gatilho") == "pedido":
                         pedido_est[job["loja"]] = {**pedido_est.get(job["loja"], {}), "estado": "parado"}
@@ -1138,43 +1229,53 @@ def _volta_trabalhador():
                         saldos_est[job["loja"]] = {**saldos_est.get(job["loja"], {}), "estado": "parado"}
                     elif job.get("gatilho") == "inventario":
                         inv_est[job["loja"]] = {**inv_est.get(job["loja"], {}), "estado": "parado"}
-                    else:
-                        _estado(job["loja"])["estado"] = "parado"
             finally:
                 with lock:
                     trabalho = {}
+                    em_curso.pop("principal", None)
+                    salvar_fila()
             continue
         else:
             time.sleep(2)
 
 
 def agendador():
-    """cada loja segue os horários do dia dela (da rede ou próprios; dia sem horário = sem atualização automática)"""
+    """laço dos horários: nunca pode morrer (um arquivo de loja ilegível parava as coletas automáticas de todas até reiniciar)"""
     feitos = set()
     while True:
-        agora = datetime.now(TZ)
-        hhmm = agora.strftime("%H:%M")
-        hoje_str = agora.strftime("%Y-%m-%d")
-        for loja in lojas_configuradas():
-            hs = horarios_do_dia(loja, agora)
-            chave = f"{loja} {hoje_str} {hhmm}"
-            if hhmm not in hs or chave in feitos:
-                continue
-            feitos.add(chave)
-            noite = hhmm == max(hs)  # a última do dia também pede o FIXE, o catálogo e dispara o fechamento
+        try:
+            feitos = _volta_agendador(feitos)
+        except Exception as e:  # noqa: BLE001
+            log(f"agendador: erro inesperado ({type(e).__name__}); seguindo")
+        time.sleep(20)
+
+
+def _volta_agendador(feitos):
+    """cada loja segue os horários do dia dela (da rede ou próprios; dia sem horário = sem atualização automática)"""
+    agora = datetime.now(TZ)
+    hhmm = agora.strftime("%H:%M")
+    hoje_str = agora.strftime("%Y-%m-%d")
+    for loja in lojas_configuradas():
+        hs = horarios_do_dia(loja, agora)
+        chave = f"{loja} {hoje_str} {hhmm}"
+        if hhmm not in hs or chave in feitos:
+            continue
+        feitos.add(chave)
+        noite = hhmm == max(hs)  # a última do dia também pede o FIXE, o catálogo e dispara o fechamento
+        try:  # o problema de uma loja não tira a coleta das outras
             enfileirar(loja, "agendado", fixe=noite, ultima_do_dia=noite, data_ref=hoje_str)
             if noite and tem_pedido(loja):
                 enfileirar_pedido(loja, "catalogo", "rotina")
-        # histórico de inventários do AppNext: uma vez por dia, de madrugada (só leitura)
-        if hhmm == HORA_INVHIST:
-            for loja in lojas_configuradas():
-                chave = f"invhist {loja} {hoje_str}"
-                if chave not in feitos:
-                    feitos.add(chave)
-                    enfileirar_invhist(loja)
-        if len(feitos) > 5000:
-            feitos = {k for k in feitos if hoje_str in k}
-        time.sleep(20)
+        except Exception as e:  # noqa: BLE001
+            log(f"{loja}: erro ao agendar a rotina ({type(e).__name__}); seguindo")
+    # histórico de inventários do AppNext: uma vez por dia, de madrugada (só leitura)
+    if hhmm == HORA_INVHIST:
+        for loja in lojas_configuradas():
+            chave = f"invhist {loja} {hoje_str}"
+            if chave not in feitos:
+                feitos.add(chave)
+                enfileirar_invhist(loja)
+    return {k for k in feitos if hoje_str in k} if len(feitos) > 5000 else feitos
 
 
 def carregar_ultimas():
@@ -1212,6 +1313,86 @@ def carregar_ultimas():
                 estado[loja] = {"estado": "parado", "atual": None, "ultima": d["ultima"], "lote": d.get("lote")}
             except Exception:  # noqa: BLE001
                 pass
+
+
+def interrompido(job, rodava):
+    """trabalho que grava no AppNext ou mexe no site de pedidos: nunca é repetido sozinho; vira falha com o motivo"""
+    loja, g = job["loja"], job.get("gatilho")
+    grava = rodava and job.get("acao") not in ("catalogo", "cadastros")  # estes só leem
+    motivo = (f"interrompida por reinício do coletor: pode ter ficado pela metade, confira no {'Sistema de Pedidos' if g == 'pedido' else 'AppNext'} antes de pedir de novo"
+              if grava else "interrompida por reinício do coletor: peça de novo")
+    ultima = {"por": job.get("por"), "criado": job.get("criado"), "inicio": job.get("criado"), "fim": datetime.now(TZ).isoformat(),
+              "ok": False, "codigo": "reinicio", "motivo": motivo, "duracao_s": 0, "log": [motivo]}
+    if g == "nfe":
+        est_alvo, arq, ultima = nfe_est, "nfe.json", {"id": job.get("rid"), "acao": job.get("acao"), **ultima}
+    elif g == "inventario":
+        est_alvo, arq, ultima = inv_est, "inventario.json", {"id": job.get("cid"), "tipo": job.get("tipo"), **ultima}
+    else:
+        est_alvo, arq, ultima = pedido_est, "pedido.json", {"acao": job.get("acao"), **ultima}
+    est_alvo[loja] = {"estado": "parado", "ultima": ultima}
+    try:
+        (WORK_DIR / loja).mkdir(parents=True, exist_ok=True)
+        (WORK_DIR / loja / arq).write_text(json.dumps(ultima, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    log(f"{loja}: {g} ({job.get('acao') or job.get('tipo')}) {motivo}")
+
+
+def recarregar_fila():
+    """COL-FILA-DISCO-01: na subida, devolve à fila o que o reinício interrompeu — só leituras. A que estava rodando volta uma
+    única vez (se for ela que derruba o coletor, na segunda vira falha); NF-e, inventário e Sistema de Pedidos nunca voltam."""
+    try:
+        d = json.loads((WORK_DIR / "fila.json").read_text(encoding="utf-8"))
+        d = d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        d = {}
+    lojas = set(lojas_configuradas())
+    ok = lambda j: isinstance(j, dict) and j.get("loja") in lojas  # noqa: E731
+    for loja, x in (d.get("lojas") or {}).items():
+        if loja in lojas:
+            _estado(loja).update({k: x[k] for k in ("agendado_pendente", "marcar_ultima_do_dia", "lote") if x.get(k)})
+    rodando = [{**j, "_rodava": True} for j in (d.get("rodando") or {}).values() if ok(j)]
+    espera = [(q, j) for q in ("fila", "fila_hist", "fila_inv") for j in (d.get(q) or []) if ok(j)]
+    falhas, presos, voltaram = [], [], 0
+    for q, j in [(None, j) for j in rodando] + espera:
+        loja, g, rodava = j["loja"], j.get("gatilho"), j.pop("_rodava", False)
+        if g in ("nfe", "inventario", "pedido"):
+            interrompido(j, rodava)
+            continue
+        if rodava and (j.get("cancelado") or j.get("retomada")):
+            if g not in ("saldos", "invhist"):
+                falhas.append(j)
+            continue
+        if rodava:
+            j["retomada"] = 1
+        j["inicio"] = None
+        voltaram += 1
+        if g == "invhist":
+            fila_inv.append(j)
+            invhist_est[loja] = {**invhist_est.get(loja, {}), "estado": "na_fila"}
+        elif g == "saldos":
+            fila.append(j)
+            saldos_est[loja] = {**saldos_est.get(loja, {}), "estado": "na_fila", "por": j.get("por"), "criado": j.get("criado")}
+        else:
+            (fila_hist if g == "historico" else fila).append(j)
+    for j in falhas:
+        registrar_falha(j, "reinicio", "interrompida por reinício do coletor" + (" (cancelada)" if j.get("cancelado") else ": tentou de novo e o coletor reiniciou outra vez"))
+    with lock:
+        for loja in lojas:
+            e = _estado(loja)
+            if e.get("agendado_pendente") and not pendentes(loja):
+                fila.append(_soltar_rotina(loja, e))
+            prox = _prox_coleta_loja(loja)
+            e["estado"], e["atual"] = ("na_fila", prox) if prox else ("parado", None)
+            lote = e.get("lote")
+            if lote and not lote.get("fim") and not any(j["loja"] == loja for j in fila_hist):
+                lote["fim"], lote["interrompido"] = datetime.now(TZ).isoformat(), True  # nunca "em andamento" para sempre
+                presos.append(loja)
+        salvar_fila()
+    for loja in presos:
+        gravar_ultima(loja)
+    if voltaram:
+        log(f"fila recarregada depois do reinício: {voltaram} pedido(s)")
 
 
 class API(BaseHTTPRequestHandler):
@@ -1273,7 +1454,7 @@ class API(BaseHTTPRequestHandler):
                 return self._json(400, {"erro": "pedido inválido"})
             if not enfileirar(loja, "manual", por, itens=itens):
                 return self._json(409, {"erro": "O script desta loja já está na fila ou rodando.", **info_loja(loja)})
-            return self._json(200, {"ok": True})
+            return self._json(200, {"ok": True, "criado": (info_loja(loja).get("atual") or {}).get("criado")})  # a tela acompanha este pedido, não o anterior
         if self.path.startswith("/pedido/"):
             loja = self._loja("/pedido/")
             if not loja or loja not in lojas_configuradas():
@@ -1457,6 +1638,10 @@ def main():
         sys.exit(1)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
     carregar_ultimas()
+    try:
+        recarregar_fila()
+    except Exception as e:  # noqa: BLE001 — arquivo da fila estragado nunca impede o coletor de subir
+        log(f"não consegui recarregar a fila ({type(e).__name__}); começando vazia")
     log(f"Coletor pronto. Lojas: {', '.join(lojas_configuradas()) or 'nenhuma'} · horários: {', '.join(horarios())} · janela {janela()} dias")
     threading.Thread(target=trabalhador, daemon=True).start()
     threading.Thread(target=trabalhador_inventario, daemon=True).start()

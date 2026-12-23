@@ -416,3 +416,48 @@ test('apresentação: tudo simulado, nada chega ao robô nem é gravado', async 
   assert.deepStrictEqual(chamadas, [], 'nada chegou ao robô');
   assert.strictEqual(JSON.stringify(estado('l1')), antes, 'nada gravado');
 });
+
+test('ZAP-NUMERO-02: envio à mão com o link que a tela manda trava o número; "Desfazer" libera para o outro cliente; "não tem WhatsApp" guarda o número', async () => {
+  const mae = '66611122233', filha = '66611122244', link = 'https://wa.me/5562977773333';
+  const env = (cpf, para = link) => post('gercli', '/api/contatos', { loja: 'l1', cpf, acao: 'contatado', motivo: 'Hoje', envio: true, para });
+  assert.strictEqual((await env(mae)).status, 200);
+  const b = await env(filha);
+  assert.strictEqual(b.status, 409, 'o mesmo celular em outro cliente');
+  assert.match((await b.json()).erro, /mesmo de outro cliente/);
+  assert.strictEqual((await post('gercli', '/api/contatos/conferir', { loja: 'l1', cpf: filha, para: link })).status, 409);
+  assert.strictEqual((await post('gercli', '/api/contatos/desfazer', { loja: 'l1', cpf: mae })).status, 200);
+  assert.strictEqual((await env(filha)).status, 200, 'a mensagem não saiu: o número fica livre');
+  const c = (await (await post('gercli', '/api/campanhas', { loja: 'l1', nome: 'Link', mensagem: 'Oi!', lista: [{ cpf: mae, nome: 'Bia' }] })).json()).campanha, rodada = c.rodadas[0].id;
+  await post('gercli', `/api/campanhas/${c.id}/marcar`, { loja: 'l1', rodada, cpf: mae, st: 'e' });
+  assert.strictEqual((await post('gercli', `/api/campanhas/${c.id}/semwpp`, { loja: 'l1', rodada, cpf: mae, para: 'https://wa.me/5562977774444' })).status, 200);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(tmp, 'l1', 'zap', 'semwpp.json'), 'utf8'))['5562977774444'].cpf, mae);
+});
+
+test('ZAP-NAOQUER-NUM-01: a Lista de espera confere o "não quer" pelo número, também sem CPF; "Voltar para a fila" desfaz o envio incerto', async () => {
+  const arq = path.join(tmp, 'l1', 'zap', 'naoquer.json'), conf = (o) => post('vend1', '/api/contatos/conferir', { loja: 'l1', espera: true, ...o });
+  fs.mkdirSync(path.dirname(arq), { recursive: true });
+  fs.writeFileSync(arq, JSON.stringify({ 5562977775555: { em: new Date().toISOString(), cpfs: ['66611122255'] } }));
+  try {
+    assert.strictEqual((await conf({ cpf: '66611122266', para: 'https://wa.me/5562977775555' })).status, 409);
+    assert.strictEqual((await conf({ para: 'https://wa.me/5562977775555' })).status, 409, 'pedido sem CPF');
+    assert.strictEqual((await conf({ para: 'https://wa.me/5562977776666' })).status, 200);
+    assert.strictEqual((await conf({})).status, 400);
+    assert.strictEqual((await post('gercli', '/api/contatos/conferir', { loja: 'l1', para: 'https://wa.me/5562977776666' })).status, 400, 'fora da Lista de espera o CPF é obrigatório');
+  } finally { fs.rmSync(arq); }
+  // ZAP-INCERTO-01: a marca do envio sem confirmação não vai para a tela e some ao devolver à fila
+  const cpf = '66611122277', em = new Date().toISOString(), arqC = path.join(tmp, 'l1', 'contatos.json'), arqK = path.join(tmp, 'l1', 'campanhas.json');
+  const c = (await (await post('gercli', '/api/campanhas', { loja: 'l1', nome: 'Inc', mensagem: 'Oi!', lista: [{ cpf, nome: 'Bia' }] })).json()).campanha;
+  const camps = JSON.parse(fs.readFileSync(arqK, 'utf8'));
+  Object.assign(camps.find((x) => x.id === c.id).rodadas[0].lista[0], { st: 'x', em, por: 'robô', motivo: 'pode ter saído: confira na conversa' });
+  fs.writeFileSync(arqK, JSON.stringify(camps));
+  const todos = JSON.parse(fs.readFileSync(arqC, 'utf8')); todos[cpf] = { em, por: 'robô', motivo: 'Campanha: Inc', incerto: { em, antes: {} } };
+  fs.writeFileSync(arqC, JSON.stringify(todos));
+  const vistos = (await (await pedir('gercli', '/api/contatos?loja=l1')).json()).contatos;
+  assert.ok(vistos[cpf].em); assert.strictEqual(vistos[cpf].incerto, undefined);
+  // devolver o cliente em outra campanha não libera: o envio incerto é desta
+  const o = (await (await post('gercli', '/api/campanhas', { loja: 'l1', nome: 'Outra', mensagem: 'Oi!', lista: [{ cpf, nome: 'Bia' }] })).json()).campanha;
+  for (const st of ['x', 'p']) await post('gercli', `/api/campanhas/${o.id}/marcar`, { loja: 'l1', rodada: o.rodadas[0].id, cpf, st, motivo: st === 'x' ? 'já recebeu' : 'liberado' });
+  assert.strictEqual(JSON.parse(fs.readFileSync(arqC, 'utf8'))[cpf].em, em);
+  assert.strictEqual((await post('gercli', `/api/campanhas/${c.id}/marcar`, { loja: 'l1', rodada: c.rodadas[0].id, cpf, st: 'p', motivo: 'liberado' })).status, 200);
+  assert.strictEqual((JSON.parse(fs.readFileSync(arqC, 'utf8'))[cpf] || {}).em, undefined);
+});

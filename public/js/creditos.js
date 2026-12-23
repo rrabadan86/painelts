@@ -345,7 +345,7 @@
     c.compensado = { ...comp, auto: false, por: 'apresentacao', em: new Date().toISOString() };
     if (comp.nota) { const n = (d.notas || []).find((x) => x.id === comp.nota.id); if (n) { n.creditos.push(cid); n.situacao = 'manual'; } }
     const cs = d.creditos, soma = (f) => Math.round(cs.filter(f).reduce((s0, x) => s0 + x.valor, 0) * 100) / 100;
-    Object.assign(d.resumo, { aberto: soma((x) => x.situacao === 'aberto'), atrasado: soma((x) => x.situacao === 'atrasado'), compensado: soma((x) => x.situacao === 'compensado' || x.situacao === 'manual'), confirmar: soma((x) => x.situacao === 'confirmar'),
+    Object.assign(d.resumo, { aberto: soma((x) => x.situacao === 'aberto'), atrasado: soma((x) => x.situacao === 'atrasado'), compensado: soma((x) => x.situacao === 'compensado' || (x.situacao === 'manual' && x.compensado.como !== 'cancelado')), cancelado: soma((x) => x.situacao === 'manual' && x.compensado.como === 'cancelado'), confirmar: soma((x) => x.situacao === 'confirmar'),
       nAtrasado: cs.filter((x) => x.situacao === 'atrasado').length, nAberto: cs.filter((x) => x.situacao === 'aberto').length, nConfirmar: cs.filter((x) => x.situacao === 'confirmar').length });
   }
 
@@ -513,7 +513,7 @@
         { rot: 'A receber, no prazo', num: fmt.brl(r.aberto),
           linhas: [`${fmt.int(r.nAberto)} devolução(ões) esperando desconto`, h('span', { class: 'cfr-h-conf' }, `a confirmar: ${fmt.brl(r.confirmar || 0)}${r.nConfirmar ? ` · ${fmt.int(r.nConfirmar)} com sugestão` : ''}`)],
           dica: `Devoluções dentro dos ${d.prazo} dias. "A confirmar" = o painel achou uma nota de compra com desconto que parece ser desta devolução: confira e confirme.` },
-        { rot: 'Já compensado', num: fmt.brl(r.compensado), estado: r.compensado > 0.005 ? 'bom' : null, linhas: ['descontado em notas ou marcado à mão'],
+        { rot: 'Já compensado', num: fmt.brl(r.compensado), estado: r.compensado > 0.005 ? 'bom' : null, linhas: ['descontado em notas ou marcado à mão', r.cancelado > 0.005 ? `canceladas (não contam): ${fmt.brl(r.cancelado)}` : null],
           dica: 'Devoluções já descontadas numa nota de compra (ligadas pelo painel ou por você) ou marcadas à mão como compensadas.' },
       ], { titulo: 'Devoluções à franquia' }),
       d.descontoLido ? null : h('div', { class: 'notice mt' }, h('b', null, 'Ainda sem o desconto das notas de compra. '), 'O robô passa a ler o desconto na próxima sincronização das notas de entrada. Até lá, as devoluções ficam em aberto.'),

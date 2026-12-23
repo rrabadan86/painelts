@@ -173,7 +173,8 @@ function refazerLista(id, cid, rid, lista) {
   if (l.erro) return l;
   const feitos = r.lista.filter((x) => x.st !== 'p');
   const ja = new Set(feitos.map((x) => x.cpf));
-  const novos = l.ok.filter((x) => !ja.has(x.cpf));
+  const tent = new Map(r.lista.filter((x) => x.tent).map((x) => [x.cpf, x.tent])); // a tentativa continua valendo (ZAP-SEMWPP-VOLTA-01)
+  const novos = l.ok.filter((x) => !ja.has(x.cpf)).map((x) => (tent.has(x.cpf) ? { ...x, tent: tent.get(x.cpf) } : x));
   r.lista = [...feitos, ...RET.separar(novos, c.id, { ligado: c.comparar === true, em: r.em, tamanho: feitos.length + novos.length })];
   gravar(id, todas);
   return { ok: c };
@@ -186,12 +187,15 @@ function marcar(id, cid, rid, cpf, st, por, motivo, variacao) {
   const it = r && r.lista.find((x) => x.cpf === cpf);
   if (!it) return { erro: 'Cliente não está nesta campanha.' };
   if (it.st === 'c') return { erro: 'Este cliente está no grupo de comparação desta lista: fica sem mensagem para medir o efeito da campanha.' };
+  // voltou de "sem WhatsApp" ou de "pode ter saído": tentativa nova, com outro id (o serviço lembra do resultado do id por 24 h; ZAP-SEMWPP-VOLTA-01)
+  const motivoAntes = it.motivo || '';
+  if (st === 'p' && it.st === 'x' && /sem whatsapp|pode ter saído/i.test(it.motivo || '')) it.tent = (it.tent || 0) + 1;
   it.st = st;
   delete it.v;
   if (st === 'e' && Number.isInteger(variacao) && variacao >= 0 && variacao <= 4) it.v = variacao;
   if (st === 'p') { delete it.em; delete it.por; delete it.motivo; if (motivo === 'liberado') it.liberado = true; } else { it.em = new Date().toISOString(); it.por = por; if (motivo && motivo !== 'liberado') it.motivo = texto(motivo, 120); else delete it.motivo; }
   gravar(id, todas);
-  return { ok: it };
+  return { ok: it, motivoAntes };
 }
 /**
  * "O número não tem WhatsApp" no envio à mão (pedido do dono, 10/12/2026; CAMP-SEMWPP-MAO-01): quem enviava viu que a mensagem

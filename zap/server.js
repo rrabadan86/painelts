@@ -42,7 +42,7 @@ function lerCorpo(req, max = MAX_CORPO) {
   });
 }
 
-const ROTAS = { status: 'GET', optouts: 'GET', conversas: 'GET', midia: 'GET', conectar: 'POST', desconectar: 'POST', enviar: 'POST', historico: 'POST', religar: 'POST' };
+const ROTAS = { status: 'GET', resultado: 'GET', optouts: 'GET', conversas: 'GET', midia: 'GET', conectar: 'POST', desconectar: 'POST', enviar: 'POST', historico: 'POST', religar: 'POST' };
 
 /**
  * @param {object} opcoes  token (ZAP_TOKEN) · fabrica (cliente do WhatsApp por loja) · workDir · e o que criarSessoes aceita
@@ -74,6 +74,7 @@ function criarServidor(opcoes = {}) {
       if (req.method !== ROTAS[acao]) return responder(405, { erro: 'Método não aceito.' });
 
       if (acao === 'status') return responder(200, sessoes.status(loja));
+      if (acao === 'resultado') return responder(200, sessoes.resultado(loja, url.searchParams.get('id') || ''));
       if (acao === 'optouts') return responder(200, sessoes.optouts(loja, url.searchParams.get('desde')));
       if (acao === 'conversas') return responder(200, sessoes.conversas(loja, url.searchParams.get('desde')));
       if (acao === 'midia') {

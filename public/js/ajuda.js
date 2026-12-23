@@ -193,7 +193,7 @@
     ]],
     ['minha', 'Equipe', 'Minha comissão', 'A meta e a comissão de cada vendedora (a vendedora vê só a dela).', 'Toda a equipe', [
       ['Sua meta de hoje', 'A sua parte da meta de hoje.'],
-      ['A receber', 'A comissão estimada até agora.'],
+      ['A receber', 'A comissão estimada até agora. Quem só vendeu no Espaço Gourmet no mês vê a gorjeta.'],
       ['Você vendeu', 'Suas vendas da meta, com a barra até a sua meta individual e a marca do esperado (dias de loja aberta completos ÷ dias de loja aberta do mês).'],
       ['Se continuar neste ritmo', 'Onde você fecha o mês no ritmo de agora.'],
     ], []],
@@ -285,6 +285,7 @@
       ['Quanto pedir', 'Venda por dia × (dias de entrega + dias do Pedido) − estoque − o que vem no obrigatório − o que já chegou em nota lançada depois da planilha do estoque (📦).'],
       ['Vem junto no site', 'Mug que o site só vende com o infusor: o infusor entra no valor do pedido e na proporção (acessórios), na quantidade da mug arredondada para cima. Só depois que o favorito ou o robô viu a venda conjunta no carrinho.'],
       ['Compras × teto', 'Quanto ainda cabe de compras no mês.', C],
+      ['Data comemorativa', 'Vendas da data no ano passado × crescimento da loja, mais o consumo até ela, menos o estoque. Com a data já em andamento, conta só os dias que faltam.'],
       ['Abas', 'Carrinho completo, Pedido obrigatório, Complemento, Verificar e Site de pedidos completo.'],
       ['Montar carrinho no site', 'O robô só coloca no carrinho; quem finaliza o pedido é você, no site.'],
     ], [
@@ -292,7 +293,7 @@
     ]],
     ['notas', 'Estoque', 'Notas de entrada', 'Notas de entrada do AppNext: produtos, quantidades, valores e o que mudou no custo.', 'Admin, franqueado e gerente com a tela', [
       ['Lote e validade', 'Digitados na chegada; validade curta mostra "Incluir na devolução".'],
-      ['Sincronizar agora', 'Busca no AppNext o estoque e as notas de entrada da loja (leva alguns minutos). Admin, franqueado e a gerente com esta tela. Se o pedido sair da fila sem rodar, a tela avisa e o botão volta: é só clicar de novo.'],
+      ['Sincronizar agora', 'Busca no AppNext o estoque e as notas de entrada da loja (leva alguns minutos). Admin, franqueado e a gerente com esta tela. Se o robô estiver ocupado com outra tarefa ou o pedido não rodar, a tela avisa e o botão volta: é só clicar de novo. O ✓ só aparece quando o estoque e as notas foram lidos.'],
       ['Custo subiu', 'Produtos mais caros que na compra anterior.', C],
       ['Devolução', 'Itens quebrados, faltando ou com validade curta, direto da nota.'],
     ], []],
@@ -303,7 +304,7 @@
     ['creditos', 'Estoque', 'Créditos com a franquia', 'Cada devolução e onde ela foi descontada.', 'Admin, franqueado e gerente com a tela', [
       ['A receber, atrasado', 'Devoluções sem desconto há mais tempo que o combinado.'],
       ['A receber, no prazo', 'Devoluções que ainda podem vir no próximo desconto.'],
-      ['Já compensado', 'Descontadas numa nota de compra ou nos royalties.'],
+      ['Já compensado', 'Descontadas numa nota de compra ou nos royalties. As canceladas não contam: aparecem à parte no mesmo quadro.'],
     ], []],
     ['inventario', 'Estoque', 'Inventário', 'Conte o estoque pelo celular ou pelo computador e envie para o AppNext.', 'Toda a equipe (gerente com a tela)', [
       ['Itens contados', 'Quantos itens a contagem já tem.'],

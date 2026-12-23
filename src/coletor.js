@@ -37,11 +37,19 @@ function execucao(s, comLog) {
   };
 }
 
+/** a tarefa (na fila ou rodando) busca o estoque e as notas de entrada? "Sincronizar agora" e a coleta completa, sim; XML, FIXE,
+ *  extrato, compostos e histórico, não (NF-SINC-409-01) */
+function buscaNotas(t) {
+  if (!t) return false;
+  if (Array.isArray(t.itens) && t.itens.length) return t.itens.includes('estoque');
+  return t.gatilho !== 'historico' && !t.tipo;
+}
+
 async function status(lojaId, comLog) {
   const { status: st, json } = await chamar(`/status/${encodeURIComponent(lojaId)}`);
   if (st === 401) throw new Error('COLETOR_TOKEN diferente entre o painel e o coletor');
   if (!json.configurada) return { configurada: false };
-  return { configurada: true, horarios: json.horarios, janela: json.janela, temFixe: !!json.temFixe, temPedido: !!json.temPedido, pedido: json.pedido || null, saldos: json.saldos || null, inventario: json.inventario || null, nfe: json.nfe || null, robo: json.robo || null, fila: json.fila || 0, lote: json.lote || null, execucao: execucao(json, comLog) };
+  return { configurada: true, horarios: json.horarios, janela: json.janela, temFixe: !!json.temFixe, temPedido: !!json.temPedido, pedido: json.pedido || null, saldos: json.saldos || null, inventario: json.inventario || null, nfe: json.nfe || null, robo: json.robo || null, fila: json.fila || 0, lote: json.lote || null, ultima: json.ultima ? { criado: json.ultima.criado, fim: json.ultima.fim, estoque: json.ultima.estoque || null } : null, execucao: execucao(json, comLog) };
 }
 
 async function rodar(lojaId, por, itens) {
@@ -89,4 +97,4 @@ async function saude() {
   try { const r = await chamar('/saude'); return r.json; } catch (e) { return { ok: false, erro: e.message }; }
 }
 
-module.exports = { pdf, nfe, inventario, pedido, fixe, fixeSaldos, extrato, compostos, ativo, status, rodar, historico, cancelar, saude };
+module.exports = { buscaNotas, pdf, nfe, inventario, pedido, fixe, fixeSaldos, extrato, compostos, ativo, status, rodar, historico, cancelar, saude };

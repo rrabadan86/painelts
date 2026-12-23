@@ -5,7 +5,8 @@
  *   ligado/pausado · dias e horário · teto do número por dia · ritmo aleatório · limite por dia de cada campanha ·
  *   intervalo da loja entre mensagens ao mesmo cliente · "não quer mensagens" · número sem WhatsApp · trava de estoque.
  * `decidir` é conta pura (testada em tests/unit/zapfila.test.js); o resto só lê e grava os arquivos da loja:
- *   dados/<loja>/zap/estado.json   { ligado, pausa, proximoEm, falhas, dia, enviadosDia, optoutsDesde, conexao, sessao }
+ *   dados/<loja>/zap/estado.json   { ligado, pausa, proximoEm, falhas, dia, enviadosDia, optoutsDesde, conexao, sessao,
+ *                                  andamento: { <id do envio>: … } (envios sem resultado certo; ver `abrirAndamento`) }
  *   dados/<loja>/zap/preparo.json  { <campanha>: { em, por, rodada, itens: { <cpf>: { para, v, espera? } } } }
  *   dados/<loja>/zap/naoquer.json  { <número>: { em, cpfs } } — quem respondeu "parar": não recebe pelo robô
  *                                  (até a loja marcar "Voltou a aceitar" na ficha do cliente)
@@ -55,6 +56,8 @@ function porChave(obj) {
   }
   return out;
 }
+/** o celular que a tela manda, em link ("https://wa.me/55…") ou só dígitos → a chave única, ou '' (ZAP-NUMERO-02) */
+const numeroDe = (v) => { const k = foneChave(String(v || '').split('?')[0]); return NUMERO.test(k) ? k : ''; };
 const CPF_OK = /^\d{11}(\d{3})?$/;
 const hm = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
 const limpo = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
@@ -98,7 +101,7 @@ const arq = (id, nome) => path.join(pasta(id), nome + '.json');
 function lerJson(id, nome) { try { const j = JSON.parse(fs.readFileSync(arq(id, nome), 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; } }
 function gravarJson(id, nome, j) { C.gravarAtomico(arq(id, nome), JSON.stringify(j), 0o640); }
 
-const ESTADO0 = { ligado: false, pausa: null, proximoEm: null, falhas: 0, dia: null, enviadosDia: 0, optoutsDesde: null, conexao: null, sessao: false };
+const ESTADO0 = { ligado: false, pausa: null, proximoEm: null, falhas: 0, dia: null, enviadosDia: 0, optoutsDesde: null, conexao: null, sessao: false, andamento: null };
 const lerEstado = (id) => ({ ...ESTADO0, ...lerJson(id, 'estado') });
 const temEstado = (id) => fs.existsSync(arq(id, 'estado'));
 /** lê, muda e grava de uma vez (nada assíncrono no meio: um "Pausar" durante um envio não se perde) */
@@ -247,6 +250,7 @@ const MOTIVOS = {
   esperando_estoque: 'Só faltam clientes esperando estoque do produto oferecido (no chá a granel, pelo menos 100 g).',
   sem_pendentes: 'Todas as mensagens das campanhas do robô já foram enviadas.',
   fora_periodo: 'As campanhas do robô estão fora do período (data de início ou de término).',
+  sem_confirmacao: 'Só faltam clientes com uma mensagem do robô ainda sem confirmação: o painel espera o resultado para não mandar em dobro.',
   em_conversa: 'Só faltam clientes que estão conversando com a loja: a mensagem do robô espera a conversa parar.',
 };
 /**
@@ -316,7 +320,8 @@ function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, enviados,
   const robos = todasRobo.filter((c) => !M.foraDoPeriodo(c, r.dia)); // só as campanhas dentro do período (início e término)
   if (!robos.length) return fim('fora_periodo');
   contatos = contatos || {}; preparo = preparo || {}; naoquer = porChave(naoquer); enviados = porChave(enviados); semwpp = porChave(semwpp);
-  let conferir = false, limite = false, estoque = false, emConversa = false;
+  let conferir = false, limite = false, estoque = false, emConversa = false, aberto = false, depois = null;
+  const andamento = estado.andamento || {}, emAberto = Object.entries(andamento).filter(([, x]) => x.incerta !== false);
   for (const c of ordemDoRodizio(robos, cfg.bloco || PADRAO.bloco)) {
     const rod = c.rodadas[0];
     if (!rod.lista.some((x) => x.st === 'p')) continue;
@@ -331,6 +336,7 @@ function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, enviados,
       const b = M.bloqueio(it, contatos[it.cpf], { intervalo, dias, minha, agora });
       if (b) { sai(it, 'x', M.textoBloqueio(b)); continue; }
       if (!prepOk) { conferir = true; break; }
+      const id = `${c.id}-${rod.id}-${it.cpf}${it.tent ? '-v' + it.tent : ''}`, meu = andamento[id]; // -vN: a loja devolveu à fila (ZAP-SEMWPP-VOLTA-01)
       const p = prep.itens[it.cpf];
       if (!p) { conferir = true; continue; } // entrou na lista depois da última conferência: espera a próxima
       if (p.para && naoquer[foneChave(p.para)]) { sai(it, 'o', ORIGEM_RESPOSTA, { optout: true, para: p.para }); continue; }
@@ -338,18 +344,26 @@ function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, enviados,
       if (!NUMERO.test(p.para || '')) { sai(it, 'x', 'sem celular válido'); continue; }
       // já conferido sem WhatsApp (em outra campanha ou rodada): sai sem tentar de novo e sem contar para a pausa
       const sw = semwpp[foneChave(p.para)];
-      if (sw && agora - Date.parse(sw.em) < SEM_WPP_DIAS * 864e5) { sai(it, 'x', `sem WhatsApp (conferido em ${String(sw.em).slice(8, 10)}/${String(sw.em).slice(5, 7)})`); continue; }
+      if (sw && agora - Date.parse(sw.em) < SEM_WPP_DIAS * 864e5) { sai(it, 'x', `sem WhatsApp (conferido em ${C.diaSP(sw.em).slice(8, 10)}/${C.diaSP(sw.em).slice(5, 7)})`); continue; }
       const ja = enviados[foneChave(p.para)];
       if (ja && ja.cpf !== it.cpf && agora - Date.parse(ja.em) < intervalo * 864e5) { sai(it, 'x', 'mesmo celular de outro cliente que já recebeu'); continue; }
-      if (adiadoAte(cfg, conversas, p.para, agora)) { emConversa = true; continue; } // conversando com a loja: fica pendente, o robô passa ao próximo
+      // outra mensagem do robô para este cliente (ou este número) ainda sem confirmação: espera (ZAP-ANDAMENTO-01)
+      if (emAberto.some(([k, x]) => k !== id && (x.cpf === it.cpf || (p.para && foneChave(x.para) === foneChave(p.para))))) { aberto = true; continue; }
+      const adiado = adiadoAte(cfg, conversas, p.para, agora);
+      // sem confirmação e a conversa andou desde então (pode ser a própria mensagem): não repete
+      if (adiado && meu && meu.incerta !== false) { sai(it, 'x', MOTIVO_INCERTO, { incerto: id }); continue; }
+      if (adiado) { emConversa = true; continue; } // conversando com a loja: fica pendente, o robô passa ao próximo
       const textos = M.textosDe(c, it); // Resumo diário: o texto do motivo do cliente
       const k = M.variacaoDaVez(rod.lista, textos.length);
       const texto = M.montar(textos[k], { ...p.v, saudacao: M.saudacao(r.hora) }, M.extras(c)).trim();
       if (!texto) { sai(it, 'x', 'mensagem vazia'); continue; }
-      return { marcar, msg: { id: `${c.id}-${rod.id}-${it.cpf}`, campanha: c.id, nome: c.nome, rodada: rod.id, cliente: { cpf: it.cpf, nome: it.nome || '' }, para: p.para, texto, v: textos.length > 1 ? k : null, ...(it.m ? { m: it.m } : {}) } };
+      const msg = { id, campanha: c.id, nome: c.nome, rodada: rod.id, cliente: { cpf: it.cpf, nome: it.nome || '' }, para: p.para, texto, v: textos.length > 1 ? k : null, ...(it.m ? { m: it.m } : {}) };
+      if (meu && meu.resp) { depois = depois || msg; continue; } // já falhou uma vez: vai para o fim da vez, não trava os outros (ZAP-INCERTO-01)
+      return { marcar, msg };
     }
   }
-  return fim(conferir ? 'conferir_lista' : limite ? 'limite_campanha' : estoque ? 'esperando_estoque' : emConversa ? 'em_conversa' : 'sem_pendentes');
+  if (depois) return { marcar, msg: depois };
+  return fim(conferir ? 'conferir_lista' : limite ? 'limite_campanha' : estoque ? 'esperando_estoque' : emConversa ? 'em_conversa' : aberto ? 'sem_confirmacao' : 'sem_pendentes');
 }
 
 /**
@@ -389,6 +403,73 @@ function esquecerSemWpp(lojaId, cpf) {
   let n = 0;
   for (const k of Object.keys(m)) if (m[k].cpf && m[k].cpf === String(cpf)) { delete m[k]; n++; }
   if (n) gravarJson(lojaId, 'semwpp', m);
+  return n;
+}
+
+/**
+ * Envio em andamento (ZAP-ANDAMENTO-01, ZAP-INCERTO-01): gravado ANTES de chamar o serviço e tirado quando o resultado é certo.
+ * Se o painel reiniciar ou o serviço não responder, o próximo passo pergunta pelo mesmo id em vez de mandar de novo; sem resposta
+ * certa, o cliente sai da vez como "pode ter saído". Na dúvida, não envia.
+ *   estado.andamento[<id do envio>] = { campanha, rodada, cpf, para, nome, em, v?, m?, reg?, resp?, incerta?, contada? }
+ *   reg = o serviço guarda o envio e responde pelo id · resp = respondeu falha · incerta: false = certeza de que não saiu
+ */
+const MOTIVO_INCERTO = 'pode ter saído: confira na conversa';
+const ANDAMENTO_MS = 20 * 3600e3; // o serviço lembra do id por 24 h: antes disso o que não teve resposta vira incerto
+function abrirAndamento(lojaId, msg, agora, reg) {
+  mudarEstado(lojaId, (s) => {
+    const a = s.andamento || (s.andamento = {}), ja = a[msg.id];
+    if (ja && ja.incerta !== false) return; // nova tentativa do mesmo id: vale a hora da primeira
+    a[msg.id] = { campanha: msg.campanha, rodada: msg.rodada, cpf: msg.cliente.cpf, para: foneChave(msg.para), nome: msg.nome, em: new Date(agora).toISOString(), ...(msg.v != null ? { v: msg.v } : {}), ...(msg.m ? { m: msg.m } : {}), ...(reg ? { reg: true } : {}) };
+  });
+}
+/** tira o envio do estado `s` (dentro de mudarEstado) */
+function fecharAndamento(s, id) { if (s.andamento) { delete s.andamento[id]; if (!Object.keys(s.andamento).length) s.andamento = null; } }
+/**
+ * Não dá para saber se saiu: o cliente sai da fila com o motivo e conta como contatado (nem o robô nem a equipe mandam de novo
+ * dentro do intervalo). Só a loja desfaz, em "Voltar para a fila" (`esquecerIncerto`). → true se marcou
+ */
+function marcarIncerto(lojaId, id, por) {
+  const x = (lerEstado(lojaId).andamento || {})[id];
+  if (!x) return false;
+  const c = CAMP.ler(lojaId).find((y) => y.id === x.campanha), r = c && c.rodadas.find((y) => y.id === x.rodada), it = r && r.lista.find((y) => y.cpf === x.cpf);
+  const saiu = it && it.st === 'e'; // o resultado já tinha sido gravado (o painel caiu logo depois)
+  if (!saiu) {
+    if (it && it.st === 'p') CAMP.marcar(lojaId, x.campanha, x.rodada, x.cpf, 'x', por, MOTIVO_INCERTO);
+    mudarContato(lojaId, x.cpf, (ct) => {
+      if (ct.em && Date.parse(ct.em) >= Date.parse(x.em)) return;
+      const antes = ct.em ? { em: ct.em, por: ct.por, motivo: ct.motivo } : {};
+      if (ct.mot) antes.mot = ct.mot;
+      delete ct.desfazer;
+      M.anotarMotivo(Object.assign(ct, { em: x.em, por, motivo: M.motivoCampanha(x.nome), incerto: { em: x.em, antes } }), x.m, x.em);
+    });
+    const env = porChave(lerJson(lojaId, 'enviados')), ja = env[x.para];
+    if (!ja || Date.parse(ja.em) < Date.parse(x.em)) { env[x.para] = { em: x.em, cpf: x.cpf, incerto: true, ...(ja ? { antes: ja } : {}) }; gravarJson(lojaId, 'enviados', env); }
+  }
+  mudarEstado(lojaId, (s) => fecharAndamento(s, id));
+  return !saiu;
+}
+/** "Voltar para a fila": a loja conferiu na conversa que não saiu → a marca do envio incerto se desfaz */
+function esquecerIncerto(lojaId, cpf) {
+  const ct = lerContatos(lojaId)[cpf];
+  if (ct && ct.incerto) mudarContato(lojaId, cpf, (c) => {
+    const { em, antes } = c.incerto;
+    delete c.incerto;
+    if (c.em !== em) return; // recebeu outra mensagem depois
+    delete c.em; delete c.por; delete c.motivo; delete c.mot;
+    Object.assign(c, antes);
+  });
+  const env = porChave(lerJson(lojaId, 'enviados'));
+  let n = 0;
+  for (const k of Object.keys(env)) if (env[k].incerto && env[k].cpf === String(cpf)) { if (env[k].antes) env[k] = env[k].antes; else delete env[k]; n++; }
+  if (n) gravarJson(lojaId, 'enviados', env);
+}
+
+/** o celular do cliente mudou (vínculo da conversa): o que foi conferido com o número ou o nome antigo não vale; ele espera a próxima conferência */
+function tirarDoPreparo(lojaId, cpfs, numero) {
+  const todos = lerPreparo(lojaId), k = numero ? foneChave(numero) : null;
+  let n = 0;
+  for (const p of Object.values(todos)) for (const [cpf, it] of Object.entries((p && p.itens) || {})) if (cpfs.includes(cpf) || (k && it.para && foneChave(it.para) === k)) { delete p.itens[cpf]; n++; }
+  if (n) gravarJson(lojaId, 'preparo', todos);
   return n;
 }
 
@@ -451,20 +532,34 @@ function envioManualBloqueado({ lojaId, cpf, contato, campanha, agora = Date.now
   const loja = C.get().lojas.find((l) => l.id === lojaId);
   const intervalo = (loja && loja.wppIntervalo) || 21;
   const ct = contato || {};
-  const nq = lerJson(lojaId, 'naoquer');
+  const nq = porChave(lerJson(lojaId, 'naoquer')), num = numeroDe(para);
   if (ct.optout || Object.values(nq).some((e) => e && Array.isArray(e.cpfs) && e.cpfs.includes(cpf))) return 'Mensagem não enviada: este cliente pediu para não receber mensagens.';
+  // "parar" respondido por este NÚMERO (ZAP-NAOQUER-NUM-01): vale para qualquer cliente dele, como no robô
+  if (num && nq[num]) {
+    if (Array.isArray(nq[num].cpfs) && nq[num].cpfs.length) return 'Mensagem não enviada: este celular é o mesmo de outro cliente, que pediu para não receber mensagens. Se ele voltou a aceitar, marque "Voltou a aceitar" na ficha dele.';
+    // ninguém ligado ao número ainda: é deste cliente (o robô faz igual quando ele chega na fila); na ficha dele dá para desfazer
+    if (CPF_OK.test(String(cpf || ''))) {
+      mudarContato(lojaId, cpf, (c) => Object.assign(c, { optout: true, optoutEm: new Date(agora).toISOString(), optoutPor: 'robô', optoutOrigem: ORIGEM_RESPOSTA }));
+      ligarNumeroAoCliente(lojaId, num, cpf);
+      C.auditar('robô', 'cliente não quer contato', lojaId, { loja: lojaId, cpf: String(cpf).slice(0, 3) + '…' + String(cpf).slice(-2), origem: ORIGEM_RESPOSTA });
+    }
+    return 'Mensagem não enviada: este cliente pediu para não receber mensagens.';
+  }
   // Lista de espera (avisar que o produto chegou, pedido do próprio cliente): só "não quer mensagens" trava
   if (soOptout) return null;
+  // o robô está mandando agora, ou mandou e não teve confirmação (ZAP-ANDAMENTO-02): vale por cliente e por número, também na própria campanha
+  const x = Object.values(lerEstado(lojaId).andamento || {}).find((y) => y.incerta !== false && (y.cpf === cpf || (num && foneChave(y.para) === num)) && agora - Date.parse(y.em) < intervalo * 864e5);
+  if (x) return `Mensagem não enviada: o robô do WhatsApp está mandando, ou pode já ter mandado, uma mensagem para este número (campanha ${x.nome}). Confira na conversa antes de escrever.`;
   if (ct.em && agora - Date.parse(ct.em) < intervalo * 864e5) {
     const quando = new Date(ct.em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
     const ate = new Date(Date.parse(ct.em) + intervalo * 864e5).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
     const deQuem = ct.por === 'robô' ? 'pelo robô do WhatsApp' : ct.por ? `por ${ct.por}` : '';
-    return `Mensagem não enviada: este cliente já recebeu mensagem em ${quando}${deQuem ? ' ' + deQuem : ''}${ct.motivo ? ` (${String(ct.motivo).replace(/^Campanha: /, 'campanha ')})` : ''}. Regra da loja: uma mensagem a cada ${intervalo} dias por cliente — a próxima pode sair a partir de ${ate}.`;
+    return `Mensagem não enviada: este cliente ${ct.incerto && ct.incerto.em === ct.em ? 'pode já ter recebido' : 'já recebeu'} mensagem em ${quando}${deQuem ? ' ' + deQuem : ''}${ct.motivo ? ` (${String(ct.motivo).replace(/^Campanha: /, 'campanha ')})` : ''}. Regra da loja: uma mensagem a cada ${intervalo} dias por cliente — a próxima pode sair a partir de ${ate}.`;
   }
   // o MESMO CELULAR de outro cliente (mãe e filha, casal: CPFs diferentes, um WhatsApp só) já recebeu dentro do intervalo —
   // a trava é pelo número, como no robô (visto pelo dono em 23/11/2026: Giovana recebeu do robô e a Pallomma, no mesmo número, pela equipe no dia seguinte)
-  if (NUMERO.test(String(para || ''))) {
-    const ja = porChave(lerJson(lojaId, 'enviados'))[foneChave(para)];
+  if (num) {
+    const ja = porChave(lerJson(lojaId, 'enviados'))[num];
     if (ja && ja.cpf !== cpf && agora - Date.parse(ja.em) < intervalo * 864e5) {
       const quando = new Date(ja.em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
       const ate = new Date(Date.parse(ja.em) + intervalo * 864e5).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -480,10 +575,11 @@ function envioManualBloqueado({ lojaId, cpf, contato, campanha, agora = Date.now
 
 /** envio pela equipe aceito: o número entra no mesmo registro do robô ("enviados"), para a trava valer por número dos dois lados */
 function registrarEnvioNumero(lojaId, para, cpf, por, agora = Date.now()) {
-  if (!NUMERO.test(String(para || ''))) return;
+  const num = numeroDe(para);
+  if (!num) return;
   const env = porChave(lerJson(lojaId, 'enviados'));
   for (const k of Object.keys(env)) if (agora - Date.parse(env[k].em) > 120 * 864e5) delete env[k];
-  env[foneChave(para)] = { em: new Date(agora).toISOString(), cpf, por };
+  env[num] = { em: new Date(agora).toISOString(), cpf, por };
   gravarJson(lojaId, 'enviados', env);
 }
 
@@ -510,7 +606,7 @@ const MOTIVO_CURTO = {
   sem_servico: 'robô fora do ar', desconectado: 'WhatsApp desconectado', desligado: 'robô desligado', pausado: 'pausado',
   teto: 'chegou ao máximo do dia', sem_campanha: 'nenhuma campanha no robô', conferir_lista: 'esperando a conferência da lista',
   limite_campanha: 'campanhas no limite do dia', esperando_estoque: 'só faltavam clientes esperando estoque',
-  sem_pendentes: 'sem clientes para enviar', fora_periodo: 'campanhas fora do período', em_conversa: 'só faltavam clientes conversando com a loja',
+  sem_pendentes: 'sem clientes para enviar', fora_periodo: 'campanhas fora do período', em_conversa: 'só faltavam clientes conversando com a loja', sem_confirmacao: 'esperando a confirmação de um envio',
 };
 function logDoDia(s, agora) {
   const dia = relogio(agora).dia;
@@ -569,7 +665,7 @@ const sortearCurto = (cfg, agora, rnd = Math.random) => agora + Math.min(cfg.min
 const sortear = (cfg, agora, rnd = Math.random) => agora + (cfg.min + Math.floor(rnd() * (cfg.max - cfg.min + 1))) * 1000;
 
 module.exports = { motivosDoHistorico,
-  foneChave, porChave, adiadoAte, adiadosConversa, adiadosDaLoja, adiadaDaConversa, conversasDe, janelaDoDia, agenda, temFuncionamento, MARGEM_FECHA_MIN, MARGEM_ABRE_MIN, SEM_WPP_PAUSA, SEM_WPP_DIAS, registrarSemWpp, esquecerSemWpp, desfazerEnvioNumero,
+  foneChave, numeroDe, porChave, MOTIVO_INCERTO, ANDAMENTO_MS, abrirAndamento, fecharAndamento, marcarIncerto, esquecerIncerto, tirarDoPreparo, adiadoAte, adiadosConversa, adiadosDaLoja, adiadaDaConversa, conversasDe, janelaDoDia, agenda, temFuncionamento, MARGEM_FECHA_MIN, MARGEM_ABRE_MIN, SEM_WPP_PAUSA, SEM_WPP_DIAS, registrarSemWpp, esquecerSemWpp, desfazerEnvioNumero,
   envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ligarNumeroAoCliente, voltouAAceitar, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear, sortearCurto, anotarDia, marcoMudou, resumoDia, ontemDe, MOTIVO_CURTO,
   lerEstado, temEstado, mudarEstado, lerContatos, mudarContato, lerPreparo, gravarPreparo, limparPreparo, lerJson, gravarJson,
 };

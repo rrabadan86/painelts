@@ -154,7 +154,9 @@ function conta(id, { saidas, compras, devsPainel, hoje = C.diaSP() }) {
     descontoLido: (compras || []).some((n) => descontoDaNota(n) != null),
     resumo: {
       aberto: soma((c) => c.situacao === 'aberto'), atrasado: soma((c) => c.situacao === 'atrasado'),
-      compensado: soma((c) => c.situacao === 'compensado' || c.situacao === 'manual'), confirmar: soma((c) => c.situacao === 'confirmar'),
+      compensado: soma((c) => c.situacao === 'compensado' || (c.situacao === 'manual' && c.compensado.como !== 'cancelado')),
+      cancelado: soma((c) => c.situacao === 'manual' && c.compensado.como === 'cancelado'), // cancelada não é dinheiro recebido: à parte (FRQ-CANC-01)
+      confirmar: soma((c) => c.situacao === 'confirmar'),
       nAtrasado: lista.filter((c) => c.situacao === 'atrasado').length, nAberto: lista.filter((c) => c.situacao === 'aberto').length,
       nConfirmar: lista.filter((c) => c.situacao === 'confirmar').length,
       conferir: notas.filter((x) => x.situacao === 'sem_par' || x.situacao === 'conferir' || x.situacao === 'sugestao').length,

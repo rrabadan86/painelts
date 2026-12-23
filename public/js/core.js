@@ -92,6 +92,8 @@ TS.nomeNasVendas = (equipe, nome) => {
 const DAY = 86400000;
 const FMT_HOJE_SP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
 TS.hojeSP = () => FMT_HOJE_SP.format(new Date());
+/** o dia (AAAA-MM-DD) em Brasília de uma data e hora guardada: depois das 21h o ISO (UTC) já é o dia seguinte (MSG-DIA-01) */
+TS.diaSP = (iso) => (/^\d{4}-\d\d-\d\d$/.test(iso) || isNaN(Date.parse(iso)) ? String(iso || '').slice(0, 10) : FMT_HOJE_SP.format(new Date(iso)));
 /** erro de rede do fetch ("Failed to fetch", "Load failed", "NetworkError…"): o navegador pausou a página ou a internet caiu */
 TS.erroDeRede = (e) => e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '');
 /** espera a página voltar a aparecer e a internet voltar (no máximo 60 s) */

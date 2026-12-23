@@ -115,7 +115,11 @@ function numeros({ loja, vendas, metaPlanilha, hoje, corte = null }) {
   const metaSem = meta && abMes ? meta * abSem / abMes : null;
   const vendSem = bloco(entre(sIni, hoje)).vendasMeta; // só os dias da semana que são deste mês contam na meta do mês
   let proj = null;
-  try { const p = ontem >= ini ? IND.projecaoMes({ loja, vendas: vendas || [], ym, ate: ontem, base: 'loja' }) : null; proj = p && p.proj != null ? r2(p.proj) : null; } catch { proj = null; }
+  // como a tela (TS.projecaoMes): com a atualização atrasada, até o último dia com vendas (dia sem dados não é dia zerado), e
+  // nunca abaixo do que já foi vendido (WIDGET-PROJ-01)
+  const ultVenda = (vendas || []).reduce((a, v) => (v.data && v.data <= hoje && v.data > a ? v.data : a), '');
+  const ateProj = ultVenda < ontem ? ultVenda : ontem;
+  try { const p = ateProj >= ini ? IND.projecaoMes({ loja, vendas: vendas || [], ym, ate: ateProj, base: 'loja' }) : null; proj = p && p.proj != null ? r2(Math.max(p.proj, mes.fat)) : null; } catch { proj = null; }
   const tira = (b) => { const { vendasMeta, ...x } = b; return x; };
   // ano anterior: hoje e semana 364 dias antes (mesmo dia da semana); mês nas mesmas datas do mesmo mês
   const A = H - 364, segA = seg - 364;

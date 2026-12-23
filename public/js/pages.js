@@ -1733,7 +1733,8 @@
 
     // feriados do mês (horas trabalhadas por pessoa → PDF do fechamento)
     if (cfgLoja && mensal && res.lojasNoPeriodo === 1) {
-      const pessoas = res.rows.map((r) => r.vendedor).filter((n) => n && !/^SEM VENDEDOR$/i.test(n));
+      // com quem só tem gorjeta: também sai no fechamento, com as horas dos feriados (EG-FECH-01)
+      const pessoas = [...new Set([...res.rows, ...eg.rows.filter((r) => r.gorjeta > 0 && r.noFiltro)].map((r) => r.vendedor))].filter((n) => n && !/^SEM VENDEDOR$/i.test(n));
       root.append(h('div', { class: 'mt' }, TS.cartaoFeriados({ cfg: cfgLoja, pessoas, ym: ymMeta })));
     }
 

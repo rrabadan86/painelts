@@ -270,6 +270,7 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     const b = req.body || {};
     const mud = {};
     if (req.perfil === 'admin') {
+      if ([b.nome, b.appnext].some((x) => x != null && typeof x !== 'string')) return res.status(400).json({ erro: 'Nome inválido.' }); // virava "[object Object]" (LOJA-NOME-01)
       if (b.nome != null) { const n = semQuebra(b.nome); if (n.length < 3) return res.status(400).json({ erro: 'Nome muito curto.' }); mud.nome = n; }
       if (b.appnext != null) mud.appnext = semQuebra(b.appnext);
     }
@@ -1126,7 +1127,9 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
       // sem verificação há mais de 20 min: o cron do atualizador parou
       out.parado = !out.verificado || Date.now() - Date.parse(out.verificado) > 20 * 60e3;
     }
-    if (st) { const c = st.trim().split('\t'); out.status = { estado: c[0], em: c[1], msg: (c[2] || '').slice(0, 300) }; }
+    if (st) { const c = st.trim().split('\t'); out.status = { estado: c[0], em: c[1], msg: (c[2] || '').slice(0, 300) };
+      // a VPS caiu no meio: ninguém troca mais o "atualizando" e o botão ficava recusado para sempre (o atualizador tem trava própria: não roda dois)
+      if (c[0] === 'atualizando' && Date.now() - Date.parse(c[1]) > 60 * 60e3) Object.assign(out.status, { estado: 'erro', msg: 'A atualização anterior foi interrompida no meio (a VPS reiniciou?). Peça de novo.' }); }
     return out;
   }
   r.get('/sistema', soAdmin, (req, res) => res.json(sistema()));

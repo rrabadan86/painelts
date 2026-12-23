@@ -181,7 +181,7 @@ function criarSessoes(opcoes = {}) {
     const s = lojas.get(loja);
     if (!s) return { estado: 'desligado', qr: null, codigo: null, numeroFim: null, desde: null, erro: null };
     const travou = s.travou && agora() - Date.parse(s.travou.em) < TRAVA_GUARDA_MS ? s.travou : null;
-    return { estado: s.estado, qr: s.qr, codigo: s.codigo, numeroFim: s.numeroFim, desde: s.desde, erro: s.erro, ...(s.hist ? { historico: s.hist } : {}), ...(travou ? { travou } : {}) };
+    return { estado: s.estado, qr: s.qr, codigo: s.codigo, numeroFim: s.numeroFim, desde: s.desde, erro: s.erro, ...(s.estado === 'conectado' ? { registraEnvio: true } : {}), ...(s.hist ? { historico: s.hist } : {}), ...(travou ? { travou } : {}) };
   }
 
   async function largarCliente(s, sair) {
@@ -345,7 +345,7 @@ function criarSessoes(opcoes = {}) {
     catch (e) {                                   // nada saiu: não guarda, o painel pode tentar de novo
       log(`loja=${s.loja} envio ${fim4(para)}: falha ao conferir o número: ${erroCurto(e)}`);
       ligacaoCaiu(s, cli, e);
-      return { ok: false, motivo: 'falha', erro: erroCurto(e) };
+      return { ok: false, motivo: 'falha', incerta: false, erro: erroCurto(e) }; // incerta: false = o painel sabe que não saiu (ZAP-INCERTO-01)
     }
     if (!destino) {
       log(`loja=${s.loja} envio ${fim4(para)}: sem WhatsApp`);
@@ -355,6 +355,8 @@ function criarSessoes(opcoes = {}) {
     const [de, ate] = digitandoMs;
     await espera(Math.round(de + Math.random() * Math.max(0, ate - de)));
     if (s.cli !== cli || s.estado !== 'conectado') return desconectado;
+    // ZAP-ANDAMENTO-01: grava ANTES de entregar ao WhatsApp — se o serviço cair no meio, o mesmo id volta como incerto e nunca reenvia
+    guardar(s, id, { ok: false, motivo: 'falha', incerta: true, erro: 'O serviço parou no meio do envio.' });
     try {
       const idMsg = await comLimite(imagem ? cli.enviar(destino, texto, imagem) : cli.enviar(destino, texto), limiteEnvioMs);
       log(`loja=${s.loja} envio ${fim4(para)}: ok`);
@@ -363,7 +365,7 @@ function criarSessoes(opcoes = {}) {
       // Daqui em diante a mensagem PODE ter saído: guarda a falha para o mesmo id nunca reenviar.
       log(`loja=${s.loja} envio ${fim4(para)}: falha: ${erroCurto(e)}`);
       ligacaoCaiu(s, cli, e);
-      return guardar(s, id, { ok: false, motivo: 'falha', erro: erroCurto(e) });
+      return guardar(s, id, { ok: false, motivo: 'falha', incerta: true, erro: erroCurto(e) });
     }
   }
 
@@ -386,9 +388,9 @@ function criarSessoes(opcoes = {}) {
     }
     const s = obter(loja);
     limparEnviados(s);
+    if (s.emVoo.has(id)) return s.emVoo.get(id);              // mesmo id ainda saindo: espera o mesmo resultado
     const antes = s.enviados.get(id);
     if (antes) return Promise.resolve(antes.res);             // mesmo id em 24 h: não reenvia
-    if (s.emVoo.has(id)) return s.emVoo.get(id);              // mesmo id ainda saindo: espera o mesmo resultado
     const p = s.fila.then(() => {                             // um envio por vez por loja
       const ja = s.enviados.get(id);
       return ja ? ja.res : executar(s, id, para, d.texto, imagem);
@@ -400,6 +402,17 @@ function criarSessoes(opcoes = {}) {
     return p;
   }
 
+  /** ZAP-ANDAMENTO-01: o que houve com um envio, sem enviar nada → 'andamento' | 'pronto' (com o resultado) | 'nunca' (não foi entregue ao WhatsApp) */
+  function resultado(loja, id) {
+    validarLoja(loja);
+    if (typeof id !== 'string' || !id || id.length > 200) throw new ErroPedido('Faltou o id do envio.');
+    const s = obter(loja);
+    limparEnviados(s);
+    if (s.emVoo.has(id)) return { situacao: 'andamento' };
+    const v = s.enviados.get(id);
+    return v ? { situacao: 'pronto', res: v.res } : { situacao: 'nunca' };
+  }
+
   // ---------- respostas de "parar" ----------
   function recebida(s, m, em = agora()) {
     if (!m || m.minha || m.grupo) return;                     // só RECEBIDA em conversa individual
@@ -407,7 +420,8 @@ function criarSessoes(opcoes = {}) {
     if (!numeroValido(de) || !ehSaida(m.texto)) return;       // o texto não é guardado nem vai para o log
     const corte = agora() - GUARDA_OPTOUT_MS;
     s.optouts = s.optouts.filter((o) => o && o.de !== de && Date.parse(o.em) >= corte);
-    s.optouts.push({ de, em: new Date(em).toISOString() });
+    // reg = quando chegou aqui: o "parar" trazido depois de religar tem hora antiga, e o painel só pergunta pelos novos (ZAP-PARAR-REG-01)
+    s.optouts.push({ de, em: new Date(em).toISOString(), reg: new Date(agora()).toISOString() });
     gravarJson(s.loja, 'optouts.json', s.optouts);
     log(`loja=${s.loja} pedido para não receber mais (${fim4(de)})`);
   }
@@ -420,7 +434,7 @@ function criarSessoes(opcoes = {}) {
       if (Number.isNaN(corte)) throw new ErroPedido('Data inválida em "desde".');
     }
     const s = obter(loja);
-    const itens = s.optouts.filter((o) => corte == null || Date.parse(o.em) >= corte).map((o) => ({ de: o.de, em: o.em }));
+    const itens = s.optouts.filter((o) => corte == null || Date.parse(o.reg || o.em) >= corte).map((o) => ({ de: o.de, em: o.em }));
     return { itens };
   }
 
@@ -633,7 +647,7 @@ function criarSessoes(opcoes = {}) {
     await Promise.all([...lojas.values()].map((s) => largarCliente(s, false)));
   }
 
-  return { status, conectar, desconectar, enviar, optouts, conversas, historico, midia, retomar, vigiar, religar, fechar };
+  return { status, conectar, desconectar, enviar, resultado, optouts, conversas, historico, midia, retomar, vigiar, religar, fechar };
 }
 
 module.exports = { argsChromium, economiaDesligada, ARGS_ECONOMIA, criarSessoes, ehSaida, normalizar, fim4, erroCurto, soDigitos, RE_LOJA, ErroPedido, MIDIA_MAX };

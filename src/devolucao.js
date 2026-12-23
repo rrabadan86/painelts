@@ -234,9 +234,10 @@ function pedirNfe(id, d, simular, emitir) {
 }
 /** resultado do robô para a NF-e de devolução */
 function conferirNfe(id, d) {
-  if (!d.nfe || d.nfe.estado !== 'na_fila') return d;
+  // em erro também: o resultado que chega depois vale (NFE-PERDIDO-01); fim === r.em: este resultado já foi lido
+  if (!d.nfe || !['na_fila', 'erro'].includes(d.nfe.estado)) return d;
   const r = lerJ(path.join(envioNfe(id), d.id + '.resultado.json'), null);
-  if (!r || !r.em || Date.parse(r.em) < Date.parse(d.nfe.em)) return d;
+  if (!r || !r.em || Date.parse(r.em) < Date.parse(d.nfe.em) || d.nfe.fim === r.em) return d;
   if (r.nota && Array.isArray(r.nota.regras) && r.nota.regras.length) {
     try { require('./nfecfop').guardarRegrasDev(id, r.nota.regras, r.em); } catch (e) { console.error('[devolução] regras:', C.msgErro(e)); }
   }

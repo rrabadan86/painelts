@@ -122,7 +122,7 @@ function validarItens(id, itens) {
   if (itens.length > 400) return { erro: 'Produtos demais (máximo 400).' };
   const porCod = new Map(cat.itens.map((x) => [String(x.cod), x]));
   const out = [], fora = [];
-  for (const x of itens) {
+  for (const x of itens.filter(Boolean)) {
     const c = porCod.get(String(x.cod || ''));
     const qtd = Math.round(Number(x.qtd) * 1000) / 1000;
     if (!(qtd > 0 && qtd <= 100000)) continue;
@@ -277,7 +277,7 @@ function validarObrig(b) {
   const ate = String(b.ate || '').trim();
   if (ate && !/^\d{4}-\d{2}-\d{2}$/.test(ate)) return { erro: 'Data inválida.' };
   const itens = [];
-  for (const x of Array.isArray(b.itens) ? b.itens.slice(0, 300) : []) {
+  for (const x of (Array.isArray(b.itens) ? b.itens.slice(0, 300) : []).filter(Boolean)) {
     const cod = String(x.cod || '').trim().slice(0, 30), q = Number(x.qtd), pr = x.preco == null || x.preco === '' ? null : Number(x.preco);
     if (!cod) continue;
     if (!(q > 0) || q > 100000) return { erro: `Quantidade inválida no produto ${cod}.` };

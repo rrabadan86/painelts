@@ -1335,7 +1335,7 @@
         render: (row) => { const c = row.c, ct = contatoDe(c);
           if (ct && ct.optout) return h('span', { class: 'cli-tag t-optout' }, 'não quer mensagens');
           return h('div', null, c.wpp ? linkConversa(c, '● WhatsApp') : h('span', { class: 'muted' }, 'sem WhatsApp'),
-            ct && ct.em ? h('small', { class: 'muted cld-sob', title: `Contatado por ${ct.por || '?'}${ct.motivo ? ' · ' + ct.motivo : ''}` }, 'contatado ' + fmt.date(ct.em.slice(0, 10)).slice(0, 5)) : null); } },
+            ct && ct.em ? h('small', { class: 'muted cld-sob', title: `Contatado por ${ct.por || '?'}${ct.motivo ? ' · ' + ct.motivo : ''}` }, 'contatado ' + fmt.date(TS.diaSP(ct.em)).slice(0, 5)) : null); } },
       { key: 'acao', label: '', align: 'l', sortVal: () => null, render: () => h('span', { class: 'link-btn cld-ficha' }, 'Ficha ›') },
     ];
     const linhas = (itens) => itens.map((r) => { const ct = contatoDe(r.c); return { r, c: r.c, ultima: r.c.ultima, visitas: r.visitas, vt: r.vt, pts: r.c.fx ? r.c.fx.saldo || 0 : null, contato: ct && ct.optout ? 0 : r.c.wpp ? 2 : 1 }; });
@@ -1410,7 +1410,7 @@
       h('div', { class: 'clm-l3' }, h('div', { class: 'clm-tags' },
         ...etiquetas(c),
         c.fx && c.fx.saldo ? h('span', { class: 'cli-pts' }, `★ ${fmt.int(c.fx.saldo)} pts`) : null,
-        ct && ct.optout ? h('span', { class: 'cli-tag t-optout' }, 'não quer mensagens') : ct && ct.em ? h('span', { class: 'cli-tag t-contato' }, 'contatado ' + fmt.date(ct.em.slice(0, 10)).slice(0, 5)) : null),
+        ct && ct.optout ? h('span', { class: 'cli-tag t-optout' }, 'não quer mensagens') : ct && ct.em ? h('span', { class: 'cli-tag t-contato' }, 'contatado ' + fmt.date(TS.diaSP(ct.em)).slice(0, 5)) : null),
       c.wpp && !(ct && ct.optout) ? linkConversa(c, '● WhatsApp') : null));
     const abrir = (e) => { if (e.target.closest('a, button')) return; abrirClientes([c.cpf]); };
     it.addEventListener('click', abrir);
@@ -2263,7 +2263,7 @@
   /** ⓘ do celular na ficha: de onde vem o número */
   function celDica(c) {
     if (!c.celVinc) return c.celTirado ? TS.dica('O número que este cliente tinha no FIXE foi ligado a outro cliente pelo painel (pela conversa do WhatsApp). Ele fica sem celular no painel até o FIXE ter outro número.') : null;
-    const quando = c.celVinc.em ? fmt.date(c.celVinc.em.slice(0, 10)) : '';
+    const quando = c.celVinc.em ? fmt.date(TS.diaSP(c.celVinc.em)) : '';
     return TS.dica(`Número trocado pelo painel${quando ? ' em ' + quando : ''}${c.celVinc.por ? ' por ' + c.celVinc.por : ''}, pela conversa do WhatsApp. É ele que vale no Hoje, nas campanhas e no robô. O FIXE não foi mudado.`);
   }
   /** linha embaixo do celular: o número do FIXE (igual, outro ou o antigo) */
@@ -2271,7 +2271,7 @@
     if (c.celTirado && !c.celVinc) return h('div', { class: 'fi' }, h('span', null, 'Celular', celDica(c)), h('b', { class: 'muted' }, 'ligado a outro cliente pelo painel'));
     if (!c.celVinc) return null;
     const fixe = c.celFixe || '', antigo = c.celVinc.antigo || '';
-    const quando = c.celVinc.em ? fmt.date(c.celVinc.em.slice(0, 10)) : '';
+    const quando = c.celVinc.em ? fmt.date(TS.diaSP(c.celVinc.em)) : '';
     let txt;
     if (fixe && mesmoTel(fixe, c.celular)) txt = 'igual ao do FIXE';
     else if (fixe && antigo && !mesmoTel(fixe, antigo)) return h('small', { class: 'warn-t cel-nota' }, `Trocado pelo painel${quando ? ' em ' + quando : ''}. O FIXE tem outro número agora: ${fmtTel(fixe)} — desfaça o vínculo na conversa para usar o do FIXE.`);
@@ -2350,7 +2350,7 @@
             h('small', { class: 'muted' }, 'Ao abrir, o cliente fica marcado como contatado.'))));
       }
       box.append(h('div', { class: 'cfg-inline cli-botoes' },
-        ct.em ? h('span', { class: 'muted' }, `Contatado em ${fmt.date(ct.em.slice(0, 10))}${ct.por ? ' por ' + ct.por : ''}${ct.motivo ? ' (' + ct.motivo + ')' : ''}.`) : null,
+        ct.em ? h('span', { class: 'muted' }, `Contatado em ${fmt.date(TS.diaSP(ct.em))}${ct.por ? ' por ' + ct.por : ''}${ct.motivo ? ' (' + ct.motivo + ')' : ''}.`) : null,
         h('button', { type: 'button', class: 'btn', onclick: () => agir('contatado', 'ligação/outro') }, ct.em ? 'Marcar contato de novo' : 'Marcar como contatado'),
         ct.em ? h('button', { type: 'button', class: 'btn', onclick: () => agir('limpar') }, 'Desfazer contato') : null,
         // Conversas do WhatsApp: só admin e franqueado (decisão do dono)
@@ -2396,7 +2396,7 @@
     for (const r of lista) {
       const c = r.c, ct = contatoDe(c) || {};
       linhas.push([c.nome, fmtCPF(c.cpf), c.celular, TS.demo ? '' : c.wpp || '', c.email, c.cidade, c.nascimento ? fmt.date(c.nascimento) : '', r.visitas, r.vt.toFixed(2).replace('.', ','), c.ultima != null ? fmt.date(TS.dayToIso(c.ultima)) : '', c.ausencia ?? '',
-        [...(c.tags || [])].map((t) => NOMES_SEG[t]).join(', '), c.chaFavorito || '', ct.optout ? 'Não' : 'Sim', ct.em ? fmt.date(ct.em.slice(0, 10)) : ''].map(esc).join(';'));
+        [...(c.tags || [])].map((t) => NOMES_SEG[t]).join(', '), c.chaFavorito || '', ct.optout ? 'Não' : 'Sim', ct.em ? fmt.date(TS.diaSP(ct.em)) : ''].map(esc).join(';'));
     }
     const blob = new Blob(['﻿' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = h('a', { href: URL.createObjectURL(blob), download: `clientes-teashop-${new Date().toISOString().slice(0, 10)}.csv` });

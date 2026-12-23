@@ -471,7 +471,7 @@
     if (lote && (!lote.fim || Date.now() - new Date(lote.fim).getTime() < 86400e3)) {
       const pct = Math.round((lote.feitas / lote.total) * 100);
       const falhas = lote.falhas || [];
-      const estado = lote.cancelado ? 'cancelada' : !lote.fim ? `${lote.feitas} de ${lote.total} partes` : falhas.length ? `terminou com ${falhas.length} parte(s) com erro` : 'concluída sem erros';
+      const estado = lote.cancelado ? 'cancelada' : lote.interrompido ? `interrompida por reinício do robô em ${lote.feitas} de ${lote.total} partes: importe de novo o que faltou` : !lote.fim ? `${lote.feitas} de ${lote.total} partes` : falhas.length ? `terminou com ${falhas.length} parte(s) com erro` : 'concluída sem erros';
       b.append(h('div', { class: 'cfg-lote' + (lote.fim && falhas.length ? ' erro' : '') },
         h('div', null, h('b', null, 'Importação do histórico '), `${dIso(lote.de)} a ${dIso(lote.ate)} · ${estado}`),
         !lote.fim ? h('div', { class: 'cfg-barra-prog' }, h('div', { style: { width: pct + '%' } })) : null,

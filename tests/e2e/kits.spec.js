@@ -68,6 +68,24 @@ test('KIT-07: cada item mostra o custo ao lado e o mesmo item pode entrar mais d
   await expect(ed).toHaveCount(0);
 });
 
+test('KIT-TROCA-UN-01: trocar o item de unidade para chá a granel limpa a quantidade (1 un não vira 1.000 g)', async ({ page }) => {
+  await abrir(page);
+  await page.getByRole('button', { name: 'Ver montagem' }).first().click();
+  const ed = page.locator('.kit-ed');
+  await expect(ed).toBeVisible();
+  const [un, kg] = await page.evaluate(async () => { const M = await TS.custosLoja(), xs = [...M.porCod.values()], t = (i) => `${i.desc} · ${i.cod}`; return [t(xs.find((i) => i.un !== 'Kg' && i.custo > 0)), t(xs.find((i) => i.un === 'Kg' && i.custo > 0))]; });
+  await ed.getByRole('button', { name: '+ Item' }).click();
+  const trocar = (de, para) => ed.locator('.kit-item input[aria-label="Item"]').evaluateAll((els, [a, b]) => { const e = els.filter((x) => x.value === a).pop(); e.value = b; e.dispatchEvent(new Event('change')); }, [de, para]);
+  const qtd = (nome, rot) => ed.locator('.kit-item').filter({ has: page.getByLabel(rot, { exact: true }) }).evaluateAll((els, n) => { const l = els.filter((x) => x.querySelector('input[aria-label="Item"]').value === n).pop(); return l ? l.querySelector('.kit-num').value : null; }, nome);
+  await trocar('', un);
+  await ed.locator('.kit-item').evaluateAll((els, n) => { const q = els.filter((x) => x.querySelector('input[aria-label="Item"]').value === n).pop().querySelector('.kit-num'); q.value = '1'; q.dispatchEvent(new Event('change')); }, un);
+  expect(await qtd(un, 'Quantidade')).toBe('1');
+  await trocar(un, kg);
+  expect(await qtd(kg, 'Gramas')).toBe('');
+  await ed.getByRole('button', { name: 'Salvar a montagem' }).click();
+  await expect(ed.getByRole('alert')).toContainText('Diga a quantidade de cada item');
+});
+
 test('KIT-07: "Tirar das contas" direto na linha e "Voltar às contas" na aba dos tirados', async ({ page }) => {
   await abrir(page);
   const nome = (await page.locator('#content').getByRole('button', { name: 'Ver montagem' }).count()) > 0;

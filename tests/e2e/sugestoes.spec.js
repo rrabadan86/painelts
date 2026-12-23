@@ -88,7 +88,8 @@ test('Pedido: adicionar a sugestão pela linha, 🛒 "no pedido" no quadro e ⭐
   const txt = await no.locator('.sug-ped-no').innerText();
   // na tabela do pedido o produto ganhou o ⭐ da equipe, com quem pediu no tooltip
   if (celular) await page.locator('.ped-cards-busca').fill(nome);
-  const prodLinha = page.locator(celular ? '.ped-card' : '.ped-t tbody tr', { hasText: nome }).first();
+  // a linha que é do produto (com a ⭐), não outra com o mesmo começo de nome ("Berry Fields" × "Berry Fields 20G Minitin")
+  const prodLinha = page.locator(celular ? '.ped-card' : '.ped-t tbody tr', { hasText: nome }).filter({ has: page.locator('.ped-sug') }).first();
   await expect(prodLinha.locator('.ped-sug')).toHaveAttribute('title', /^Pedido da equipe: \S/);
   // mexer na quantidade do pedido atualiza o "no pedido: X" do quadro
   if (celular) await prodLinha.getByRole('button', { name: 'Mais' }).click();

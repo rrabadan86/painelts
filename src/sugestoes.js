@@ -231,20 +231,29 @@ function devolver(id, cods, por) {
   return { ok: n };
 }
 
-/** fim do carrinho montado pelo favorito: o que o site não aceitou volta para o próximo pedido */
+/** fim do carrinho montado pelo favorito: o que o site não aceitou volta para o próximo pedido; o que tinha voltado e entrou no
+ *  "Tentar de novo" fica outra vez aguardando a entrega (SUG-TENTAR-01) */
 function resultadoCarrinho(id, itens) {
   const d = ler(id);
-  const ruim = new Map((Array.isArray(itens) ? itens : []).filter((i) => STATUS_CARRINHO[i.status]).map((i) => [String(i.cod), i]));
-  if (!ruim.size) return { ok: 0 };
+  const lista = Array.isArray(itens) ? itens : [];
+  const ruim = new Map(lista.filter((i) => STATUS_CARRINHO[i.status]).map((i) => [String(i.cod), i]));
+  const bom = new Set(lista.filter((i) => i.status === 'ok').map((i) => String(i.cod)));
+  if (!ruim.size && !bom.size) return { ok: 0 };
   const em = new Date().toISOString();
-  let n = 0;
+  let n = 0, voltou = 0;
   for (const s of d.itens) {
+    // a espera de antes ficou guardada na resposta "não foi possível pedir" (`espera`): some a resposta e ela volta como era
+    const u = (s.hist || [])[(s.hist || []).length - 1];
+    if (s.st === 'aberta' && !s.aguardando && bom.has(s.cod) && u && u.espera && Date.now() - Date.parse(u.espera.em) <= 3 * 864e5) {
+      s.aguardando = u.espera; s.hist.pop(); s.decisao = null; voltou++;
+      continue;
+    }
     const x = ruim.get(s.cod);
     if (s.st !== 'aberta' || !s.aguardando || !x || Date.now() - Date.parse(s.aguardando.em) > 3 * 864e5) continue;
-    (s.hist = s.hist || []).push({ em, res: 'naopediu', motivo: `Não foi possível pedir: ${STATUS_CARRINHO[x.status]}` });
+    (s.hist = s.hist || []).push({ em, res: 'naopediu', motivo: `Não foi possível pedir: ${STATUS_CARRINHO[x.status]}`, espera: s.aguardando });
     delete s.aguardando; s.decisao = null; n++;
   }
-  if (n) gravar(id, d);
+  if (n || voltou) gravar(id, d);
   return { ok: n };
 }
 
@@ -316,7 +325,7 @@ function lista(id, por, todos) {
   const abertasPorCod = new Map();
   for (const s of d.itens) if (s.st === 'aberta') abertasPorCod.set(s.cod, (abertasPorCod.get(s.cod) || 0) + 1);
   const xs = (todos ? d.itens : d.itens.filter((s) => s.por === por)).slice(-500).reverse();
-  const semLogin = (x) => (x ? { ...x, por: undefined } : x);
+  const semLogin = (x) => (x ? { ...x, por: undefined, espera: undefined } : x);
   return xs.map((s) => {
     const base = { ...s, novo: s.por === por && novo(s), equipe: s.st === 'aberta' ? abertasPorCod.get(s.cod) || 1 : null };
     if (todos) return base;

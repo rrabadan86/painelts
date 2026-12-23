@@ -526,6 +526,7 @@ test('SEG-04: senha do Sistema de Pedidos nunca volta e sai de uso quando a loja
   const f = require('../../src/pedido').arqAcesso('l9');
   assert.ok(fs.existsSync(f));
   assert.strictEqual(fs.statSync(f).mode & 0o077, 0, 'arquivo da senha legível por outros usuários');
+  assert.strictEqual(await status('chefe', '/api/admin/lojas/l9', { method: 'PUT', body: JSON.stringify({ nome: {} }), headers: { 'Content-Type': 'application/json' } }), 400, 'LOJA-NOME-01: nome que não é texto (virava "[object Object]")');
   assert.strictEqual(await status('chefe', '/api/admin/lojas/l9', { method: 'DELETE' }), 200);
   assert.ok(!fs.existsSync(f), 'o arquivo em uso continuou');
   // recriada com o mesmo id, a loja não herda usuário nem senha
