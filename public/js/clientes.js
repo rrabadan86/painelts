@@ -440,7 +440,7 @@
    * ZAP-NAOQUER-FICHA-01): quem usa o mesmo número de um cliente marcado também não recebe (`optoutDe` = o CPF dele) — some do
    * Hoje, das listas de contato, das campanhas e do robô. Volta sozinho quando o outro "voltou a aceitar".
    */
-  let foneNaoQuer = null; // { contatos, cad, por: Map(chave do celular → [{ cpf, loja }]) }; refaz quando os contatos ou os clientes mudam
+  let foneNaoQuer = null; // { contatos, cad, por: Map(chave do celular → [{ cpf, lojas que marcaram }]) }; refaz quando os contatos ou os clientes mudam
   function naoQuerPorFone() {
     const { contatos, cad, porCPF } = TS.cli;
     if (foneNaoQuer && foneNaoQuer.contatos === contatos && foneNaoQuer.cad === cad) return foneNaoQuer.por;
@@ -448,7 +448,7 @@
     for (const [cpf, ct] of Object.entries(contatos)) {
       if (!ct || !ct.optout) continue;
       const x = (porCPF && porCPF.get(cpf)) || (cad && cad.get(cpf)), k = x && telChave(x.celular);
-      if (k) (por.get(k) || por.set(k, []).get(k)).push({ cpf, loja: ct.loja });
+      if (k) (por.get(k) || por.set(k, []).get(k)).push({ cpf, lojas: ct.optoutLojas || (ct.loja ? [ct.loja] : null) });
     }
     foneNaoQuer = { contatos, cad, por };
     return por;
@@ -459,7 +459,7 @@
     if (ct && ct.optout) return ct;
     const por = naoQuerPorFone();
     const l = por.size && c.celular ? por.get(telChave(c.celular)) : null;
-    const o = l && l.find((x) => x.cpf !== c.cpf && (state.loja !== 'todas' || !x.loja || x.loja === lojaIdDe(c)));
+    const o = l && l.find((x) => x.cpf !== c.cpf && (state.loja !== 'todas' || !x.lojas || x.lojas.includes(lojaIdDe(c))));
     return o ? { ...ct, optout: true, optoutDe: o.cpf } : ct;
   };
   /** trava contra mensagem insistente: dias mínimos entre duas mensagens para o mesmo cliente (Configurações → Lojas → Mensagens) */
@@ -1978,7 +1978,7 @@
           m.propria ? '' : h('small', null, ' · ' + m.loja))))) : null);
   }
   function csv(nome, cab, linhas) {
-    const esc = (v) => { const t = v == null ? '' : String(v); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    const esc = TS.csvCel;
     const blob = new Blob(['﻿' + [cab, ...linhas].map((l) => l.map(esc).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = h('a', { href: URL.createObjectURL(blob), download: `${nome}-${new Date().toISOString().slice(0, 10)}.csv` });
     document.body.append(a); a.click(); a.remove();
@@ -2418,7 +2418,7 @@
   function baixarCSVWpp(lista) {
     const ok = lista.filter((r) => r.c.wpp && !(contatoDe(r.c) || {}).optout);
     if (!ok.length) { TS.avisar('Nenhum cliente da lista tem WhatsApp (ou todos pediram para não receber mensagens).'); return; }
-    const esc = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const esc = TS.csvCel;
     const cel = (c) => { const d = c.celular.replace(/\D/g, ''); return d.startsWith('55') && d.length >= 12 ? '+' + d : '+55' + d; };
     const linhas = [['Nome', 'Celular'].join(';'), ...ok.map((r) => [r.c.nome, TS.demo ? '' : cel(r.c)].map(esc).join(';'))];
     const blob = new Blob(['\ufeff' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
@@ -2428,7 +2428,7 @@
   }
 
   function baixarCSV(lista) {
-    const esc = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const esc = TS.csvCel;
     const linhas = [['Nome', 'CPF', 'Celular', 'WhatsApp', 'E-mail', 'Cidade', 'Nascimento', 'Visitas', 'Total (R$)', 'Última compra', 'Dias sem comprar', 'Segmentos', 'Chá favorito', 'Aceita mensagens', 'Último contato'].join(';')];
     for (const r of lista) {
       const c = r.c, ct = contatoDe(c) || {};

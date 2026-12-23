@@ -452,7 +452,8 @@
 
     // cartões do topo
     const varA = (k) => (aDias && aDias[k] ? h('span', null, TS.deltaSpan(m[k] / aDias[k] - 1), ` vs. ${m.parcial ? `${rotAnt} (dias 1 a ${diaAte})` : rotAnt}`) : null);
-    corpo.append(h('div', { class: 'dre-topo' }, h('label', null, 'Mês ', opMes), h('span', { class: 'muted' }, 'Todos os dias do mês, sem os filtros do topo. Custos fixos e % com os valores cadastrados hoje.'),
+    const por = (...xs) => corpo.append(...xs.filter(Boolean)); // append(null) escreve "null" na tela
+    por(h('div', { class: 'dre-topo' }, h('label', null, 'Mês ', opMes), h('span', { class: 'muted' }, 'Todos os dias do mês, sem os filtros do topo. Custos fixos e % com os valores cadastrados hoje.'),
       TS.aPagar ? TS.aPagar.botaoExportar(m, LINHAS(grupos, new Set(), vgrupos, temEst).filter((l) => !['parte', 'lojaparte', 'taxa', 'repasse', 'secao'].includes(l[2])), cats, vgrupos) : null),
       ...avisos.map((t) => h('div', { class: 'notice' }, t)),
       // herói (redesenho de 22/11): o resultado em primeiro, a projeção (mês em andamento) e o faturamento com as margens

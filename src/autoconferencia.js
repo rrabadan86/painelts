@@ -24,6 +24,8 @@ const CT = require('../public/js/contas');
 
 const arq = (id) => path.join(C.pastaLoja(id), 'autoconferencia.json');
 const num = (x) => typeof x === 'number' && Number.isFinite(x);
+/** número de verdade: vazio e null não contam como zero (AUTOCONF-07) */
+const valor = (x) => x !== null && x !== undefined && x !== '' && Number.isFinite(Number(x));
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const diaIso = (iso) => Math.floor(Date.parse(iso + 'T00:00:00Z') / 864e5);
 const isoDia = (d) => new Date(d * 864e5).toISOString().slice(0, 10);
@@ -46,24 +48,27 @@ const CONF = {
     if (!vendas || !vendas.length) return null;
     const de = isoDia(diaIso(hoje) - 60);
     let n = 0, ruins = 0;
-    const dias = new Set();
+    const dias = new Set(), porDia = new Map(); // dia → { linhas, sem valor ou quantidade }
     for (const v of vendas) {
       if (ISO.test(String(v.data || '')) && v.data < de) continue; // data fora do formato é conferida (e acusada)
       n++;
       if (!ISO.test(String(v.data || '')) || !num(Number(v.vt)) || !num(Number(v.qtd))) { ruins++; if (v.data) dias.add(String(v.data).slice(0, 10)); }
+      else {
+        const d = porDia.get(v.data) || porDia.set(v.data, { n: 0, sem: 0 }).get(v.data);
+        d.n++; if (!valor(v.vt) || !valor(v.qtd)) d.sem++;
+      }
     }
+    // uma linha solta sem valor acontece; metade do dia vazia é planilha sem a coluna (VENDAS-PARC-01)
+    for (const [dia, d] of porDia) if (d.sem >= d.n / 2) { ruins += d.sem; dias.add(dia); }
     return ruins ? { ok: false, detalhe: `${ruins} de ${n} linhas sem data, valor ou quantidade válidos${dias.size ? ` (dias ${lista([...dias].sort())})` : ''}.` }
       : { ok: true, detalhe: `${n} linhas dos últimos 60 dias conferidas.` };
   },
   FAT({ vendas, hoje }) {
     if (!vendas || !vendas.length) return null;
     const ym = hoje.slice(0, 7), porDia = new Map();
-    let total = 0;
-    for (const v of vendas) {
-      if (!v.data || v.data.slice(0, 7) !== ym || !CT.contaFat(v.descricao, v.vu)) continue;
-      const x = Number(v.vt) || 0;
-      total += x; porDia.set(v.data, (porDia.get(v.data) || 0) + x);
-    }
+    const doMes = vendas.filter((v) => v.data && v.data.slice(0, 7) === ym);
+    const total = CT.resumo(doMes).fat; // o número das telas; a soma dos dias é feita à parte, para um conferir o outro
+    for (const v of doMes) if (CT.contaFat(v.descricao, v.vu)) porDia.set(v.data, (porDia.get(v.data) || 0) + Number(v.vt));
     const soma = [...porDia.values()].reduce((a, b) => a + b, 0);
     if (!num(total) || total < -0.005) return { ok: false, detalhe: `Faturamento do mês deu ${total}.` };
     if (Math.abs(total - soma) > 0.01) return { ok: false, detalhe: `Total ${total.toFixed(2)} × soma dos dias ${soma.toFixed(2)}.` };
@@ -105,7 +110,7 @@ const CONF = {
   },
   ESTOQUE({ estoque }) {
     if (!estoque || !estoque.itens || !estoque.itens.length) return null;
-    const ruins = estoque.itens.filter((i) => !num(Number(i.qtd)) || (i.custo != null && (!num(Number(i.custo)) || Number(i.custo) < 0))).map((i) => String(i.cod));
+    const ruins = estoque.itens.filter((i) => !valor(i.qtd) || (i.custo != null && (!valor(i.custo) || Number(i.custo) < 0))).map((i) => String(i.cod));
     return ruins.length ? { ok: false, detalhe: `${pl(ruins.length, 'item', 'itens')} com quantidade ou custo inválido (códigos ${lista(ruins)}).` }
       : { ok: true, detalhe: `${estoque.itens.length} itens conferidos.` };
   },

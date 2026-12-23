@@ -1846,7 +1846,7 @@
       const det = base.filter((i) => !state.cupSoDesc || cupDesc.has(TS.chaveCupom(i))).map((i) => {
         const cl = cliDe(i);
         const conta = TS.contaFat(i);
-        return { cupom: db.cupom[i], data: db.iso[i], produto: db.D.descricao[db.desc[i]] + naoConta(i), qtd: db.qtd[i], grupo: db.D.grupoC[db.grupoC[i]], cat: db.D.cat[db.cat[i]], vendedor: db.D.vendedor[db.vend[i]], vt: db.vt[i], desc: conta ? descLinha(i) : 0, un: conta ? unidadeTxt(i) : '', cl, doc: cl ? cl.cpf + ' ' + docTxt(cl.cpf) + ' ' + cl.nome : '' };
+        return { i, cupom: db.cupom[i], data: db.iso[i], produto: db.D.descricao[db.desc[i]] + naoConta(i), qtd: db.qtd[i], grupo: db.D.grupoC[db.grupoC[i]], cat: db.D.cat[db.cat[i]], vendedor: db.D.vendedor[db.vend[i]], vt: db.vt[i], desc: conta ? descLinha(i) : 0, un: conta ? unidadeTxt(i) : '', cl, doc: cl ? cl.cpf + ' ' + docTxt(cl.cpf) + ' ' + cl.nome : '' };
       });
       const valorL = (r) => { const v = valorDesc(r.vt || 0, r.desc, { cheioTxt: r.un, semDesc: r.un || null }); v.classList.add('empilha'); return v; }; // lista com 8 colunas: preço cheio e desconto em linhas (LARG-01)
       const tabDet = TS.table({
@@ -1859,10 +1859,11 @@
           // grupo e categoria na mesma célula: com o valor pago + desconto (CUP-DESC-01) a lista rolava de lado (LARG-01)
           { key: 'grupo', label: 'Grupo · categoria', align: 'l', wrap: true, title: 'Grupo do produto no AppNext, como sai nas vendas (o mesmo do filtro Grupo) e, embaixo, a categoria (o mesmo do filtro Categoria).', render: (r) => h('span', null, r.grupo || '—', r.cat ? h('small', { class: 'est-tam' }, r.cat) : null) },
           { key: 'vendedor', label: 'Vendedor', align: 'l', title: 'Quem está como vendedor do cupom na planilha de vendas do AppNext.' },
-          { key: 'vt', label: 'Valor pago', render: valorL, title: 'Valor do item já com o desconto, como entra no faturamento. Embaixo, o preço de cada unidade e, quando houve desconto, ele riscado e o desconto (R$ e %).' },
+          { key: 'vt', label: 'Valor pago', render: valorL, fmt: fmt.brl, title: 'Valor do item já com o desconto, como entra no faturamento. Embaixo, o preço de cada unidade e, quando houve desconto, ele riscado e o desconto (R$ e %).' },
         ].filter(Boolean),
         rows: det, sortKey: 'data', pageSize: 50, maxHeight: 'free', search: 'Buscar produto, vendedor, CPF…', searchKeys: ['produto', 'vendedor', 'grupo', 'cat', 'doc', 'cupom'],
-        total: { data: `${fmt.int(nCup)} cupons`, vt: M.vt, qtd: nItens }, // os mesmos números de cima (sem as linhas que não contam)
+        // o total é das linhas mostradas (busca e "só com desconto"), pela conta oficial; sem filtro, os mesmos números de cima (CUP-TOT-01)
+        total: (l) => { const m = l.length === base.length ? M : TS.metricas(l.map((r) => r.i)); return { data: `${fmt.int(m.cupons)} ${m.cupons === 1 ? 'cupom' : 'cupons'}`, vt: m.vt, qtd: m.qtd }; },
         // celular (LMOB-03): produto e valor em cima; quantidade, grupo, cupom, data, vendedora e cliente embaixo
         linhaMob: (r) => h('div', null,
           h('div', { class: 'lmob-l1' }, h('span', { class: 'lmob-nome' }, r.produto), h('span', { class: 'lmob-val' }, valorL(r))),

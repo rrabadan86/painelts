@@ -144,6 +144,7 @@ function criar(id, b, por, cat, perfil) {
 function contar(id, cid, cod, valor, por, lotes) {
   const c = ler(id, cid);
   if (!c) return { erro: 'Contagem não encontrada.' };
+  if (naFila(c)) return ERRO_FILA;
   if (c.st !== 'contando' && c.st !== 'revisao') return { erro: 'Esta contagem já foi fechada. Reabra para mudar.' };
   const it = c.itens.find((i) => i.cod === String(cod));
   if (!it) return { erro: 'Item fora desta contagem.' };
@@ -189,9 +190,17 @@ function podeReabrir(c, agora = new Date()) {
   return !!(c && c.criadoEm) && C.diaSP(c.criadoEm) === C.diaSP(agora);
 }
 
+/**
+ * O robô está com esta contagem (na fila ou gravando no AppNext): ninguém muda nada até ele terminar, senão o painel fica
+ * diferente do que foi para o AppNext (INV-FILA-01). Depois de 2 h sem resposta o pedido é dado como perdido.
+ */
+const FILA_MS = 2 * 3600e3;
+const naFila = (c, agora = Date.now()) => !!(c && c.envio && c.envio.estado === 'na_fila' && agora - Date.parse(c.envio.em) < FILA_MS);
+const ERRO_FILA = { erro: 'O robô está enviando esta contagem para o AppNext. Espere ele terminar para mudar.', status: 409 };
 function acao(id, cid, a, por) {
   const c = ler(id, cid);
   if (!c) return { erro: 'Contagem não encontrada.' };
+  if (naFila(c)) return ERRO_FILA;
   const agora = new Date().toISOString();
   if (a === 'revisar') { if (c.st !== 'contando') return { erro: 'A contagem não está aberta.' }; c.st = 'revisao'; c.revisaoEm = agora; }
   else if (a === 'reabrir') {
@@ -234,6 +243,7 @@ const gruposFora = (c, itens) => { const z = zerarOpcao(c); return new Set(Array
 function zerar(id, cid, b) {
   const c = ler(id, cid);
   if (!c) return { erro: 'Contagem não encontrada.' };
+  if (naFila(c)) return ERRO_FILA;
   if (c.st === 'importado' || c.st === 'revertido') return { erro: 'Esta contagem já foi importada.' };
   c.zerar = { ativo: !!b.ativo, semGrupos: Array.isArray(b.semGrupos) ? b.semGrupos.map((x) => txt(x, 80)).slice(0, 200) : null, escopo: (c.zerar && c.zerar.escopo) || null };
   gravar(id, c);
@@ -313,6 +323,7 @@ function linhasDesfazer(c, estoque) {
 function marcarDesfazer(id, cid, por, etapa) {
   const c = ler(id, cid);
   if (!c) return { erro: 'Contagem não encontrada.' };
+  if (naFila(c)) return ERRO_FILA;
   if (etapa === 'gerado') { if (c.st !== 'importado') return { erro: 'Só dá para desfazer uma contagem importada.' }; c.desfazer = { geradoEm: new Date().toISOString(), por }; }
   else if (etapa === 'importado') { if (!c.desfazer) return { erro: 'Baixe a planilha de desfazer antes.' }; c.desfazer.importadoEm = new Date().toISOString(); c.desfazer.importadoPor = por; c.st = 'revertido'; }
   gravar(id, c);
@@ -424,4 +435,4 @@ function cobertura(id, cat, contagens, hist = historicoAppNext(id)) {
   return out;
 }
 
-module.exports = { limparEnvios, podeReabrir, cobertura, historicoAppNext, ehChaGranel, escopoDe, erroEnvio, prepararEnvio, conferirEnvio, lista, ler, catalogo, familia, criar, contar, adicionar, acao, paraUsuario, planilha, linhasPlanilha, marcarGerado, resto, zerar, gruposFora, linhasDesfazer, marcarDesfazer };
+module.exports = { naFila, ERRO_FILA, limparEnvios, podeReabrir, cobertura, historicoAppNext, ehChaGranel, escopoDe, erroEnvio, prepararEnvio, conferirEnvio, lista, ler, catalogo, familia, criar, contar, adicionar, acao, paraUsuario, planilha, linhasPlanilha, marcarGerado, resto, zerar, gruposFora, linhasDesfazer, marcarDesfazer };

@@ -31,24 +31,32 @@ function proximoNumero(id) {
   return n;
 }
 
+const MAX_ITENS = 200;
+/** campo com faixa: vazio = padrão; fora da faixa = undefined (quem chama explica o erro; antes virava 0 ou 7 calado, ORC-FAIXA-01) */
+const faixa = (v, padrao, min, max) => (v == null || String(v).trim() === '' ? padrao : num(v, min, max) ?? undefined);
 /** limpa o que veio da tela; devolve { erro } ou o orçamento */
 function normalizar(b) {
   const cli = b.cliente || {};
   const cliente = { empresa: txt(cli.empresa, 120), contato: txt(cli.contato, 80), doc: txt(cli.doc, 20).replace(/[^\d./-]/g, ''), telefone: txt(cli.telefone, 30), email: txt(cli.email, 120), cpf: txt(cli.cpf, 14).replace(/\D/g, '') };
   if (!cliente.empresa && !cliente.contato) return { erro: 'Informe a empresa ou o contato.' };
-  const itens = [];
-  for (const i of (Array.isArray(b.itens) ? b.itens : []).slice(0, 200)) {
+  const itens = [], lidos = Array.isArray(b.itens) ? b.itens : [];
+  if (lidos.length > MAX_ITENS) return { erro: `O orçamento aceita até ${MAX_ITENS} produtos (este tem ${lidos.length}): divida em dois.` };
+  for (const i of lidos) {
     const qtd = num(i.qtd, 0.001, 100000), preco = num(i.preco, 0, 1e6), desc = num(i.desc ?? 0, 0, 100);
     if (qtd == null || preco == null || desc == null) return { erro: `Confira quantidade, preço e desconto de ${txt(i.desc_ || i.nome, 60) || 'um item'}.` };
     itens.push({ cod: txt(i.cod, 30), nome: txt(i.nome, 120), qtd, preco, desc, custo: num(i.custo, 0, 1e6), grupo: txt(i.grupo, 60) });
   }
   if (!itens.length) return { erro: 'Inclua pelo menos um produto.' };
+  const descGeral = faixa(b.descGeral, 0, 0, 100), frete = faixa(b.frete, 0, 0, 1e6), custoExtra = faixa(b.custoExtra, 0, 0, 1e6), validadeDias = faixa(b.validadeDias, 7, 1, 90);
+  if (descGeral === undefined) return { erro: 'O desconto geral vai de 0 a 100%.' };
+  if (frete === undefined) return { erro: 'Confira o frete: o valor não pode ser negativo.' };
+  if (custoExtra === undefined) return { erro: 'Confira o custo extra: o valor não pode ser negativo.' };
+  if (validadeDias === undefined) return { erro: 'A validade vai de 1 a 90 dias.' };
   return {
     cliente, itens,
-    descGeral: num(b.descGeral ?? 0, 0, 100) ?? 0,
-    frete: num(b.frete ?? 0, 0, 1e6) ?? 0, custoExtra: num(b.custoExtra ?? 0, 0, 1e6) ?? 0,
+    descGeral, frete, custoExtra,
     pagamento: ['pix', 'boleto', 'cartao', 'dinheiro'].includes(b.pagamento) ? b.pagamento : 'pix',
-    comissao: !!b.comissao, validadeDias: Math.round(num(b.validadeDias ?? 7, 1, 90) ?? 7),
+    comissao: !!b.comissao, validadeDias: Math.round(validadeDias),
     entrega: txt(b.entrega, 120), obs: txt(b.obs, 1000), titulo: txt(b.titulo, 120), vendedora: txt(b.vendedora, 60),
   };
 }

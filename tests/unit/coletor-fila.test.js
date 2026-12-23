@@ -229,3 +229,26 @@ test('NF-SINC-409-01: quais tarefas do coletor buscam o estoque e as notas', () 
   for (const t of [{ gatilho: 'manual', itens: ['estoque'] }, { gatilho: 'agendado' }, { gatilho: 'manual', itens: null }]) assert.strictEqual(buscaNotas(t), true, JSON.stringify(t));
   for (const t of [null, { gatilho: 'historico', tipo: 'xml' }, { gatilho: 'manual', tipo: 'extrato' }, { gatilho: 'manual', tipo: 'fixe' }, { gatilho: 'manual', itens: ['vendas'] }]) assert.strictEqual(buscaNotas(t), false, JSON.stringify(t));
 });
+
+// ======================================= COL-ESPERA-01 / COL-FIXE-NOITE-01 =======================================
+comPython('COL-ESPERA-01: reinício com o envio do inventário ainda esperando a vez não diz "ficou pela metade"; o que já tinha começado diz', () => {
+  const [o] = rodar(`
+def motivo(j):
+    C.interrompido(j, True); return C.inv_est["l1"]["ultima"]["motivo"]
+b = {"loja": "l1", "gatilho": "inventario", "cid": "a1", "tipo": "contagem", "acao": "enviar"}
+# a espera de verdade: o trabalhador pega o envio, a loja está ocupada, e o disco já diz que ainda não começou
+C.adquirir_loja_appnext("l1", "manual")
+C.fila_inv.append(dict(b)); threading.Thread(target=C.trabalhador_inventario, daemon=True).start(); time.sleep(0.6)
+disco = json.loads((W / "fila.json").read_text())["rodando"]["inventario"]["iniciou"]
+print(json.dumps({"disco": disco, "espera": motivo({**b, "iniciou": False}), "comecou": motivo({**b, "iniciou": True}), "antigo": motivo(dict(b))})); sys.stdout.flush(); os._exit(0)`);
+  assert.strictEqual(o.disco, false);
+  assert.match(o.espera, /peça de novo/); assert.doesNotMatch(o.espera, /metade/);
+  assert.match(o.comecou, /metade/); assert.match(o.antigo, /metade/);
+});
+comPython('COL-FIXE-NOITE-01: a rotina da noite que chega com uma coleta completa rodando entrega a ela o cadastro do FIXE', () => {
+  const [o] = rodar(`
+C.enfileirar("l1", "manual", "dono"); j = pegar()
+r = C.enfileirar("l1", "agendado", fixe=True, ultima_do_dia=True)
+print(json.dumps({"r": r, "fixe": bool(j.get("fixe")), "guardada": bool(C._estado("l1").get("agendado_pendente")), "marca": bool(C._estado("l1").get("marcar_ultima_do_dia"))}))`);
+  assert.deepStrictEqual(o, { r: false, fixe: true, guardada: false, marca: true });
+});

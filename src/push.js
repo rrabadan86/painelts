@@ -114,7 +114,7 @@ const corpoDe = (e) => ({ titulo: String(e.titulo || 'Tea Shop · Painel').slice
 /** mensagem de teste para um aparelho da própria pessoa */
 async function testar(nome, id, opt = {}) {
   const ap = (ler().usuarios[nome] || []).find((a) => a.id === id);
-  if (!ap || !usuarioVivo(nome)) return { erro: 'Aparelho não encontrado.' };
+  if (!ap || !usuarioVivo(nome)) return { erro: 'Aparelho não encontrado.', status: 404 };
   const r = await W.enviar(ap, corpoDe({ titulo: 'Tea Shop · teste', texto: 'As notificações deste aparelho estão funcionando. ✅', link: '/', tipo: 'teste' }), { ...opt, urgencia: 'high' });
   if (r.sumiu) { tirarSumidos([id]); return { erro: 'Este aparelho não está mais registrado no serviço de notificações. Ative de novo.', sumiu: true }; }
   return r.ok ? { ok: true } : { erro: r.erro || `O serviço de notificações recusou (código ${r.status}). Tente de novo em instantes.` };

@@ -102,9 +102,16 @@ function lerGzCache(f) {
   } catch { return null; }
 }
 
-async function importar(id, buf) {
+/** a exportação do FIXE é sempre a base inteira: com menos da metade do que já existe, veio cortada (FIXE-PARC-01) */
+function travaMetade(antes, agora, oque) {
+  if (antes < 50 || agora >= antes * 0.5) return;
+  const e = new Error(`A planilha do FIXE tem ${agora} ${oque} e o painel já tem ${antes}: parece incompleta. O programa de fidelidade continuou como estava.`); e.parcial = true; throw e;
+}
+async function importar(id, buf, { forcar = false } = {}) {
   const { linhasDeBuffer } = require('./sources');
   const ev = ler(await linhasDeBuffer(buf));
+  const fx = eventos(id);
+  if (!forcar) travaMetade(((fx && fx.eventos) || []).length, ev.length, 'movimentos');
   fs.mkdirSync(path.dirname(arq(id)), { recursive: true });
   C.gravarAtomico(arq(id), zlib.gzipSync(JSON.stringify({ em: new Date().toISOString(), eventos: ev, cadastros: ev.cadastros || {} })), 0o640);
   gzCache.delete(arq(id));
@@ -138,6 +145,7 @@ function resumoSaldos(id) {
   return j ? { em: j.em, clientes: j.saldos.length, comPontos: j.saldos.filter((x) => x[1] > 0).length } : null;
 }
 /** quem está no programa (base de leads do FIXE): [[cpf, data de cadastro], …] — a exportação é a base inteira, substitui */
+function conferirMembros(id, quantos) { const m = membros(id); travaMetade(((m && m.membros) || []).length, quantos, 'clientes no programa'); }
 function gravarMembros(id, lista) {
   fs.mkdirSync(path.dirname(arqMembros(id)), { recursive: true });
   C.gravarAtomico(arqMembros(id), zlib.gzipSync(JSON.stringify({ em: new Date().toISOString(), membros: lista })), 0o640);
@@ -195,4 +203,4 @@ function paraPainel(fx, loja, nomesVenda, mb, sf) {
   return { id: loja.id, nome: loja.nome, em: fx && fx.em, membrosEm: mb && mb.em, saldosFixe: sf ? { em: sf.em, s: sf.saldos } : null, membros: [...cad].map(([cpf, d]) => (saldoOficial.has(cpf) ? [cpf, d, saldoOficial.get(cpf)] : [cpf, d])), vendaLoja: (nomesVenda || [])[0] || null, regras: regrasDe(loja), nomes, lojas, propria: lojas.map((n) => proprios.has(n)), ev: linhas };
 }
 
-module.exports = { saldosFixe, resumoSaldos, ehLogs, ler, importar, eventos, evento, assinatura, resumo, gravarMembros, membros, regrasDe, nomesProprios, paraPainel, REGRAS_PADRAO };
+module.exports = { saldosFixe, resumoSaldos, ehLogs, ler, importar, eventos, evento, assinatura, resumo, gravarMembros, membros, conferirMembros, regrasDe, nomesProprios, paraPainel, REGRAS_PADRAO };

@@ -65,12 +65,15 @@
   async function catalogo(loja) {
     const [x, M] = await Promise.all([TS.estoqueBuscar(loja), TS.custosLoja()]);
     const est = new Map(((x.estoque && x.estoque.itens) || []).map((i) => [String(i.cod), i]));
+    const res = (x.reservas && x.reservas.porCod) || {};
+    // o que dá para prometer: o saldo menos o que já está reservado para outra encomenda (ORC-LIVRE-01)
+    const livre = (it) => (it.qtd || 0) - ((res[String(it.cod)] && res[String(it.cod)].qtd) || 0);
     const itens = ((x.tabela && x.tabela.itens) || []).filter((t) => t.preco > 0.011).map((t) => {
       const c = M ? M.custoCadastro(t.cod, t.desc) : null;
       let disp = null;
       const e = est.get(String(t.cod));
-      if (e && e.un !== 'Kg') disp = e.qtd;
-      else if (c && c.kg && c.it && c.g) disp = Math.floor(((c.it.qtd || 0) * 1000) / c.g);
+      if (e && e.un !== 'Kg') disp = livre(e);
+      else if (c && c.kg && c.it && c.g) disp = Math.floor((livre(c.it) * 1000) / c.g + 1e-6);
       return { cod: String(t.cod), nome: t.desc, grupo: t.grupo || '', preco: t.preco, custo: c ? Math.round(c.custo * 100) / 100 : null, disp, composto: !!t.composto };
     });
     const taxas = M && M.ded && M.ded.taxasVenda ? M.ded.taxasVenda() : { roy: 0, imp: 0, maq: 0, com: 0, outrosPct: 0, outrosFix: 0 };
@@ -134,7 +137,7 @@
     const tab = TS.table({
       cols: [
         { key: 'numero', label: 'Nº', title: 'Número do orçamento na loja (sequencial). Clique na linha para abrir.', render: (o) => h('b', null, `#${o.numero}`), sortVal: (o) => o.numero },
-        { key: 'cli', label: 'Cliente', align: 'l', wrap: true, title: 'Empresa (ou o contato) do orçamento e, embaixo, a data em que foi criado e o título.', render: (o) => h('span', null, o.cli, h('small', { class: 'est-tam' }, `${fmt.date(o.criadoEm.slice(0, 10))}${o.titulo ? ' · ' + o.titulo : ''}`)) },
+        { key: 'cli', label: 'Cliente', align: 'l', wrap: true, title: 'Empresa (ou o contato) do orçamento e, embaixo, a data em que foi criado e o título.', render: (o) => h('span', null, o.cli, h('small', { class: 'est-tam' }, `${fmt.date(TS.diaSP(o.criadoEm))}${o.titulo ? ' · ' + o.titulo : ''}`)) },
         { key: 'valor', label: 'Total', title: 'Valor para o cliente: produtos com os descontos + frete.', fmt: fmt.brl },
         { key: 'mBruta', label: 'Margem bruta', title: '(Produtos com desconto − custo dos produtos e extras) ÷ produtos com desconto.', fmt: pct },
         { key: 'mLiq', label: 'Margem líquida', title: 'O que sobra depois de royalties, Simples, maquininha (no cartão), comissão e custos da loja, dividido pelo total. Em vermelho quando dá prejuízo.', render: (o) => h('span', { class: o.mLiq < 0 ? 'neg' : '' }, pct(o.mLiq)), sortVal: (o) => o.mLiq ?? -9 },
@@ -276,7 +279,7 @@
       const ach = cat.itens.filter((i) => TS.norm(i.nome).includes(q) || i.cod.startsWith(busca.value.trim())).slice(0, 12);
       sugs.replaceChildren(...ach.map((p) => h('button', { type: 'button', class: 'orc-sug', onclick: () => incluir(p) },
         h('span', null, h('b', null, p.nome), h('small', null, ` cód. ${p.cod}`)),
-        h('span', null, fmt.brl(p.preco), h('small', { class: p.disp != null && p.disp <= 0 ? 'neg' : 'muted' }, p.disp == null ? '' : ` · ${fmt.int(p.disp)} em estoque`)))),
+        h('span', null, fmt.brl(p.preco), h('small', { class: p.disp != null && p.disp <= 0 ? 'neg' : 'muted' }, p.disp == null ? '' : ` · ${fmt.int(p.disp)} livres em estoque`)))),
         ach.length ? null : h('div', { class: 'muted orc-sug-vazio' }, 'Nenhum produto da tabela de preço com esse nome.'));
     });
 
@@ -285,7 +288,10 @@
         h('div', { class: 'orc-cab' }, h('span', null, 'Produto'), h('span', null, 'Qtd'), h('span', null, 'Preço un.'), h('span', null, 'Desc. %'), h('span', null, 'Total'), h('span', null, 'Custo un.'), h('span', null, 'Margem'), h('span')),
         ...c.linhas.map((l, k) => {
           const it = o.itens[k], p = cat.porCod.get(it.cod);
-          const falta = p && p.disp != null && it.qtd > p.disp;
+          // o que este mesmo orçamento já reservou continua valendo para ele (não é "falta")
+          const rs = cat.reservas.porCod[it.cod], meu = rs && o.id ? (rs.orcs || []).filter((x) => x.id === o.id).reduce((t, x) => t + (x.qtd || 0), 0) : 0;
+          const disp = p && p.disp != null ? p.disp + meu : null;
+          const falta = disp != null && it.qtd > disp;
           const q = h('input', { class: 'f-input orc-num', inputmode: 'decimal', value: String(it.qtd).replace('.', ','), disabled: travado || null });
           q.addEventListener('change', () => { it.qtd = Math.max(0, numIn(q.value)); pintar(); });
           const pr = h('input', { class: 'f-input orc-num', inputmode: 'decimal', value: it.preco.toFixed(2).replace('.', ','), disabled: travado || null });
@@ -293,7 +299,7 @@
           const ds = h('input', { class: 'f-input orc-num', inputmode: 'decimal', value: String(it.desc || 0).replace('.', ','), disabled: travado || null });
           ds.addEventListener('change', () => { it.desc = Math.min(100, Math.max(0, numIn(ds.value))); pintar(); });
           return h('div', { class: 'orc-linha' },
-            h('span', { class: 'orc-prod' }, h('b', null, it.nome), h('small', { class: falta ? 'neg' : 'muted' }, `cód. ${it.cod}${p && p.disp != null ? ` · ${fmt.int(p.disp)} em estoque${falta ? ' (falta!)' : ''}` : ''}${p && Math.abs(p.preco - it.preco) > 0.005 ? ` · tabela ${fmt.brl(p.preco)}` : ''}`)),
+            h('span', { class: 'orc-prod' }, h('b', null, it.nome), h('small', { class: falta ? 'neg' : 'muted' }, `cód. ${it.cod}${disp != null ? ` · ${fmt.int(disp)} livres em estoque${falta ? ' (falta!)' : ''}` : ''}${p && Math.abs(p.preco - it.preco) > 0.005 ? ` · tabela ${fmt.brl(p.preco)}` : ''}`)),
             h('span', { 'data-r': 'Qtd' }, q), h('span', { 'data-r': 'Preço' }, pr), h('span', { 'data-r': 'Desc. %' }, ds),
             h('span', { class: 'orc-v', 'data-r': 'Total' }, fmt.brl(l.total)),
             h('span', { class: 'orc-v muted', 'data-r': 'Custo' }, it.custo == null ? h('span', { class: 'neg', title: 'Sem custo no painel' }, 'sem custo') : fmt.brl(it.custo)),
@@ -396,7 +402,7 @@
     function quadroReserva() {
       if (o.situacao !== 'aprovado' || !o.id) return null;
       const est = o.reserva || 'reservado';
-      const quando = (iso, quem) => `${fmt.date(String(iso).slice(0, 10))}${quem ? ' por ' + quem : ''}`;
+      const quando = (iso, quem) => `${fmt.date(TS.diaSP(String(iso)))}${quem ? ' por ' + quem : ''}`;
       const titulo = h('div', { class: 'card-title' }, 'Reserva no estoque ', TS.dica('Quando o cliente aprova, os produtos do orçamento que existem no estoque do AppNext (mesmo código) ficam separados para a encomenda: o Estoque mostra "🔒 reservado", o Pedido conta como demanda e as mensagens aos clientes não oferecem o que está separado. A reserva acaba ao marcar "Entregue" ou "Liberar a reserva".'));
       if (est === 'entregue') return h('div', { class: 'card mt orc-reserva', 'data-reserva': 'entregue' }, titulo, h('p', null, h('span', { class: 'badge ok' }, 'entregue'), ` em ${quando(o.entregueEm, o.entreguePor)}: a reserva do estoque acabou.`));
       if (est === 'liberada') return h('div', { class: 'card mt orc-reserva', 'data-reserva': 'liberada' }, titulo, h('p', null, h('span', { class: 'badge cinza' }, 'reserva liberada'), ` em ${quando(o.reservaLiberadaEm, o.reservaLiberadaPor)}: os produtos voltaram a ficar livres no estoque.`));
@@ -479,17 +485,28 @@
 
   const nomeLoja = (loja) => { const m = (TS.db.metas || []).find((x) => x.id === loja); return (m && m.nome) || 'Tea Shop'; };
 
+  /**
+   * Dia da emissão no documento (ORC-DATA-01): rascunho = hoje (ainda não foi para o cliente); depois de enviado, o dia do último envio
+   * (ou da última mudança, se alguém alterou depois). Reimprimir não muda a data nem a validade que o cliente já tem.
+   */
+  TS.orcEmitidoEm = function (o) {
+    if (!o.situacao || o.situacao === 'rascunho') return TS.hojeSP();
+    const hs = o.historico || [], env = hs.filter((x) => x.sit === 'enviado').pop(), ap = hs.find((x) => x.sit === 'aprovado');
+    const base = (env && env.em) || (ap && ap.em) || o.criadoEm;
+    const em = o.situacao === 'enviado' && o.alteradoEm && o.alteradoEm > (base || '') ? o.alteradoEm : base;
+    return em ? TS.diaSP(em) : TS.hojeSP();
+  };
   /** documento para o cliente (sem custo nem margem): abre e imprime (salvar em PDF pelo navegador) */
   function documento(o, c, loja) {
-    const hoje = new Date();
-    const val = new Date(hoje.getTime() + (o.validadeDias || 7) * 864e5);
+    const emitido = TS.orcEmitidoEm(o), dBR = (iso) => iso.split('-').reverse().join('/');
+    const val = new Date(Date.parse(emitido + 'T12:00:00Z') + (o.validadeDias || 7) * 864e5).toISOString().slice(0, 10);
     const linhas = o.itens.map((i) => {
       const pu = i.preco * (1 - (i.desc || 0) / 100) * (1 - (o.descGeral || 0) / 100);
       return h('tr', null, h('td', null, i.nome), h('td', { class: 'r' }, fmt.n2(i.qtd).replace(/,00$/, '')), h('td', { class: 'r' }, fmt.brl(pu)), h('td', { class: 'r' }, fmt.brl(pu * i.qtd)));
     });
     const doc = h('div', { class: 'card orc-doc' },
       h('div', { class: 'orc-doc-cab' }, h('div', null, h('h2', null, nomeLoja(loja)), h('div', { class: 'muted' }, 'Orçamento')),
-        h('div', { class: 'r' }, h('b', null, o.numero ? `Nº ${o.numero}` : 'Rascunho'), h('div', null, `Emitido em ${hoje.toLocaleDateString('pt-BR')}`), h('div', null, `Válido até ${val.toLocaleDateString('pt-BR')}`))),
+        h('div', { class: 'r' }, h('b', null, o.numero ? `Nº ${o.numero}` : 'Rascunho'), h('div', null, `Emitido em ${dBR(emitido)}`), h('div', null, `Válido até ${dBR(val)}`))),
       h('div', { class: 'orc-doc-cli' }, h('b', null, o.cliente.empresa || o.cliente.contato || ''), [o.cliente.doc, o.cliente.contato && o.cliente.empresa ? 'A/C ' + o.cliente.contato : '', o.cliente.telefone, o.cliente.email].filter(Boolean).map((x) => h('div', null, x))),
       o.titulo ? h('h3', null, o.titulo) : null,
       h('table', { class: 'orc-doc-t' }, h('thead', null, h('tr', null, h('th', null, 'Produto'), h('th', { class: 'r' }, 'Qtd'), h('th', { class: 'r' }, 'Preço un.'), h('th', { class: 'r' }, 'Total'))),

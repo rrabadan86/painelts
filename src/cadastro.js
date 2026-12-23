@@ -108,7 +108,10 @@ async function linhas(buf) {
 const arquivo = (id) => path.join(C.pastaLoja(id), 'Dados_Clientes.xlsx');
 
 async function existentes(id) {
-  try { return T.transformClientes(await linhas(fs.readFileSync(arquivo(id)))); } catch { return []; }
+  let buf;
+  try { buf = fs.readFileSync(arquivo(id)); } catch (e) { if (e.code === 'ENOENT') return []; throw new Error('Não consegui ler o cadastro atual de clientes: nada foi mudado. Tente de novo.'); }
+  // existe e não abre: seguir como se estivesse vazio apagaria o cadastro inteiro (CAD-ILEG-01)
+  try { return T.transformClientes(await linhas(buf)); } catch { throw new Error('O cadastro atual de clientes não abre (arquivo danificado): nada foi mudado. Recupere do backup antes de importar.'); }
 }
 
 async function gravar(id, lista) {
@@ -126,11 +129,12 @@ async function gravar(id, lista) {
 }
 
 /** junta o arquivo enviado com o cadastro atual e grava; devolve o resumo para mostrar na tela */
-async function importar(id, buf) {
+async function importar(id, buf, { forcar = false } = {}) {
   if (buf[0] === 0xd0 && buf[1] === 0xcf) throw new Error('Este .xls é do Excel antigo (97-2003). Abra no Excel e use "Salvar como" → Pasta de Trabalho do Excel (.xlsx).');
   if (buf[0] !== 0x50 || buf[1] !== 0x4b) throw new Error('O arquivo não é uma planilha do Excel.');
   const novo = lerClientes(await linhas(buf));
   if (!novo.clientes.length) throw new Error('Nenhum cliente com CPF no arquivo.');
+  if (novo.formato === 'FIXE' && !forcar) require('./fidelidade').conferirMembros(id, novo.clientes.length); // antes de gravar qualquer coisa
   const atual = await existentes(id);
   const porCPF = new Map(atual.map((c) => [c.cpf, c]));
   let novos = 0, atualizados = 0;

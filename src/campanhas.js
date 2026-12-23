@@ -179,7 +179,23 @@ function refazerLista(id, cid, rid, lista) {
   gravar(id, todas);
   return { ok: c };
 }
-function marcar(id, cid, rid, cpf, st, por, motivo, variacao) {
+/**
+ * O dono do número "voltou a aceitar" (ZAP-VOLTOU-01): quem saiu da lista só por usar o mesmo celular volta a pendente, nas rodadas de
+ * agora. it.dono = os CPFs marcados na hora em que saiu; `ainda(cpf)` = este continua sem querer. → quantos voltaram
+ */
+function devolverMesmoNumero(id, dono, motivo, ainda) {
+  const todas = ler(id);
+  let n = 0;
+  for (const c of todas) for (const it of (c.rodadas && c.rodadas[0] && c.rodadas[0].lista) || []) {
+    if (it.st !== 'o' || it.motivo !== motivo || !Array.isArray(it.dono) || !it.dono.includes(dono)) continue;
+    if (it.dono.some((x) => x !== dono && ainda(x))) continue;
+    it.st = 'p'; for (const k of ['em', 'por', 'motivo', 'dono']) delete it[k];
+    n++;
+  }
+  if (n) gravar(id, todas);
+  return n;
+}
+function marcar(id, cid, rid, cpf, st, por, motivo, variacao, dono) {
   if (!ST.includes(st)) return { erro: 'Situação inválida.' };
   const todas = ler(id);
   const c = todas.find((x) => x.id === cid);
@@ -191,7 +207,8 @@ function marcar(id, cid, rid, cpf, st, por, motivo, variacao) {
   const motivoAntes = it.motivo || '';
   if (st === 'p' && it.st === 'x' && /sem whatsapp|pode ter saído/i.test(it.motivo || '')) it.tent = (it.tent || 0) + 1;
   it.st = st;
-  delete it.v;
+  delete it.v; delete it.dono;
+  if (st === 'o' && Array.isArray(dono) && dono.length) it.dono = dono.filter((x) => CPF_OK.test(x)).slice(0, 20);
   if (st === 'e' && Number.isInteger(variacao) && variacao >= 0 && variacao <= 4) it.v = variacao;
   if (st === 'p') { delete it.em; delete it.por; delete it.motivo; if (motivo === 'liberado') it.liberado = true; } else { it.em = new Date().toISOString(); it.por = por; if (motivo && motivo !== 'liberado') it.motivo = texto(motivo, 120); else delete it.motivo; }
   gravar(id, todas);
@@ -252,4 +269,4 @@ function descartarCopia(id, cpid) {
   return { ok: true };
 }
 
-module.exports = { tirarNaoQuer, dadosOk, rodadaEmDia, lerCopias, copiar, descartarCopia, ler, criar, alterar, novaRodada, refazerLista, marcar, marcarSemWpp, MOTIVO_SEMWPP_MAO, apagar };
+module.exports = { tirarNaoQuer, dadosOk, rodadaEmDia, lerCopias, copiar, descartarCopia, ler, criar, alterar, novaRodada, refazerLista, marcar, devolverMesmoNumero, marcarSemWpp, MOTIVO_SEMWPP_MAO, apagar };

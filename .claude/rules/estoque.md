@@ -10,6 +10,9 @@ paths:
   - "tests/unit/lotes.test.js"
   - "tests/unit/tipoprod.test.js"
   - "src/catalogo*.js"
+  - "src/inventario.js"
+  - "public/js/inventario.js"
+  - "src/base.js"
   - "src/fichas.js"
   - "public/js/catalogo.js"
   - "tests/unit/catalogo.test.js"
@@ -52,3 +55,7 @@ Movido do CLAUDE.md em 11/12/2026 (o CLAUDE.md guarda só o que vale para o proj
 
 - **Revisão das contas (16/12/2026):** no lote aberto, os outros pacotes da lata e os fechados viram `l.partes` (`comAbertura`) e entram na faixa e no valor em risco pela data deles — a soma das faixas é o saldo do AppNext (LOT-FAIXA-FECH-01); o aviso do Pedido (`riscoPorCod`) e a Promoção contam só o que vence (`kgVence`), com os fechados que vencem em menos de 90 dias somados ao aviso (VAL-RISCO-ABERTO-01); o dia da planilha é sempre o de Brasília (`diaEst`, LOT-DIA-SP-01). No Pedido, com encomenda reservada, o que chega (obrigatório e nota depois da planilha) se junta ao saldo antes de separar a encomenda (PED-RES-NOTA-01). Arredondar para cima sempre com tolerância (`Math.ceil(x − 1e-9)`, EST-ARRED-01).
 - **Pedido, correções de 23/12/2026:** data comemorativa em andamento conta só o que falta (PED-EVENTO-ANDA-01); item de kit entra pelo que ele é, com a venda repartida pelo custo (PED-KIT-GRUPO-01, `partesVenda`), também na proporção automática (PED-KIT-PROP-01, decisão do dono); produto com saldo que nunca vendeu não é pedido pelo mínimo (PED-NUNCA-01). O lote aberto tem partes: toda conta por data usa `partesDoLote` (LOTE-RESUMO-01).
+
+## Planilhas e inventário (segunda rodada de testes, 23/12/2026)
+- **Planilha enviada à mão nunca piora o painel calada:** estoque mais antigo que o de agora (EST-VELHA-01), vendas com dias a menos (VENDAS-PARC-01) e FIXE com menos da metade (FIXE-PARC-01) lançam erro com `parcial`; a tela pergunta e repete com `?forcar=1` (auditado). Vendas sem valor, quantidade ou descrição não entram nem confirmando. O robô nunca confirma sozinho.
+- **Inventário:** com o envio na fila do robô, toda rota que muda a contagem devolve 409 (`INV.naFila`, INV-FILA-01). Custo só para `podeCustos`, inclusive nas planilhas (INV-CUSTO-01, decisão do dono). Quantidade digitada sempre por `TS.qtdDigitada` ("1.250" = mil duzentos e cinquenta).

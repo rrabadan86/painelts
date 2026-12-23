@@ -1404,11 +1404,16 @@
     COLS[0] = TS.grupoProd.coluna(COLS[0], grpDe);
     const porKey = new Map(COLS.map((c) => [c.key, c]));
     prods.forEach(grpDe); // a busca também acha pelo grupo
+    const totalDe = (l) => {
+      const s = (k) => l.reduce((a, r) => a + (r[k] || 0), 0), vt = s('vt'), lc = s('lucro'), ct = s('contrib'), lq = s('lucroLiq');
+      return { produto: `Total de ${fmt.int(l.length)} ${l.length === 1 ? 'produto' : 'produtos'}`, vt, custo: s('custo'), lucro: lc, lucroRes: fmt.brl(lc), margem: vt ? lc / vt : null, contrib: ct, margemContrib: vt ? ct / vt : null, ded: s('ded'), lucroLiq: lq, margemLiq: vt ? lq / vt : null };
+    };
     const tabLucro = TS.table({ linhaMob: { nome: 'produto', val: 'lucro', l2: ['margem', 'vt', 'abc', 'classe', 'tend'], l3: ['oficial', 'margemContrib', 'lucroLiq', 'classeRes', 'lucroRes'] }, // celular em linhas (LMOB-04)
         
       cols: VIS[vis][1].map((k) => porKey.get(k)).filter(Boolean),
       rows: sel ? prods.filter((p) => p.classe === sel) : prods, sortKey: 'lucro', maxHeight: '520px', search: 'Buscar produto ou grupo…', searchKeys: ['produto', 'grp'], produto: 'produto', imprimir: ['produto', 'abc', 'oficial', 'classeRes', 'giro', 'vt', 'lucro', 'lucroRes', 'margem', 'margemTab', 'contrib', 'margemContrib'], cls: 'est-t est-t-lucro est-vis-' + vis,
-      total: { produto: 'Total', vt: fatCusto, custo: custoTot, lucro, lucroRes: fmt.brl(lucro), margem: fatCusto ? lucro / fatCusto : null, contrib: contribTot, margemContrib: fatCusto ? contribTot / fatCusto : null, ded: dedSoma, lucroLiq: lucroLiqTot, margemLiq: fatCusto ? lucroLiqTot / fatCusto : null },
+      // com a classe escolhida ou uma busca, o total é só do que está na lista (REN-TOT-01)
+      total: (l) => (l.length !== prods.length ? totalDe(l) : { produto: 'Total', vt: fatCusto, custo: custoTot, lucro, lucroRes: fmt.brl(lucro), margem: fatCusto ? lucro / fatCusto : null, contrib: contribTot, margemContrib: fatCusto ? contribTot / fatCusto : null, ded: dedSoma, lucroLiq: lucroLiqTot, margemLiq: fatCusto ? lucroLiqTot / fatCusto : null }),
     });
     const segVis = h('div', { class: 'est-vis' }, h('span', { class: 'f-label' }, 'Colunas:'),
       TS.seg(Object.entries(VIS).map(([k, [t]]) => [t, k]), vis, (v) => { state.estColVis = v; TS.render(); }),
@@ -1722,7 +1727,7 @@
 
   function baixarPedido(lista) {
     if (!lista.length) { alert('Nada para repor agora.'); return; }
-    const esc = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const esc = TS.csvCel;
     const num = (v, d) => v.toFixed(d).replace('.', ',');
     const linhas = [['Código', 'Produto', 'Unidade', 'Estoque', 'Pedir', 'Custo unitário', 'Custo do pedido', 'Situação'].join(';'),
       ...lista.map((r) => [r.cod, r.produto, r.it.un, num(r.saldo ?? r.qtd, r.it.un === 'Kg' ? 3 : 0), num(r.pedir, r.it.un === 'Kg' ? 1 : 0), num(r.it.custo || 0, 2), num(r.custoPedido, 2), SIT[r.sit] ? SIT[r.sit][0] : r.sit].map(esc).join(';'))];
