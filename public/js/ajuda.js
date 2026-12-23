@@ -62,6 +62,7 @@
       ['Com cliente identificado', 'Cupons com CPF ou CNPJ na nota.'],
       ['Valor pago', 'O que os clientes pagaram, já com os descontos (o mesmo faturamento do Resumo). Embaixo: preço cheio − descontos dados = pago.'],
       ['Valor de cada dia, cupom e item', 'Em destaque o valor pago; embaixo, quando houve desconto, o preço cheio riscado e o desconto em R$ e em % do preço cheio. No item, o preço de cada unidade ("2 × R$ 5,90").'],
+      ['Total da Lista de itens', 'Só das linhas que estão na lista: acompanha a busca e "Só cupons com desconto".'],
       ['"não conta"', 'Taxa de serviço, item a R$ 0,01 e consumível sem controle aparecem marcados e ficam fora dos totais.'],
     ], [
       ['A soma dos cupons não bate com o faturamento. Por quê?', 'As linhas marcadas "não conta" ficam fora; com elas fora, o total é o mesmo do Resumo.'],
@@ -79,6 +80,8 @@
       ['Aprovados', 'Orçamentos que viraram venda.'],
       ['Taxa de conversão', 'Aprovados ÷ (aprovados + perdidos).'],
       ['Margem bruta e líquida', 'Na montagem do orçamento, pelo custo de hoje.', C],
+      ['Livres em estoque', 'O saldo menos o que já está reservado para outra encomenda.'],
+      ['Emitido em e Válido até', 'O dia em que o orçamento foi enviado ao cliente (ou mudado depois disso) e a validade a partir dele. Rascunho sai com a data de hoje.'],
       ['Reserva no estoque', 'Itens do orçamento aprovado com o mesmo código do estoque ficam separados até "Entregue" ou "Liberar a reserva". Faltam = reservado − saldo, e isso entra no Pedido.'],
     ], [
       ['O que acontece quando o cliente aprova?', 'Os produtos ficam reservados no estoque (🔒): o Estoque e o Pedido contam só o que sobra livre, e as mensagens não oferecem o que está separado. Ao entregar, marque "Entregue".'],
@@ -231,6 +234,7 @@
       ['Margem de contribuição', 'Lucro bruto − despesas variáveis (maquininha, royalties, comissões).', C],
       ['Lucro com fixos', 'Margem de contribuição − a parte das despesas fixas.', C],
       ['Classe', '⭐ Estrela, 👍 Joia, 📦 Volume e 💤 Peso morto, pelas margens mínima e alvo da loja.', C],
+      ['Total dos Produtos', 'Com uma classe escolhida ou uma busca, soma só os produtos da lista.', C],
     ], []],
     ['precos', 'Produtos', 'Preços', 'Reajustes de custo e de venda de cada produto e o efeito.', 'Admin, franqueado e gerente com a tela', [
       ['Perderam margem', 'Produtos cujo custo subiu mais que o preço.', C],
@@ -312,7 +316,10 @@
       ['Itens contados', 'Quantos itens a contagem já tem.'],
       ['Com diferença', 'Itens em que a contagem difere do sistema.'],
       ['Faltou', 'Valor a custo do que faltou.', C],
-    ], []],
+    ], [
+      ['Por que a contagem ficou travada?', 'O robô está enviando essa contagem para o AppNext. Quando ele terminar, ela libera (se ele parar no meio, libera em até 2 horas).'],
+      ['Não vejo o botão da planilha. Por quê?', 'A planilha do AppNext leva valores que só parte da gestão vê. Quem não tem o botão usa "Enviar para o AppNext".'],
+    ]],
     ['sugestoes', 'Estoque', '⭐ Sugestões', 'Marque com uma estrela o produto que você quer no próximo pedido.', 'Toda a equipe (gerente com a tela)', [
       ['Situação', 'Tem, pouco ou acabou.'],
       ['Resposta', 'Quem faz o pedido decide; a resposta aparece aqui.'],

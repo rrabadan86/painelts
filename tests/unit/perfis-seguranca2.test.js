@@ -49,7 +49,7 @@ async function entrar(nome, senha = SENHA) {
   return { r, sc, cookie: c.startsWith('ts_sess=') ? c : null, para: r.headers.get('location') || '' };
 }
 
-const USUARIOS = ['chefe', 'dono', 'dono2', 'ger_min', 'ger_notas', 'ger_cli', 'ger_pedido', 'ger_com', 'ger_inv', 'ger_dre', 'vend', 'vend2', 'muda', 'sai'];
+const USUARIOS = ['chefe', 'dono', 'dono2', 'ger_min', 'ger_notas', 'ger_cli', 'ger_pedido', 'ger_com', 'ger_inv', 'ger_conta', 'ger_dre', 'vend', 'vend2', 'muda', 'sai'];
 
 before(async () => {
   process.env.DATA_DIR = tmp; process.env.CONFIG_FILE = CONFIG_FILE;
@@ -100,6 +100,7 @@ before(async () => {
       ger_pedido: g(['resumo', 'pedido']),
       ger_com: g(['resumo', 'comissionamento']),
       ger_inv: g(['resumo', 'inventario', 'estoque', 'validade', 'site']),
+      ger_conta: g(['resumo', 'inventario']), // INV-CUSTO-01: conta, mas não vê custo
       ger_dre: g(['resumo', 'dre']),
       vend: u('vendedor', ['l1'], { vendedor: euVend }),
       vend2: u('vendedor', ['l1'], { vendedor: vendedoras[1] }),
@@ -449,6 +450,13 @@ test('PERF-24: inventário — vendedora conta às cegas e sem custo; não envia
   const dc = await (await pedir('dono', `/api/inventario/contagem?loja=l1&id=${c.id}`)).json();
   assert.strictEqual(dc.itens[0].custo, CUSTO);
   assert.strictEqual(await status('ger_min', '/api/inventario?loja=l1'), 403, 'gerente sem a tela Inventário');
+  // INV-CUSTO-01: gerente com o Inventário e sem tela de custo não recebe o custo em nenhuma resposta nem baixa as planilhas (o modelo do AppNext exige a coluna)
+  const url = `/api/inventario/contagem?loja=l1&id=${nc.id}`, tg = await texto('ger_conta', url);
+  assert.ok(!tg.includes(String(CUSTO)), 'custo na contagem do gerente sem custo'); assert.strictEqual(JSON.parse(tg).podePlanilha, false);
+  const it = await (await pedir('ger_conta', `/api/inventario/contagem/${nc.id}/item/101?loja=l1`, corpo('PUT', { cont: 3 }))).json();
+  assert.ok(!JSON.stringify(it).includes(String(CUSTO)), 'custo ao salvar a contagem');
+  for (const [m, r] of [['POST', 'planilha'], ['GET', 'planilha'], ['POST', 'desfazer'], ['GET', 'desfazer']]) assert.strictEqual(await status('ger_conta', `/api/inventario/contagem/${nc.id}/${r}?loja=l1`, m === 'GET' ? {} : corpo(m, { loja: 'l1' })), 403, `${m} ${r}`);
+  assert.strictEqual((await (await pedir('ger_inv', url)).json()).podePlanilha, true, 'gerente com o Estoque (vê custo) continua baixando');
 });
 
 test('PERF-25: Validade — custo do lote só para quem vê custos (rota)', async () => {

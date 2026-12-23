@@ -520,27 +520,31 @@
       if (!TS.db) { aviso.replaceChildren(h('div', { class: 'notice' }, 'Espere os dados da loja carregarem.')); return; }
       // o servidor aceita até 80 mensagens por conversa (cada pergunta usa várias): avisa antes de travar
       if (conv.mensagens.length > 60) { aviso.replaceChildren(h('div', { class: 'notice' }, 'Esta conversa ficou longa. Comece uma nova conversa para continuar (a atual fica no histórico).')); return; }
+      // a pergunta é desta loja e desta conversa: trocou a loja no meio, para e avisa (nunca junta dados de duas lojas; IA-LOJA-01)
+      const c0 = conv, loja0 = state.loja;
+      const mesmaLoja = () => { if (state.loja !== loja0) throw new Error('A loja foi trocada no meio da pergunta: a resposta foi interrompida. Pergunte de novo na loja escolhida.'); };
       ocupado = true; env.disabled = true; aviso.replaceChildren();
-      const base = conv.mensagens.length;
-      conv.mensagens.push({ role: 'user', content: q });
+      const base = c0.mensagens.length;
+      c0.mensagens.push({ role: 'user', content: q });
       const r = { passos: [], texto: '', graficos: [], clientes: [], fim: false, erro: null };
-      conv.vis.push({ eu: q }, { ia: r });
+      c0.vis.push({ eu: q }, { ia: r });
       pintarLista();
       const pd = pode();
       try {
         for (let rodada = 0; rodada < 10; rodada++) {
-          const j = await iaApi('POST', 'ia/perguntar', { loja: state.loja, mensagens: enxuta(conv.mensagens, base), contexto: contexto() });
+          const j = await iaApi('POST', 'ia/perguntar', { loja: loja0, mensagens: enxuta(c0.mensagens, base), contexto: contexto() });
+          mesmaLoja();
           const content = j.content && j.content.length ? j.content : [{ type: 'text', text: '(sem resposta)' }];
-          conv.mensagens.push({ role: 'assistant', content });
+          c0.mensagens.push({ role: 'assistant', content });
           const textos = content.filter((b) => b.type === 'text').map((b) => b.text).join('\n\n').trim();
           const usos = content.filter((b) => b.type === 'tool_use');
           if (j.stop_reason === 'max_tokens' && (usos.length || !textos)) {
             // o limite de tamanho acabou antes de a IA escrever: a conversa volta ao ponto anterior e dá para tentar de novo
-            conv.mensagens.length = base;
+            c0.mensagens.length = base;
             throw Object.assign(new Error('A IA usou todo o limite de tamanho antes de terminar a resposta. Tente de novo ou divida a pergunta em partes menores.'), { repetir: true });
           }
           if (j.stop_reason !== 'tool_use' || !usos.length) {
-            if (!textos) { conv.mensagens.length = base; throw Object.assign(new Error('A IA terminou sem escrever a resposta. Tente de novo.'), { repetir: true }); }
+            if (!textos) { c0.mensagens.length = base; throw Object.assign(new Error('A IA terminou sem escrever a resposta. Tente de novo.'), { repetir: true }); }
             r.texto = textos + (j.stop_reason === 'max_tokens' ? '\n\n*(a resposta foi cortada por tamanho: peça "continue")*' : '');
             break;
           }
@@ -548,26 +552,27 @@
           for (const u of usos) {
             r.passos.push(PASSO[u.name] || u.name); pintarLista();
             const out = await executar(u.name, u.input, pd, r);
+            mesmaLoja();
             let s = JSON.stringify(out);
             if (s.length > 50000) s = s.slice(0, 50000) + '…(cortado)';
             res.push({ type: 'tool_result', tool_use_id: u.id, content: s });
           }
-          conv.mensagens.push({ role: 'user', content: res });
+          c0.mensagens.push({ role: 'user', content: res });
           if (rodada === 9) {
             r.texto = textos || 'A pergunta precisou de consultas demais. Tente dividir em perguntas menores.';
             // a conversa não pode terminar com o resultado das consultas (mensagem da pessoa): fecha com a resposta, para a próxima pergunta valer
-            conv.mensagens.length -= 2;
-            conv.mensagens.push({ role: 'assistant', content: [{ type: 'text', text: r.texto }] });
+            c0.mensagens.length -= 2;
+            c0.mensagens.push({ role: 'assistant', content: [{ type: 'text', text: r.texto }] });
           }
         }
         r.fim = true;
       } catch (e) {
-        conv.mensagens.length = base; // volta a conversa ao ponto antes da pergunta
+        c0.mensagens.length = base; // volta a conversa ao ponto antes da pergunta
         r.erro = e.message; r.fim = true; r.repetir = q;
       }
       ocupado = false; env.disabled = false;
       pintarLista();
-      gravarConv(conv);
+      gravarConv(c0);
       txt.focus();
     }
     pintarLista();

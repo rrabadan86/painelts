@@ -972,8 +972,8 @@
         let r;
         try { r = await api('POST', urlEnvio, f, { 'X-Arquivo': encodeURIComponent(f.name) }); }
         catch (e) {
-          // estoque com bem menos produtos que o atual: só grava se quem enviou confirmar
-          if (!(e.dados && e.dados.podeForcar) || !confirm(e.message + '\n\nSe a planilha está certa (a loja realmente ficou com poucos produtos), clique em OK para gravar assim mesmo.')) throw e;
+          // estoque com bem menos produtos, ou vendas com menos dias que o atual: só grava se quem enviou confirmar
+          if (!(e.dados && e.dados.podeForcar) || !confirm(`${e.message}\n\nSe a planilha está certa${tipo.value === 'Estoque' ? ' (a loja realmente ficou com poucos produtos)' : tipo.value === 'vendas' ? ' (as vendas que faltam não existem mesmo)' : ''}, clique em OK para gravar assim mesmo.`)) throw e;
           r = await api('POST', urlEnvio + '?forcar=1', f, { 'X-Arquivo': encodeURIComponent(f.name) });
         }
         arq.value = '';

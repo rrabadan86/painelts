@@ -615,19 +615,20 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
     if (tipo === 'Dados_Clientes' && Buffer.isBuffer(buf) && buf.length >= 100) {
       // cadastro: modelo do painel ou exportação do FIXE; junta com o que já existe
       try {
+        const forcar = req.query.forcar === '1'; // quem enviou confirmou a planilha incompleta do FIXE
         const FI = require('./fidelidade');
         const { linhasDeBuffer } = require('./sources');
         if (FI.ehLogs(await linhasDeBuffer(buf))) { // Logs do FIXE (compras, pontos e resgates)
-          const r = await FI.importar(req.loja.id, buf);
+          const r = await FI.importar(req.loja.id, buf, { forcar });
           aud(req, 'enviou logs do FIXE', req.loja.id, { loja: req.loja.id, movimentos: r.movimentos, clientes: r.clientes });
           depois(req.loja.id);
           return res.json({ ok: true, logs: r });
         }
-        const r = await CAD.importar(req.loja.id, buf);
+        const r = await CAD.importar(req.loja.id, buf, { forcar });
         aud(req, 'enviou cadastro de clientes', req.loja.id, { loja: req.loja.id, formato: r.formato, arquivo: semQuebra(req.get('X-Arquivo') || '').slice(0, 80), novos: r.novos, atualizados: r.atualizados, total: r.total });
         depois(req.loja.id);
         return res.json({ ok: true, cadastro: r });
-      } catch (e) { return res.status(400).json({ erro: C.msgErro(e) }); }
+      } catch (e) { return res.status(400).json({ erro: C.msgErro(e), ...(e.parcial ? { podeForcar: true } : {}) }); }
     }
     if (!Buffer.isBuffer(buf) || buf.length < 100 || buf[0] !== 0x50 || buf[1] !== 0x4b) return res.status(400).json({ erro: 'O arquivo não é uma planilha .xlsx.' });
     if (tipo === 'historico') {
@@ -645,9 +646,18 @@ function registrar(app, { dadosLoja, pacoteLimpar, vendedoresDe, rawDe, totaisSe
       } catch (e) { return res.status(400).json({ erro: C.msgErro(e) }); }
     }
     const nomeOrig = semQuebra(req.get('X-Arquivo') || '').slice(0, 80);
-    if (tipo === 'vendas') B.receber(req.loja.id, buf, { origem: 'painel' });
+    if (tipo === 'vendas') {
+      // confere já no envio (VENDAS-PARC-01): planilha sem valor é recusada; a incompleta só entra com ?forcar=1 (confirmação de quem enviou)
+      const forcar = req.query.forcar === '1';
+      try {
+        const vendas = require('./transform').transformVendas(await require('./sources').linhasDeBuffer(buf, 'Sheet1'), 'importacaoA');
+        if (!vendas.length) throw new Error('Não achei vendas na planilha (ela precisa ter as colunas Data, Número Cupom, Descrição… como o relatório de vendas).');
+        B.conferir(req.loja.id, vendas, { forcar });
+      } catch (e) { return res.status(400).json({ erro: C.msgErro(e), ...(e.parcial ? { podeForcar: true } : {}) }); }
+      B.receber(req.loja.id, buf, { origem: forcar ? 'painel-confirmado' : 'painel' });
+    }
     else C.gravarAtomico(path.join(C.pastaLoja(req.loja.id), `${TIPOS[tipo]}.xlsx`), buf, 0o640);
-    aud(req, 'enviou planilha', req.loja.id, { loja: req.loja.id, tipo, arquivo: nomeOrig, kb: Math.round(buf.length / 1024) });
+    aud(req, 'enviou planilha', req.loja.id, { loja: req.loja.id, tipo, arquivo: nomeOrig, kb: Math.round(buf.length / 1024), ...(tipo === 'vendas' && req.query.forcar === '1' ? { forcado: true } : {}) });
     depois(req.loja.id);
     res.json({ ok: true });
   });

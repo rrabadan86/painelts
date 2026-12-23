@@ -94,12 +94,15 @@ function numeros({ loja, vendas, metaPlanilha, hoje, corte = null }) {
   const entre = (a, b) => { const out = []; for (let d = diaIso(a); d <= diaIso(b); d++) { const l = por.get(isoDia(d)); if (l) out.push(...l); } return out; };
   const temHoje = por.has(hoje);
   // hoje
-  const dHoje = bloco(por.get(hoje) || []), dAnt = bloco(por.get(isoDia(H - 7)) || []);
+  // semana passada até a mesma hora da última atualização, como as telas (WIDGET-HORA-01; decisão do dono, 23/12/2026): sem isso
+  // o widget mostrava queda a manhã inteira
+  const ateHora = (iso) => (por.get(iso) || []).filter((v) => corte == null || (v.min != null && v.min <= corte));
+  const dHoje = bloco(por.get(hoje) || []), dAnt = bloco(ateHora(isoDia(H - 7)));
   const mh = MH.calcular({ loja, vendas, metaPlanilha, hoje });
   const metaHoje = mh && !mh.fechadaHoje ? { valor: r2(mh.metaHoje), pct: mh.metaHoje > 0 ? r3(mh.vendHoje / mh.metaHoje) : null, falta: r2(Math.max(0, mh.metaHoje - mh.vendHoje)) } : null;
   // semana (segunda a hoje)
   const seg = H - ((new Date(H * DIA).getUTCDay() + 6) % 7);
-  const sem = bloco(entre(isoDia(seg), hoje)), semAnt = bloco(entre(isoDia(seg - 7), isoDia(H - 7)));
+  const sem = bloco(entre(isoDia(seg), hoje)), semAnt = bloco([...(H > seg ? entre(isoDia(seg - 7), isoDia(H - 8)) : []), ...ateHora(isoDia(H - 7))]);
   // mês
   const mes = bloco(entre(ini, hoje));
   const H1 = diaIso(ini) - 1, ymA = isoDia(H1).slice(0, 7); // mês anterior: as mesmas datas, até o último dia dele
@@ -205,7 +208,8 @@ function registrarPublico(app, { dadosLoja, situacaoRobo, COL }) {
       const out = [];
       for (const loja of lojas.slice(0, 10)) {
         const e = await dadosLoja(loja);
-        const ch = `${loja.id}|${e.sig}|${e.at}|${hoje}`;
+        // meta, horário ou nome mudado nas Configurações vale na hora (WIDGET-CACHE-01)
+        const ch = `${loja.id}|${e.sig}|${e.at}|${hoje}|${JSON.stringify(loja)}`;
         let n = cache.get(loja.id);
         if (!n || n.ch !== ch) { n = { ch, v: numeros({ loja, vendas: e.raw.vendas, metaPlanilha: e.raw.metaPlanilha, hoje, corte: corteDe(e.at, hoje) }) }; cache.set(loja.id, n); }
         let robo = null;

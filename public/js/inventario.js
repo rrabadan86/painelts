@@ -26,6 +26,16 @@
     if (!r.ok) throw new Error(j.erro || 'Não deu certo.');
     return j;
   }
+  /**
+   * quantidade como a pessoa digita: vírgula é decimal ("1,5"; "1.250,5"), ponto com 3 casas é milhar ("1.250" gramas = 1250,
+   * nunca 1,25; INV-MILHAR-01) e ponto decimal do teclado numérico ("1.5") continua valendo. Vazio = null; inválido = NaN.
+   */
+  TS.qtdDigitada = (t) => {
+    const x = String(t ?? '').trim().replace(/\s/g, '');
+    if (x === '') return null;
+    if (x.includes(',')) return Number(x.replace(/\./g, '').replace(',', '.'));
+    return Number(/^[1-9]\d{0,2}(\.\d{3})+$/.test(x) ? x.replace(/\./g, '') : x);
+  };
   /** gera e baixa a planilha: é POST (gerar fecha a contagem), então link, prévia ou "abrir em nova aba" não disparam sozinhos */
   async function baixarPost(url, nomePadrao) {
     const r = await fetch(TS.api(url), { method: 'POST', credentials: 'same-origin', headers: { 'X-Painel': '1' } });
@@ -317,12 +327,8 @@
       };
       let t;
       const salvar = async () => {
-        const txt = inp.value.trim().replace(/\s/g, '');
-        let v = null;
-        if (txt !== '') {
-          // aceita vírgula brasileira ("1,5" ou "1.250,5") e ponto decimal direto do teclado numérico ("1.5")
-          const limpo = txt.includes(',') ? txt.replace(/\./g, '').replace(',', '.') : txt;
-          v = Number(limpo);
+        let v = TS.qtdDigitada(inp.value);
+        if (v !== null) {
           if (!Number.isFinite(v) || v < 0) { est.textContent = 'número inválido'; est.className = 'inv-salvo neg'; return; }
           if (kg) v = v / 1000;
         }
@@ -474,6 +480,7 @@
       empty: { dif: 'Nenhuma diferença: tudo confere com o sistema. 👏', iguais: 'Nenhum item contado igual ao sistema.', zerados: 'Nenhum item zerado: tudo o que vai para o AppNext foi contado.', todos: 'Nada nesta contagem.' }[filV],
     });
     const [stT, stC] = ST[c.st];
+    const podePl = c.podePlanilha !== false; // a planilha leva o custo: só quem tem tela de custo (INV-CUSTO-01)
     const baixar = h('a', { class: 'btn primary', href: '#', role: 'button', onclick: (e) => {
       e.preventDefault();
       if (TS.demo) { toast('Na apresentação a planilha não é gerada.'); return; }
@@ -521,7 +528,7 @@
         return el;
       }
       if (env.estado === 'erro') return h('div', { class: 'notice err mt' }, h('b', null, desf ? 'O desfazer não foi feito. ' : 'O inventário não foi importado. '), env.erro || 'falhou',
-        ' Nada foi gravado no AppNext se a conferência falhou; tente de novo ou baixe a planilha e importe à mão.',
+        ' Nada foi gravado no AppNext se a conferência falhou; tente de novo' + (podePl ? ' ou baixe a planilha e importe à mão.' : '.'),
         u.log && u.log.length && u.id === c.id ? h('details', { open: true }, h('summary', null, 'Log do robô'), logRobo(u.log)) : null);
       if (env.estado === 'ok' && u.log && u.log.length && u.id === c.id) return h('details', { class: 'card mt' }, h('summary', null, h('b', null, desf ? '✓ Desfeito no AppNext pelo robô' : '✓ Importado no AppNext pelo robô'), h('span', { class: 'muted' }, ` ${quando(env.fim)} · ver o log`)), logRobo(u.log));
       return null;
@@ -560,7 +567,7 @@
       if (!c.planilha) return null;
       const pl = c.planilha.itens.map((l) => ({ ...l, dif: Math.round((l.nova - l.antes) * 1000) / 1000, v: (l.nova - l.antes) * (l.custo || 0) }));
       const ajuste = pl.reduce((s0, l) => s0 + l.v, 0);
-      const btnDesf = c.st === 'importado' ? h('a', { class: 'btn ghost-danger', href: '#', role: 'button', onclick: (e) => {
+      const btnDesf = c.st === 'importado' && podePl ? h('a', { class: 'btn ghost-danger', href: '#', role: 'button', onclick: (e) => {
         e.preventDefault();
         if (TS.demo) { toast('Na apresentação não dá para desfazer.'); return; }
         if (!confirm('Baixar a planilha que DESFAZ este inventário? Cada item volta ao que era antes, mantendo o que vendeu ou entrou depois. Depois importe no AppNext do mesmo jeito.')) return;
@@ -599,7 +606,7 @@
       h('div', { class: 'card mt' },
         h('div', { class: 'inv-acoes' },
           !fechada && c.st !== 'cancelado' && c.podeEnviar && !enviando ? h('button', { type: 'button', class: 'btn primary inv-enviar', onclick: enviar('importar') }, env && env.estado === 'erro' ? 'Tentar enviar de novo' : 'Enviar para o AppNext') : null,
-          !fechada && c.st !== 'cancelado' && !enviando ? (c.podeEnviar ? (baixar.classList.remove('primary'), baixar.textContent = 'ou baixar a planilha', baixar) : baixar) : null,
+          !fechada && c.st !== 'cancelado' && !enviando ? (!podePl ? (c.podeEnviar ? null : h('span', { class: 'muted' }, 'A planilha do AppNext leva o preço de custo: peça para quem vê os custos.')) : c.podeEnviar ? (baixar.classList.remove('primary'), baixar.textContent = 'ou baixar a planilha', baixar) : baixar) : null,
           c.st === 'gerado' && !enviando && !(env && env.tipo === 'importar') ? h('button', { type: 'button', class: 'btn', onclick: fazer('importado') }, 'Já importei no AppNext') : null,
           ['revisao', 'gerado', 'cancelado'].includes(c.st) && !enviando && mesmoDia(c) ? h('button', { type: 'button', class: 'btn', title: 'Dá para reabrir só hoje, o dia em que a contagem foi aberta.', onclick: fazer('reabrir') }, 'Reabrir para contar') : null,
           !fechada && c.st !== 'cancelado' && !enviando ? h('button', { type: 'button', class: 'btn ghost-danger', onclick: fazer('cancelar', 'Cancelar esta contagem? Ela fica no histórico.') }, 'Cancelar') : null),

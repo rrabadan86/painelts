@@ -30,7 +30,7 @@ async function lerOptouts(lojaId, agora, zap, travou) {
   if (itens.length) {
     const naoquer = ZF.porChave(ZF.lerJson(lojaId, 'naoquer'));
     // o mesmo celular com e sem o 9º dígito é um número só (ZF.foneChave)
-    const novos = [...new Map(itens.map((x) => [ZF.foneChave(x.de), { ...x, de: ZF.foneChave(x.de) }])).values()].filter((x) => !naoquer[x.de]);
+    const novos = [...new Map(itens.map((x) => [ZF.foneChave(x.de), { ...x, de: ZF.foneChave(x.de) }])).values()].filter((x) => !naoquer[x.de] && !ZF.pararAntigo(lojaId, x.de, x.em));
     if (novos.length) {
       // de quem é o número: pelo que o robô já enviou e pelas listas conferidas
       const enviados = ZF.porChave(ZF.lerJson(lojaId, 'enviados')), preparo = ZF.lerPreparo(lojaId);
@@ -134,7 +134,7 @@ async function passo(lojaId, agora = Date.now(), { zap = require('./zap'), rnd =
   const d = ZF.proxima(lojaId, agora);
   for (const m of d.marcar) {
     if (m.incerto) { incerto(lojaId, m.incerto, agora); continue; }
-    CAMP.marcar(lojaId, m.campanha, m.rodada, m.cpf, m.st, POR, m.motivo);
+    CAMP.marcar(lojaId, m.campanha, m.rodada, m.cpf, m.st, POR, m.motivo, null, m.dono);
     if (m.optout) { naoQuer(lojaId, m.cpf, agora); ZF.ligarNumeroAoCliente(lojaId, m.para, m.cpf); }
   }
   // histórico do dia (linha "Ontem" da faixa, ZAP-ONTEM-01): pulados por categoria e a situação quando muda

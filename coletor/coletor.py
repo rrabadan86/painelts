@@ -329,6 +329,9 @@ def enfileirar(loja, gatilho, por=None, de=None, ate=None, fixe=False, tipo=None
                     salvar_fila()
                     log(f"{loja}: rotina agendada guardada para rodar após {atual_g or 'coleta atual'}")
                     return False
+                if fixe:
+                    e["atual"]["fixe"] = True  # a coleta completa em andamento leva junto o cadastro da noite (COL-FIXE-NOITE-01)
+                    salvar_fila()
             if ultima_do_dia:
                 # a loja já está atualizando vendas completas: a coleta em andamento passa a valer como a última do dia
                 e["marcar_ultima_do_dia"] = hoje_str
@@ -420,6 +423,8 @@ def trabalhador_inventario():
         with lock:
             job = fila_inv.popleft() if fila_inv else None
             if job:
+                # só começou de verdade depois de ganhar a vez da loja: reinício durante a espera não é "ficou pela metade" (COL-ESPERA-01)
+                job["iniciou"] = False
                 em_curso["inventario"] = job
                 salvar_fila()
         if not job:
@@ -437,6 +442,9 @@ def trabalhador_inventario():
         try:
             if not adquiriu:
                 raise RuntimeError("tempo esgotado aguardando a coleta desta loja liberar o AppNext")
+            with lock:
+                job["iniciou"] = True
+                salvar_fila()
             if eh_nfe:
                 rodar_nfe(job)
             elif eh_hist:
@@ -1318,7 +1326,7 @@ def carregar_ultimas():
 def interrompido(job, rodava):
     """trabalho que grava no AppNext ou mexe no site de pedidos: nunca é repetido sozinho; vira falha com o motivo"""
     loja, g = job["loja"], job.get("gatilho")
-    grava = rodava and job.get("acao") not in ("catalogo", "cadastros")  # estes só leem
+    grava = rodava and job.get("iniciou") is not False and job.get("acao") not in ("catalogo", "cadastros")  # estes só leem; iniciou False = ainda esperava a vez
     motivo = (f"interrompida por reinício do coletor: pode ter ficado pela metade, confira no {'Sistema de Pedidos' if g == 'pedido' else 'AppNext'} antes de pedir de novo"
               if grava else "interrompida por reinício do coletor: peça de novo")
     ultima = {"por": job.get("por"), "criado": job.get("criado"), "inicio": job.get("criado"), "fim": datetime.now(TZ).isoformat(),

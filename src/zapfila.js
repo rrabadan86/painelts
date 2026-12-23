@@ -361,7 +361,7 @@ function decidir({ cfg, estado, campanhas, contatos, preparo, naoquer, naoquerFi
       const p = prep.itens[it.cpf];
       if (!p) { conferir = true; continue; } // entrou na lista depois da última conferência: espera a próxima
       if (p.para && naoquer[foneChave(p.para)]) { sai(it, 'o', ORIGEM_RESPOSTA, { optout: true, para: p.para }); continue; }
-      if (p.para && naoquerFicha[foneChave(p.para)]) { sai(it, 'o', ORIGEM_FICHA); continue; }
+      if (p.para && naoquerFicha[foneChave(p.para)]) { sai(it, 'o', ORIGEM_FICHA, { dono: naoquerFicha[foneChave(p.para)].cpfs }); continue; }
       if (p.espera) { estoque = true; continue; } // a mensagem ofereceria produto sem estoque: continua na lista
       if (!NUMERO.test(p.para || '')) { sai(it, 'x', 'sem celular válido'); continue; }
       // já conferido sem WhatsApp (em outra campanha ou rodada): sai sem tentar de novo e sem contar para a pausa
@@ -535,13 +535,27 @@ function ligarNumeroAoCliente(id, para, cpf) {
   gravarJson(id, 'naoquer', n);
 }
 /** a loja desfez na ficha do cliente ("Voltou a aceitar"): o número dele sai da lista de quem respondeu "parar" */
-function voltouAAceitar(id, cpf) {
+const VOLTOU_DIAS = 180;
+function voltouAAceitar(id, cpf, agora = Date.now()) {
   const n = porChave(lerJson(id, 'naoquer'));
   const dele = new Set(Object.values(lerPreparo(id)).map((p) => p && p.itens && p.itens[cpf] && p.itens[cpf].para).filter(Boolean).map(foneChave));
   let mudou = false;
-  for (const [num, e] of Object.entries(n)) if (dele.has(num) || (e && Array.isArray(e.cpfs) && e.cpfs.includes(cpf))) { delete n[num]; mudou = true; }
+  // quando voltou, por número: se o WhatsApp religar e trouxer de novo o "parar" antigo, ele não vale mais (ZAP-VOLTOU-02)
+  const voltou = porChave(lerJson(id, 'voltou')), em = new Date(agora).toISOString();
+  for (const [num, x] of Object.entries(voltou)) if (!(agora - Date.parse(x) < VOLTOU_DIAS * 864e5)) delete voltou[num];
+  for (const num of dele) voltou[num] = em;
+  for (const [num, e] of Object.entries(n)) if (dele.has(num) || (e && Array.isArray(e.cpfs) && e.cpfs.includes(cpf))) { delete n[num]; voltou[num] = em; mudou = true; }
   if (mudou) gravarJson(id, 'naoquer', n);
+  if (Object.keys(voltou).length) gravarJson(id, 'voltou', voltou);
   tirarDaFicha(id, cpf);
+  // quem saiu das campanhas só por usar o mesmo celular volta para a fila (ZAP-VOLTOU-01)
+  const contatos = lerContatos(id);
+  return CAMP.devolverMesmoNumero(id, cpf, ORIGEM_FICHA, (x) => !!(contatos[x] && contatos[x].optout));
+}
+/** este "parar" é de antes de a loja marcar "Voltou a aceitar"? (reenviado quando o WhatsApp religa) */
+function pararAntigo(id, de, em) {
+  const v = porChave(lerJson(id, 'voltou'))[foneChave(de)], t = Date.parse(em || '');
+  return !!v && Number.isFinite(t) && t <= Date.parse(v);
 }
 
 // ---------- "não quer" marcado na ficha vale para o celular (decisão do dono, 23/12/2026; ZAP-NAOQUER-FICHA-01) ----------
@@ -745,6 +759,6 @@ const sortear = (cfg, agora, rnd = Math.random) => agora + (cfg.min + Math.floor
 
 module.exports = { motivosDoHistorico,
   foneChave, numeroDe, porChave, MOTIVO_INCERTO, ANDAMENTO_MS, abrirAndamento, fecharAndamento, marcarIncerto, esquecerIncerto, tirarDoPreparo, adiadoAte, adiadosConversa, adiadosDaLoja, adiadaDaConversa, conversasDe, janelaDoDia, agenda, temFuncionamento, MARGEM_FECHA_MIN, MARGEM_ABRE_MIN, SEM_WPP_PAUSA, SEM_WPP_DIAS, registrarSemWpp, esquecerSemWpp, desfazerEnvioNumero,
-  envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ORIGEM_FICHA, naoQuerNaFicha, conferirNaoQuerFicha, numeroNaoQuer, ligarNumeroAoCliente, voltouAAceitar, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear, sortearCurto, anotarDia, marcoMudou, resumoDia, ontemDe, MOTIVO_CURTO,
+  envioManualBloqueado, registrarEnvioNumero, PADRAO, PREPARO_DIAS, ORIGEM_RESPOSTA, ORIGEM_FICHA, naoQuerNaFicha, conferirNaoQuerFicha, numeroNaoQuer, ligarNumeroAoCliente, voltouAAceitar, pararAntigo, MOTIVOS, NUMERO, fim4, cfgDe, validarCfg, relogio, enviadosHoje, campanhasDoRobo, vezDoRodizio, ordemDoRodizio, decidir, proxima, sortear, sortearCurto, anotarDia, marcoMudou, resumoDia, ontemDe, MOTIVO_CURTO,
   lerEstado, temEstado, mudarEstado, lerContatos, mudarContato, lerPreparo, gravarPreparo, limparPreparo, lerJson, gravarJson,
 };

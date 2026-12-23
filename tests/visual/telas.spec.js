@@ -42,7 +42,7 @@ for (const tela of TELAS) {
   test(`PRINTS-01: ${tela}`, async ({ page }) => {
     const erros = [];
     page.on('pageerror', (e) => erros.push(e.message));
-    const largura0 = page.viewportSize().width;
+    const janela0 = page.viewportSize(), largura0 = janela0.width;
     await page.goto('/apresentacao');
     await page.waitForFunction(() => window.TS && TS.db && TS.state && TS.state.loja && TS.state.loja !== 'todas', null, { timeout: 60000 });
     await page.evaluate((h) => { location.hash = '#' + h; }, tela);
@@ -62,6 +62,8 @@ for (const tela of TELAS) {
     // das listas sem guardar imagens de 13.000 px no Git. Se a tela se redesenhar no meio (ela às vezes volta a
     // "Carregando…" um instante), espera ficar pronta de novo e tira outra vez; diferença de verdade continua falhando.
     await expect(async () => {
+      // nova tentativa: volta a janela ao tamanho normal antes de medir (a altura medida com a janela já esticada crescia a cada vez)
+      if (page.viewportSize().height !== janela0.height) await page.setViewportSize(janela0);
       await pronta(page);
       // sem fullPage: o print de página inteira do Chromium muda a largura da janela por um instante, cruza o limite de
       // 860 px (computador × celular) e o painel redesenha a tela no meio do print ("Lendo as notas…" na referência).

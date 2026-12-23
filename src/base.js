@@ -114,11 +114,44 @@ function mesesEntre(de, ate) {
   return out;
 }
 
+const dm = (iso) => iso.split('-').reverse().join('/');
+const MIN_TRAVA = 20; // loja com pouca venda no período fica fora da trava da metade
+const DIA_CHEIO = 5; // dia com 5 ou mais linhas não some por cancelamento
+/**
+ * Confere as vendas recebidas antes de trocar as do período (VENDAS-PARC-01, achados de 23/12/2026):
+ * 1) sem Valor Total, Quantidade ou Descrição em metade das linhas = coluna que mudou de nome: nunca entra;
+ * 2) bem menos vendas que as já guardadas, ou dias que ficariam sem venda = exportação incompleta: só entra se quem enviou
+ *    confirmar (`forcar`, só no envio manual). Lança o erro (com `parcial` no caso 2).
+ */
+function conferir(id, vendas, { de, ate, forcar } = {}) {
+  const datas = vendas.map((v) => v.data).filter(Boolean).sort();
+  de = de || datas[0]; ate = ate || datas[datas.length - 1];
+  if (!de || !ate) return;
+  const novas = vendas.filter((v) => v.data && v.data >= de && v.data <= ate);
+  if (novas.length) {
+    const faltam = [['Valor Total', (v) => v.vt == null], ['Quantidade', (v) => v.qtd == null], ['Descrição', (v) => !v.descricao]]
+      .filter(([, f]) => novas.filter(f).length >= novas.length / 2).map(([n]) => n);
+    if (faltam.length) throw new Error(`A planilha veio sem ${faltam.join(', ')} (a coluna mudou de nome ou está vazia). Nada foi gravado.`);
+  }
+  const velhas = mesesEntre(de, ate).flatMap((ym) => lerMesInterno(id, ym)).filter((v) => v.data >= de && v.data <= ate);
+  if (!novas.length && velhas.length) throw new Error(`A planilha não trouxe vendas de ${de} a ${ate}, mas o painel já tem ${velhas.length} linhas nesse período. Nada foi apagado (pode ter sido uma exportação incompleta).`);
+  if (forcar) return;
+  const vieram = new Set(novas.map((v) => v.data)), porDia = new Map();
+  for (const v of velhas) if (!vieram.has(v.data)) porDia.set(v.data, (porDia.get(v.data) || 0) + 1);
+  const somem = [...porDia.keys()].sort();
+  const parcial = (velhas.length >= MIN_TRAVA && novas.length < velhas.length * 0.5) || somem.length >= 3 || [...porDia.values()].some((n) => n >= DIA_CHEIO);
+  if (!parcial) return;
+  const lista = somem.length > 6 ? `${somem.slice(0, 5).map(dm).join(', ')} e mais ${somem.length - 5}` : somem.map(dm).join(', ');
+  const e = new Error(`A planilha trouxe ${novas.length} linhas de venda de ${dm(de)} a ${dm(ate)}, mas o painel já tem ${velhas.length} nesse período.${somem.length ? ` ${somem.length === 1 ? 'Ficaria sem venda o dia' : 'Ficariam sem venda os dias'}: ${lista}.` : ''} Nada foi gravado (parece exportação incompleta).`);
+  e.parcial = true;
+  throw e;
+}
+
 /**
  * Substitui as vendas de [de, ate] (AAAA-MM-DD) pelas recebidas.
  * Sem de/ate: usa o primeiro e o último dia que aparecem nas vendas.
  */
-function importar(id, vendas, { de, ate, origem, por } = {}) {
+function importar(id, vendas, { de, ate, origem, por, forcar } = {}) {
   const datas = vendas.map((v) => v.data).filter(Boolean).sort();
   de = de || datas[0]; ate = ate || datas[datas.length - 1];
   if (!de || !ate) return { linhas: 0, de: null, ate: null, meses: 0 };
@@ -131,18 +164,16 @@ function importar(id, vendas, { de, ate, origem, por } = {}) {
     porMes.get(ym).push(v);
   }
   const meses = mesesEntre(de, ate);
-  // travas: não apaga um período inteiro com uma planilha vazia, nem mistura vendas de outra loja
+  // travas: não mistura vendas de outra loja, nem troca o período por uma planilha vazia, sem valor ou incompleta
   {
     const velhas = meses.flatMap((ym) => lerMesInterno(id, ym));
-    const naJanela = velhas.filter((v) => v.data >= de && v.data <= ate).length;
-    const totalNovas = [...porMes.values()].reduce((s, a) => s + a.length, 0);
-    if (!totalNovas && naJanela) throw new Error(`A planilha não trouxe vendas de ${de} a ${ate}, mas o painel já tem ${naJanela} linhas nesse período. Nada foi apagado (pode ter sido uma exportação incompleta).`);
     let nomesBase = new Set(velhas.map((v) => v.loja).filter(Boolean));
     if (!nomesBase.size) { const ult = arquivosMes(id).sort().pop(); if (ult) nomesBase = new Set(lerMesInterno(id, ult.slice(0, 7)).map((v) => v.loja).filter(Boolean)); }
     const nomesNovos = new Set([...porMes.values()].flat().map((v) => v.loja).filter(Boolean));
     if (nomesBase.size && nomesNovos.size && ![...nomesNovos].some((n) => nomesBase.has(n))) {
       throw new Error(`A planilha é de outra loja (${[...nomesNovos].join(', ')}); esta loja vende como ${[...nomesBase].join(', ')}. Nada foi gravado.`);
     }
+    conferir(id, vendas, { de, ate, forcar });
   }
   let horasMantidas = 0;
   for (const ym of meses) {
@@ -267,4 +298,4 @@ function receber(id, buf, { de, ate, origem } = {}) {
   return nome;
 }
 
-module.exports = { ler, lerDesde, importar, completarAntes, primeiroDia, substituirTudo, resumo, assinatura, existe, pendentes, periodoDoNome, arquivar, receber, pastaEntrada, importacoes, mesesEntre };
+module.exports = { ler, lerDesde, importar, conferir, completarAntes, primeiroDia, substituirTudo, resumo, assinatura, existe, pendentes, periodoDoNome, arquivar, receber, pastaEntrada, importacoes, mesesEntre };

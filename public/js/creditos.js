@@ -164,7 +164,7 @@
 
   /** janela: lançar o desconto que veio num royalty (mês de referência do royalty + mês dos prêmios que ele cobre) */
   function lancarRoyalty(fid, acaoRoy, mesPremios) {
-    const hoje = new Date().toISOString().slice(0, 7);
+    const hoje = TS.hojeSP().slice(0, 7); // depois das 21h, o mês é o de Brasília
     const ref = h('input', { type: 'month', class: 'f-input', value: mesPremios ? somaMes(mesPremios, 1) : hoje, max: somaMes(hoje, 1) });
     const meses = fid.meses.map((m) => m.mes);
     const prem = h('select', { class: 'f-input' }, ...meses.map((m) => h('option', { value: m, selected: m === (mesPremios || somaMes(ref.value, -1)) || null }, mesTxt(m))));

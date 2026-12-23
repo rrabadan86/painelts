@@ -107,6 +107,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | IA-INJ-01 | Proteção contra instruções escondidas nos dados: as três instruções da IA (pergunta, análise do dia, revisão do pedido) dizem que o que vem nos dados e nas consultas é dado, nunca ordem (pedido do dono, 11/12/2026) | `iaprompts.js` (`REGRA_DADOS`) | `ia.test` IA-INJ-01 | ✅ |
 | IA-INJ-02 | Textos dos resultados das consultas limpos antes de ir para a IA (sem caracteres de controle e invisíveis, sem quebra de linha, até 200 caracteres); a pergunta da pessoa fica como está | `iaprompts.js` (`limparDados`, `limparMensagens`), `server.js` (`/api/ia/perguntar`) | `ia.test` IA-INJ-02 | ✅ |
 | IA-INJ-03 | Dados da análise do dia e da revisão do pedido vão limpos dentro de `<dados>…</dados>`, e um nome não fecha a marca | `iaprompts.js` (`emDados`), `server.js` (`/api/ia/diagnostico`, `/api/ia/pedido`), `ia.js` (`simular`) | `ia.test` IA-INJ-03 | ✅ |
+| IA-LOJA-01 | A pergunta do ✨ fica presa à loja e à conversa em que começou: trocou de loja no meio, a resposta é interrompida com aviso (nunca junta dados de duas lojas) | `public/js/ia.js` (`perguntar`) | `rodada2.spec` IA-LOJA-01 | ✅ |
+| IA-MESTRA-01 | Chave mestra ou `ia.json` que existe e não abre dá erro e fica como está: nunca é trocado por um novo em cima (as chaves guardadas não abririam mais) | `src/ia.js` (`mestra`, `gravar`) | `rodada2.test` IA-MESTRA-01 | ✅ |
 
 ## 4. NF-e, devolução e notas de entrada (NFE)
 
@@ -218,6 +220,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | COL-07 | Logs sem senha, token, CPF completo ou e-mail pessoal | `coletor.py` | `cobertura-nfe-coletor.test.js` COL-07 (nenhum `log`/`print`/`step` de robô mostra senha, token, CPF/CNPJ, celular ou e-mail; documento só `[-4:]`); `etapa5-nfe-franquia.test.js` | ✅ — o único e-mail no log é o Gmail da loja, para onde o FIXE manda a exportação |
 | COL-FILA-DISCO-01 | A fila do coletor fica em `/work/fila.json` e volta depois de um reinício: só leituras, e a que estava rodando volta uma vez só; NF-e, devolução, parceiro, inventário e Sistema de Pedidos nunca se repetem sozinhos (viram falha "interrompida por reinício"); lote de histórico não fica "em andamento" para sempre | `coletor/coletor.py` `salvar_fila`, `recarregar_fila`, `interrompido`; `public/js/config.js` | `coletor-fila.test` COL-FILA-DISCO-01 | ✅ |
 | COL-ROTINA-01 | A rotina agendada (a das 23h) é guardada sempre que a tarefa de agora não for uma coleta completa; erro inesperado vira falha registrada; o laço dos horários não morre por um arquivo ilegível | `coletor/coletor.py` `coleta_completa`, `registrar_falha`, `_seguir_fila`, `_volta_agendador` | `coletor-fila.test` COL-ROTINA-01 | ✅ |
+| COL-ESPERA-01 | Inventário e NF-e esperando a vez da loja ainda não começaram: reinício nessa espera diz "peça de novo", e só o que já tinha começado diz "pode ter ficado pela metade" | `coletor/coletor.py` (`trabalhador_inventario`, `interrompido`) | `coletor-fila.test` COL-ESPERA-01 | ✅ |
+| COL-FIXE-NOITE-01 | Rotina da noite que chega com uma coleta completa rodando entrega a ela o cadastro do FIXE (antes ele ficava para a noite seguinte) | `coletor/coletor.py` (`enfileirar`) | `coletor-fila.test` COL-FIXE-NOITE-01 | ✅ |
 
 ## 7. Escala, horários, feriados e férias (ESC)
 
@@ -454,6 +458,10 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | SUG-TENTAR-01 | Produto que deu erro e entrou no carrinho no "Tentar de novo" volta para "aguardando entrega" como estava | `src/sugestoes.js` `resultadoCarrinho`, `lista` | `correcoes-kits-pedido.test` SUG-TENTAR-01 | ✅ |
 | LOTE-RESUMO-01 | Resumo diário da validade: a lata aberta e os pacotes fechados saem cada um com a sua quantidade e a sua data | `src/lotes.js` `linhasResumo`, `partesDoLote` | `correcoes-kits-pedido.test` LOTE-RESUMO-01 | ✅ |
 | LOTE-SEM-LEITURA-01 | Estoque ou notas ilegíveis no momento não mandam as aberturas dos chás para o histórico | `src/lotes.js` `observarAberturas` | `correcoes-kits-pedido.test` LOTE-SEM-LEITURA-01 | ✅ |
+| INV-CUSTO-01 | Gerente com o Inventário e sem tela de custo não recebe o custo em nenhuma resposta nem baixa as planilhas (o modelo do AppNext exige a coluna de custo): usa "Enviar para o AppNext" (decisão do dono, 23/12/2026) | `server.js` (`/api/inventario/contagem/...`); `public/js/inventario.js` | `perfis-seguranca2.test` PERF-24 | ✅ |
+| INV-FILA-01 | Com o envio na fila do robô a contagem não muda (contar, zerar, reabrir, desfazer, planilha); envio parado há mais de 2 h libera | `src/inventario.js` (`naFila`) | `rodada2.test` INV-FILA-01 | ✅ |
+| INV-MILHAR-01 | Na contagem, "1.250" é mil duzentos e cinquenta (nunca 1,25); "1,25" e "0.250" continuam decimais | `public/js/inventario.js` (`TS.qtdDigitada`) | `rodada2.test` INV-MILHAR-01 | ✅ |
+| EST-VELHA-01 | Planilha de estoque mais antiga que a de agora, enviada à mão, pede confirmação; o custo entra no histórico no lugar da data dele | `src/estoque.js` (`importar`, `registrarCustos`) | `rodada2.test` EST-VELHA-01 | ✅ |
 
 ## 10. Preços, custos e notas de entrada (PRC)
 
@@ -600,6 +608,8 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | KIT-SINC-01 | Nome, unidade ou ordem dos itens diferente no AppNext não é montagem nova; a 1ª leitura do AppNext não passa por cima da montagem já feita no painel (se a composição mudar lá depois, a do AppNext volta a valer) | `src/kits.js` `mesmaReceita`, `sincronizar` | `correcoes-kits-pedido.test` KIT-SINC-01 | ✅ |
 | KIT-TROCA-UN-01 | Editor do kit: trocar um item de unidade para chá a granel (ou o contrário) limpa a quantidade | `public/js/kitstela.js` `linhaItem` | `kits.spec` KIT-TROCA-UN-01 | ✅ |
 | APG-ROY-01 | A pagar mostra os royalties já com os descontos da franquia do mês, como o Resultado; mês que ainda não começou usa o % calculado, sem o desconto do mês atual | `public/js/apagar.js`; `public/js/dre.js` `TS.dreDescRoy` | `dinheiro-pessoas.test` APG-ROY-01 | ✅ |
+| REN-TOT-01 | Rentabilidade → Produtos: com uma classe escolhida ou uma busca, o total é só do que está na lista ("Total de N produtos") | `public/js/estoque.js` (`totalDe`) | `rodada2.spec` REN-TOT-01 | ✅ |
+| APG-ROY-02 | A pagar sem conseguir ler os descontos da franquia avisa que os royalties estão com o valor cheio e lê de novo na próxima abertura | `public/js/apagar.js` (`carregar`) | `rodada2.spec` APG-ROY-02 | ✅ |
 
 ## 12. Vendas e métricas (VEN)
 
@@ -645,6 +655,9 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | HIST-FAT-01 | Comparativos → Histórico de faturamento: a linha de cada loja (e a média do ano anterior) é o faturamento oficial (TS.contaFat), o mesmo do herói e da Média da franquia | `pages.js` (`dsLoja`, média do ano anterior em `TS.pages.comparativos`) | `comparacoes.test` HIST-FAT-01 | ✅ |
 | CMP-DIAS-01 | "vs. mês anterior" fora do mês inteiro (Resumo com Mês atual e Comparativos) compara o mesmo número de dias, terminando no mesmo dia do mês anterior ou no último dia dele (decisão do dono B3, 16/12/2026: 29 a 31/03 → 26 a 28/02); mês inteiro e ano anterior não mudam | `pages.js` (`TS.mesAnteriorMesmosDias`, `TS.periodosIguais`, `periodoAnterior`) | `comparacoes.test` CMP-DIAS-01; `vendas-regras.test` VEN-12 | ✅ |
 | CMP-HORA-01 | Com o dia de hoje em andamento no período, o dia correspondente nas comparações (semana passada, ano anterior, mês anterior e o mesmo dia do ano anterior no Dia a dia) conta só as vendas até a hora da última venda de hoje (db.min); o balão diz "até HH:MM"; dias fechados não mudam (decisão do dono B4, 16/12/2026) | `pages.js` (`TS.corteHoje`, `TS.ateCorte`, `TS.dicaCorte`; Resumo, Comparativos, `arvoreDiaria`) | `comparacoes.test` CMP-HORA-01 | ✅ |
+| VENDAS-PARC-01 | Planilha de vendas sem Valor Total, Quantidade ou Descrição nunca entra; com menos da metade das linhas ou dias que ficariam sem venda só entra se quem enviou confirmar (o robô nunca) | `src/base.js` (`conferir`); `src/admin-api.js`; `src/sources.js` | `rodada2.test` VENDAS-PARC-01 | ✅ |
+| CUP-TOT-01 | Cupons → Lista de itens: o total (em reais) é das linhas mostradas, com a busca e "só com desconto"; sem filtro, os números de cima | `public/js/pages.js` | `rodada2.spec` CUP-TOT-01 | ✅ |
+| XML-NOME-01 | Loja que mudou de nome no AppNext: o CPF da nota vai para o nome que está na venda daquele cupom | `src/sources.js` (`loadLoja`) | `rodada2.test` XML-NOME-01 | ✅ |
 
 ## 13. Clientes, fidelidade, WhatsApp e lista de espera (CLI)
 
@@ -810,6 +823,12 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ZAP-CEL-TROCA-01 | Celular ou nome trocado pelo painel: o robô para de usar o número antigo e espera a próxima conferência | `src/zapfila.js` `tirarDoPreparo`; `server.js` `/api/clientes/celular` | `zapfila.test` ZAP-CEL-TROCA-01 | 🟡 a função tem teste; as rotas, não |
 | ZAP-DESCONECTAR-01 | Desconectar o WhatsApp: o painel espera mais (50 s) do que o serviço pode levar (40 s) | `src/zap.js` `desconectar` | — | 🟡 sem teste próprio |
 | MSG-DIA-01 | "Já recebeu em", "contatado em" e "conferido em" mostram o dia de Brasília (depois das 21h saía o dia seguinte) | `public/js/core.js` `TS.diaSP`; `public/js/msgwpp.js`; `clientes.js`; `campanhas.js`; `src/zapfila.js` | `zapfila.test`, `precos-regras.test` MSG-DIA-01 | ✅ |
+| ZAP-VOLTOU-01 | "Voltou a aceitar" devolve à fila quem saiu da campanha só por usar o mesmo celular (só quando ninguém mais do número está marcado) | `src/campanhas.js` (`devolverMesmoNumero`); `src/zapfila.js` (`voltouAAceitar`) | `rodada2.test` ZAP-VOLTOU-01 | ✅ |
+| ZAP-VOLTOU-02 | O "parar" antigo que o WhatsApp reenvia ao religar não desfaz o "Voltou a aceitar"; um pedido novo vale | `src/zapfila.js` (`pararAntigo`); `src/zaplaco.js` (`lerOptouts`) | `rodada2.test` ZAP-VOLTOU-02 | ✅ |
+| CAD-ILEG-01 | Cadastro de clientes que existe e não abre para a importação; nunca é tratado como vazio | `src/cadastro.js` (`existentes`) | `rodada2.test` CAD-ILEG-01 | ✅ |
+| FIXE-PARC-01 | Exportação do FIXE (Logs ou base de leads) com menos da metade do que já existe não troca a base sem confirmação de quem enviou | `src/fidelidade.js` (`travaMetade`, `conferirMembros`); `src/cadastro.js` | `rodada2.test` FIXE-PARC-01 | ✅ |
+| CLI-TODAS-01 | Em "Todas as lojas", o cadastro do mesmo cliente é juntado campo a campo: o vazio de uma loja não apaga o que a outra tem | `src/sources.js` (`juntarClientes`) | `rodada2.test` CLI-TODAS-01 | ✅ |
+| OPTOUT-TODAS-01 | Em "Todas as lojas", o "não quer" pelo mesmo celular vale em cada loja que marcou (o servidor manda `optoutLojas`) | `server.js` (`/api/contatos`); `public/js/clientes.js` (`contatoDe`) | `rodada2.spec` OPTOUT-TODAS-01 | ✅ |
 
 ## 14. Orçamento (ORC)
 
@@ -830,6 +849,9 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | RES-ENC-06 | Entregar e liberar: POST com X-Painel, só admin e franqueado da loja, auditado | `server.js` `/api/orcamentos/:id/entrega` | `reservas.test.js` | ✅ |
 | RES-ENC-07 | Gerente com Estoque vê a quantidade reservada e o nº do orçamento, nunca o cliente nem o preço; apresentação com orçamentos fictícios | `server.js` `/api/estoque`, `/api/demo/orcamentos` | `reservas.test.js`; `reserva-estoque.spec.js` | ✅ |
 | RES-ENC-08 | A entrega não muda a situação do orçamento aprovado (ORC-03) | `src/orcamentos.js` | `reservas.test.js` | ✅ |
+| ORC-FAIXA-01 | Validade (1 a 90 dias), desconto (0 a 100%), frete e custo extra fora da faixa dão erro em vez de virar 7 ou 0; mais de 200 produtos também (antes cortava calado) | `src/orcamentos.js` (`normalizar`) | `rodada2.test` ORC-FAIXA-01 | ✅ |
+| ORC-DATA-01 | O documento guarda a data em que foi enviado (ou da última mudança depois do envio) e a validade conta dela; rascunho sai com a data de hoje; datas sempre no dia de Brasília | `public/js/orcamento.js` (`TS.orcEmitidoEm`) | `rodada2.spec` ORC-DATA-01 | ✅ |
+| ORC-LIVRE-01 | O orçamento mostra (e confere) o saldo livre: o estoque menos o que já está reservado para outra encomenda | `public/js/orcamento.js` (`catalogo`) | `rodada2.spec` ORC-LIVRE-01 | ✅ |
 
 ## 15. Checklist, fechamento e avisos (OPE)
 
@@ -935,7 +957,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | MATRIZ-01…06 | A matriz sempre em dia (decisão do dono, 23/11/2026): códigos únicos; teste citado existe; código de regra no nome de um teste está na matriz; ✅ sempre com teste; resumo em números contado pelas linhas; `npm run testar-alteracao` roda primeiro os testes das regras dos arquivos mexidos e avisa as sem teste; o hook lembra de atualizar a matriz | `scripts/matriz.js`; `scripts/testar-alteracao.js`; `.claude/hooks/lembrar-docs.js` | `matriz.test` MATRIZ-01…06 | ✅ |
 | LARG-01 | Nada rola para o lado dentro da tela (tabela, grade, cartão) no computador, a 1366 e a 1100 px, e no celular; só as faixas de abas e o submenu rolam de propósito. As que já rolavam em 23/11/2026 ficam numa lista (`ROLA_CONHECIDO`) que falha também quando uma delas deixa de rolar (achado G-01) | `telas.spec` `quemRolaDeLado`; `styles.css` (cabeçalho que quebra a linha em `.conf-t`, `.cv-t`, `.rfm-t`) | `telas.spec` LARG-01 | ✅ (com as exceções do achado G-01) |
 | CLIQUE-VISTA-01 | Todo clique dos testes de tela (apresentação, perfis e datas) é num elemento à vista: se a página ou um bloco precisou rolar para o lado para mostrar o botão, o teste falha. O Playwright rola sozinho e escondia o problema: o "✕ Tirar" da campanha, o "Editar" de Usuários no celular e o "Incluir na devolução" da nota | `tests/e2e/_base.js` (todos os specs importam dele); `config.js` (Usuários em cartão no celular); `precos.js` (nota com `est-t-larga`) | `config-telas.spec`, `lotes-envasados.spec`, `campanha-fora.spec` (e todos os testes de tela) | ✅ |
-| WIDGET-01 | Widget do celular: vendas de Hoje, Semana (de segunda até hoje) e Mês pela conta oficial (`CT.resumo`: faturamento, atendimentos, TKM, chá, EG), comparação (mesmo dia 7 dias antes, semana anterior até o mesmo dia, mesmas datas do mês anterior), meta de hoje (`MH.calcular`), meta da semana e esperado do mês por dias de loja aberta (`IND.lojaAberta`) e projeção (`IND.projecaoMes`); sem custo nem cliente | `src/widget.js` (`numeros`) | `widget.test` WIDGET-01 | ✅ |
+| WIDGET-01 | Widget do celular: vendas de Hoje, Semana (de segunda até hoje) e Mês pela conta oficial (`CT.resumo`: faturamento, atendimentos, TKM, chá, EG), comparação (mesmo dia 7 dias antes, semana anterior até o mesmo dia, os dois até a mesma hora — WIDGET-HORA-01, mesmas datas do mês anterior), meta de hoje (`MH.calcular`), meta da semana e esperado do mês por dias de loja aberta (`IND.lojaAberta`) e projeção (`IND.projecaoMes`); sem custo nem cliente | `src/widget.js` (`numeros`) | `widget.test` WIDGET-01 | ✅ |
 | WIDGET-02 | Robô do WhatsApp no widget em uma palavra: enviando (com hoje/teto e a próxima), pausado com o motivo, desconectado, fora do horário, desligado; sem texto de mensagem nem número | `src/widget.js` (`resumoRobo`) | `widget.test` WIDGET-02 | ✅ |
 | WIDGET-03 | Chave do widget: só admin e franqueado geram (X-Painel, auditado só com os 4 últimos); aparece uma vez; o painel guarda só o SHA-256; lê só `/api/widget` das lojas da pessoa (Bearer ou `?k=`) e pede o ↻ (`/api/widget/atualizar`, 5 min por loja, desligado sem coletor/homologação); não abre outra rota; gerar outra ou apagar corta na hora | `src/widget.js`, `src/config.js` (`widget` do usuário), `server.js` | `widget.test` WIDGET-03 | ✅ |
 | WIDGET-04 | Menu do nome → "📱 Widget do celular" (admin e franqueado): gerar, copiar endereço e chave, gerar outra, apagar; apresentação com chave de mentira | `public/js/widgetcel.js`, `public/index.html`, `public/styles.css` (`.wcel`) | `tests/e2e/widget.spec.js` WIDGET-04 | ✅ |
@@ -946,6 +968,9 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ATUALIZA-01 | Atualização "em andamento" há mais de 1 hora (a VPS caiu no meio) vira erro e pode ser pedida de novo | `src/admin-api.js` `sistema` | `robos-painel.test` ATUALIZA-01 | ✅ |
 | BACKUP-VERSOES-01 | Backup: o que foi alterado ou apagado fica 30 dias, contados do dia em que a cópia foi guardada (nome da pasta), nunca da data do arquivo | `scripts/backup.sh` | `backup-versoes.test` BACKUP-VERSOES-01 | ✅ |
 | WIDGET-PROJ-01 | Widget: a projeção do mês vai até o último dia com vendas, como a tela, e nunca fica abaixo do já vendido | `src/widget.js` `numeros` | `dinheiro-pessoas.test` WIDGET-PROJ-01 | ✅ |
+| CSV-FORM-01 | Nas planilhas CSV, texto que começa com = + - ou @ sai como texto (o Excel executaria como fórmula) | `public/js/core.js` (`TS.csvCel`) | `rodada2.test` CSV-FORM-01 | ✅ |
+| WIDGET-HORA-01 | Widget: hoje e semana comparam com a semana passada até a mesma hora da última atualização (decisão do dono, 23/12/2026); meta ou horário mudado nas Configurações vale na hora | `src/widget.js` (`numeros`) | `rodada2.test` WIDGET-HORA-01 | ✅ |
+| AUTOCONF-07 | Auto-conferência: valor vazio não conta como zero (dia com metade das linhas sem valor, estoque sem quantidade), e o faturamento conferido é o das telas (`CT.resumo`) contra a soma dos dias | `src/autoconferencia.js` | `autoconferencia.test` AUTOCONF-07 | ✅ |
 
 ---
 
@@ -1128,6 +1153,12 @@ Todos os da lista A foram conferidos no código, um por um.
 | P-05 | Kit com saldo próprio no AppNext aparece como "nunca vendeu" no Estoque (a proporção automática do Pedido foi resolvida: PED-KIT-PROP-01, decisão do dono, 23/12/2026) | PED-KIT-GRUPO-01 | `estoque.js` |
 | P-06 | Toda a equipe de férias no mesmo dia: a parte da meta daquele dia some da divisão; o banco de horas depende dos 24 meses de vendas carregados | EQP, BANCO | `contas.js`; `bancohoras.js` |
 
+### Q. Segunda rodada de testes (analista de testes, 23/12/2026)
+| # | Achado | Regra | Onde |
+|---|---|---|---|
+| Q-01 | ~~34 erros com dados estragados, planilhas cortadas, feriados e horários difíceis (5 graves: robô enviando no Natal; planilha de vendas sem valor zerando o mês; contagem mudando durante o envio; custo do inventário para gerente sem custo; "1.250" lido como 1,25)~~ — **corrigidos** | códigos de 23/12/2026 nas seções acima | ver as linhas das regras |
+| Q-02 | Alertas de segurança do `npm audit` sem correção que não quebre as bibliotecas (exceljs, mailparser, whatsapp-web.js): risco baixo no uso do painel; rever quando saírem versões novas | SEG | `package.json`; `zap/package.json` |
+
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |
 |---|---|---|---|
@@ -1187,21 +1218,21 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 |---|---|---|---|---|
 | Perfis e permissões (PERF) | 34 | 34 | 0 | 0 |
 | Segurança, segredos, auditoria e apresentação (SEG) | 20 | 19 | 1 | 0 |
-| IA (IA) | 19 | 19 | 0 | 0 |
+| IA (IA) | 21 | 21 | 0 | 0 |
 | NF-e, devolução e notas de entrada (NFE) | 67 | 63 | 4 | 0 |
 | Dinheiro com a franquia (FRQ) | 20 | 20 | 0 | 0 |
-| Coletor e robôs (COL) | 9 | 8 | 1 | 0 |
+| Coletor e robôs (COL) | 11 | 10 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 67 | 67 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 24 | 24 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 130 | 123 | 7 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 134 | 127 | 7 | 0 |
 | Preços, custos e notas de entrada (PRC) | 43 | 43 | 0 | 0 |
-| Resultado e rentabilidade (RES) | 93 | 91 | 2 | 0 |
-| Vendas e métricas (VEN) | 40 | 40 | 0 | 0 |
-| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 160 | 151 | 9 | 0 |
-| Orçamento (ORC) | 15 | 15 | 0 | 0 |
+| Resultado e rentabilidade (RES) | 95 | 93 | 2 | 0 |
+| Vendas e métricas (VEN) | 43 | 43 | 0 | 0 |
+| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 166 | 157 | 9 | 0 |
+| Orçamento (ORC) | 18 | 18 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 16 | 16 | 0 | 0 |
-| Estrutura do painel e atualização (APP) | 90 | 89 | 1 | 0 |
-| **Total** | **847** | **822 (97%)** | **25 (3%)** | **0 (0%)** |
+| Estrutura do painel e atualização (APP) | 93 | 92 | 1 | 0 |
+| **Total** | **872** | **847 (97%)** | **25 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

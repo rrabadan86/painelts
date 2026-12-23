@@ -56,6 +56,14 @@ test('AUTOCONF-02: cada conferência acha o erro que promete', () => {
   assert.doesNotMatch(JSON.stringify(AC.conferir(f).itens.map((i) => i.detalhe)), /\b100\b|R\$/, 'sem valor de custo no detalhe');
 });
 
+test('AUTOCONF-07: valor vazio não conta como zero — dia sem valor, estoque sem quantidade; uma linha solta vazia passa', () => {
+  const f = base(); f.vendas.push(venda('2026-12-03', null), venda('2026-12-03', null), venda('2026-12-03', 5));
+  assert.strictEqual(item(AC.conferir(f), 'VENDAS').ok, false); assert.match(item(AC.conferir(f), 'VENDAS').detalhe, /12-03|03\/12/);
+  const s = base(); s.vendas.push(venda('2026-12-03', null), venda('2026-12-03', 5), venda('2026-12-03', 5));
+  assert.strictEqual(item(AC.conferir(s), 'VENDAS').ok, true);
+  for (const q of [null, '']) { const e = base(); e.estoque.itens[1].qtd = q; assert.strictEqual(item(AC.conferir(e), 'ESTOQUE').ok, false); }
+});
+
 test('AUTOCONF-03: fonte que falha vira "não consegui conferir"; sem dados a conferência não aparece; erro dentro dela não derruba as outras', async () => {
   const deps = {
     hoje: () => HOJE, hora: () => 6,

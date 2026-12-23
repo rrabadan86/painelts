@@ -1870,7 +1870,7 @@
 
   function baixarCsv(lista, loja) {
     if (!lista.length) { TS.avisar('Nada no pedido.'); return; }
-    const esc = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const esc = TS.csvCel;
     const n = (v, d) => (v == null ? '' : v.toFixed(d).replace('.', ','));
     const linhas = [['Código', 'Produto', 'Grupo', 'Unidade', 'Múltiplo', 'Estoque', 'Pedir', 'Preço', 'Total', 'Site'].join(';'),
       ...lista.map((r) => [r.cod, r.produto, r.grpTxt || r.grupoTxt, r.it.un, r.c && r.c.mult > 1 ? n(r.c.mult, 0) : '', n(r.qtd, 3), n(r.pedir, 3), n(r.preco || 0, 2), n(r.pedir * (r.preco || 0), 2), { ok: 'disponível', sem: 'sem catálogo', indisp: 'indisponível', fora: 'fora do catálogo' }[r.site]].map(esc).join(';'))];

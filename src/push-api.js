@@ -45,7 +45,7 @@ function registrar(app) {
     if (agora - (ultimoTeste.get(req.user) || 0) < 10000) return res.status(429).json({ erro: 'Espere alguns segundos antes de enviar outro teste.' });
     ultimoTeste.set(req.user, agora);
     const x = await P.testar(req.user, String((req.body || {}).id || ''));
-    if (x.erro) return res.status(x.sumiu ? 410 : 502).json({ erro: x.erro, ...estado(req) });
+    if (x.erro) return res.status(x.sumiu ? 410 : x.status || 502).json({ erro: x.erro, ...estado(req) });
     res.json({ ok: true });
   });
   app.use('/api/push', r);

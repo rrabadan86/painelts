@@ -145,7 +145,7 @@
     const ler = async (rota) => { const r = await fetch(TS.api(`${rota}?loja=${encodeURIComponent(loja)}`), { credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || 'Não consegui ler os dados.'); return j; };
     const [e, notas, extra, descRoy] = await Promise.all([TS.estoqueBuscar(loja), ler('estoque/notas').catch(() => null), ler('apagar'), TS.dreDescRoy ? TS.dreDescRoy(loja) : null]);
     const d = { e, descRoy, notas: notas && Array.isArray(notas.notas) ? notas.notas : null, extra: { pagos: extra.pagos || {}, cartao: extra.cartao || null } };
-    mem.set(loja, d);
+    if (!TS.dreDescRoy || descRoy) mem.set(loja, d); // sem os descontos da franquia, o royalty sai cheio: tenta ler de novo na próxima vez (APG-ROY-02)
     return d;
   }
   TS.aoLimparCache && TS.aoLimparCache(() => mem.clear());
@@ -184,7 +184,7 @@
     const parte = cartao && cartao.pct != null ? cartao.pct : 1;
     const ent = prevDia ? entradas({ hoje, dias, vendaDia, parteCartao: parte, diasCartao: cfg.cartaoDias, taxaMaq: M.ded.pCartao }) : null;
     const sems = semanas({ hoje, dias, itens, entradas: ent, saldoInicial: state.apSaldo || 0 });
-    return { hoje, dias, cfg, itens, ent, sems, PM, cartao, parte, fixos, temNotas: !!D.notas, tot: totais(itens), entTotal: ent ? r2([...ent.values()].reduce((a, x) => a + x.total, 0)) : null, entCartao: ent ? r2([...ent.values()].reduce((a, x) => a + x.cartao, 0)) : null };
+    return { hoje, dias, cfg, itens, ent, sems, PM, cartao, parte, fixos, temNotas: !!D.notas, semDescRoy: !!TS.dreDescRoy && !D.descRoy, tot: totais(itens), entTotal: ent ? r2([...ent.values()].reduce((a, x) => a + x.total, 0)) : null, entCartao: ent ? r2([...ent.values()].reduce((a, x) => a + x.cartao, 0)) : null };
   }
 
   async function marcar(loja, x, pago) {
@@ -220,6 +220,7 @@
       A ? h('div', { class: 'notice warn ap-alerta' }, `Na semana de ${dm(A.de)} faltam ${fmt.brl0(A.falta)}: o que deve entrar até lá não cobre as contas que vencem. `, TS.dica(`Soma do que entra menos o que vence, desde hoje${state.apSaldo ? `, partindo do saldo informado de ${fmt.brl0(state.apSaldo)}` : ' (sem contar o dinheiro que já está na conta: informe o saldo de hoje para a conta ficar completa)'}. É uma previsão: as vendas podem vir acima ou abaixo da média.`)) : null,
       !R.fixos.length && !T.nAPagar ? h('div', { class: 'notice' }, 'Ainda não há custos fixos cadastrados: sem eles o calendário fica vazio. ', ajustar('Cadastrar custos da loja')) : null,
       !R.temNotas ? h('div', { class: 'notice' }, 'O painel ainda não tem as notas de compra desta loja (o robô traz do AppNext): as compras ficam fora do calendário.') : null,
+      R.semDescRoy ? h('div', { class: 'notice warn' }, 'Não consegui ler agora os descontos da franquia: os royalties estão com o valor cheio. Abra a tela de novo em instantes.') : null,
     ].filter(Boolean);
 
     // ----- quadros -----

@@ -25,7 +25,9 @@ let mestraMem = null;
 function mestra() {
   if (mestraMem) return mestraMem;
   if (process.env.IA_SEGREDO) return (mestraMem = crypto.createHash('sha256').update(process.env.IA_SEGREDO).digest());
-  try { mestraMem = Buffer.from(fs.readFileSync(ARQ_MESTRA(), 'utf8').trim(), 'base64'); if (mestraMem.length === 32) return mestraMem; } catch { /* ainda não existe */ }
+  try { mestraMem = Buffer.from(fs.readFileSync(ARQ_MESTRA(), 'utf8').trim(), 'base64'); if (mestraMem.length === 32) return mestraMem; } catch (e) { if (e.code !== 'ENOENT') { mestraMem = null; throw new Error('Não consegui ler o arquivo que protege as chaves da IA (config/ia-mestra.key).'); } }
+  // existe mas não serve: não cria outra por cima, senão as chaves guardadas não abrem nunca mais (IA-MESTRA-01)
+  if (fs.existsSync(ARQ_MESTRA())) { mestraMem = null; throw new Error('O arquivo que protege as chaves da IA (config/ia-mestra.key) está danificado: recupere do backup.'); }
   mestraMem = crypto.randomBytes(32);
   C.gravarAtomico(ARQ_MESTRA(), mestraMem.toString('base64'), 0o600);
   return mestraMem;
@@ -59,7 +61,11 @@ function ler() {
   }
   return d;
 }
-const gravar = (d) => C.gravarAtomico(ARQ(), JSON.stringify(d, null, 1), 0o600);
+function gravar(d) {
+  // ia.json que não abre (disco, corte): gravar por cima apagaria as chaves de todas as lojas (IA-MESTRA-01)
+  try { JSON.parse(fs.readFileSync(ARQ(), 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw new Error('O arquivo das chaves da IA (config/ia.json) não abre: recupere do backup antes de mudar algo.'); }
+  C.gravarAtomico(ARQ(), JSON.stringify(d, null, 1), 0o600);
+}
 const mesAtual = () => C.hojeBR().slice(0, 7);
 const formatoOk = (k) => /^sk-ant-[A-Za-z0-9_-]{20,200}$/.test(String(k || '').trim());
 

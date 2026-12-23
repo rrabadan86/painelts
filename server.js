@@ -1408,6 +1408,8 @@ app.get('/api/contatos', (req, res) => {
     for (const [cpf, c0] of Object.entries(lerContatos(id))) {
       const { desfazer, incerto, ...c } = c0; // a marca de antes do "Desfazer" e a do envio sem confirmação ficam só no servidor
       const a = out[cpf];
+      if (c.optout) c.optoutLojas = [id]; // em "todas", quais lojas marcaram (OPTOUT-TODAS-01)
+      if (a && (a.optoutLojas || c.optoutLojas)) a.optoutLojas = [...(a.optoutLojas || []), ...(c.optoutLojas || [])];
       out[cpf] = !a ? { ...c, loja: id } : { ...a, ...(c.em > (a.em || '') ? { em: c.em, por: c.por, motivo: c.motivo } : {}), optout: a.optout || c.optout };
     }
   }
@@ -2660,7 +2662,7 @@ app.post('/api/conta-franquia/email/previa', express.json({ limit: '10kb' }), (r
 /** monta e envia a cobrança (pela tela ou pelo agendamento); devolve { ok, itens, total } ou { erro } */
 async function enviarCobranca(loja, tipo, b, por) {
   const p = COB.validarPara(b.para);
-  if (p.erro) return { erro: p.erro };
+  if (p.erro) return { erro: p.erro, vazio: true }; // 400: é o que a pessoa digitou, não falha do envio
   const { conta, r } = rascunhoCob(loja, { ...b, tipo });
   if (!r.itens.length) return { erro: 'Nada para cobrar.', vazio: true };
   const assunto = String(b.assunto || r.assunto).replace(/[\r\n]+/g, ' ').trim().slice(0, 200);
@@ -2928,7 +2930,7 @@ app.delete('/api/ia/chave', (req, res) => {
   res.json({ ok: true });
 });
 // "Pergunte ao painel": o navegador roda as ferramentas sobre os dados que a pessoa já vê; aqui só a chamada à IA
-app.post('/api/ia/perguntar', express.json({ limit: '300kb' }), async (req, res) => {
+app.post('/api/ia/perguntar', express.json({ limit: '1200kb' }), async (req, res) => {
   const b = req.body || {};
   const loja = lojaIA(req, res, b.loja); if (!loja) return;
   if (tooMany('ia:' + req.user, 150)) return res.status(429).json({ erro: 'Muitas perguntas em pouco tempo. Espere alguns minutos.' });
@@ -3324,7 +3326,7 @@ app.get('/api/inventario/itens', async (req, res) => {
 app.post('/api/inventario/previa', express.json({ limit: '50kb' }), async (req, res) => {
   const loja = lojaInv(req, res); if (!loja) return;
   const cat = await catInv(loja);
-  const b = req.body || {}, cods = new Set((b.cods || []).map(String)), f = b.filtro || {};
+  const b = req.body || {}, cods = new Set((Array.isArray(b.cods) ? b.cods : []).map(String)), f = b.filtro || {};
   const n = cat.filter((i) => cods.has(i.cod) || (f.grupo && i.grupo === f.grupo && (!f.sub || i.sub === f.sub)) || (f.tipo && i.tipo === f.tipo) || (f.familia && INV.familia(i.tipo) === f.familia) || (f.tudoKg && INV.ehChaGranel(i))).length;
   res.json({ itens: n });
 });
@@ -3366,7 +3368,7 @@ app.get('/api/inventario/contagem', async (req, res) => {
   const fora = [...INV.gruposFora(c, r)];
   const semC = (l) => (Array.isArray(l) ? l.map((i) => ({ ...i, custo: null })) : l);
   const cv = podeCustos(req) ? c : { ...c, itens: semC(c.itens), planilha: c.planilha ? { ...c.planilha, itens: semC(c.planilha.itens) } : c.planilha };
-  res.json({ ...cv, estoqueEm: est && est.em, agora, podeRevisar: true, resto: podeCustos(req) ? r : semC(r), restoFora: fora, podeEnviar: COL.ativo(), robo });
+  res.json({ ...cv, estoqueEm: est && est.em, agora, podeRevisar: true, podePlanilha: podeCustos(req), resto: podeCustos(req) ? r : semC(r), restoFora: fora, podeEnviar: COL.ativo(), robo });
 });
 // enviar direto para o AppNext: o robô importa a planilha (confere item a item o que o AppNext leu antes de salvar)
 app.post('/api/inventario/contagem/:id/enviar', express.json({ limit: '2kb' }), async (req, res) => {
@@ -3399,7 +3401,7 @@ app.put('/api/inventario/contagem/:id/zerar', express.json({ limit: '20kb' }), (
   const loja = lojaInv(req, res); if (!loja) return;
   if (req.perfil === 'vendedor') return res.status(403).json({ erro: 'Peça para a gerente.' });
   const r = INV.zerar(loja.id, String(req.params.id), req.body || {});
-  if (r.erro) return res.status(400).json({ erro: r.erro });
+  if (r.erro) return res.status(r.status || 400).json({ erro: r.erro });
   res.json({ ok: true, zerar: r.ok });
 });
 app.post('/api/inventario', express.json({ limit: '200kb' }), async (req, res) => {
@@ -3412,8 +3414,8 @@ app.post('/api/inventario', express.json({ limit: '200kb' }), async (req, res) =
 app.put('/api/inventario/contagem/:id/item/:cod', express.json({ limit: '8kb' }), (req, res) => {
   const loja = lojaInv(req, res); if (!loja) return;
   const r = INV.contar(loja.id, String(req.params.id), String(req.params.cod), (req.body || {}).cont, req.user, (req.body || {}).lotes);
-  if (r.erro) return res.status(400).json({ erro: r.erro });
-  res.json({ ok: true, item: req.perfil === 'vendedor' ? { ...r.ok, sis: null, custo: null } : r.ok });
+  if (r.erro) return res.status(r.status || 400).json({ erro: r.erro });
+  res.json({ ok: true, item: req.perfil === 'vendedor' ? { ...r.ok, sis: null, custo: null } : podeCustos(req) ? r.ok : { ...r.ok, custo: null } }); // custo só com tela de custo (D-07)
 });
 app.post('/api/inventario/contagem/:id/itens', express.json({ limit: '50kb' }), async (req, res) => {
   const loja = lojaInv(req, res); if (!loja) return;
@@ -3421,14 +3423,19 @@ app.post('/api/inventario/contagem/:id/itens', express.json({ limit: '50kb' }), 
   if (r.erro) return res.status(400).json({ erro: r.erro });
   res.json({ ok: true });
 });
+// a planilha do AppNext leva o preço de custo: só para quem tem tela de custo; os outros enviam pelo robô (decisão do dono, 23/12/2026; INV-CUSTO-01)
+const PLANILHA_CUSTO = 'A planilha do AppNext leva o preço de custo. Use "Enviar para o AppNext" ou peça a planilha para quem vê os custos.';
 // gerar a planilha fecha a contagem (st "gerado") e guarda o que foi para o AppNext: por isso é POST com X-Painel, nunca GET
 app.post('/api/inventario/contagem/:id/planilha', async (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
   const loja = lojaInv(req, res); if (!loja) return;
   if (req.perfil === 'vendedor') return res.status(403).json({ erro: 'Peça para a gerente gerar a planilha.' });
+  if (!podeCustos(req)) return res.status(403).json({ erro: PLANILHA_CUSTO });
   const c = INV.ler(loja.id, String(req.params.id));
   if (!c) return res.status(404).json({ erro: 'Contagem não encontrada.' });
   if (!c.itens.some((i) => i.cont != null)) return res.status(400).json({ erro: 'Nenhum item contado.' });
+  if (INV.naFila(c)) return res.status(409).json({ erro: INV.ERRO_FILA.erro });
+  if (c.st === 'cancelado') return res.status(400).json({ erro: 'Esta contagem foi cancelada: reabra ou faça uma nova.' });
   if (c.st === 'importado' || c.st === 'revertido') return res.status(400).json({ erro: 'Esta contagem já foi importada; o que foi enviado está no histórico.' });
   try {
     const linhas = INV.linhasPlanilha(c, ES.atual(loja.id), await catInv(loja));
@@ -3443,8 +3450,10 @@ app.post('/api/inventario/contagem/:id/desfazer', async (req, res) => {
   if (req.get('X-Painel') !== '1') return res.status(403).json({ erro: 'Pedido inválido.' });
   const loja = lojaInv(req, res); if (!loja) return;
   if (req.perfil === 'vendedor') return res.status(403).json({ erro: 'Sem permissão.' });
+  if (!podeCustos(req)) return res.status(403).json({ erro: PLANILHA_CUSTO });
   const c = INV.ler(loja.id, String(req.params.id));
   if (!c || c.st !== 'importado' || !c.planilha) return res.status(400).json({ erro: 'Só dá para desfazer uma contagem importada.' });
+  if (INV.naFila(c)) return res.status(409).json({ erro: INV.ERRO_FILA.erro });
   try {
     const linhas = INV.linhasDesfazer(c, ES.atual(loja.id));
     const buf = await INV.planilha(linhas);
@@ -3459,12 +3468,12 @@ app.post('/api/inventario/contagem/:id/:acao', express.json({ limit: '2kb' }), (
   if (req.perfil === 'vendedor' && a !== 'revisar') return res.status(403).json({ erro: 'Peça para a gerente.' });
   if (a === 'desfeito') {
     const d = INV.marcarDesfazer(loja.id, String(req.params.id), req.user, 'importado');
-    if (d.erro) return res.status(400).json({ erro: d.erro });
+    if (d.erro) return res.status(d.status || 400).json({ erro: d.erro });
     C.auditar(req.user, 'desfez um inventário no AppNext', loja.id, { loja: loja.id, nome: d.ok.nome });
     return res.json({ ok: true });
   }
   const r = INV.acao(loja.id, String(req.params.id), a, req.user);
-  if (r.erro) return res.status(400).json({ erro: r.erro });
+  if (r.erro) return res.status(r.status || 400).json({ erro: r.erro });
   if (a === 'importado' || a === 'cancelar') C.auditar(req.user, a === 'importado' ? 'marcou a contagem como importada no AppNext' : 'cancelou uma contagem de estoque', loja.id, { loja: loja.id, nome: r.ok.nome });
   res.json({ ok: true });
 });
@@ -3473,6 +3482,7 @@ app.post('/api/inventario/contagem/:id/:acao', express.json({ limit: '2kb' }), (
 app.get('/api/inventario/contagem/:id/planilha', async (req, res) => {
   const loja = lojaInv(req, res); if (!loja) return;
   if (req.perfil === 'vendedor') return res.status(403).json({ erro: 'Peça para a gerente gerar a planilha.' });
+  if (!podeCustos(req)) return res.status(403).json({ erro: PLANILHA_CUSTO });
   const c = INV.ler(loja.id, String(req.params.id));
   if (!c) return res.status(404).json({ erro: 'Contagem não encontrada.' });
   if (!c.planilha || !Array.isArray(c.planilha.itens)) return res.status(409).json({ erro: 'A planilha ainda não foi gerada. Gere pelo botão na tela do Inventário.' });
@@ -3487,6 +3497,7 @@ app.get('/api/inventario/contagem/:id/planilha', async (req, res) => {
 app.get('/api/inventario/contagem/:id/desfazer', (req, res) => {
   const loja = lojaInv(req, res); if (!loja) return;
   if (req.perfil === 'vendedor') return res.status(403).json({ erro: 'Sem permissão.' });
+  if (!podeCustos(req)) return res.status(403).json({ erro: PLANILHA_CUSTO });
   const c = INV.ler(loja.id, String(req.params.id));
   if (!c || c.st !== 'importado' || !c.planilha) return res.status(400).json({ erro: 'Só dá para desfazer uma contagem importada.' });
   if (!c.desfazer) return res.status(409).json({ erro: 'A planilha de desfazer ainda não foi gerada. Gere pelo botão na tela do Inventário.' });

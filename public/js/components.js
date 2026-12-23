@@ -555,7 +555,7 @@
   // ---------- tabela ordenável ----------
   /**
    * cols: [{key, label, fmt, align:'l'|'r', cls:(row)=>string, sticky, title}]
-   * rows: objetos; total: objeto opcional; sort: {key, dir}
+   * rows: objetos; total: objeto opcional, ou função (linhas mostradas) → objeto quando o total acompanha a busca (TAB-TOTAL-01); sort: {key, dir}
    */
   /** tela de celular (até 760 px): algumas telas mudam o jeito de mostrar; o computador não muda */
   TS.ehCelular = () => window.matchMedia('(max-width: 760px)').matches;
@@ -712,7 +712,8 @@
         lista.append(el);
       }
       if (!slice.length) lista.append(h('div', { class: 'muted t-vazio lmob-vazio' }, empty || 'Nada encontrado.'));
-      if (total && totalMob) { const t = totalMob(total); if (t) { t.classList.add('lmob-total'); lista.append(t); } }
+      const totL = typeof total === 'function' ? total(all) : total;
+      if (totL && totalMob) { const t = totalMob(totL); if (t) { t.classList.add('lmob-total'); lista.append(t); } }
       pager.textContent = '';
       if (pageSize && all.length > pageSize) {
         const pages = Math.ceil(all.length / pageSize);
@@ -763,10 +764,11 @@
       }
       if (!slice.length) tb.append(h('tr', null, h('td', { colspan: cols.length, class: 'l muted t-vazio' }, empty || 'Nada encontrado.')));
       tbl.append(tb);
-      if (total) {
+      const totP = typeof total === 'function' ? total(all) : total;
+      if (totP) {
         const tf = h('tfoot'), tr = h('tr');
         cols.forEach((c, j) => {
-          const v = total[c.key];
+          const v = totP[c.key];
           tr.append(h('td', { class: [c.align === 'l' ? 'l' : '', c.sticky ? 'sticky-col' : ''].join(' ') + sec(c) + (MOBp && j === 0 ? ' mob-tit' : ''), 'data-l': MOBp && v != null && j ? rotulo(c) : null }, j === 0 && v == null ? 'Total' : (v == null ? '' : (c.fmt ? c.fmt(v, total) : v))));
         });
         tf.append(tr); tbl.append(tf);

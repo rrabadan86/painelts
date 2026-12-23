@@ -108,6 +108,12 @@ TS.esperarVisivel = () => new Promise((ok) => {
 });
 TS.isoToDay = (iso) => Math.floor(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY);
 TS.dayToIso = (d) => new Date(d * DAY).toISOString().slice(0, 10);
+/** célula de CSV: aspas quando precisa e texto que começa com = + - @ vira texto mesmo (o Excel executaria como fórmula; CSV-FORM-01) */
+TS.csvCel = (v) => {
+  let t = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(t) && !/^[+-]?[\d.,]+$/.test(t)) t = "'" + t;
+  return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
 TS.todayDay = () => TS.isoToDay(TS.hojeSP());
 TS._limpadores = [];
 TS.aoLimparCache = (fn) => { if (typeof fn === 'function') TS._limpadores.push(fn); };

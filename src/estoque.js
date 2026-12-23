@@ -106,9 +106,11 @@ function registrarCustos(id, itens, quando) {
   for (const it of itens) {
     if (!(it.custo > 0)) continue;
     const l = h[it.cod] || (h[it.cod] = []);
-    const ult = l[l.length - 1];
+    // sempre em ordem de data, mesmo com uma planilha antiga: a conta do custo na data lê a lista em ordem (EST-VELHA-01)
+    let k = l.length; while (k > 0 && l[k - 1][0] > dia) k--;
+    const ult = l[k - 1];
     if (ult && Math.abs(ult[1] - it.custo) < 0.005) continue;
-    if (ult && ult[0] === dia) ult[1] = it.custo; else l.push([dia, it.custo]);
+    if (ult && ult[0] === dia) ult[1] = it.custo; else l.splice(k, 0, [dia, it.custo]);
     if (l.length > 60) l.splice(0, l.length - 60);
     mudou = true;
   }
@@ -219,6 +221,11 @@ async function importar(id, buf, origem = 'painel', opts = {}) {
   const antes = atualCru(id); // como veio do AppNext (o "Un" do envasado é só do painel)
   const trava = opts.forcar ? null : travaParcial(antes, novo);
   if (trava) { const e = new Error(trava); e.parcial = true; throw e; }
+  // planilha mais velha que o estoque de agora (enviada à mão por engano): o painel voltaria no tempo (EST-VELHA-01)
+  if (!opts.forcar && origem !== 'coletor' && novo.em && antes && antes.em && Date.parse(novo.em) < Date.parse(antes.em)) {
+    const br = (iso) => C.diaSP(Date.parse(iso)).split('-').reverse().join('/');
+    const e = new Error(`Esta planilha é de ${br(novo.em)}, mais antiga que o estoque que o painel já tem (${br(antes.em)}): o estoque voltaria no tempo. Baixe uma nova no AppNext.`); e.parcial = true; throw e;
+  }
   const vistos = new Set(novo.itens.map((i) => i.cod));
   const zerados = antes ? antes.itens.filter((i) => !vistos.has(i.cod)).map((i) => ({ ...i, qtd: 0, zerado: true })) : [];
   const dados = { em: novo.em || new Date().toISOString(), importadoEm: new Date().toISOString(), origem, itens: [...novo.itens, ...zerados] };

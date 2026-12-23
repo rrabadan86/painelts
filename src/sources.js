@@ -137,7 +137,7 @@ async function atualizarBase(loja, fontes, avisos) {
     const arq = path.join(B.pastaEntrada(id), nome);
     try {
       const vendas = T.transformVendas(await lerXlsx(arq), 'importacaoA');
-      const r = B.importar(id, vendas, { ...B.periodoDoNome(nome), origem: nome.replace(/^[\d-]+_/, '').replace(/\.xlsx$/i, '') });
+      const r = B.importar(id, vendas, { ...B.periodoDoNome(nome), origem: nome.replace(/^[\d-]+_/, '').replace(/\.xlsx$/i, ''), forcar: /_painel-confirmado\.xlsx$/i.test(nome) });
       B.arquivar(id, arq);
       console.log(`[base] ${id}: ${nome} → ${r.linhas} linhas (${r.de} a ${r.ate})`);
     } catch (e) {
@@ -213,7 +213,11 @@ async function loadLoja(loja) {
   // são dessa loja, qualquer que seja a cidade escrita no Xml.
   const nomesLoja = [...new Set(out.vendas.map((v) => v.loja).filter(Boolean))];
   if (nomesLoja.length === 1) out.xml.forEach((x) => { x.loja = nomesLoja[0]; });
-  else if (nomesLoja.length) out.xml.forEach((x) => { if (!x.loja) x.loja = nomesLoja[0]; });
+  else if (nomesLoja.length) {
+    // a loja mudou de nome no AppNext: o CPF vai para o nome que está na venda daquele cupom; sem a venda, o nome de agora (XML-NOME-01)
+    const doCupom = new Map(out.vendas.map((v) => [`${v.data}|${Number(v.cupom)}`, v.loja])), atual = out.vendas[out.vendas.length - 1].loja || nomesLoja[nomesLoja.length - 1];
+    out.xml.forEach((x) => { if (!x.loja) x.loja = doCupom.get(`${x.data}|${Number(x.cupom)}`) || atual; });
+  }
   // fidelidade (logs do FIXE): os movimentos vão para o painel, que liga as compras aos cupons
   const FI = require('./fidelidade');
   const fx = FI.eventos(loja.id), mb = FI.membros(loja.id), sf = FI.saldosFixe(loja.id);
@@ -227,13 +231,25 @@ async function loadLoja(loja) {
   return { ...out, avisos, fontes: fontesInfo, ms: Date.now() - t0 };
 }
 
+/** o mesmo cliente em duas lojas: junta campo a campo; o vazio de uma nunca apaga o que a outra tem (CLI-TODAS-01) */
+function juntarClientes(partes) {
+  const m = new Map();
+  for (const p of partes) for (const c of p.clientes) {
+    const a = m.get(c.cpf);
+    if (!a) { m.set(c.cpf, c); continue; }
+    const j = { ...a };
+    for (const [k, v] of Object.entries(c)) if (v != null && v !== '') j[k] = v;
+    m.set(c.cpf, j);
+  }
+  return [...m.values()];
+}
 /** Junta várias lojas (visão "Todas as lojas") */
 function juntar(partes) {
   const metas = partes.map((p) => p.meta).filter((m) => m != null);
   return {
     vendas: partes.flatMap((p) => p.vendas),
     xml: partes.flatMap((p) => p.xml),
-    clientes: (() => { const m = new Map(); partes.forEach((p) => p.clientes.forEach((c) => m.set(c.cpf, c))); return [...m.values()]; })(),
+    clientes: juntarClientes(partes),
     fidelidade: partes.flatMap((p) => p.fidelidade || []),
     meta: metas.length ? metas.reduce((s, m) => s + m, 0) : null,
     metaCfgs: partes.map((p) => p.metaCfg).filter(Boolean),
