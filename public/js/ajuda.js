@@ -89,6 +89,7 @@
       ['Desfazer', 'Tocou sem querer? Dá para desfazer em até 10 segundos.'],
     ], [
       ['Por que não consigo mandar para um cliente?', 'Ele já recebeu dentro do intervalo da loja, pediu para não receber ou está na fila do robô. O painel explica qual.'],
+      ['Dois clientes usam o mesmo celular e um não quer mensagens. E o outro?', 'Também não recebe, nem pela equipe nem pelo robô: o "não quer" vale para o número. A ficha do outro diz de quem é o pedido. Volta quando você marcar "Voltou a aceitar" na ficha de quem não queria.'],
       ['De onde vem essa lista?', 'É a mesma conta da Campanha Resumo diário do robô do WhatsApp.'],
       ['Por que um cliente sumido não aparece de novo?', 'O mesmo motivo só volta ao mesmo cliente depois de 120 dias ("Não pode perder", "Em risco" e "Precisa de atenção" contam como um motivo só: o cliente sumiu). Um motivo diferente, como aniversário ou hora de repor, sai depois do intervalo da loja. Vale para a lista do Hoje e para o robô.'],
     ]],
@@ -284,6 +285,7 @@
       ['Tudo que precisa', 'O que a loja precisa para os próximos dias, pelo ritmo de venda.'],
       ['Quanto pedir', 'Venda por dia × (dias de entrega + dias do Pedido) − estoque − o que vem no obrigatório − o que já chegou em nota lançada depois da planilha do estoque (📦).'],
       ['Vem junto no site', 'Mug que o site só vende com o infusor: o infusor entra no valor do pedido e na proporção (acessórios), na quantidade da mug arredondada para cima. Só depois que o favorito ou o robô viu a venda conjunta no carrinho.'],
+      ['Proporção do pedido', 'No automático, a parte de chás, envasados e acessórios nas vendas do período. A venda de um kit é dividida entre os produtos de dentro, pelo custo de cada um; a embalagem só acompanha.'],
       ['Compras × teto', 'Quanto ainda cabe de compras no mês.', C],
       ['Data comemorativa', 'Vendas da data no ano passado × crescimento da loja, mais o consumo até ela, menos o estoque. Com a data já em andamento, conta só os dias que faltam.'],
       ['Abas', 'Carrinho completo, Pedido obrigatório, Complemento, Verificar e Site de pedidos completo.'],

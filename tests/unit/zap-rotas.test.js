@@ -461,3 +461,17 @@ test('ZAP-NAOQUER-NUM-01: a Lista de espera confere o "não quer" pelo número, 
   assert.strictEqual((await post('gercli', `/api/campanhas/${c.id}/marcar`, { loja: 'l1', rodada: c.rodadas[0].id, cpf, st: 'p', motivo: 'liberado' })).status, 200);
   assert.strictEqual((JSON.parse(fs.readFileSync(arqC, 'utf8'))[cpf] || {}).em, undefined);
 });
+
+test('ZAP-NAOQUER-FICHA-01: marcar "não quer" na ficha trava o mesmo celular em outro CPF; "Voltou a aceitar" libera', async () => {
+  const A1 = '66611122288', B1 = '66611122299', para = 'https://wa.me/5562977778888';
+  const conf = () => post('gercli', '/api/contatos/conferir', { loja: 'l1', cpf: B1, para });
+  assert.strictEqual((await conf()).status, 200);
+  assert.strictEqual((await post('gercli', '/api/contatos', { loja: 'l1', cpf: A1, acao: 'optout', para })).status, 200);
+  const r = await conf();
+  assert.strictEqual(r.status, 409);
+  assert.match((await r.json()).erro, /mesmo de outro cliente/);
+  assert.strictEqual((await post('gercli', '/api/contatos', { loja: 'l1', cpf: B1, acao: 'contatado', envio: true, para, motivo: 'x' })).status, 409);
+  assert.strictEqual((await (await pedir('gercli', '/api/contatos?loja=l1')).json()).contatos[B1], undefined, 'a ficha do outro não é marcada');
+  assert.strictEqual((await post('gercli', '/api/contatos', { loja: 'l1', cpf: A1, acao: 'aceita' })).status, 200);
+  assert.strictEqual((await conf()).status, 200);
+});

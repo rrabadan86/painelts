@@ -375,3 +375,11 @@ test('CONV-PERF-01: Conversas — franqueado vem liberado; gerente e vendedora s
   }
   assert.strictEqual(C.podeConversasU(null), false);
 });
+
+test('ZAP-NAOQUER-FICHA-01: "não quer" vale para o celular — quem usa o mesmo número também sai das listas, e volta quando o outro volta a aceitar', () => {
+  // a Bia passa a ter o celular da Duda (que não quer), escrito de outro jeito
+  const corpo = corpoDe('l1').replace('5562911110002', '(62) 91111-0004');
+  const t = (contatos) => ZA.tela({ loja: { id: 'l1', nome: 'Loja Um' }, corpo, contatos, disponivel: () => ESTOQUE, agora: QUARTA_10H }).listaDe({ ausMin: 10 }).map((x) => x.cpf);
+  assert.deepStrictEqual(t(CONTATOS), [ANA], 'antes a Bia entrava');
+  assert.deepStrictEqual(t({ [EDU]: CONTATOS[EDU] }), [ANA, BIA, DUDA], 'a Duda voltou a aceitar: as duas entram');
+});

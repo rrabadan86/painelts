@@ -238,3 +238,19 @@ test('LOTE-SEM-LEITURA-01: estoque ou notas que não deram para ler não mandam 
     assert.deepStrictEqual([d.aberturas, d.historico || []], [aberturas, []], f);
   }
 });
+
+test('PED-KIT-PROP-01: na proporção automática a venda do kit é dividida entre os grupos dos produtos de dentro, e a soma continua igual às vendas', async () => {
+  const itens = [
+    { cod: '100', desc: 'Caixa', un: 'UN', tipo: 'IN', custo: 6, qtd: 0 },
+    { cod: '777', desc: 'Mug do kit', un: 'UN', tipo: 'PN', custo: 60, qtd: 0 },
+    { cod: '28002', desc: 'Cocktail', un: 'Kg', tipo: 'IN', custo: 1000, qtd: 0 }];
+  const vendas = todoDia('2026-10-22', HOJE, { cod: '9000', nome: 'Set Presente', vt: 200 });
+  const c2 = (v) => Math.round(v * 100) / 100;
+  const R = pedido(await painel(vendas, itens, { kits: kit([{ cod: '100', nome: 'Caixa', qtd: 1 }, { cod: '777', nome: 'Mug', qtd: 1 }, { cod: '28002', nome: 'Cocktail', qtd: 0.02 }]) }), itens, { cmvPct: 60 });
+  // custo dos produtos: mug 60 e chá 20 (a caixa só acompanha) → 75% acessório e 25% chá; antes 100% no grupo do kit
+  assert.deepStrictEqual(['cha', 'env', 'acess'].map((g) => c2(R.shareVendas[g])), [0.25, 0, 0.75]);
+  assert.strictEqual(c2(R.fatG.cha + R.fatG.env + R.fatG.acess), c2(R.vendasN));
+  // kit só com embalagem (ou sem custo): fica no grupo dele, nada se perde
+  const S = pedido(await painel(vendas, itens, { kits: kit([{ cod: '100', nome: 'Caixa', qtd: 1 }]) }), itens, { cmvPct: 60 });
+  assert.deepStrictEqual([c2(S.shareVendas.acess), c2(S.fatG.acess)], [1, c2(S.vendasN)]);
+});

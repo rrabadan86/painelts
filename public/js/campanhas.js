@@ -505,7 +505,7 @@
   // ---------- "Não enviadas" (pedido do dono): quem ficou sem a mensagem em todas as campanhas, com o motivo ----------
   const MOT_NE = [['semwpp', 'Sem WhatsApp', 'O número do cadastro não tem WhatsApp (o robô tentou e o WhatsApp recusou). Corrija o celular no FIXE ou, se o cliente escreveu de outro número, vincule a conversa ao cliente em Clientes → Conversas; depois "Voltar para a fila".'],
     ['recebeu', 'Já recebeu', 'Recebeu mensagem (desta ou de outra campanha, ou pelo painel) dentro do intervalo da loja, ou o mesmo celular já recebeu por outro cliente. Volta sozinho na próxima lista depois do intervalo; "Voltar para a fila" libera o prazo maior pedido pela campanha, nunca o intervalo da loja.'],
-    ['naoquer', 'Não quer', 'Pediu para não receber mensagens (pela fila, pela ficha ou respondeu "parar" ao robô). Só volta se alguém marcar "Voltou a aceitar" na ficha do cliente.'],
+    ['naoquer', 'Não quer', 'Pediu para não receber mensagens (pela fila, pela ficha ou respondeu "parar" ao robô), ou usa o mesmo celular de um cliente que não quer. Só volta se alguém marcar "Voltou a aceitar" na ficha de quem não quer.'],
     ['semcel', 'Sem celular', 'O cadastro não tem um celular válido (DDD + número). Corrija no FIXE.'],
     ['estoque', 'Esperando estoque', 'Continuam na fila, mas a mensagem ofereceria um produto sem estoque (no chá a granel, menos de 100 g). Entram sozinhos quando chegar a nota de entrada.'],
     ['outros', 'Outros', 'Puladas à mão na fila (com o motivo escrito) ou por outro motivo. "Pode ter saído": o robô não teve a confirmação do envio; confira na conversa e só use "Voltar para a fila" se a mensagem não estiver lá.']];

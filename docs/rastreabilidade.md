@@ -449,6 +449,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | VD-PERDE-INI-01 | Início, lojas lado a lado: "Perdendo venda" usa o primeiro dia com venda da própria loja (o mesmo da tela Estoque dela) | `visaodono.js` (`estoqueDe`) | `revisao-estoque.test` VD-PERDE-INI-01 | ✅ |
 | PED-EVENTO-ANDA-01 | Pedido, data comemorativa que já começou: do ano passado conta só do dia equivalente a hoje até o fim (quantidade, previsão em R$ e texto da conta); antes de começar, a data inteira | `public/js/pedido.js` `calcular` (`evLyIni`, `evLyFalta`, `evAndando`) | `correcoes-kits-pedido.test` PED-EVENTO-ANDA-01 | ✅ |
 | PED-KIT-GRUPO-01 | Item vendido dentro de kit entra no Pedido pelo que ele é (chá, envasado, acessório ou embalagem), com a parte dele da venda e do lucro pelo custo; a embalagem só acompanha | `public/js/pedido.js` `grupoItem`, `partesVenda` | `correcoes-kits-pedido.test` PED-KIT-GRUPO-01 | ✅ |
+| PED-KIT-PROP-01 | Proporção automática do Pedido: a venda do kit é dividida entre chá, envasado e acessório pelos produtos de dentro (custo de cada um; embalagem só acompanha); kit só de embalagem ou sem custo fica no grupo dele e a soma é sempre igual às vendas (decisão do dono, 23/12/2026) | `public/js/pedido.js` `somarNoGrupo` | `correcoes-kits-pedido.test` PED-KIT-PROP-01 | ✅ |
 | PED-NUNCA-01 | Produto com saldo que nunca vendeu não é pedido pelo mínimo do AppNext (a mesma regra do Estoque, EST-04); encomenda reservada e lista de espera continuam pedindo | `public/js/pedido.js` `calcular` (`jaVendeu`) | `correcoes-kits-pedido.test` PED-NUNCA-01 | ✅ |
 | SUG-TENTAR-01 | Produto que deu erro e entrou no carrinho no "Tentar de novo" volta para "aguardando entrega" como estava | `src/sugestoes.js` `resultadoCarrinho`, `lista` | `correcoes-kits-pedido.test` SUG-TENTAR-01 | ✅ |
 | LOTE-RESUMO-01 | Resumo diário da validade: a lata aberta e os pacotes fechados saem cada um com a sua quantidade e a sua data | `src/lotes.js` `linhasResumo`, `partesDoLote` | `correcoes-kits-pedido.test` LOTE-RESUMO-01 | ✅ |
@@ -803,6 +804,7 @@ Arquivos de teste: `tests/unit/*.test.js` (unidade, `node --test`) e `tests/e2e/
 | ZAP-ANDAMENTO-02 | A equipe não manda enquanto o robô está mandando para o mesmo cliente ou número | `src/zapfila.js` `envioManualBloqueado` | `zapfila.test` ZAP-ANDAMENTO-02 | ✅ |
 | ZAP-INCERTO-01 | Envio sem confirmação: o cliente sai da vez como "pode ter saído: confira na conversa", conta como contatado e o robô segue; só "Voltar para a fila" desse envio desfaz; a pausa por falhas seguidas continua | `src/zapfila.js` `marcarIncerto`, `esquecerIncerto`; `src/zaplaco.js`; `zap/sessoes.js` | `zapfila.test`, `zap-rotas.test` ZAP-INCERTO-01; `zap/tests/zap.test.js` | ✅ |
 | ZAP-NAOQUER-NUM-01 | "Não quer" respondido por um número vale para a equipe com qualquer cliente dele, também na Lista de espera, inclusive pedido sem CPF | `src/zapfila.js` `envioManualBloqueado`; `server.js` `/api/contatos/conferir`; `public/js/espera.js` | `zapfila.test`, `zap-rotas.test` ZAP-NAOQUER-NUM-01 | ✅ |
+| ZAP-NAOQUER-FICHA-01 | "Não quer mensagens" marcado na ficha vale para o celular (decisão do dono, 23/12/2026): outro cliente do mesmo número sai do Hoje, das listas e campanhas, não recebe do robô, da equipe nem o aviso da Lista de espera; a ficha dele não é marcada, diz de quem é o pedido, e ele volta quando o outro "voltou a aceitar"; quem foi marcado antes da regra e quem trocou de celular entram ao carregar os dados | `src/zapfila.js` `naoQuerNaFicha`, `conferirNaoQuerFicha`, `numeroNaoQuer`, `decidir`; `server.js` (`naoQuerPorCelular`, `/api/contatos`); `clientes.js` `contatoDe` (`optoutDe`) | `zapfila.test`, `zapauto.test`, `zap-rotas.test` ZAP-NAOQUER-FICHA-01; `naoquer.spec` ZAP-NAOQUER-FICHA-01 | ✅ |
 | ZAP-SEMWPP-VOLTA-01 | "Voltar para a fila" depois de "sem WhatsApp" confere o número de novo (tentativa com outro id) | `src/campanhas.js` `marcar`; `src/zapfila.js` `decidir` | `zapfila.test` ZAP-SEMWPP-VOLTA-01 | ✅ |
 | ZAP-CEL-TROCA-01 | Celular ou nome trocado pelo painel: o robô para de usar o número antigo e espera a próxima conferência | `src/zapfila.js` `tirarDoPreparo`; `server.js` `/api/clientes/celular` | `zapfila.test` ZAP-CEL-TROCA-01 | 🟡 a função tem teste; as rotas, não |
 | ZAP-DESCONECTAR-01 | Desconectar o WhatsApp: o painel espera mais (50 s) do que o serviço pode levar (40 s) | `src/zap.js` `desconectar` | — | 🟡 sem teste próprio |
@@ -1120,9 +1122,9 @@ Todos os da lista A foram conferidos no código, um por um.
 |---|---|---|---|
 | P-01 | ~~35 erros em estoque e kits, pedido, comissão, escala, A pagar, WhatsApp, coletor, NF-e, avisos e backup~~ — **corrigidos com teste** | códigos de 23/12/2026 nas seções acima | ver as linhas das regras |
 | P-02 | A rodada noturna do GitHub falhou 5 noites seguidas (18 a 22/12) sem ninguém ver: um erro de verdade (KIT-LOJA-01) e dois testes que dependiam do dia (EST-CONV-06 e sugestões) — **corrigidos**; o aviso de falha da noite continua só no GitHub | KIT-LOJA-01 | `visaodono.js`; `conversas.spec`; `sugestoes.spec` |
-| P-03 | A decidir com o dono: "não quer" marcado na ficha de um cliente não vale para outro cliente com o mesmo celular (o "parar" respondido vale) | ZAP-NAOQUER-NUM-01 | `src/zapfila.js` |
+| P-03 | Resolvido (decisão do dono, 23/12/2026): "não quer" marcado na ficha vale para o celular, para qualquer cliente dele | ZAP-NAOQUER-FICHA-01 | `src/zapfila.js`; `clientes.js` |
 | P-04 | WhatsApp sem o telefone do contato (conversa `lid:`): o "parar" não é registrado; o serviço já tenta achar o número por dois caminhos | ZAP-PARAR-REG-01 | `zap/sessoes.js` |
-| P-05 | Kit com saldo próprio no AppNext aparece como "nunca vendeu" no Estoque; a proporção automática do Pedido ainda soma a venda do kit inteira no grupo do kit | PED-KIT-GRUPO-01 | `estoque.js`; `pedido.js` |
+| P-05 | Kit com saldo próprio no AppNext aparece como "nunca vendeu" no Estoque (a proporção automática do Pedido foi resolvida: PED-KIT-PROP-01, decisão do dono, 23/12/2026) | PED-KIT-GRUPO-01 | `estoque.js` |
 | P-06 | Toda a equipe de férias no mesmo dia: a parte da meta daquele dia some da divisão; o banco de horas depende dos 24 meses de vendas carregados | EQP, BANCO | `contas.js`; `bancohoras.js` |
 
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
@@ -1190,15 +1192,15 @@ Contado pelas linhas da matriz (`node scripts/matriz.js --resumo`; o guardião c
 | Coletor e robôs (COL) | 9 | 8 | 1 | 0 |
 | Escala, horários, feriados e férias (ESC) | 67 | 67 | 0 | 0 |
 | Equipe, metas e comissão (EQP) | 24 | 24 | 0 | 0 |
-| Estoque, inventário, lotes e pedido (EST) | 129 | 122 | 7 | 0 |
+| Estoque, inventário, lotes e pedido (EST) | 130 | 123 | 7 | 0 |
 | Preços, custos e notas de entrada (PRC) | 43 | 43 | 0 | 0 |
 | Resultado e rentabilidade (RES) | 93 | 91 | 2 | 0 |
 | Vendas e métricas (VEN) | 40 | 40 | 0 | 0 |
-| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 158 | 149 | 9 | 0 |
+| Clientes, fidelidade, WhatsApp e lista de espera (CLI) | 159 | 150 | 9 | 0 |
 | Orçamento (ORC) | 15 | 15 | 0 | 0 |
 | Checklist, fechamento e avisos (OPE) | 16 | 16 | 0 | 0 |
 | Estrutura do painel e atualização (APP) | 90 | 89 | 1 | 0 |
-| **Total** | **844** | **819 (97%)** | **25 (3%)** | **0 (0%)** |
+| **Total** | **846** | **821 (97%)** | **25 (3%)** | **0 (0%)** |
 <!-- resumo:fim -->
 
 ## Próximas etapas

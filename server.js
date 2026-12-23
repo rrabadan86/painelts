@@ -125,6 +125,11 @@ setInterval(() => {
 
 // ---------- cache por loja ----------
 const cacheLoja = new Map(); // id -> { sig, at, raw, loading, reload }
+/** ZAP-NAOQUER-FICHA-01: "não quer" marcado na ficha vale para o celular; refaz a lista com o cadastro de agora (com os trocados pelo painel) */
+function naoQuerPorCelular(id, clientes) {
+  try { const CEL = require('./src/celulares'); require('./src/zapfila').conferirNaoQuerFicha(id, CEL.aplicar(clientes || [], CEL.ler(id))); }
+  catch (e) { console.error(`[zap] ${id}: "não quer" por celular:`, C.msgErro(e)); }
+}
 async function dadosLoja(loja, force) {
   let e = cacheLoja.get(loja.id);
   const sig = assinatura(loja);
@@ -155,6 +160,7 @@ async function dadosLoja(loja, force) {
         Object.assign(e, { sig: sigAgora, at: Date.now(), raw, erro: null });
         console.log(`[dados] ${loja.id}: ${raw.vendas.length} vendas, ${raw.xml.length} cupons c/ CPF, ${raw.clientes.length} clientes em ${raw.ms} ms`);
         if (raw.avisos.length) console.warn(`[dados] ${loja.id} avisos:`, raw.avisos.join(' | '));
+        naoQuerPorCelular(loja.id, raw.clientes);
       } while (e.reload);
     })().finally(() => { e.loading = null; });
   }
@@ -1474,6 +1480,7 @@ app.post('/api/contatos', express.json({ limit: '4kb' }), (req, res) => {
   else { delete c.em; delete c.por; delete c.motivo; delete c.desfazer; }
   if (Object.keys(c).length) todos[cpf] = c; else delete todos[cpf];
   C.gravarAtomico(arqContatos(loja), JSON.stringify(todos), 0o640);
+  if (acao === 'optout') require('./src/zapfila').naoQuerNaFicha(loja, cpf, String(req.body.para || '')); // vale para o celular (ZAP-NAOQUER-FICHA-01)
   if (acao === 'optout' || acao === 'aceita') C.auditar(req.user, acao === 'optout' ? 'cliente não quer contato' : 'cliente voltou a aceitar contato', loja, { loja, cpf: cpf.slice(0, 3) + '…' + cpf.slice(-2) });
   // não quer mensagens: sai na hora dos pendentes das campanhas e a tela diz de quais (pedido do dono, 23/11/2026; NAOQUER-01)
   let campanhas;
@@ -1584,8 +1591,7 @@ app.post('/api/conversas/responder', express.json({ limit: '8kb' }), async (req,
   const ZF = require('./src/zapfila'), ZAPc = require('./src/zap');
   if (!ZAPc.ativo()) return res.status(503).json({ erro: 'O robô do WhatsApp não está instalado neste servidor: responda pelo WhatsApp da loja.' });
   const cpf = CPF_OK.test(String(b.cpf || '')) ? String(b.cpf) : null;
-  const nq = ZF.porChave(ZF.lerJson(id, 'naoquer'));
-  const naoQuer = (cpf && (lerContatos(id)[cpf] || {}).optout) || !!nq[ZF.foneChave(para)];
+  const naoQuer = (cpf && (lerContatos(id)[cpf] || {}).optout) || ZF.numeroNaoQuer(id, para);
   if (naoQuer && b.confirmado !== true) return res.status(409).json({ erro: 'Este cliente pediu para não receber mensagens. Responder mesmo assim? (Por exemplo, se ele mesmo escreveu pedindo algo.)', confirmar: true });
   let r;
   try { r = await ZAPc.enviar(id, { id: 'resp-' + crypto.randomBytes(8).toString('hex'), para, texto }); } catch (e) { r = { ok: false, erro: C.msgErro(e) }; }
@@ -1613,8 +1619,7 @@ app.post('/api/conversas/responder-foto', express.json({ limit: '4kb' }), async 
   const ZF = require('./src/zapfila'), ZAPc = require('./src/zap');
   if (!ZAPc.ativo()) return res.status(503).json({ erro: 'O robô do WhatsApp não está instalado neste servidor: responda pelo WhatsApp da loja.' });
   const cpf = CPF_OK.test(String(b.cpf || '')) ? String(b.cpf) : null;
-  const nq = ZF.porChave(ZF.lerJson(id, 'naoquer'));
-  const naoQuer = (cpf && (lerContatos(id)[cpf] || {}).optout) || !!nq[ZF.foneChave(para)];
+  const naoQuer = (cpf && (lerContatos(id)[cpf] || {}).optout) || ZF.numeroNaoQuer(id, para);
   if (naoQuer && b.confirmado !== true) return res.status(409).json({ erro: 'Este cliente pediu para não receber mensagens. Responder mesmo assim? (Por exemplo, se ele mesmo escreveu pedindo algo.)', confirmar: true });
   let imagem;
   try { imagem = await SITE.baixarFoto(String(b.url)); } catch (e) { return res.status(502).json({ erro: 'Não consegui pegar a foto no site da Tea Shop agora: ' + C.msgErro(e) }); }
@@ -1766,6 +1771,7 @@ app.post('/api/clientes/celular', express.json({ limit: '2kb' }), async (req, re
   const r = CEL.vincular(id, { cpf, cel: b.cel, antigo: c.celular }, req.user);
   if (r.erro) return res.status(400).json({ erro: r.erro });
   require('./src/zapfila').tirarDoPreparo(id, [cpf, ...r.tirouDe], r.ok.cel); // o robô não manda mais para o número antigo (ZAP-CEL-TROCA-01)
+  naoQuerPorCelular(id, cl); // o número mudou de dono: o "não quer" acompanha o cliente
   C.auditar(req.user, 'trocou o celular do cliente pela conversa do WhatsApp', id, { loja: id, cpf: celAudit(cpf), fim: r.ok.cel.slice(-4), ...(r.tirouDe.length ? { tirouDe: r.tirouDe.map(celAudit) } : {}) });
   res.json({ ok: true, vinculo: { cel: r.ok.cel, em: r.ok.em, por: r.ok.por, antigo: r.ok.antigo }, tirouDe: r.tirouDe.length });
 });
@@ -1787,6 +1793,7 @@ app.post('/api/clientes/celular/desfazer', express.json({ limit: '2kb' }), (req,
   const cpf = String((req.body || {}).cpf || '').replace(/\D/g, '');
   if (!require('./src/celulares').desfazer(id, cpf)) return res.status(400).json({ erro: 'Este cliente não tem número trocado pelo painel.' });
   require('./src/zapfila').tirarDoPreparo(id, [cpf]);
+  { const l = req.lojas.find((x) => x.id === id); dadosLoja(l).then((e) => naoQuerPorCelular(id, e.raw.clientes)).catch(() => { /* os dados não carregaram: refaz na próxima carga */ }); }
   C.auditar(req.user, 'desfez a troca de celular do cliente (volta o do FIXE)', id, { loja: id, cpf: celAudit(cpf) });
   res.json({ ok: true });
 });
@@ -3802,8 +3809,7 @@ app.post('/api/espera/:id/enviar-zap', express.json({ limit: '8kb' }), async (re
   const para = ZF.foneChave(link);
   if (!ZAPc.ativo()) return res.status(503).json({ erro: 'O WhatsApp da loja não está ligado ao painel.', semRobo: true });
   const cpf = CPF_OK.test(String((p.cliente && p.cliente.cpf) || '')) ? p.cliente.cpf : null;
-  const nq = ZF.porChave(ZF.lerJson(loja.id, 'naoquer'));
-  if ((cpf && (lerContatos(loja.id)[cpf] || {}).optout) || nq[para]) return res.status(409).json({ erro: 'Este cliente pediu para não receber mensagens: o aviso não foi enviado.', bloqueado: true });
+  if ((cpf && (lerContatos(loja.id)[cpf] || {}).optout) || ZF.numeroNaoQuer(loja.id, para)) return res.status(409).json({ erro: 'Este cliente pediu para não receber mensagens: o aviso não foi enviado.', bloqueado: true });
   let r;
   try { r = await ZAPc.enviar(loja.id, { id: 'esp-' + p.id, para, texto }); } catch (e) { r = { ok: false, erro: C.msgErro(e) }; }
   if (!r || !r.ok) {

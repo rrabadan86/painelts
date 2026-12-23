@@ -1159,3 +1159,43 @@ test('ZAP-CEL-TROCA-01: celular trocado pelo painel — a lista conferida com o 
   assert.strictEqual(d.msg.cliente.cpf, CPF[2], 'os outros continuam');
   assert.strictEqual(itemDe(CPF[0]).st, 'p', 'espera a próxima conferência');
 });
+
+test('ZAP-NAOQUER-FICHA-01: "não quer" marcado na ficha trava o celular para o robô e para a equipe, sem marcar o outro cliente', () => {
+  const f = () => ZF.lerJson('l1', 'naoquerficha'), b = (o) => ZF.envioManualBloqueado({ lojaId: 'l1', contato: {}, agora: QUARTA_10H + DIA, ...o });
+  ZF.mudarEstado('l1', (s) => { s.ligado = false; });
+  ZF.gravarJson('l1', 'naoquer', {}); ZF.gravarJson('l1', 'naoquerficha', {});
+  assert.strictEqual(ZF.naoQuerNaFicha('l1', CPF[0], LINK(NUM[0])), NUM[0]);
+  // robô: o cliente do mesmo número sai da fila; a ficha dele não é marcada
+  const c0 = cena({}), c = c0.campanhas[0], it = c.rodadas[0].lista[1], preparo = { a: { ...c0.preparo.a, itens: { ...c0.preparo.a.itens, [it.cpf]: { ...c0.preparo.a.itens[it.cpf], para: NUM[0] } } } };
+  const d = ZF.decidir({ ...c0, preparo, naoquerFicha: f() });
+  const m = d.marcar.find((x) => x.cpf === it.cpf);
+  assert.deepStrictEqual([m.st, m.motivo, m.optout], ['o', ZF.ORIGEM_FICHA, undefined]);
+  // equipe, Lista de espera e Conversas
+  for (const soOptout of [false, true]) assert.match(b({ cpf: CPF[1], para: LINK(NUM[0]), soOptout }), /mesmo de outro cliente, que pediu para não receber/);
+  assert.strictEqual(ZF.numeroNaoQuer('l1', NUM[0]), true);
+  assert.strictEqual(ZF.lerContatos('l1')[CPF[1]], undefined);
+  assert.strictEqual(b({ cpf: CPF[1], para: LINK(NUM[1]) }), null);
+  // dois clientes do mesmo número marcados: só fica livre quando os dois voltam a aceitar
+  ZF.naoQuerNaFicha('l1', CPF[1], NUM[0]);
+  ZF.voltouAAceitar('l1', CPF[0]);
+  assert.strictEqual(ZF.numeroNaoQuer('l1', NUM[0]), true);
+  ZF.voltouAAceitar('l1', CPF[1]);
+  assert.deepStrictEqual([ZF.numeroNaoQuer('l1', NUM[0]), f()], [false, {}]);
+});
+
+test('ZAP-NAOQUER-FICHA-01: ao carregar os dados, entram os marcados antes da regra e o número acompanha quem trocou de celular', () => {
+  ZF.gravarJson('l1', 'naoquerficha', {});
+  ZF.mudarContato('l1', CPF[2], (c) => Object.assign(c, { optout: true }));
+  ZF.mudarContato('l1', CPF[3], (c) => Object.assign(c, { optout: true }));
+  const nums = () => Object.keys(ZF.lerJson('l1', 'naoquerficha')).sort();
+  assert.strictEqual(ZF.conferirNaoQuerFicha('l1', [{ cpf: CPF[2], celular: '(62) 91111-0003' }, { cpf: CPF[0], celular: NUM[0] }]), true);
+  assert.deepStrictEqual(nums(), [NUM[2]]);
+  assert.strictEqual(ZF.conferirNaoQuerFicha('l1', [{ cpf: CPF[2], celular: NUM[2] }]), false, 'nada mudou: não grava');
+  assert.strictEqual(ZF.conferirNaoQuerFicha('l1', []), false, 'cadastro não carregou: fica o que tinha');
+  ZF.naoQuerNaFicha('l1', CPF[3], NUM[3]);
+  ZF.conferirNaoQuerFicha('l1', [{ cpf: CPF[2], celular: NUM[1] }]);
+  assert.deepStrictEqual(nums(), [NUM[1], NUM[3]], 'trocou de celular; quem está fora do cadastro continua com o número que tinha');
+  for (const k of [2, 3]) { ZF.mudarContato('l1', CPF[k], (c) => { delete c.optout; }); }
+  ZF.conferirNaoQuerFicha('l1', [{ cpf: CPF[2], celular: NUM[1] }]);
+  assert.deepStrictEqual(nums(), []);
+});
