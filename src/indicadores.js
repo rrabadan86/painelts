@@ -358,4 +358,4 @@ function resumoDiario({ loja, vendas, metaPlanilha }) {
   return { titulo: loja.nome, dia, linhas, alertas: alertas({ loja, vendas, metaPlanilha }) };
 }
 
-module.exports = { retencao90, metaMes, totaisSemEG, vendasMetaPorMes, metricas, projecaoMes, lojaAberta, rede, alertas, resumoDiario, hojeSP, MIN_LOJAS_REDE };
+module.exports = { feriados, retencao90, metaMes, totaisSemEG, vendasMetaPorMes, metricas, projecaoMes, lojaAberta, rede, alertas, resumoDiario, hojeSP, MIN_LOJAS_REDE };

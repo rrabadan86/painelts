@@ -367,6 +367,31 @@ test('ZAP-HORA-LOJA: o robô envia no horário de funcionamento da loja, dia a d
   assert.strictEqual(ag[6], null, 'domingo 29/11');
 });
 
+test('ZAP-FERIADO-01: o robô não envia nos dias em que a loja não abre, nem no horário próprio, e segue o padrão de feriados', () => {
+  const F = (abre, fecha) => ({ abre, fecha, fechado: false });
+  const sem = (iso) => new Date(iso + 'T12:00:00Z').getUTCDay();
+  const todo = Object.fromEntries(['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'].map((d) => [d, F('10:00', '22:00')]));
+  const loja = (feriado, feriadosHorario) => ({ operacao: { funcionamento: { ...todo, ...(feriado ? { feriado } : {}) } }, feriadosHorario });
+  const jan = (l, iso, horario) => ZF.janelaDoDia(l, { ...ZF.PADRAO, dias: [0, 1, 2, 3, 4, 5, 6], horario: horario || 'loja' }, iso, sem(iso));
+  for (const d of ['2026-12-25', '2027-01-01', '2027-05-01']) {
+    assert.strictEqual(jan(loja(), d), null, `${d}: horário da loja`);
+    assert.strictEqual(jan(loja(), d, 'proprio'), null, `${d}: horário próprio`);
+    assert.strictEqual(jan({}, d), null, `${d}: loja sem horário cadastrado`);
+  }
+  assert.deepStrictEqual(jan(loja(), '2026-12-24'), { das: '09:30', as: '21:30', origem: 'loja' }, 'véspera: dia normal');
+  // só o horário definido para a data abre o Natal
+  const abre = { '2026-12-25': F('14:00', '20:00') };
+  assert.deepStrictEqual(jan(loja(null, abre), '2026-12-25'), { das: '13:30', as: '19:30', origem: 'feriado' });
+  assert.deepStrictEqual(jan(loja(null, abre), '2026-12-25', 'proprio'), { das: '09:00', as: '18:30', origem: 'proprio' });
+  assert.strictEqual(jan(loja(null, { '2026-12-25': { fechado: true } }), '2026-12-25', 'proprio'), null);
+  // padrão de feriados da loja
+  assert.strictEqual(jan(loja({ fechado: true }), '2026-09-07'), null, 'padrão fechado');
+  assert.deepStrictEqual(jan(loja(F('14:00', '20:00')), '2026-09-07'), { das: '13:30', as: '19:30', origem: 'feriado' });
+  assert.deepStrictEqual(jan(loja({ mesmoDoDia: true }), '2026-09-07'), { das: '09:30', as: '21:30', origem: 'loja' });
+  assert.deepStrictEqual(jan(loja({ fechado: true }), '2026-09-08'), { das: '09:30', as: '21:30', origem: 'loja' }, 'dia comum não muda');
+  assert.strictEqual(jan({ ...loja({ fechado: true }), feriadosLocais: [{ data: '2026-10-24', nome: 'Aniversário', anual: true }] }, '2026-10-24'), null, 'feriado local');
+});
+
 // ---------- o laço, com um robô de mentira ----------
 function roboDeMentira(o = {}) {
   const z = { enviados: [], chamadas: [], estado: 'conectado', resposta: () => ({ ok: true, idMsg: 'm1' }), saidas: [], ligado: true, ...o };
