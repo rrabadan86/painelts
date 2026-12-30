@@ -228,6 +228,7 @@ const NOVIDADES = [
   { id: '2026-12-23-totais-busca', data: '2026-12-23', titulo: 'Totais que acompanham a busca', texto: 'Na lista de itens dos Cupons e nos Produtos da Rentabilidade, o total agora é só do que está na lista quando você busca ou filtra.', para: ['admin', 'franqueado', 'gerente'], tela: 'cupons' },
   { id: '2026-12-23-voltou-aceitar', data: '2026-12-23', titulo: '"Voltou a aceitar" vale para o celular todo', texto: 'Quando o cliente volta a aceitar mensagens, quem usa o mesmo celular volta para a fila das campanhas. E um "parar" antigo não desfaz mais essa escolha.', para: ['admin', 'franqueado', 'gerente'], tela: 'clientes' },
   { id: '2026-12-23-widget-hora', data: '2026-12-23', titulo: 'Widget: comparação até a mesma hora', texto: 'No widget do celular, hoje e a semana são comparados com a semana passada até a mesma hora. Antes, de manhã, parecia sempre uma queda.', para: ['admin', 'franqueado'] },
+  { id: '2026-12-30-campanha-cha-busca', data: '2026-12-30', titulo: 'Campanha: a mensagem cita o chá da busca', texto: 'Quando a campanha procura quem levou um chá, a mensagem agora cita esse chá, e não o favorito do cliente. Vale também para o robô e para as campanhas já criadas.', para: ['admin', 'franqueado', 'gerente'], tela: 'clientes' },
 ];
 /** pessoa sem registro (de antes desta janela): só o que entrou nos últimos dias, para não abrir com a lista inteira */
 const DIAS_SEM_REGISTRO = 14;

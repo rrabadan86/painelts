@@ -128,6 +128,7 @@
       ['Não enviadas', 'Quem saiu da fila sem receber, da lista atual de cada campanha (não só de hoje), com o motivo. No quadro do robô, o número grande são só as que pedem ação (sem WhatsApp, sem celular, outros); em cinza, as que ficaram de fora de propósito (já recebeu, esperando estoque, não quer). O total é o mesmo da aba.'],
       ['Ontem (robô)', 'Quantas mensagens o robô mandou no dia anterior, quantos clientes pulou e por quê, e quando parou dentro do horário de envio (sem clientes para enviar, pausado, máximo do dia…).'],
     ], [
+      ['Qual chá aparece na mensagem?', 'Se a campanha procura um produto, grupo ou tipo de chá, {cha} é o chá da busca que cada cliente levou. Sem essa busca, é o chá favorito dele. Confira em "Como fica para…" antes de salvar.'],
       ['O robô manda sozinho?', 'Só nas campanhas marcadas "Enviar pelo robô", no horário e no ritmo das configurações, com as mesmas travas do envio manual.'],
       ['Cliente sem WhatsApp atrasa o robô?', 'Não: o pulado não gasta o máximo do dia, e depois de um número sem WhatsApp o robô tenta o próximo cliente em 1 a 2 minutos. 5 seguidos pausam o robô para conferir.'],
       ['Mandei à mão e o número não tinha WhatsApp. Conta no retorno?', 'Não, se você avisar: logo depois de enviar aparece "O número não tem WhatsApp" (e na lista da campanha, em cada enviada à mão, "não tem WhatsApp"). A mensagem passa para Não enviadas · Sem WhatsApp, sai de "Quem voltou" e a marca de contatado é desfeita. Sem o aviso, o painel não tem como saber.'],

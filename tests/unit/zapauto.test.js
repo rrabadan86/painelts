@@ -143,6 +143,41 @@ test('valores dos campos e número de cada pendente: os que a tela calcula', asy
   assert.strictEqual(amanha[0].v.dias, '54');
 });
 
+test('CAMP-CHA-BUSCA-01: na campanha que procura um chá, {cha}, {ultimocha} e {chaoferta} são o chá da busca, não o favorito', async () => {
+  const loja = { id: 'l1', nome: 'Loja Um' };
+  // o caso do dono: dois chás no mesmo cupom; a busca é por um e o favorito é o outro. A Bia também levou uma caneca e um envasado
+  const vendas = [
+    venda('2025-12-21', 201, 'IGOR', 'SUNNY PEACH 50G', 'SUNNY PEACH', 'INFUSÕES', { soNumeros: 50, qtdCha: 0.05, vt: 97.9 }),
+    venda('2025-12-21', 201, 'IGOR', 'GRACIA BLEND BLACK 50G', 'GRACIA BLEND BLACK', 'CHÁ PRETO AROMATIZADO', { soNumeros: 50, qtdCha: 0.05, vt: 57.5 }),
+    venda('2025-08-01', 202, 'IGOR', 'EARL GREY 100G', 'EARL GREY', 'CHÁ PRETO AROMATIZADO', { soNumeros: 100, qtdCha: 0.1, vt: 60 }),
+    venda('2026-02-10', 203, 'IGOR', 'CANECA AZUL', 'CANECA AZUL', 'ACESSÓRIOS'),
+    venda('2026-02-10', 203, 'IGOR', 'TEA MOMENTS RELAX', 'TEA MOMENTS RELAX', 'CHÁS ENVASADOS'),
+    venda('2026-02-10', 203, 'IGOR', 'SUNNY PEACH 50G', 'SUNNY PEACH', 'INFUSÕES', { soNumeros: 50, qtdCha: 0.05 }),
+  ];
+  const corpo = JSON.stringify(pack({
+    vendas, meta: null, avisos: [], fontes: [], fidelidade: [], metaCfgs: [{ id: 'l1', nome: 'Loja Um', nomesVenda: ['LOJA UM'], wppIntervalo: 21 }],
+    xml: [[ANA, 201, '2025-12-21'], [ANA, 202, '2025-08-01'], [BIA, 203, '2026-02-10']].map(([cpf, cupom, data]) => ({ cpf, cupom, loja: 'LOJA UM', data })),
+    clientes: [{ cpf: ANA, nome: 'ANA SOUZA', celular: '62911110001' }, { cpf: BIA, nome: 'BIA LIMA', celular: '62911110002' }],
+  }, { lojas: [{ id: 'l1', nome: 'Loja Um' }], perfil: 'completo' }));
+  const estoque = { itens: [['SUNNY PEACH', 'kg', true], ['EARL GREY', 'kg', true], ['GRACIA BLEND BLACK', 'kg', false], ['TEA MOMENTS RELAX', 'un', true]] };
+  const itens = async (filtros, o = {}) => ZA.tela({ loja, corpo, contatos: {}, disponivel: () => o.estoque || estoque, agora: QUARTA_10H })
+    .itens({ id: 'c1', mensagem: o.msg || 'Oi, {nome}! O {cha} chegou.', variacoes: [], filtros, rodadas: [{ id: 'r0', lista: [{ cpf: ANA, st: 'p' }, { cpf: BIA, st: 'p' }] }] });
+  const chas = (x) => [x.v.cha, x.v.ultimocha, x.v.chaoferta];
+  const G = 'GRACIA BLEND BLACK', E = 'EARL GREY', P = 'SUNNY PEACH';
+  assert.deepStrictEqual(chas((await itens({}))[0]), [E, P, E], 'sem busca: o favorito e o último, como antes');
+  assert.deepStrictEqual(chas((await itens({ produtos: ['GRACIA BLEND BLACK 50G'] }))[0]), [G, G, G], 'produto exato');
+  assert.deepStrictEqual(chas((await itens({ produtos: ['~gracia'] }))[0]), [G, G, G], 'todos com "gracia"');
+  assert.deepStrictEqual(chas((await itens({ produtos: ['~gracia'], compraDias: 30 }))[0]), [G, G, G], 'o prazo da busca não troca o chá de uma lista já criada');
+  assert.deepStrictEqual(chas((await itens({ grupo: 'CHÁ PRETO AROMATIZADO' }))[0]), [E, G, E], 'grupo: o que mais levou e o último dele');
+  assert.deepStrictEqual(chas((await itens({ tipos: ['Chá preto'] }))[0]), [E, G, E], 'tipo de chá');
+  // envasado também é chá; busca só de acessório não tem chá: continua o favorito
+  assert.deepStrictEqual(chas((await itens({ produtos: ['~tea moments'] }))[1]), Array(3).fill('TEA MOMENTS RELAX'));
+  assert.deepStrictEqual(chas((await itens({ produtos: ['~caneca'] }))[1]), [P, P, P]);
+  // a trava de estoque confere o chá que a mensagem cita de verdade
+  assert.strictEqual((await itens({ produtos: ['~gracia'] }))[0].espera, G, 'o da busca acabou: espera a nota');
+  assert.strictEqual((await itens({ produtos: ['~gracia'] }, { estoque: { itens: [[P, 'kg', false], [E, 'kg', false], [G, 'kg', true]] } }))[0].espera, undefined, 'o favorito acabou, mas não é ele que a mensagem cita');
+});
+
 // ---------- (b) campanha recorrente ----------
 test('campanha recorrente vencida: o servidor cria a lista nova sozinho, uma vez só, e registra na auditoria', async () => {
   // lista de fevereiro com a Ana já enviada; em março a mensal vence

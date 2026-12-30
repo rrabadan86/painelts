@@ -97,20 +97,54 @@
   };
   const num = (v) => (v === '' || v == null || Number.isNaN(+v) ? null : +v);
 
-  /** clientes que atendem aos critérios: só com celular e sem "não quer mensagens" */
-  function selecionar(f) {
-    const db = TS.db, hoje = dia();
-    const lp = listaProdutos(f);
+  /** o que a campanha procura nas compras (bloco "O que comprou"): produtos e/ou grupo. ok(i) = o item da venda atende */
+  function compradoNaBusca(f) {
+    const db = TS.db, lp = listaProdutos(f);
     const grupoId = f.grupo ? db.D.grupoC.indexOf(f.grupo) : -1;
-    if (f.grupo && grupoId < 0) return []; // grupo que não existe mais nas vendas: ninguém (antes o filtro era ignorado e entrava todo mundo)
-    const desde = num(f.compraDias) != null ? hoje - num(f.compraDias) : -Infinity;
-    const fora = new Set(Array.isArray(f.fora) ? f.fora : []); // tirados à mão da campanha (pedido do dono): nunca entram
     let prodOk = null;
     if (lp.length) {
       const exatos = new Set(lp.filter((x) => !x.contem).map((x) => TS.norm(x.t))), partes = lp.filter((x) => x.contem).map((x) => TS.norm(x.t));
       prodOk = new Uint8Array(db.D.descricao.length);
       db.D.descricao.forEach((t, i) => { const n = TS.norm(t); if (exatos.has(n) || partes.some((q) => n.includes(q))) prodOk[i] = 1; });
     }
+    return { prodOk, grupoId, ok: (i) => (!prodOk || prodOk[db.desc[i]]) && (grupoId < 0 || db.grupoC[i] === grupoId) };
+  }
+  /**
+   * CAMP-CHA-BUSCA-01 (achado do dono, 30/12/2026: a busca era por Gracia Blend Black e a mensagem citava o Sunny Peach, o
+   * favorito do cliente): na campanha que procura produto, grupo ou tipo de chá, {cha}, {ultimocha} e {chaoferta} são o chá DA
+   * BUSCA que o cliente levou ({cha}/{chaoferta} = o que mais levou; {ultimocha} = o último). Devolve (cliente) → o mesmo
+   * cliente com esses dois chás trocados, só para montar a mensagem e conferir o estoque dela. Sem chá na busca (ex.: só mug,
+   * ou Resumo diário) vale o favorito. Não olha "nos últimos X dias": a lista já criada continua certa quando o prazo passa.
+   */
+  function clienteDaBusca(filtros) {
+    const f = filtros || {}, db = TS.db, tipos = Array.isArray(f.tipos) ? f.tipos : [];
+    const b = compradoNaBusca(f), porItem = b.prodOk || b.grupoId >= 0;
+    if (Array.isArray(f.resumo) || (!porItem && !tipos.length)) return (c) => c;
+    const granel = TS.rules.ids.chaTotal, grupoDe = (i) => db.D.grupo[db.grupo[i]] || '';
+    const ehCha = (i) => (granel.has(db.grupo[i]) && db.cha[i] > 0) || TS.contas.GRUPO_ENVASADO.test(grupoDe(i));
+    const vale = porItem ? b.ok : (i) => tipos.includes(familiaCha(grupoDe(i)));
+    return (c) => {
+      const kg = new Map();
+      let ultimo = null;
+      for (const k of c.cupons || []) for (const i of k.itens || []) { // cupons do mais novo para o mais antigo
+        if (!vale(i) || !ehCha(i)) continue;
+        if (ultimo == null) ultimo = db.prod[i];
+        kg.set(db.prod[i], (kg.get(db.prod[i]) || 0) + (db.cha[i] || 0));
+      }
+      if (ultimo == null) return c;
+      let mais = ultimo;
+      for (const [q, v] of kg) if (v > kg.get(mais)) mais = q;
+      return { ...c, chaFavorito: db.D.produto[mais], chaUltimo: db.D.produto[ultimo] };
+    };
+  }
+
+  /** clientes que atendem aos critérios: só com celular e sem "não quer mensagens" */
+  function selecionar(f) {
+    const db = TS.db, hoje = dia();
+    const { prodOk, grupoId, ok: daBusca } = compradoNaBusca(f);
+    if (f.grupo && grupoId < 0) return []; // grupo que não existe mais nas vendas: ninguém (antes o filtro era ignorado e entrava todo mundo)
+    const desde = num(f.compraDias) != null ? hoje - num(f.compraDias) : -Infinity;
+    const fora = new Set(Array.isArray(f.fora) ? f.fora : []); // tirados à mão da campanha (pedido do dono): nunca entram
     const isoOk = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
     const perDe = isoOk(f.compraDe) ? TS.isoToDay(f.compraDe) : null, perAte = isoOk(f.compraAte) ? TS.isoToDay(f.compraAte) : null;
     const mesHoje = +TS.hojeSP().slice(5, 7); // mês de Brasília (a mesma conta roda no servidor, que pode estar em outro fuso)
@@ -150,7 +184,7 @@
       if (prodOk || grupoId >= 0) {
         qProd = 0;
         let vezes = 0; // compras (cupons) em que o produto apareceu: dois pacotes no mesmo cupom contam uma compra
-        for (const k of c.cupons) { if (k.day < desde) continue; let teve = false; for (const i of k.itens) if ((!prodOk || prodOk[db.desc[i]]) && (grupoId < 0 || db.grupoC[i] === grupoId)) { qProd++; teve = true; } if (teve) vezes++; }
+        for (const k of c.cupons) { if (k.day < desde) continue; let teve = false; for (const i of k.itens) if (daBusca(i)) { qProd++; teve = true; } if (teve) vezes++; }
         if (!qProd) continue;
         if (num(f.compraVezes) != null && vezes < num(f.compraVezes)) continue;
       } else if (num(f.compraDias) != null && !c.cupons.some((k) => k.day >= desde)) continue;
@@ -211,10 +245,10 @@
     if (!r) return [];
     porCpf = porCpf || new Map(A().universo().map((c) => [c.cpf, c]));
     const prods = listaProdutos(camp.filtros || {}).filter((x) => !x.contem).map((x) => x.t);
-    const itens = [];
+    const itens = [], daBusca = clienteDaBusca(camp.filtros); // {cha} = o chá da busca da campanha (CAMP-CHA-BUSCA-01)
     for (const it of r.lista) {
       if (it.st !== 'p') continue;
-      const c = porCpf.get(it.cpf);
+      const c = porCpf.has(it.cpf) ? daBusca(porCpf.get(it.cpf)) : null;
       if (!c) continue; // cliente fora dos dados carregados agora: o robô espera a próxima conferência
       const textos = TS.msgWpp.textosDe(camp, it); // Resumo diário: o texto do motivo do cliente
       const ext = { produtos: prods, chaoferta: it.o || undefined };
@@ -499,7 +533,8 @@
   /** a mensagem deste cliente ofereceria produto sem estoque? → o que falta (texto) ou null. A mesma conta da fila e da aba "Não enviadas" */
   function faltaEstoqueDe(camp, disp) {
     const prodsCamp = listaProdutos(camp.filtros || {}).filter((x) => !x.contem).map((x) => x.t);
-    return (it) => { const c = clienteDe(it.cpf); for (const t of TS.msgWpp.textosDe(camp, it)) { const f = TS.semEstoqueNaMensagem ? TS.semEstoqueNaMensagem(disp, t, c, { produtos: prodsCamp, chaoferta: it.o || undefined }) : null; if (f) return f; } return null; };
+    const daBusca = clienteDaBusca(camp.filtros);
+    return (it) => { const c = daBusca(clienteDe(it.cpf)); for (const t of TS.msgWpp.textosDe(camp, it)) { const f = TS.semEstoqueNaMensagem ? TS.semEstoqueNaMensagem(disp, t, c, { produtos: prodsCamp, chaoferta: it.o || undefined }) : null; if (f) return f; } return null; };
   }
 
   // ---------- "Não enviadas" (pedido do dono): quem ficou sem a mensagem em todas as campanhas, com o motivo ----------
@@ -863,11 +898,12 @@
       contagem.replaceChildren(...[h('b', null, fmt.int(sel_.length)), ` ${sel_.length === 1 ? 'cliente' : 'clientes'} com celular entram na campanha`,
         comp.checked ? h('small', { class: 'muted cp-comp-n' }, sel_.length >= CR.MIN_LISTA ? `cerca de ${fmt.int(Math.round(sel_.length * CR.PCT / 100))} ficam sem mensagem, para comparar` : `sem grupo de comparação: a lista tem menos de ${CR.MIN_LISTA} clientes`) : null,
         quaseTodos() ? h('div', { class: 'notice warn cp-quase' }, `⚠ ${fmt.pct(sel_.length / baseCel, 0)} dos clientes com celular: quase a base inteira. Confira os critérios (pontos, segmento, última compra…) antes de salvar.`) : null].filter(Boolean));
-      const c0 = sel_[0] && sel_[0].c;
+      const naMsg = sel_.map(({ c }) => c).map(clienteDaBusca(f)); // na mensagem, {cha} é o chá da busca (CAMP-CHA-BUSCA-01)
+      const c0 = naMsg[0];
       // quem não tem o dado de um campo usado (ex.: sem chá favorito) recebe o texto de reserva: avisa quantos
       const faltam = (TS.CAMPOS_MSG || []).filter((x) => x.falta && msg.value.includes('{' + x.k + '}'))
-        .map((x) => [x.k, sel_.filter(({ c }) => x.falta(c)).length]).filter(([, n]) => n);
-      // {chaoferta} numa campanha comum = o chá favorito (o mesmo da fila manual e do robô)
+        .map((x) => [x.k, naMsg.filter((c) => x.falta(c)).length]).filter(([, n]) => n);
+      // {chaoferta} numa campanha comum = {cha} (o mesmo da fila manual e do robô)
       const ext0 = c0 ? { ...extras({ filtros: f }), chaoferta: c0.chaFavorito || 'chá' } : {};
       caixaCampos.exemplo(c0 || null, ext0);
       exemplo.replaceChildren(h('small', { class: 'muted' }, c0 ? `Como fica para ${c0.nome || 'o primeiro cliente'}:` : 'Exemplo:'), h('div', null, c0 ? A().texto(msg.value, c0, ext0) : msg.value),
@@ -877,7 +913,7 @@
           const prods = listaProdutos(f).filter((x) => !x.contem).map((x) => x.t);
           const textosF = [msg.value, ...textosVar()];
           const semP = /\{produto\}/.test(textosF.join(' ')) ? prods.filter((p) => dispForm.tem(p) === false) : [];
-          let n = 0; for (const { c } of sel_) if (textosF.some((t) => TS.semEstoqueNaMensagem(dispForm, t, c, { produtos: prods }))) n++;
+          let n = 0; for (const c of naMsg) if (textosF.some((t) => TS.semEstoqueNaMensagem(dispForm, t, c, { produtos: prods }))) n++;
           return n ? [h('small', { class: 'cp-faltam cp-sem-estoque' }, `🚫 ${fmt.int(n)} ${n === 1 ? 'cliente receberia' : 'clientes receberiam'} oferta de produto sem estoque (no chá a granel, menos de 100 g)${semP.length ? ` (${semP.slice(0, 3).join(', ')})` : ''}: eles ficam esperando a nota de entrada e não entram na fila de envio.`)] : [];
         })());
       por(previa, sel_.length ? TS.table({
@@ -992,7 +1028,7 @@
         linha('Saldo entre', num_('ptsMin', 'mín.'), 'e', num_('ptsMax', 'máx.'), 'pontos'),
         linha('Com pontos vencendo nos próximos', num_('venceDias', 'ex.: 30'), 'dias', TS.dica('Só quem tem pontos que vencem nos próximos N dias. Vazio = não filtra.'))),
       bloco('O que comprou', ['produtos', 'grupo', 'compraDias', 'compraVezes'],
-        h('div', { class: 'cp-prod' }, h('span', { class: 'cp-rot' }, 'Comprou', TS.dica('Escolha um ou mais produtos (com o tamanho). Entra quem comprou qualquer um deles. Use {produto} na mensagem para citar os nomes.')),
+        h('div', { class: 'cp-prod' }, h('span', { class: 'cp-rot' }, 'Comprou', TS.dica('Escolha um ou mais produtos (com o tamanho). Entra quem comprou qualquer um deles. Na mensagem, {cha} cita o chá da busca que cada cliente levou; {produto} cita os nomes escolhidos, iguais para todos.')),
           h('div', { class: 'cp-prod-box' }, chipsProd, h('div', { class: 'cp-prod-campo' }, buscaProd, sugest))),
         linha('ou algo do grupo', sel('grupo', [['', 'qualquer grupo'], ...grupos.map((g) => [g, g])])),
         linha('pelo menos', num_('compraVezes', '1'), 'compras', TS.dica('Quantas vezes, no mínimo, o cliente comprou o produto (ou algo do grupo) escolhido acima. Conta cada compra (cupom) uma vez: dois pacotes no mesmo cupom são uma compra. Com mais de um produto escolhido, somam as compras de qualquer um deles. Se preencher "nos últimos X dias", contam só as compras desse período. Vazio = basta uma compra. Só vale com produto ou grupo escolhido.')),
@@ -1134,7 +1170,7 @@
       // o que a janela de "Ligar o robô" mostra: pendentes da lista atual (sem quem espera estoque), comparação e a mensagem do 1º
       pendentes: () => (r === camp.rodadas[0] ? pend.length : camp.rodadas[0].lista.filter((x) => x.st === 'p').length),
       comparacao: () => camp.rodadas[0].lista.filter((x) => x.st === 'c').length,
-      exemplo: () => { if (!atual) return null; const c = clienteDe(atual.cpf); return A().texto(textosAtual[varAtual], c, { ...extras(camp), chaoferta: atual.o || c.chaFavorito || 'chá' }); },
+      exemplo: () => { if (!atual) return null; const c = clienteDaBusca(camp.filtros)(clienteDe(atual.cpf)); return A().texto(textosAtual[varAtual], c, { ...extras(camp), chaoferta: atual.o || c.chaFavorito || 'chá' }); },
     }) : null;
     const pelosRobo = r.lista.filter((x) => x.st === 'e' && x.por === 'robô').length;
     // limite por dia: conta os envios de hoje desta campanha (todas as listas)
@@ -1161,7 +1197,8 @@
       fila = TS.card('Fila de envio', `${fmt.int(pend.length)} pendentes`, linhaUlt, h('div', { class: 'cp-fim' }, contaHoje, h('b', null, ' Limite de hoje atingido.'), ` A fila continua amanhã. Dá para mudar o limite em "Editar campanha".`));
     } else if (atual) {
       const c = clienteDe(atual.cpf);
-      const txt = A().texto(textosAtual[varAtual], c, { ...extras(camp), chaoferta: atual.o || c.chaFavorito || 'chá' });
+      const cMsg = clienteDaBusca(camp.filtros)(c); // {cha} = o chá da busca da campanha
+      const txt = A().texto(textosAtual[varAtual], cMsg, { ...extras(camp), chaoferta: atual.o || cMsg.chaFavorito || 'chá' });
       const ct = A().contatoDe(c);
       // com o robô ligado nesta campanha, o envio manual continua possível, mas deixa de ser o botão principal
       const enviar = h('a', { class: 'btn cp-enviar' + (camp.robo ? ' cp-enviar-sec' : ' primary'), href: '#', role: 'button' }, 'Abrir no WhatsApp e ir para o próximo ›');
