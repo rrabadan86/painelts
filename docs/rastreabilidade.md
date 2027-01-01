@@ -1161,6 +1161,12 @@ Todos os da lista A foram conferidos no código, um por um.
 | Q-02 | Alertas de segurança do `npm audit` sem correção que não quebre as bibliotecas (exceljs, mailparser, whatsapp-web.js): risco baixo no uso do painel; rever quando saírem versões novas | SEG | `package.json`; `zap/package.json` |
 | Q-03 | ~~Campanha por produto citava o chá favorito do cliente em vez do chá procurado (achado do dono, 30/12/2026)~~ — **corrigido** | CAMP-CHA-BUSCA-01 | `campanhas.js` |
 
+### R. Revisão mensal e rodadas noturnas (01/01/2027)
+| # | Achado | Regra | Onde |
+|---|---|---|---|
+| R-01 | Testes frágeis pela data (corrigidos; o painel estava certo): registros de 01/12 apagados pela limpeza de 30 dias no meio da conta (desde 31/12 falhava todo dia); escala em 25/12, com a loja fechada (`__diaUtilAberto`); busca pela vendedora que também achava a cliente fictícia de mesmo nome | ERRSRV-04, BANCO-03, CUP-TOT-01 | `errosservidor.test.js`; `tests/e2e/_base.js`, `banco-horas.spec`, `escala-horario.spec`, `rodada2.spec` |
+| R-02 | Aberto: Início no celular, o rótulo "Projeção do faturamento" quebra em 3 linhas numa coluna de 102 px com a fonte do GitHub (rodada noturna de 28/12/2026) | LMOB-07 | `public/js/pages.js` (herói do Início) |
+
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |
 |---|---|---|---|

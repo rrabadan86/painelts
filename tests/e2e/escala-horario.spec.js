@@ -84,8 +84,7 @@ test('Escala → ajuste manual: atalhos Abre/Meio/Fecha, passo de 10 min e resum
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   // celular: um dia de semana, de horário cheio (no domingo o turno ocupa o dia todo e só existe "Abre")
   await page.evaluate(() => {
-    const d = new Date(Date.parse(TS.hojeSP() + 'T12:00:00Z')); while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() - 1);
-    TS.state.escDia = d.toISOString().slice(0, 10); location.hash = '#mapa';
+    TS.state.escDia = __diaUtilAberto(); location.hash = '#mapa';
   });
   const cel = page.locator(CEL_TRAB).first();
   await expect(cel).toBeVisible();

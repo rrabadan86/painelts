@@ -35,7 +35,10 @@ const test = base.test.extend({
     await page.addInitScript(vigiarCliques);
     // DATA-03: "o mês das últimas vendas" para os testes que precisam de um mês com venda — o atual ('mes'); no dia 1º antes da
     // primeira venda (ou em 01/01, loja fechada) o atual ainda está vazio (PER-CAL-01) e vale o anterior ('mesAnt')
-    await page.addInitScript(() => { window.__mesComVenda = () => (TS.db.maxDay >= TS.isoToDay(TS.hojeSP().slice(0, 8) + '01') ? 'mes' : 'mesAnt'); });
+    await page.addInitScript(() => { window.__mesComVenda = () => (TS.db.maxDay >= TS.isoToDay(TS.hojeSP().slice(0, 8) + '01') ? 'mes' : 'mesAnt');
+      // último dia de semana em que a loja abre: no Natal, 01/01 e 01/05 (TS.DIAS_FECHADOS) ninguém trabalha na escala
+      window.__diaUtilAberto = () => { const d = new Date(Date.parse(TS.hojeSP() + 'T12:00:00Z')), iso = () => d.toISOString().slice(0, 10); while ([0, 6].includes(d.getUTCDay()) || TS.DIAS_FECHADOS.includes(iso().slice(5))) d.setUTCDate(d.getUTCDate() - 1); return iso(); };
+    });
     await use(page);
     const escondidos = await page.evaluate(() => window.__cliquesEscondidos || []).catch(() => []);
     base.expect(escondidos, 'CLIQUE-VISTA-01: o teste clicou em algo que a pessoa não enxerga sem rolar para o lado').toEqual([]);

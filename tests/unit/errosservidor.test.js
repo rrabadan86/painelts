@@ -54,6 +54,7 @@ test('ERRSRV-03: o mesmo erro só é gravado de novo depois de 1 minuto; resumo 
 });
 
 test('ERRSRV-04: C.msgErro guarda o bug que chegou a um catch de rota (e continua respondendo a mesma frase)', () => {
+  fs.rmSync(ES.ARQ(), { force: true }); // os registros do ERRSRV-03 têm data fixa (01/12/2026): depois de 30 dias a limpeza os apagaria no meio da conta
   const antes = ES.ler().length;
   ES.instalar();
   const txt = C.msgErro(new TypeError('a.b is not a function'));
