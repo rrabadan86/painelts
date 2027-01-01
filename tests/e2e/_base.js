@@ -93,4 +93,8 @@ async function opcaoAtiva(page, escopo, qual = 0) {
 /** linhas de tabela no computador ou linhas da lista no celular (LMOB) */
 const LINHAS = 'tbody tr, .lmob-it';
 
-module.exports = { ...base, test, expect: base.expect, escolherOpcao, nomesOpcoes, opcaoAtiva, LINHAS };
+/** Testes montados sobre a escala fictícia de novembro/2026 (Finados): a Escala do mês só oferece do mês anterior até 3 à frente,
+ *  então depois de dezembro/2026 o navegador volta para 20/11/2026 (só o relógio da página). Chame antes do page.goto. */
+const relogioNov2026 = async (page) => { if ((await page.evaluate(() => new Date().toISOString().slice(0, 7))) > '2026-12') await page.clock.setFixedTime(new Date('2026-11-20T15:30:00-03:00')); };
+
+module.exports = { relogioNov2026, ...base, test, expect: base.expect, escolherOpcao, nomesOpcoes, opcaoAtiva, LINHAS };

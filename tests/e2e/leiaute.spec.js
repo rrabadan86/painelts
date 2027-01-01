@@ -175,6 +175,10 @@ test('Resultado: quadros do mês primeiro; ponto de equilíbrio numa frase com a
   await abrir(page);
   await ir(page, 'dre');
   const eq = page.locator('.est-eq');
+  if (await page.evaluate(() => __mesComVenda() === 'mesAnt')) { // dia 1º antes da 1ª venda: o cartão diz que ainda não dá para calcular
+    await expect(page.locator('#content')).toContainText('Ainda não há vendas com custo neste mês para calcular', { timeout: 30000 });
+    return;
+  }
   await expect(eq).toBeVisible({ timeout: 30000 });
   // redesenho de 22/11: o resultado do mês é o cartão-herói (resultado, projeção, faturamento com as margens)
   const quadros = page.locator('main .heroi').first();
@@ -212,7 +216,7 @@ test('LARG-MOB-03: no celular, a comparação do herói ("+2,1% vs. 02/01 a 12/1
   test.skip(!info.project.name.endsWith('celular'), 'só no celular');
   await abrir(page);
   // print do dono (11/12/2026, Comparativos): com o ano todo, a linha de Cupons passava por cima de Espaço Gourmet
-  await page.evaluate(() => TS.aplicarPreset('ano'));
+  await page.evaluate(() => TS.aplicarPreset(TS.db.maxDay >= TS.isoToDay(TS.hojeSP().slice(0, 4) + '-01-01') ? 'ano' : '12m')); // em 01/01 o ano novo está vazio
   for (const tela of ['comparativos', 'resumo', 'promocao']) {
     await ir(page, tela);
     await expect(page.locator('.heroi-col').first()).toBeVisible();

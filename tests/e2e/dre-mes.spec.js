@@ -259,8 +259,8 @@ test('CMV-EST-01, CMV-DEV-01, CMV-FORN-01: CMV pelo estoque no mês fechado com 
   const r = await page.evaluate(async () => {
     const M = await TS.custosLoja();
     const ms = TS.dreCalcular(M);
-    const f = ms.filter((m) => m.est), atual = ms[ms.length - 1];
-    return { n: f.length, ok: f.every((m) => Math.abs(m.cmvTot - (m.est.ini.valor + m.est.compras - m.est.fim.valor + m.difal + m.difalSt)) < 0.01 && Math.abs(m.acertos - (m.cmvEst - m.cmv)) < 0.01), atualSemEst: !atual.est, ym: f.length ? f[f.length - 1].ym : null };
+    const f = ms.filter((m) => m.est), atual = ms.find((m) => m.ym === TS.hojeSP().slice(0, 7)); // no dia 1º, antes da 1ª venda, o mês novo ainda não está na lista
+    return { n: f.length, ok: f.every((m) => Math.abs(m.cmvTot - (m.est.ini.valor + m.est.compras - m.est.fim.valor + m.difal + m.difalSt)) < 0.01 && Math.abs(m.acertos - (m.cmvEst - m.cmv)) < 0.01), atualSemEst: atual ? !atual.est : __mesComVenda() === 'mesAnt', ym: f.length ? f[f.length - 1].ym : null };
   });
   expect(r.n).toBeGreaterThan(0);
   expect(r.ok).toBe(true);

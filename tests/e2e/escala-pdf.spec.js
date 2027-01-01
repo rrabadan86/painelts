@@ -1,4 +1,4 @@
-const { test, expect } = require('./_base');
+const { test, expect, relogioNov2026 } = require('./_base');
 // ESC-25: Movimento e escala → Escala do mês → "⎙ Exportar PDF" monta a página de impressão (#impressao) com o cabeçalho,
 // a tabela do mês, a legenda inteira, os feriados do mês e as assinaturas, e chama a janela de impressão do navegador
 // (que é onde a pessoa salva em PDF). Na apresentação: window.print é trocado por um contador para o teste não travar.
@@ -12,6 +12,7 @@ test('ESC-25: Exportar PDF da escala monta a página de impressão e abre a jane
         linhas: el ? el.querySelectorAll('table.sem-t.pdf tbody tr').length : 0, ass: el ? el.querySelectorAll('.imp-ass > div').length : 0 });
     };
   });
+  await relogioNov2026(page);
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { TS.pdfComoArquivo = () => false; }); // aqui a impressão do computador (o arquivo do celular é o PDF-ARQ-01)
   await page.selectOption('#lojaSel', 'demo-parque');
@@ -50,6 +51,7 @@ test('BANCO-10: PDF da escala com o feriado → banco/pagar, a folga pelo banco 
     window.__impressoes = [];
     window.print = () => { const el = document.getElementById('impressao'); window.__impressoes.push(el ? { texto: el.innerText, saldo: el.querySelectorAll('td.bh-saldo').length } : null); };
   });
+  await relogioNov2026(page);
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.evaluate(() => { TS.pdfComoArquivo = () => false; }); // aqui a impressão do computador (o arquivo do celular é o PDF-ARQ-01)
   await page.selectOption('#lojaSel', 'demo-parque');
@@ -76,6 +78,7 @@ test('BANCO-10: PDF da escala com o feriado → banco/pagar, a folga pelo banco 
 test('PDF-ARQ-01: no celular o Exportar PDF da escala gera o arquivo e mostra "Abrir o PDF"', async ({ page }, info) => {
   test.skip(!info.project.name.endsWith('celular'), 'só no celular');
   await page.addInitScript(() => { window.__impressoes = 0; window.print = () => { window.__impressoes++; }; });
+  await relogioNov2026(page);
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   expect(await page.evaluate(() => TS.pdfComoArquivo())).toBe(true);
   await page.selectOption('#lojaSel', 'demo-parque');

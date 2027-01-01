@@ -1166,6 +1166,7 @@ Todos os da lista A foram conferidos no código, um por um.
 |---|---|---|---|
 | R-01 | Testes frágeis pela data (corrigidos; o painel estava certo): registros de 01/12 apagados pela limpeza de 30 dias no meio da conta (desde 31/12 falhava todo dia); escala em 25/12, com a loja fechada (`__diaUtilAberto`); busca pela vendedora que também achava a cliente fictícia de mesmo nome | ERRSRV-04, BANCO-03, CUP-TOT-01 | `errosservidor.test.js`; `tests/e2e/_base.js`, `banco-horas.spec`, `escala-horario.spec`, `rodada2.spec` |
 | R-02 | Aberto: Início no celular, o rótulo "Projeção do faturamento" quebra em 3 linhas numa coluna de 102 px com a fonte do GitHub (rodada noturna de 28/12/2026) | LMOB-07 | `public/js/pages.js` (herói do Início) |
+| R-03 | Testes frágeis em 01/01 (corrigidos; o painel estava certo): no dia 1º antes da 1ª venda o mês atual está vazio e os testes supunham venda nele; os da escala presos a novembro/2026, mês que a tela deixou de oferecer em janeiro (`relogioNov2026`, só o relógio da página) | APG, DRE, ESC-25, BANCO-10, PDF-ARQ-01, META-CFG-01, REDE-02, CONV-LAYOUT-01 | `tests/e2e/_base.js`; `apagar`, `dre-mes`, `equipe-fidelidade`, `escala-pdf`, `escala-horario`, `leiaute`, `metas-config`, `rede-periodo`, `visaodono`, `conversas` (`.spec.js`) |
 
 ### E. Revisão dos dias 18 e 19/11 (5 revisores por área; corrigido com teste no mesmo PR)
 | Código | Achado | Onde | Situação |

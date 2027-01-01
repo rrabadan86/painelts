@@ -8,7 +8,7 @@ test('REDE-02: Sua loja × rede segue o período do filtro', async ({ page }) =>
   page.on('request', (r) => { if (/\/api\/demo\/rede\?/.test(r.url())) pedidos.push(r.url()); });
   await page.goto('/apresentacao');
   await page.waitForFunction(() => window.TS && TS.db && TS.state.loja && TS.state.loja !== 'todas', null, { timeout: 60000 });
-  await page.evaluate(() => { TS.aplicarPreset('mes'); location.hash = '#comparativos'; });
+  await page.evaluate(() => { TS.aplicarPreset(__mesComVenda()); location.hash = '#comparativos'; });
   const card = page.locator('.rede-card');
   await expect(card).toContainText('o período do filtro');
   await expect(card.locator('.rede-t tbody tr, .rede-lmob .lmob-it').first()).toBeVisible();

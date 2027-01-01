@@ -21,8 +21,12 @@ test('Resultado → A pagar: quadros, saldo por semana, lista com abas e marcar 
   const kPagar = page.locator('.ap-heroi .heroi-col', { hasText: 'A pagar em 30 dias' });
   await expect(kPagar.locator('.heroi-num')).toContainText('R$');
   await expect(kPagar.locator('.ap-h-pagar')).toContainText(/\d+ contas?/);
-  await expect(page.locator('.ap-heroi .heroi-col', { hasText: 'Entrada em 30 dias' }).locator('.heroi-num')).toContainText('R$');
-  await expect(page.locator('.ap-heroi .heroi-col', { hasText: 'Saldo previsto em' }).locator('.heroi-num')).toContainText('R$');
+  // antes da 1ª venda do mês (dia 1º) não há previsão: a tela mostra "—" e diz por quê
+  const comVenda = await page.evaluate(() => __mesComVenda() === 'mes');
+  const kEntra = page.locator('.ap-heroi .heroi-col', { hasText: 'Entrada em 30 dias' });
+  await expect(kEntra.locator('.heroi-num')).toContainText(comVenda ? 'R$' : '—');
+  if (!comVenda) await expect(kEntra).toContainText('sem vendas no mês para prever');
+  await expect(page.locator('.ap-heroi .heroi-col', { hasText: 'Saldo previsto em' }).locator('.heroi-num')).toContainText(comVenda ? 'R$' : '—');
   await expect(page.locator('.ap-h-venc')).toContainText('Vencidos sem baixa');
   await expect(page.locator('#content')).toContainText('Não é contabilidade');
 
@@ -42,7 +46,7 @@ test('Resultado → A pagar: quadros, saldo por semana, lista com abas e marcar 
   expect(conta.n).toBeGreaterThan(0);
   expect(conta.origens).toEqual(expect.arrayContaining(['fixo', 'royalties']));
   expect(conta.estimadas).toBe(true);
-  expect(conta.entra).toBeGreaterThan(0);
+  if (comVenda) expect(conta.entra).toBeGreaterThan(0); else expect(conta.entra).toBeNull();
   await expect(kPagar.locator('.ap-h-pagar')).toContainText(new RegExp(`^${conta.n} contas?`));
 
   // lista: abas com contagem; marcar como pago passa a conta para "Pagos" (na apresentação fica só na página)
@@ -93,8 +97,9 @@ test('Resultado: "Exportar para o contador" baixa a planilha do mês fechado com
   await abrir(page);
   const botao = page.getByRole('button', { name: 'Exportar para o contador' });
   await expect(botao).toBeVisible();
-  // o mês em andamento não exporta
-  await expect(botao).toBeDisabled();
+  // o mês em andamento não exporta (no dia 1º, antes da 1ª venda, a tela abre no mês que acabou de fechar)
+  if (/andamento/.test(await page.locator('.dre-topo select').evaluate((s) => s.selectedOptions[0].textContent))) await expect(botao).toBeDisabled();
+  else { expect(await page.evaluate(() => __mesComVenda())).toBe('mesAnt'); await expect(botao).toBeEnabled(); }
   const fechado = await page.locator('.dre-topo select option').evaluateAll((os) => (os.find((o) => !/andamento/.test(o.textContent)) || {}).value);
   expect(fechado).toMatch(/^\d{4}-\d{2}$/);
   await page.locator('.dre-topo select').selectOption(fechado);

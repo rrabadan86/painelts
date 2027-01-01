@@ -695,7 +695,10 @@ test('CONV-LAYOUT-01 / CONV-CAT-01: topo numa linha com "👤 Ficha"; "📖 Cat�
   const erros = [];
   page.on('pageerror', (e) => erros.push(e.message));
   const lista = await abrirTela(page);
-  const nome = await page.evaluate(() => TS.cli.lista.filter((c) => TS.foneConversa(c).length >= 12)[0].nome);
+  // um cliente da lista que está na fidelidade (os fictícios mudam com a data; quem não está não mostra pontos)
+  await expect(lista.locator('.cv-item').first()).toBeVisible();
+  const nome = await lista.locator('.cv-item').evaluateAll((els) => { const l = TS.cli.lista.filter((c) => c.fx && TS.foneConversa(c).length >= 12); for (const e of els) { const c = l.find((x) => e.textContent.includes(x.nome)); if (c) return c.nome; } return null; });
+  expect(nome, 'há conversa com cliente da fidelidade').toBeTruthy();
   await lista.locator('.cv-item', { hasText: nome }).first().click();
   const conv = page.locator('.cv-conversa');
   // nome numa linha só (cortado com "…"), telefone e pontos embaixo
