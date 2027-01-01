@@ -35,7 +35,10 @@ const test = base.test.extend({
     await page.addInitScript(vigiarCliques);
     // DATA-03: "o mês das últimas vendas" para os testes que precisam de um mês com venda — o atual ('mes'); no dia 1º antes da
     // primeira venda (ou em 01/01, loja fechada) o atual ainda está vazio (PER-CAL-01) e vale o anterior ('mesAnt')
-    await page.addInitScript(() => { window.__mesComVenda = () => (TS.db.maxDay >= TS.isoToDay(TS.hojeSP().slice(0, 8) + '01') ? 'mes' : 'mesAnt'); });
+    await page.addInitScript(() => { window.__mesComVenda = () => (TS.db.maxDay >= TS.isoToDay(TS.hojeSP().slice(0, 8) + '01') ? 'mes' : 'mesAnt');
+      // último dia de semana em que a loja abre: no Natal, 01/01 e 01/05 (TS.DIAS_FECHADOS) ninguém trabalha na escala
+      window.__diaUtilAberto = () => { const d = new Date(Date.parse(TS.hojeSP() + 'T12:00:00Z')), iso = () => d.toISOString().slice(0, 10); while ([0, 6].includes(d.getUTCDay()) || TS.DIAS_FECHADOS.includes(iso().slice(5))) d.setUTCDate(d.getUTCDate() - 1); return iso(); };
+    });
     await use(page);
     const escondidos = await page.evaluate(() => window.__cliquesEscondidos || []).catch(() => []);
     base.expect(escondidos, 'CLIQUE-VISTA-01: o teste clicou em algo que a pessoa não enxerga sem rolar para o lado').toEqual([]);
@@ -90,4 +93,8 @@ async function opcaoAtiva(page, escopo, qual = 0) {
 /** linhas de tabela no computador ou linhas da lista no celular (LMOB) */
 const LINHAS = 'tbody tr, .lmob-it';
 
-module.exports = { ...base, test, expect: base.expect, escolherOpcao, nomesOpcoes, opcaoAtiva, LINHAS };
+/** Testes montados sobre a escala fictícia de novembro/2026 (Finados): a Escala do mês só oferece do mês anterior até 3 à frente,
+ *  então depois de dezembro/2026 o navegador volta para 20/11/2026 (só o relógio da página). Chame antes do page.goto. */
+const relogioNov2026 = async (page) => { if ((await page.evaluate(() => new Date().toISOString().slice(0, 7))) > '2026-12') await page.clock.setFixedTime(new Date('2026-11-20T15:30:00-03:00')); };
+
+module.exports = { relogioNov2026, ...base, test, expect: base.expect, escolherOpcao, nomesOpcoes, opcaoAtiva, LINHAS };

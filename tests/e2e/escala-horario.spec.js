@@ -1,4 +1,4 @@
-const { test, expect } = require('./_base');
+const { test, expect, relogioNov2026 } = require('./_base');
 
 // no celular a escala do mês é por dia (ESC-MOB-01): a pessoa que trabalha é uma linha .escm-p; na tabela, td.trab
 const CEL_TRAB = 'td.trab.clicavel, .escm-p.clicavel:not(:has(.escm-h.folga))';
@@ -84,8 +84,7 @@ test('Escala → ajuste manual: atalhos Abre/Meio/Fecha, passo de 10 min e resum
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   // celular: um dia de semana, de horário cheio (no domingo o turno ocupa o dia todo e só existe "Abre")
   await page.evaluate(() => {
-    const d = new Date(Date.parse(TS.hojeSP() + 'T12:00:00Z')); while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() - 1);
-    TS.state.escDia = d.toISOString().slice(0, 10); location.hash = '#mapa';
+    TS.state.escDia = __diaUtilAberto(); location.hash = '#mapa';
   });
   const cel = page.locator(CEL_TRAB).first();
   await expect(cel).toBeVisible();
@@ -150,6 +149,7 @@ test('Horário e equipe: digitar a hora inteira no campo não perde o foco', asy
 
 // Escala do mês: horas líquidas em cada dia e, no feriado, o horário usado e de onde veio
 test('Escala do mês: horas líquidas por dia e horário do feriado no cabeçalho', async ({ page }, info) => {
+  await relogioNov2026(page);
   await page.goto('/apresentacao'); await page.waitForFunction(() => window.TS && TS.db);
   await page.selectOption('#lojaSel', 'demo-parque');
   await page.waitForFunction(() => TS.state.loja === 'demo-parque'); await page.waitForLoadState('networkidle');

@@ -12,7 +12,9 @@ test('CUP-TOT-01: Lista de itens dos Cupons — o total em reais é das linhas m
   await page.evaluate(() => { TS.aplicarPreset(__mesComVenda()); TS.state.cupSoDesc = false; TS.state.cupModo = 'lista'; location.hash = '#cupons'; TS.render(); });
   const total = page.locator('main .table-wrap').last().locator('tfoot tr, .lmob-total');
   const conta = (so) => page.evaluate((s) => {
-    const db = TS.db, idx = TS.filtrar(), nome = db.D.vendedor[db.vend[idx[0]]];
+    const db = TS.db, idx = TS.filtrar(), cli = TS.norm(JSON.stringify(db.clientes || ''));
+    // vendedora sem cliente de mesmo nome: a busca também olha o nome do cliente do cupom
+    const nome = idx.map((i) => db.D.vendedor[db.vend[i]]).find((v) => v && !cli.includes(TS.norm(v)));
     const m = TS.metricas(s ? idx.filter((i) => TS.norm(db.D.vendedor[db.vend[i]]) === TS.norm(nome)) : idx);
     return { nome, vt: TS.fmt.brl(m.vt).replace(/\s/g, ' '), n: `${TS.fmt.int(m.cupons)} cupom`.slice(0, -1) };
   }, so);

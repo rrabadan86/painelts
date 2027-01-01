@@ -16,6 +16,7 @@ test('META-CFG-01: metas numa tabela por ano, com o vendido e o % da mesma conta
   await expect(page.locator('.cfg-metas-ano.on')).toHaveText(anoAtual);
   // o mês com venda mostra o % igual ao da Evolução mensal
   const ym = await page.evaluate(() => TS.dayToIso(TS.db.maxDay).slice(0, 7));
+  if (!ym.startsWith(anoAtual)) await page.locator('.cfg-metas-ano', { hasText: ym.slice(0, 4) }).click(); // em 01/01 o último mês com venda é do ano anterior
   const linha = t.locator(`tr[data-ym="${ym}"]`);
   await expect(linha).toBeVisible();
   const pct = await page.evaluate((y) => { const m = TS.metaMes(y); return m && m.pct; }, ym);

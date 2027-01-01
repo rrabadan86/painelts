@@ -19,7 +19,7 @@ test('INI-HEROI: Início responde "como estou indo" num herói (meta com a marca
   await expect(page.locator('main details.vd-semana')).toHaveCount(0);
   // meta do mês: % pelas vendas da meta e a marca do esperado = dias de loja aberta completos ÷ dias de loja aberta do mês
   const esp = await page.evaluate(() => {
-    const db = TS.db, ym = TS.dayToIso(db.maxDay).slice(0, 7), ini = TS.isoToDay(ym + '-01'), hoje = TS.todayDay();
+    const db = TS.db, ym = TS.hojeSP().slice(0, 7), ini = TS.isoToDay(ym + '-01'), hoje = TS.todayDay();
     const cfg = db.metas.find((m) => m.id === TS.state.loja) || null, fim = TS.isoToDay(`${ym}-${String(TS.contas.diasNoMes(ym)).padStart(2, '0')}`);
     const u = db.maxDay >= hoje ? hoje - 1 : db.maxDay;
     let ab = 0, pas = 0;
@@ -141,7 +141,7 @@ test('Início com "Todas as lojas": uma linha por loja, com os mesmos números d
   const lojas = await page.evaluate(() => TS.lojas.map((l) => ({ id: l.id, nome: l.nome })));
   await expect(card.locator('.vd-loja')).toHaveCount(lojas.length);
   const oficial = await page.evaluate(() => {
-    const db = TS.db, ym = TS.dayToIso(db.maxDay).slice(0, 7), out = {};
+    const db = TS.db, ym = TS.hojeSP().slice(0, 7), out = {}; // o Início é sempre o mês corrente (no dia 1º, ainda sem venda)
     for (const m of db.metas) {
       let s = 0;
       for (let i = 0; i < db.n; i++) if (db.ym[i] === ym && m.nomesVenda.includes(db.D.loja[db.loja[i]]) && TS.contas.contaFat(db.D.descricao[db.desc[i]], db.vu[i])) s += db.vt[i] || 0;
